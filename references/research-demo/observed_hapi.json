@@ -1,0 +1,149 @@
+[
+  {
+    "id": "H01",
+    "source": "agyVersion",
+    "case": "模拟 CLI 版本 unknown，是否走流式回退",
+    "observed": true
+  },
+  {
+    "id": "H02",
+    "source": "agyVersion",
+    "case": "模拟 CLI 版本 1.5.0-rc1，是否走流式回退",
+    "observed": true
+  },
+  {
+    "id": "H03",
+    "source": "agyVersion",
+    "case": "模拟 CLI 版本 1.5.0，是否走流式回退",
+    "observed": false
+  },
+  {
+    "id": "H04",
+    "source": "agyVersion",
+    "case": "模拟 CLI 版本 1.5.26，是否走流式回退",
+    "observed": false
+  },
+  {
+    "id": "H05",
+    "source": "systemPrompt",
+    "case": "模拟 agentInfo null，工具数量和是否提供跨会话派工",
+    "observed": [
+      3,
+      false
+    ]
+  },
+  {
+    "id": "H06",
+    "source": "systemPrompt",
+    "case": "模拟 agentInfo 1.5.26，工具数量和是否提供跨会话派工",
+    "observed": [
+      3,
+      false
+    ]
+  },
+  {
+    "id": "H07",
+    "source": "systemPrompt",
+    "case": "模拟 agentInfo 1.5.27-beta，工具数量和是否提供跨会话派工",
+    "observed": [
+      3,
+      false
+    ]
+  },
+  {
+    "id": "H08",
+    "source": "systemPrompt",
+    "case": "模拟 agentInfo 1.5.27，工具数量和是否提供跨会话派工",
+    "observed": [
+      7,
+      true
+    ]
+  },
+  {
+    "id": "H09",
+    "source": "systemPrompt",
+    "case": "模拟 agentInfo 1.5.27+build，工具数量和是否提供跨会话派工",
+    "observed": [
+      7,
+      true
+    ]
+  },
+  {
+    "id": "H10",
+    "source": "appServerPermissionAdapter",
+    "case": "拒绝命令和终止回合的响应不同",
+    "observed": [
+      "decline",
+      "cancel"
+    ]
+  },
+  {
+    "id": "H11",
+    "source": "appServerPermissionAdapter",
+    "case": "单轮授权和会话授权的生效范围",
+    "observed": [
+      "turn",
+      "session"
+    ]
+  },
+  {
+    "id": "H12",
+    "source": "appServerPermissionAdapter",
+    "case": "拒绝权限后返回空授权",
+    "observed": {
+      "network": null,
+      "fileSystem": null
+    }
+  },
+  {
+    "id": "H13",
+    "source": "messageService",
+    "case": "会话关闭时普通即时消息会被补记，三种特殊消息除外",
+    "observed": [
+      "ordinary"
+    ]
+  },
+  {
+    "id": "H14",
+    "source": "messageService",
+    "case": "执行端未收到的消息也可能发出 consumed 事件",
+    "observed": [
+      false,
+      25,
+      "messages-consumed"
+    ]
+  },
+  {
+    "id": "H15",
+    "source": "messageService",
+    "case": "补记时间的消息在队列查询中也显示 invoked",
+    "observed": [
+      {
+        "localId": "ordinary",
+        "invokedAt": 25
+      }
+    ]
+  },
+  {
+    "id": "H16",
+    "source": "messageService",
+    "case": "普通消息投影不含独立送达标记",
+    "observed": [
+      25,
+      false
+    ]
+  },
+  {
+    "id": "H17",
+    "source": "messageService",
+    "case": "派发中同时列入待确认集合",
+    "observed": [
+      [
+        "case"
+      ],
+      [
+        "case"
+      ]
+    ]
+  }
+]

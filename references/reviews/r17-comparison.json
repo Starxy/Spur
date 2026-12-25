@@ -1,0 +1,62 @@
+[
+  {
+    "variant": "original",
+    "recomputed": {
+      "J6": 2,
+      "J7": 3
+    },
+    "decision": "hold",
+    "reason": "此演示中新方法没有显示优势。保留结果，暂不扩大。",
+    "evidence": "5c4e02d22d2c13bb573793357f0560834aec52eff871b24214911c314b3d6c97",
+    "event_count": 60,
+    "tasks": [
+      "T0",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T3",
+      "T5"
+    ]
+  },
+  {
+    "variant": "tie",
+    "recomputed": {
+      "J6": 3,
+      "J7": 3
+    },
+    "decision": "hold",
+    "reason": "此演示中新方法没有显示优势。保留结果，暂不扩大。",
+    "evidence": "293ca3016727a590adc0a212da39ad26a11ff45300028f752463a32e8c42276e",
+    "event_count": 60,
+    "tasks": [
+      "T0",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T3",
+      "T5"
+    ]
+  },
+  {
+    "variant": "reverse",
+    "recomputed": {
+      "J6": 5,
+      "J7": 0
+    },
+    "decision": "hold",
+    "reason": "此演示中新方法没有显示优势。保留结果，暂不扩大。",
+    "evidence": "34ed4652146c0d5c29a13108c29a074f1aef912bafadfba9066ce10cdc2c021f",
+    "event_count": 60,
+    "tasks": [
+      "T0",
+      "T1",
+      "T2",
+      "T3",
+      "T4",
+      "T3",
+      "T5"
+    ]
+  }
+]

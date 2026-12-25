@@ -1,0 +1,65 @@
+{
+  "prepare_packet": {
+    "key": "ins",
+    "repository": "CaoGongce02/insight-research-skills",
+    "revision": "17feca2813e65fa6da6639da631d9b5f37989d32",
+    "path": "skills/mock-review/scripts/prepare_packet.py",
+    "sha256": "32856aaebb01e90bbd186c7069709dca8ce3be9ab3d164f2f77db717664d6a08"
+  },
+  "number_trace": {
+    "key": "ins",
+    "repository": "CaoGongce02/insight-research-skills",
+    "revision": "17feca2813e65fa6da6639da631d9b5f37989d32",
+    "path": "skills/paper-writing/scripts/number_trace.py",
+    "sha256": "2600598a1005655db06e404f34c47a7071b4d7fbe60580a1d92fd48bf110b2c4"
+  },
+  "prior_search": {
+    "key": "ins",
+    "repository": "CaoGongce02/insight-research-skills",
+    "revision": "17feca2813e65fa6da6639da631d9b5f37989d32",
+    "path": "skills/research-exploration/scripts/prior_search.py",
+    "sha256": "a0c0693cb62369bedaf280c4c409f8bc14b3dbe4650707df2f90fdc8f6b81877"
+  },
+  "iteration_log": {
+    "key": "aris",
+    "repository": "wanshuiyin/Auto-claude-code-research-in-sleep",
+    "revision": "d2d74840ad3f5937f4c7b0a16492a1438b5d6a49",
+    "path": "tools/iteration_log.py",
+    "sha256": "819c22ba20bb270e0a514edb2626e7e3a1c4bade36f809e3ee9571cc076f7cb0"
+  },
+  "run_state": {
+    "key": "aris",
+    "repository": "wanshuiyin/Auto-claude-code-research-in-sleep",
+    "revision": "d2d74840ad3f5937f4c7b0a16492a1438b5d6a49",
+    "path": "tools/run_state.py",
+    "sha256": "5fc466462e2d4c26c6de078dcb04100bafa3a9c56df9a0dc4e38f316a33df5b5"
+  },
+  "evidence_check": {
+    "key": "aris",
+    "repository": "wanshuiyin/Auto-claude-code-research-in-sleep",
+    "revision": "d2d74840ad3f5937f4c7b0a16492a1438b5d6a49",
+    "path": "tools/evidence_check.py",
+    "sha256": "2edbd901d760d22e7e43a14e8e88ab0e089303f489055cd9b5e9d1f4dce50382"
+  },
+  "review_gate": {
+    "key": "aris",
+    "repository": "wanshuiyin/Auto-claude-code-research-in-sleep",
+    "revision": "d2d74840ad3f5937f4c7b0a16492a1438b5d6a49",
+    "path": "tools/review_gate.py",
+    "sha256": "3f9b89c97bd271be815dc2da176b236314ba4e52344d8b890516e03fcc7c43f9"
+  },
+  "reviewer_route": {
+    "key": "aris",
+    "repository": "wanshuiyin/Auto-claude-code-research-in-sleep",
+    "revision": "d2d74840ad3f5937f4c7b0a16492a1438b5d6a49",
+    "path": "tools/reviewer_route.py",
+    "sha256": "3df7598694b3ddc6c2b502d517e41e4b6b2e5489af83610d5f85fb5989eda4b9"
+  },
+  "queue_manager": {
+    "key": "aris",
+    "repository": "wanshuiyin/Auto-claude-code-research-in-sleep",
+    "revision": "d2d74840ad3f5937f4c7b0a16492a1438b5d6a49",
+    "path": "skills/experiment-queue/scripts/queue_manager.py",
+    "sha256": "3fee3e12252728cb954b2efe745b087ef07081cb255ef081bad8dfc78d45a5eb"
+  }
+}

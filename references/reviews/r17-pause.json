@@ -1,0 +1,36 @@
+[
+  {
+    "action": "hold",
+    "after_source": [
+      "review"
+    ],
+    "after_report": [],
+    "pre": {
+      "greater": "ready",
+      "papers": "ready"
+    },
+    "post": {
+      "greater": "retired",
+      "papers": "retired"
+    },
+    "new_read_only": "decision freezes this revision",
+    "other_order": "ready"
+  },
+  {
+    "action": "continue",
+    "after_source": [
+      "review"
+    ],
+    "after_report": [],
+    "pre": {
+      "greater": "ready",
+      "papers": "ready"
+    },
+    "post": {
+      "greater": "ready",
+      "papers": "ready"
+    },
+    "new_read_only": "added",
+    "other_order": "ready"
+  }
+]

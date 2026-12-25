@@ -1,0 +1,112 @@
+[
+  {
+    "id": "L1",
+    "name": "Teachey 等，Cancer Discovery，2016",
+    "title": "严重 CRS 的既有预测研究",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/27076371/",
+    "where": "摘要，结果与独立验证",
+    "domain": "相关临床预测",
+    "fact": "作者报告了严重 CRS 的预测研究，并提及独立队列验证。",
+    "limit": "足以质疑宽泛的首次预测表述。不能判定导师构想的特定结构是否已有先例。",
+    "tag": "prior_prediction"
+  },
+  {
+    "id": "L2",
+    "name": "多中心预测研究，2023",
+    "title": "严重 CRS 的评分与外部验证",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/37192741/",
+    "where": "摘要，研究设计",
+    "domain": "相关临床预测",
+    "fact": "该研究报告了预测评分和外部验证队列。",
+    "limit": "结局预测与细胞状态演化是不同问题。不能把题录当作可用的个体数据。",
+    "tag": "prior_prediction"
+  },
+  {
+    "id": "L6",
+    "name": "Santurio 等，PLoS Computational Biology，2025",
+    "title": "CAR-T 与 CRS 的动态数学模型",
+    "url": "https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1012908",
+    "where": "原文摘要、讨论中的研究定位与局限、数据可得性声明",
+    "domain": "接近的机制建模工作",
+    "fact": "作者用多层数学模型探讨 CAR-T 反应与 CRS 的时间过程。讨论中将研究定位为探索机制，并说明总体预测另有要求。",
+    "limit": "不能把有动态模型本身当作新意。尚未核实与拟议的状态表示、结构对照、验证范围是否相同。",
+    "tag": "prior_dynamic"
+  },
+  {
+    "id": "L3",
+    "name": "Ahlmann-Eltze 等，Nature Methods，2025",
+    "title": "简单基线与复杂模型",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/40759747/",
+    "where": "摘要，模型与参照",
+    "domain": "邻近方法",
+    "fact": "作者比较了五个基础模型和另外两个深度学习模型，在所考察任务中未超过其简单基线。",
+    "limit": "只提示应与有竞争力的对照比较，不能替本课题判输赢。",
+    "tag": "baseline"
+  },
+  {
+    "id": "L4",
+    "name": "Miller 等，Nature Biotechnology，2026",
+    "title": "评价指标与低信息量基线",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/42823510/",
+    "where": "摘要，比较对象和指标",
+    "domain": "邻近方法",
+    "fact": "作者在 14 个数据集和 18 种指标中讨论指标校准，报告在适当指标下可超越低信息量基线。",
+    "limit": "超越低信息量基线，不能直接推成超越简单线性模型。",
+    "tag": "metric"
+  },
+  {
+    "id": "L5",
+    "name": "Viñas Torné 等，Nature Biotechnology",
+    "title": "系统性差异可能影响评价",
+    "url": "https://pubmed.ncbi.nlm.nih.gov/40854979/",
+    "where": "摘要，系统性变异",
+    "domain": "邻近方法",
+    "fact": "研究讨论了系统性差异如何影响常用指标对预测性能的评价。",
+    "limit": "支持检查混杂和来源差异的必要性，不证明本课题存在该偏差。",
+    "tag": "variation"
+  },
+  {
+    "id": "D1",
+    "name": "NCBI GEO，GSE309375",
+    "title": "待核验的公开目录",
+    "url": "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE309375",
+    "where": "公开索引中的 Status 与 Overall design。直达页本次出现人机验证。",
+    "domain": "数据线索",
+    "fact": "索引显示一个相关研究系列，设计描述含多种来源。仅登记线索。",
+    "limit": "未验收实际文件或字段，未确认跨材料对应关系与复用条件。不得用于本次计算。",
+    "tag": "metadata"
+  },
+  {
+    "id": "D2",
+    "name": "Zenodo，14501736，v1",
+    "title": "L6 作者的配套存档",
+    "url": "https://zenodo.org/records/14501736",
+    "where": "存档页 Description 与 Files，2024 年 12 月 16 日，v1",
+    "domain": "已定位的存档",
+    "fact": "论文的数据可得性声明指向该存档。页面列有一份约 13.5 MB 的压缩包。",
+    "limit": "核对到目录。未下载或运行包内材料，未确认能回答新问题。同一成果的论文与存档只算一个来源家族。",
+    "tag": "archive"
+  },
+  {
+    "id": "M1",
+    "name": "Shmueli，Statistical Science，2010",
+    "title": "解释与预测",
+    "url": "https://www.stat.berkeley.edu/~aldous/157/Papers/shmueli.pdf#page=1",
+    "where": "第 1 页，摘要与引言",
+    "domain": "方法边界",
+    "fact": "文中区分因果解释与经验预测的目标。",
+    "limit": "具体主张仍要单独列出识别条件和可区分的依据。",
+    "tag": "limits"
+  },
+  {
+    "id": "S1",
+    "name": "Gottweis 等，2025，预印本",
+    "title": "AI co-scientist 的协作方式",
+    "url": "https://arxiv.org/abs/2502.18864",
+    "where": "摘要，生成、辩论和演化",
+    "domain": "设计参考",
+    "fact": "论文描述了异步多智能体的假设生成、讨论与演化。",
+    "limit": "为分工提供参考。本文的权限、停机与证据规则由本组方案另行设计。",
+    "tag": "design"
+  }
+]

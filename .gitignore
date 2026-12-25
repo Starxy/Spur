@@ -1,0 +1,47 @@
+# Private inputs, local datasets, generated runs and workstation settings
+/local/
+/data/
+/runs/
+/artifacts/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Python and local databases
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+*.db
+*.db-*
+
+# Web / builds
+node_modules/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+
+# Editors, OS and Office lock files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+~$*
+.~lock.*
+*.log

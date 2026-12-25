@@ -1,0 +1,19 @@
+{
+  "dry_search_written": false,
+  "local_packet_created": true,
+  "route_hint": "native",
+  "evidence_check": "verified",
+  "number_trace": {
+    "checked": 1,
+    "unmatched": 0
+  },
+  "batch": {
+    "exit_code": 0,
+    "counts": {
+      "verified": 1,
+      "unparseable": 1
+    }
+  },
+  "group_A_as_84": "display mismatch",
+  "group_A_as_63": "cell_matches"
+}

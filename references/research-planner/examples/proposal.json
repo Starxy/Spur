@@ -1,0 +1,13 @@
+{
+  "candidate": "slices",
+  "version": 3,
+  "uses": [
+    "E01",
+    "E02",
+    "E03"
+  ],
+  "alternative": "总体改善可能依赖来源构成",
+  "if_positive": "若各来源都改善，继续条件对照",
+  "if_negative": "若方向相反，新增构成解释",
+  "if_unknown": "缺少来源时保留总体结果并请求信息"
+}
