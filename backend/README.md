@@ -2,7 +2,7 @@
 
 [M1-01 开工单](../docs/研发/M1-01开工单.md) · [四个接口](../docs/contracts/m1-01.openapi.yaml) · [R17 样例](../docs/examples/r17/README.md) · [验收记录](../docs/研发/M1-01验收.md)
 
-学生登记清单、预测结果和日志，提交一个核查问题。服务保存原始字节、问题和版本，返回可重复查询的任务地址。只启动 API 时任务停在 `Ready`。另启工作进程可取得[覆盖核查 C1](../docs/研发/M1-02验收.md)，不会执行日志内容、发起模型请求或提交计算作业。
+学生登记清单、预测结果和日志，提交一个核查问题。服务保存原始字节、问题和版本，返回可重复查询的任务地址。只启动 API 时任务停在 `Ready`。工作进程只做[覆盖核查 C1](../docs/研发/M1-02验收.md)。另行授权并指定任务后可取得[数据角色的诊断候选](../docs/研发/M1-03验收.md)。查询和重启不会发起推理。
 
 <a id="test"></a>
 
@@ -39,13 +39,24 @@ python -m uvicorn spur.main:app --host 127.0.0.1 --port 8000 --no-access-log --n
 
 ## 领取并核查 R17
 
-从 M1-01 升级时先停旧服务，对同一专用开发库执行上面的迁移到 `0002_coverage`。已有课题无需重新播种。另开终端，在 `backend/` 沿用相同的 Python、`PYTHONPATH`、`SPUR_ENV=development` 和 `SPUR_DATABASE_URL`。工作进程不使用学生令牌。
+升级时先停旧服务，对同一专用开发库执行 `python -m alembic upgrade head`。已有课题无需重新播种。另开终端，在 `backend/` 沿用相同的 Python、`PYTHONPATH`、`SPUR_ENV=development` 和 `SPUR_DATABASE_URL`。工作进程不使用学生令牌。
 
 ```powershell
 python -m spur.worker --once
 ```
 
 一次先检查可恢复任务，再最多领取一项。去掉 `--once` 可持续处理。用原任务地址查看 `coverage` 或 `inputError`。失联的本地尝试在 60 秒租约到期后由工作进程接手。处理过任务的库保留消费和尝试历史，迁移会拒绝降回首单版本。
+
+## 对合成 R17 发起一次受限诊断
+
+仅限主责学生本人登记的三个合成版本。先在原任务地址确认 C1 有异常。把回执中的任务号放入 `$taskId`，把任务中的 `inputs.log` 放入 `$logRev`。第一条命令预置该任务的本地演示授权，允许数据角色在一小时内查看必要计数、前 32 个缺项和下列闭区间内的日志行。重复运行不能扩大范围或恢复撤权。第二条才会尝试一次推理。
+
+```powershell
+python -m spur.diagnose grant $taskId --log-rev $logRev --first 3 --last 3
+python -m spur.diagnose run $taskId
+```
+
+当前只接已核对摘要的本地 Ollama 模型 `qwen3.5:9b-q4_K_M`。不拉取模型、不配置凭据。缺合格执行端时保留 C1 并显示 `diagnosis_executor`。没有合格的日志行时显示 `diagnosis_fragment`。有候选时状态为 `Review`。断线或回执不明时显示 `Reconcile`，按原操作号人工核实，不重新发送。详见[边界与实测](../docs/研发/M1-03验收.md)。
 
 <a id="requests"></a>
 
