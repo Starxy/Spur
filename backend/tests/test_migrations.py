@@ -17,6 +17,7 @@ TABLES = {
     "task", "task_input", "request_receipt", "outbox_event", "alembic_version",
     "attempt", "event_consumption", "coverage_result", "diagnosis_grant", "dispatch_intent",
     "acceptance", "agent_judgment", "report",
+    "research_space", "research_message", "research_answer",
 }
 
 

@@ -34,7 +34,15 @@ class Analysis(BaseModel):
         return analysis_intent(key, self.kind, self.question, self.inputs.model_dump())
 
 
-def accept(session: Session, member: Member, intent: Intent, request: Analysis, cause: str) -> dict:
+def accept(
+    session: Session, member: Member, intent: Intent, request: Analysis, cause: str, *, study: str | None = None,
+) -> dict:
+    study_id = study if study != member.project else None
+    if study_id and not session.scalar(text("""
+        SELECT true FROM research_space
+        WHERE project_id=:project AND principal_id=:principal AND id=:study FOR KEY SHARE
+    """), {**member.scope, "study": study_id}):
+        raise Failure("not_found")
     inputs = request.inputs.model_dump()
     grants = ArtifactStore(session, member).authorized(inputs, analyze=True)
     receipt = reserve(session, member, intent)
@@ -43,16 +51,20 @@ def accept(session: Session, member: Member, intent: Intent, request: Analysis, 
         "taskId": task_id,
         "statusUrl": f"/api/v1/projects/{member.project}/tasks/{task_id}",
     }
+    params = {**member.scope, "task": task_id, "study": study_id}
     if receipt.replay:
         get_task(session, member, task_id, for_analysis=True)
         receipt.require_match()
+        if session.scalar(text("""
+            SELECT study_id FROM task WHERE project_id=:project AND id=:task
+        """), params) != study_id:
+            raise Failure("idempotency_conflict")
         return response
-    params = {**member.scope, "task": task_id}
     session.execute(
         text("""
             INSERT INTO task (
-                project_id, id, kind, question, rule_revision, requested_by, basis, state, revision
-            ) VALUES (:project, :task, :kind, :question, 'coverage/v1', :principal, 'direct', 'Ready', 1)
+                project_id, id, kind, question, rule_revision, requested_by, study_id, basis, state, revision
+            ) VALUES (:project, :task, :kind, :question, 'coverage/v1', :principal, :study, 'direct', 'Ready', 1)
             RETURNING id
         """),
         {**params, "kind": request.kind, "question": request.question},
@@ -91,7 +103,9 @@ def accept(session: Session, member: Member, intent: Intent, request: Analysis, 
     return response
 
 
-def recent_tasks(session: Session, member: Member) -> dict:
+def recent_tasks(
+    session: Session, member: Member, *, study: str | None = None, delivered_only: bool = False,
+) -> dict:
     """Only the requester's own readable receipts, without loading file contents."""
     rows = session.execute(text("""
         SELECT t.id, t.kind, t.question, t.state, t.created_at, r.request_digest,
@@ -103,9 +117,11 @@ def recent_tasks(session: Session, member: Member) -> dict:
         JOIN artifact_grant g ON g.project_id=t.project_id AND g.rev=i.rev
             AND g.principal_id=t.requested_by AND g.can_view AND g.can_read
         WHERE t.project_id=:project AND t.requested_by=:principal
+          AND (CAST(:study AS varchar) IS NULL OR coalesce(t.study_id, t.project_id)=:study)
+          AND (NOT :delivered_only OR t.state='Delivered')
         GROUP BY t.project_id, t.id, r.request_digest HAVING count(*)=3
         ORDER BY t.created_at DESC, t.id DESC LIMIT 12
-    """), member.scope)
+    """), {**member.scope, "study": study, "delivered_only": delivered_only})
     return {"tasks": [
         {
             "taskId": row.id, "question": row.question, "state": row.state,
@@ -116,18 +132,21 @@ def recent_tasks(session: Session, member: Member) -> dict:
 
 
 def get_task(
-    session: Session, member: Member, task_id: str, *, for_analysis: bool = False
+    session: Session, member: Member, task_id: str, *, for_analysis: bool = False, study: str | None = None,
 ) -> dict:
     params = {**member.scope, "task": task_id}
     task = session.execute(
         text("""
-            SELECT id, revision, kind, question, rule_revision, state, requested_by,
+            SELECT id, revision, kind, question, rule_revision, state, requested_by, study_id,
                    generation, waiting_for, input_error, report_id FROM task
             WHERE project_id=:project AND id=:task FOR SHARE
         """),
         params,
     ).mappings().one_or_none()
-    if task is None or (task.requested_by != member.principal and not member.can_view_tasks):
+    if (
+        task is None or (task.requested_by != member.principal and not member.can_view_tasks)
+        or (study and (task.study_id or member.project) != study)
+    ):
         raise Failure("not_found")
     inputs = dict(session.execute(
         text("""

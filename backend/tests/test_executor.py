@@ -33,8 +33,11 @@ def receiver(monkeypatch):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             attempts.append((self.path, body))
-            if self.server.status:
-                self.reply(self.server.status, self.server.body)
+            reply = self.server.body
+            if callable(reply):
+                reply = reply(body)
+            if self.server.status and reply is not None:
+                self.reply(self.server.status, reply)
 
         def reply(self, status, value):
             self.send_response(status)

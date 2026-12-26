@@ -127,7 +127,19 @@ class OllamaExecutor:
         return None
 
     def dispatch(self, operation_id: str, packet: TaskPacket) -> Receipt:
-        body = _body(packet)
+        return self._send(operation_id, _body(packet))
+
+    def discuss(self, operation_id: str, messages: list[dict], schema: dict | None) -> Receipt:
+        """Separate read-only classroom exchange. It cannot publish a diagnosis."""
+        request = {
+            "model": MODEL, "stream": False, "think": False, "messages": messages,
+            "options": {"num_ctx": 16384, "num_predict": 1350 if schema else 640, "temperature": 0.25},
+        }
+        if schema:
+            request["format"] = schema
+        return self._send(operation_id, json.dumps(request, ensure_ascii=False).encode())
+
+    def _send(self, operation_id: str, body: bytes) -> Receipt:
         connection = http.client.HTTPConnection("127.0.0.1", PORT, timeout=TIMEOUT)
         native = {"requestSha256": sha256(body).hexdigest()}
         requests = 0

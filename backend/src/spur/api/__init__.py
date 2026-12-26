@@ -145,14 +145,18 @@ def create_analysis(request: Request, project_id: str, body: AnalysisBody):
     return write(
         request, project_id,
         lambda: payloads.analysis(request, body),
-        lambda session, member, intent, data: accept(session, member, intent, data, cause),
+        lambda session, member, intent, data: accept(
+            session, member, intent, data, cause, study=getattr(request.state, "study", None),
+        ),
     )
 
 
 @router.get("/tasks", operation_id="recentTasks")
 def list_tasks(request: Request, response: Response, project_id: str):
     response.headers["Cache-Control"] = "no-store"
-    return dispatch(request, project_id, lambda session, member: recent_tasks(session, member))
+    return dispatch(request, project_id, lambda session, member: recent_tasks(
+        session, member, study=getattr(request.state, "study", None),
+    ))
 
 
 @router.get("/tasks/{id}", operation_id="getTask")
@@ -160,7 +164,9 @@ def read_task(request: Request, response: Response, project_id: str, id: str):
     response.headers["Cache-Control"] = "no-store"
     return dispatch(
         request, project_id,
-        lambda session, member: get_task(session, member, identifier(id)),
+        lambda session, member: get_task(
+            session, member, identifier(id), study=getattr(request.state, "study", None),
+        ),
     )
 
 
@@ -171,7 +177,7 @@ def request_diagnosis(
     def check(session, member):
         if project_id != "R17" or member.principal != "student":
             raise Failure("not_found")
-        get_task(session, member, identifier(id), for_analysis=True)
+        get_task(session, member, identifier(id), for_analysis=True, study=getattr(request.state, "study", None))
         return payloads.approval(request, body)
 
     approval = dispatch(request, project_id, check)
