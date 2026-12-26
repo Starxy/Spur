@@ -1,18 +1,20 @@
-"""HTTP adapter for the M1-01 intake contract."""
+"""HTTP adapter for local intake, task reads and explicit diagnosis requests."""
 
 import logging
 from collections.abc import AsyncIterator, Callable
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
 from spur.api import payloads
+from spur.diagnosis.executor import OllamaExecutor
+from spur.diagnosis.service import diagnose, grant_demo
 from spur.errors import Failure
 from spur.intake import execute
 from spur.materials import ArtifactStore
-from spur.tasks import accept, get_task
+from spur.tasks import accept, get_task, recent_tasks
 from spur.validation import identifier
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}")
@@ -23,6 +25,7 @@ ERRORS = {
     "forbidden": (403, "未获准执行此操作。"),
     "not_found": (404, "未找到请求的对象。"),
     "idempotency_conflict": (409, "该请求键已用于不同内容。"),
+    "task_conflict": (409, "任务状态或授权范围已变化，请刷新核对。"),
     "too_large": (413, "文件或请求正文超过大小上限。"),
     "unsupported_media": (415, "不支持此请求媒体类型。"),
     "invalid_request": (422, "请检查请求格式和输入。"),
@@ -146,9 +149,38 @@ def create_analysis(request: Request, project_id: str, body: AnalysisBody):
     )
 
 
+@router.get("/tasks", operation_id="recentTasks")
+def list_tasks(request: Request, response: Response, project_id: str):
+    response.headers["Cache-Control"] = "no-store"
+    return dispatch(request, project_id, lambda session, member: recent_tasks(session, member))
+
+
 @router.get("/tasks/{id}", operation_id="getTask")
-def read_task(request: Request, project_id: str, id: str):
+def read_task(request: Request, response: Response, project_id: str, id: str):
+    response.headers["Cache-Control"] = "no-store"
     return dispatch(
         request, project_id,
         lambda session, member: get_task(session, member, identifier(id)),
     )
+
+
+@router.post("/tasks/{id}/diagnosis", status_code=202, operation_id="requestDiagnosis")
+def request_diagnosis(
+    request: Request, project_id: str, id: str, body: AnalysisBody, background: BackgroundTasks,
+):
+    def check(session, member):
+        if project_id != "R17" or member.principal != "student":
+            raise Failure("not_found")
+        get_task(session, member, identifier(id), for_analysis=True)
+        return payloads.approval(request, body)
+
+    approval = dispatch(request, project_id, check)
+    engine = request.app.state.engine
+    # Recheck the exact revision, log and authority under lock before creating a grant.
+    if not grant_demo(
+        engine, id, approval.logRev, first=approval.first, last=approval.last,
+        revision=approval.revision, generation=approval.generation,
+    ):
+        raise Failure("task_conflict")
+    background.add_task(diagnose, engine, id, OllamaExecutor())
+    return {"taskId": id, "statusUrl": f"/api/v1/projects/{project_id}/tasks/{id}"}

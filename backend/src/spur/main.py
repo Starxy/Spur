@@ -25,6 +25,7 @@ def create_app(url: str | None = None, identities: dict[str, Identity] | None = 
         engine = make_engine(url or database_url())
         try:
             check_migration(engine)
+            app.state.engine = engine
             app.state.sessions = sessionmaker(engine)
             yield
         finally:

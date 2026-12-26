@@ -2,14 +2,17 @@
 
 import json
 import logging
+from typing import Literal
 
 from fastapi import Request
+from pydantic import BaseModel, ConfigDict, Field
 from python_multipart.multipart import MultipartParser, parse_options_header
 
+from spur.diagnosis import LOG_LINE_LIMIT
 from spur.errors import Failure
 from spur.materials import Upload
 from spur.tasks import Analysis
-from spur.validation import KEY
+from spur.validation import KEY, Identifier
 
 
 def key(request: Request) -> str:
@@ -45,6 +48,28 @@ def analysis(request: Request, data: bytes) -> tuple[str, Analysis]:
     require_media(request, b"application/json")
     body = json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
     return key(request), Analysis.model_validate(body)
+
+
+class DiagnosisApproval(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    consent: Literal["one_local_request"]
+    revision: int = Field(ge=2)
+    generation: int = Field(ge=1)
+    logRev: Identifier
+    first: int = Field(ge=1)
+    last: int = Field(ge=1, le=1048576)
+
+
+def approval(request: Request, data: bytes) -> DiagnosisApproval:
+    require_media(request, b"application/json")
+    try:
+        body = json.loads(data.decode("utf-8"), object_pairs_hook=unique_fields)
+        result = DiagnosisApproval.model_validate(body)
+    except (ValueError, RecursionError):
+        raise Failure("invalid_request") from None
+    if not 0 <= result.last - result.first < LOG_LINE_LIMIT:
+        raise Failure("invalid_request")
+    return result
 
 
 class UploadForm:

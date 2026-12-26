@@ -1,11 +1,11 @@
 openapi: 3.1.0
 info:
   title: Spur 单项核查受理
-  version: 0.4.0
+  version: 0.5.0
   description: |
-    M1-01 至 04 共用的四个接口。首次 Ready 快照保持原形。诊断候选与正式报告分开。
+    M1-01 至 05。首次 Ready 快照保持原形。诊断候选与正式报告分开。
     版本号、任务号由服务签发。示例 E1、T1 是测试别名。路径均相对当前服务。
-    两种 POST 均要求请求键。按课题、身份、操作和键去重，重放时重新鉴权。
+    登记和受理按课题、身份、操作和键去重，重放时重新鉴权。诊断只接受明确授权，以每项任务唯一的派发记录约束请求次数。
 security:
   - bearerAuth: []
 paths:
@@ -106,6 +106,24 @@ paths:
         '415': { $ref: '#/components/responses/Media' }
         '422': { $ref: '#/components/responses/Invalid' }
         '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/projects/{project_id}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/Project'
+    get:
+      operationId: recentTasks
+      summary: 读取本人最近受理且三份材料仍可读的任务
+      responses:
+        '200':
+          description: 按受理时间倒序，最多 12 项，不含原件或报告正文。
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RecentTasks' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/Invisible' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Unavailable' }
   /api/v1/projects/{project_id}/tasks/{id}:
     parameters:
       - $ref: '#/components/parameters/Project'
@@ -119,6 +137,8 @@ paths:
       responses:
         '200':
           description: 读取当前任务修订。第 2 版起包含执行代次，0 表示尚未领取。
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Task' }
@@ -135,6 +155,39 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Denied' }
         '404': { $ref: '#/components/responses/Invisible' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/projects/{project_id}/tasks/{id}/diagnosis:
+    parameters:
+      - $ref: '#/components/parameters/Project'
+      - name: id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    post:
+      operationId: requestDiagnosis
+      summary: 仅 R17 主责学生可确认一次限定行范围的本机诊断
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DiagnosisApproval' }
+      responses:
+        '202':
+          description: 已登记授权，按原地址查询实际派发和交付状态。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accepted' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Denied' }
+        '404': { $ref: '#/components/responses/Invisible' }
+        '409':
+          description: 修订、代次、输入或授权范围不符，或者已有派发。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/Media' }
         '422': { $ref: '#/components/responses/Invalid' }
         '503': { $ref: '#/components/responses/Unavailable' }
 components:
@@ -229,6 +282,35 @@ components:
           type: string
           pattern: '^/api/v1/projects/[A-Za-z0-9][A-Za-z0-9._-]{0,63}/tasks/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
           not: { pattern: '[^A-Za-z0-9._/-]' }
+    DiagnosisApproval:
+      type: object
+      additionalProperties: false
+      description: 仅当前版本。首尾行都包含，最多连续 32 行，不续期或扩大已有授权。
+      required: [consent, revision, generation, logRev, first, last]
+      properties:
+        consent: { const: one_local_request }
+        revision: { type: integer, minimum: 2 }
+        generation: { type: integer, minimum: 1 }
+        logRev: { $ref: '#/components/schemas/Id' }
+        first: { type: integer, minimum: 1 }
+        last: { type: integer, minimum: 1, maximum: 1048576 }
+    RecentTasks:
+      type: object
+      additionalProperties: false
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            additionalProperties: false
+            required: [taskId, question, state, createdAt]
+            properties:
+              taskId: { $ref: '#/components/schemas/Id' }
+              question: { $ref: '#/components/schemas/Question' }
+              state: { enum: [Ready, Blocked, Active, Waiting, Review, Reconcile, Closed, Delivered] }
+              createdAt: { type: string, format: date-time }
     Task:
       oneOf:
         - { $ref: '#/components/schemas/ReadyTask' }
@@ -549,7 +631,7 @@ components:
       properties:
         code:
           type: string
-          enum: [unauthenticated, forbidden, not_found, idempotency_conflict, too_large, unsupported_media, invalid_request, unavailable]
+          enum: [unauthenticated, forbidden, not_found, idempotency_conflict, task_conflict, too_large, unsupported_media, invalid_request, unavailable]
         message: { type: string, minLength: 1, maxLength: 256, pattern: '\S', not: { pattern: '\u0000' } }
         requestId: { $ref: '#/components/schemas/Id' }
   responses:

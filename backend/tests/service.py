@@ -4,14 +4,40 @@ import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 from contextlib import contextmanager
 
 import httpx
 import pytest
+import uvicorn
 
 from .contract import validate_response
 from .database import ROOT
+
+
+@contextmanager
+def workbench(db, dist):
+    from spur.workbench import create_workbench
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        app = create_workbench(db.url.render_as_string(hide_password=False), port, dist)
+        server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None, proxy_headers=False))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 10
+            while not server.started:
+                if not thread.is_alive() or time.monotonic() > deadline:
+                    pytest.fail("Local workbench did not start")
+                time.sleep(0.02)
+            yield f"http://127.0.0.1:{port}"
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+            assert not thread.is_alive()
 
 
 def command(db, *args, environment="development"):

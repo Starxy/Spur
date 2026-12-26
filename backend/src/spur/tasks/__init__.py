@@ -91,6 +91,30 @@ def accept(session: Session, member: Member, intent: Intent, request: Analysis, 
     return response
 
 
+def recent_tasks(session: Session, member: Member) -> dict:
+    """Only the requester's own readable receipts, without loading file contents."""
+    rows = session.execute(text("""
+        SELECT t.id, t.kind, t.question, t.state, t.created_at, r.request_digest,
+               jsonb_object_agg(i.slot, i.rev) AS inputs
+        FROM task t
+        JOIN request_receipt r ON r.project_id=t.project_id AND r.task_id=t.id
+            AND r.principal_id=t.requested_by AND r.operation='createAnalysis'
+        JOIN task_input i ON i.project_id=t.project_id AND i.task_id=t.id
+        JOIN artifact_grant g ON g.project_id=t.project_id AND g.rev=i.rev
+            AND g.principal_id=t.requested_by AND g.can_view AND g.can_read
+        WHERE t.project_id=:project AND t.requested_by=:principal
+        GROUP BY t.project_id, t.id, r.request_digest HAVING count(*)=3
+        ORDER BY t.created_at DESC, t.id DESC LIMIT 12
+    """), member.scope)
+    return {"tasks": [
+        {
+            "taskId": row.id, "question": row.question, "state": row.state,
+            "createdAt": row.created_at.isoformat(),
+        }
+        for row in rows if analysis_intent("", row.kind, row.question, row.inputs).digest == row.request_digest
+    ]}
+
+
 def get_task(
     session: Session, member: Member, task_id: str, *, for_analysis: bool = False
 ) -> dict:

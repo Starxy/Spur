@@ -28,18 +28,30 @@ def _waiting(task) -> bool:
     )
 
 
-def grant_demo(engine: Engine, task_id: str, log_rev: str, *, first: int, last: int) -> bool:
+def grant_demo(
+    engine: Engine, task_id: str, log_rev: str, *, first: int, last: int,
+    revision: int | None = None, generation: int | None = None,
+) -> bool:
     """Seed only the synthetic student's own explicit, version-bound read permission."""
     key = _key(task_id)
     with Session(engine) as session, session.begin():
         evidence = read_evidence(session, key, "student")
         task = lock_task(session, key)
         if (
-            not _waiting(task) or not evidence.matches(session, task) or evidence.grant or not 1 <= first <= last
+            not _waiting(task) or not evidence.matches(session, task) or not 1 <= first <= last
+            or (revision is not None and task.revision != revision)
+            or (generation is not None and task.generation != generation)
             or evidence.authority["log"]["rev"] != log_rev
             or any(evidence.authority[s]["owner"] != "student" for s in evidence.originals)
         ):
             return False
+        if evidence.grant:
+            # A user may retry an unchanged scope after a failed preflight. Never renew it.
+            return bool(
+                revision is not None and generation is not None and evidence.authorized()
+                and (evidence.grant.first_line, evidence.grant.last_line) == (first, last)
+                and not _intent(session, key)
+            )
         return bool(session.scalar(text("""
             INSERT INTO diagnosis_grant (
                 project_id, task_id, granted_by, agent_id, role_revision, executor,

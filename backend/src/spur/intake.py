@@ -26,6 +26,8 @@ def execute[T](
                 "registerArtifact": member.can_register,
                 "createAnalysis": member.can_analyze,
                 "getTask": True,
+                "recentTasks": True,
+                "requestDiagnosis": member.can_analyze,
                 "readArtifact": True,
             }
             if not allowed.get(operation, False):

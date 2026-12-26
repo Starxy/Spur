@@ -77,13 +77,15 @@ python -m spur.worker --accept-reports
 
 ## 从文件到任务
 
-路径前缀为 `/api/v1/projects/R17`，每次请求都带 `Authorization: Bearer <本机开发凭据>`。两种写入还要带 `Idempotency-Key`。发送前保存键、原问题和文件，收到响应后保存版本与任务号。
+路径前缀为 `/api/v1/projects/R17`，每次请求都带 `Authorization: Bearer <本机开发凭据>`。登记材料和受理核查还要带 `Idempotency-Key`。发送前保存键、原问题和文件，收到响应后保存版本与任务号。
 
 | 操作 | 传入 | 成功时记下 |
 | --- | --- | --- |
 | `POST /artifacts` | 每次一份 `multipart/form-data`，包含 `file`、`kind`、`source`。依照[固定顺序](../docs/examples/r17/README.md)分别提交 E1、P1、L1 | `201`，保存三个 `rev` 和各自的摘要 |
 | `POST /analyses` | 把[请求样例](../docs/examples/r17/api/create.json)中的三个别名替换成真实 `rev`，以 `application/json` 发送 | `202`，保存 `taskId` 和 `statusUrl` |
-| `GET /tasks/{id}` | 使用上一步的 `statusUrl` | `200`，核对原问题、三个输入、规则及任务状态 |
+| `GET /tasks` | 使用当前身份 | `200`，返回本人仍可读的最近 12 项任务 |
+| `GET /tasks/{id}` | 使用受理时的 `statusUrl` | `200`，核对原问题、三个输入、规则及任务状态 |
+| `POST /tasks/{id}/diagnosis` | 本人核对任务修订号、代次、日志版本和行范围，显式同意一次诊断 | `202` 表示已受理，在任务原地址查看诊断和验收进度 |
 | `GET /artifacts/{rev}/content` | 逐项使用任务中的版本 | `200`，核对下载字节和登记摘要 |
 
 同一操作响应丢失时，沿用原键和原内容。改变问题或材料后要单独表达新意图。重放先看现有权限。服务返回 `503` 时保留键，用 `requestId` 定位原因。请求和错误的完整样例见[验收记录](../docs/研发/M1-01验收.md#wire)。

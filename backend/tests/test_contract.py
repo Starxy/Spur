@@ -22,7 +22,9 @@ def test_a12_openapi_routes_and_all_examples(application):
         }
 
     assert operations(generated) == operations(SPEC)
-    assert len(operations(SPEC)) == 4
+    assert {op[2] for op in operations(SPEC)} == {
+        "registerArtifact", "readArtifact", "createAnalysis", "getTask", "recentTasks", "requestDiagnosis",
+    }
     assert SPEC["security"] == [{"bearerAuth": []}]
     samples = {
         "Artifact": "artifact", "CreateAnalysis": "create", "Accepted": "accepted",
