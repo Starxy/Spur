@@ -1,0 +1,102 @@
+"""Start the local synthetic R17 workbench with its own PostgreSQL 16 data."""
+
+import argparse
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+from contextlib import contextmanager
+from pathlib import Path
+
+import uvicorn
+from sqlalchemy import URL
+
+from run_tests import ROOT, verify_loopback
+from spur.workbench import create_workbench
+
+DIST = ROOT.parent / "frontend/dist"
+STOP = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local/share")) / "Spur" / "stop-r17"
+
+
+@contextmanager
+def local_database(env):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    script = Path(__file__).with_name("local_postgres.py").read_text(encoding="utf-8")
+    linux = ["wsl.exe", "-d", "Ubuntu", "--exec"] if os.name == "nt" else []
+    with subprocess.Popen(
+        [*linux, "python3", "-c", script, str(port)], env=env,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    ) as process:
+        try:
+            line = process.stdout.readline()
+            if not line:
+                raise SystemExit("Could not start the private PostgreSQL 16 cluster.")
+            user, password, directory = json.loads(line)
+            url = URL.create(
+                "postgresql+psycopg", username=user, password=password, host="127.0.0.1",
+                port=port, database="postgres",
+            )
+            verify_loopback(url, directory)
+            yield url.render_as_string(hide_password=False)
+        finally:
+            process.communicate(timeout=40)
+
+
+def stop_time():
+    return STOP.stat().st_mtime_ns if STOP.exists() else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--stop", action="store_true")
+    args = parser.parse_args()
+    if args.stop:
+        STOP.parent.mkdir(exist_ok=True, parents=True)
+        STOP.touch()
+        return
+    if not (DIST / "index.html").is_file():
+        raise SystemExit("Run npm run build in frontend/ first.")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", args.port))
+    os.environ["SPUR_ENV"] = "development"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("PG", "SPUR_"))}
+    started = stop_time()
+    with local_database(env) as url:
+        env.update(SPUR_ENV="development", SPUR_DATABASE_URL=url, PYTHONPATH=str(ROOT / "src"))
+        for action in [("alembic", "upgrade", "head"), ("spur.seed_dev", "--project", "R17")]:
+            subprocess.run([sys.executable, "-m", *action], cwd=ROOT, env=env, check=True, timeout=45)
+        app = create_workbench(url, args.port, DIST)
+        server = uvicorn.Server(uvicorn.Config(
+            app, host="127.0.0.1", port=args.port, access_log=False, proxy_headers=False,
+        ))
+        worker = subprocess.Popen(
+            [sys.executable, "-m", "spur.worker", "--accept-reports"],
+            cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+        )
+        finished = threading.Event()
+
+        def supervise():
+            while not finished.wait(0.5):
+                if stop_time() != started or worker.poll() is not None:
+                    server.should_exit = True
+                    return
+
+        try:
+            threading.Thread(target=supervise, daemon=True).start()
+            server.run()
+            if worker.poll() is not None:
+                raise SystemExit("The local report worker stopped unexpectedly.")
+        finally:
+            finished.set()
+            if worker.poll() is None:
+                worker.terminate()
+            worker.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    main()
