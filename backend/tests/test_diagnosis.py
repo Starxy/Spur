@@ -153,3 +153,26 @@ def test_id_match_is_exact_and_excess_or_duplicate_only_gets_no_findings():
     packet = build_packet(facts, "L1", raw, first=1, last=3)
     candidate = {"findings": [], "explanation": "有重复项，未确认原因。", "nextStep": "recheck_input"}
     assert validate_candidate(packet, json.dumps(candidate)) == candidate
+
+
+def test_ambiguous_skip_delimiter_is_not_definitive_evidence_for_either_id():
+    facts = check_coverage("E", b"id\nA\nA skipped: B\n", "P", b"id,score\n")
+    line = "A skipped: B skipped: missing"
+    packet = build_packet(facts, "L", line.encode(), first=1, last=1)
+    cite = {"line": 1, "rev": "L", "quote": line}
+    candidate = report("unknown") | {"findings": [
+        {"id": key, "status": "skip_recorded", "citation": cite} for key in facts["missing"]
+    ]}
+    with pytest.raises(ValueError, match="invalid_citation"):
+        validate_candidate(packet, json.dumps(candidate))
+    for item in candidate["findings"]:
+        item.update(status="not_explained", citation=None)
+    assert validate_candidate(packet, json.dumps(candidate)) == candidate
+
+
+def test_only_scan_bounds_may_leave_the_coverage_record():
+    facts = report("C1")
+    facts["scanned"]["private"] = {"nested": "NOT-A-SCAN-BOUND"}
+    packet = build_packet(facts, "L1", b"B started", first=1, last=1)
+    assert packet.coverage["scanned"] == {"startLine": 2, "endLine": 4}
+    assert "NOT-A-SCAN-BOUND" not in packet.content()

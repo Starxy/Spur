@@ -55,8 +55,9 @@ def build_packet(facts: dict, rev: str, raw: bytes, *, first: int, last: int) ->
         raise ValueError("invalid_log_range")
     missing = facts["missing"]
     coverage = {key: facts[key] for key in (
-        "expected", "predictions", "ruleRevision", "expectedCount", "coveredCount", "scanned",
+        "expected", "predictions", "ruleRevision", "expectedCount", "coveredCount",
     )}
+    coverage["scanned"] = {key: facts["scanned"][key] for key in ("startLine", "endLine")}
     coverage.update(
         missing=missing[:MISSING_LIMIT], missingTotal=len(missing),
         missingOmitted=max(0, len(missing) - MISSING_LIMIT),
@@ -136,11 +137,15 @@ def validate_candidate(packet: TaskPacket, content: str) -> dict:
     expected = packet.coverage["missing"]
     if len(ids) != len(expected) or set(ids) != set(expected):
         raise ValueError("finding_ids")
-    lines = {entry["line"]: entry["quote"] for entry in packet.log["lines"]}
+    # IDs may themselves contain the separator. Ambiguous lines do not settle any ID.
+    skips = {}
+    for entry in packet.log["lines"]:
+        quote = entry["quote"]
+        parts = quote.split(" skipped: ")
+        if len(parts) == 2 and parts[1].strip() and quote.count(" skipped:") == 1:
+            skips.setdefault(parts[0], {})[entry["line"]] = quote
     for item in diagnosis.findings:
-        # Only the explicit R17 skip syntax is mechanically recognizable.
-        prefix = f"{item.id} skipped: "
-        matches = {n: q for n, q in lines.items() if q.startswith(prefix) and q[len(prefix):].strip()}
+        matches = skips.get(item.id, {})
         cite = item.citation
         if item.status == "not_explained":
             if cite is not None or matches:
