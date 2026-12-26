@@ -1,0 +1,55 @@
+# Spur 本地受理服务
+
+[M1-01 开工单](../docs/研发/M1-01开工单.md) · [四个接口](../docs/contracts/m1-01.openapi.yaml) · [R17 样例](../docs/examples/r17/README.md) · [验收记录](../docs/研发/M1-01验收.md)
+
+学生登记清单、预测结果和日志，提交一个核查问题。服务保存原始字节、问题和版本，返回可重复查询的任务地址。当前任务停在 `Ready`，不会领取任务、执行日志内容、发起模型请求或提交计算作业。
+
+<a id="test"></a>
+
+## 复验 M1-01
+
+所有命令都在 `backend/` 运行。使用已有的 Python 3.12 环境，运行依赖和测试依赖分别见 [pyproject.toml](pyproject.toml) 的 `dependencies` 和 `dev`，版本见 [uv.lock](uv.lock)。以下示例中的 `python` 指这个解释器。运行测试无需设置开发令牌或准备开发库。
+
+```powershell
+python scripts/run_tests.py -q --strict-config --strict-markers -W error
+```
+
+[运行脚本](scripts/run_tests.py)调用已有的 `pg_virtualenv` 和 PostgreSQL 16。Windows 使用 WSL 的 Ubuntu 发行版，Linux 直接以普通用户运行。需要 Linux 环境中已有 Python 3、`psql` 和相应的 PostgreSQL 工具，且可经本机回环端口访问。脚本不安装依赖。它选择临时端口，核实数据目录，将短期连接信息交给 pytest，退出时关闭临时实例。可加 `-k a04` 单独验证双进程争用。
+
+已经在隔离环境里提供 `SPUR_TEST_DATABASE_URL` 时，可直接运行 `python -m pytest -q`。只接受 `postgresql+psycopg`、回环主机、显式非 5432 端口和无查询参数的连接。连接须指向 `pg_virtualenv -t` 创建的 PostgreSQL 16，并允许新建测试库。测试只在本轮新建的随机库上迁移和清理。缺少连接、与开发库相同或不能确认隔离时停止。详见[测试库保护](tests/database.py)。
+
+<a id="start"></a>
+
+## 启动可跨进程保留数据的本地服务
+
+另备专用 PostgreSQL 16 开发库。通过本机环境提供 `SPUR_DATABASE_URL`，驱动名使用 `postgresql+psycopg`。不要使用真实研究库。以下 PowerShell 示例在当前会话生成随机开发凭据，保留这个会话以便重启或发起请求。
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path -LiteralPath .\src).Path
+$env:SPUR_ENV = 'development'
+$env:SPUR_DEV_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+python -m alembic upgrade head
+python -m spur.seed_dev --project R17
+python -m uvicorn spur.main:app --host 127.0.0.1 --port 8000 --no-access-log --no-proxy-headers
+```
+
+- 迁移只建结构。用 `python -m alembic upgrade head --sql` 可离线预览 SQL。种子命令只创建合成 R17 和主责学生。再次运行不会修改已有项目或恢复成员权限。库内有普通课题时，命令拒绝写入。
+- 服务仅供本机开发。凭据只映射合成 R17 的预置学生。非开发环境、无凭据、数据库不可用或迁移版本不符时，应用不会启动。不要把令牌或连接串写入仓库、样例或日志。
+- 重启只需最后一条命令。恢复使用原来的开发库，先查回执中的地址。自动测试产生的任务随临时实例清理。
+
+<a id="requests"></a>
+
+## 从文件到任务
+
+路径前缀为 `/api/v1/projects/R17`，每次请求都带 `Authorization: Bearer <本机开发凭据>`。两种写入还要带 `Idempotency-Key`。发送前保存键、原问题和文件，收到响应后保存版本与任务号。
+
+| 操作 | 传入 | 成功时记下 |
+| --- | --- | --- |
+| `POST /artifacts` | 每次一份 `multipart/form-data`，包含 `file`、`kind`、`source`。依照[固定顺序](../docs/examples/r17/README.md)分别提交 E1、P1、L1 | `201`，保存三个 `rev` 和各自的摘要 |
+| `POST /analyses` | 把[请求样例](../docs/examples/r17/api/create.json)中的三个别名替换成真实 `rev`，以 `application/json` 发送 | `202`，保存 `taskId` 和 `statusUrl` |
+| `GET /tasks/{id}` | 使用上一步的 `statusUrl` | `200`，核对原问题、三个输入、规则及任务状态 |
+| `GET /artifacts/{rev}/content` | 逐项使用任务中的版本 | `200`，核对下载字节和登记摘要 |
+
+同一操作响应丢失时，沿用原键和原内容。改变问题或材料后要单独表达新意图。重放先看现有权限。服务返回 `503` 时保留键，用 `requestId` 定位原因。请求和错误的完整样例见[验收记录](../docs/研发/M1-01验收.md#wire)。
+
+单文件最多 1 MiB，上传正文最多 2 MiB，分析正文最多 32 KiB。只接受非空、无 NUL 的 UTF-8 文本。每个进程最多同时缓冲八个写请求，剩余请求在占用数据库连接之前等候。文件名不参与寻址或去重，BOM 与换行按字节保留。

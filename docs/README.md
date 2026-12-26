@@ -2,7 +2,7 @@
 
 [项目首页](../README.md) · [讨论记录](讨论记录/README.md) · [开发前走查](开发前走查.md) · [参考资料](../references/README.md)
 
-**2026 年 12 月 26 日开发前设计。** 现在可以从 M1-01 开始。以下是设计规格、静态样例和验收要求，产品和真实研究尚未运行。
+**当前实现到 M1-01。** [本地服务](../backend/README.md)已用合成材料跑通登记、受理、重试与查回。[验收记录](研发/M1-01验收.md)列出实际响应和 45 项测试。后续流程仍是设计规格，尚未接入真实课题或执行端。
 
 ## 按要做的事选入口
 
@@ -13,7 +13,7 @@
 | 看自主研究会推进到哪一步 | [一次确认后接续九项工作](科研需求与工作流程.md#autonomous) | [逐步验收](examples/r17/README.md#handoff) · [没有下一项任务时](课题负责人智能体.md#continue) |
 | 确认调研、编程与数据整理能否交给它 | [跨角色交接](功能规格与人机分工.md#handoffs) | [真实研究工具验收](研发/试用与故障演练.md#research-tools) |
 | 评审架构 | [各模块的写入责任](系统架构与技术选型.md#modules) | [执行与提案](研发/执行与提案.md) · [并发、权限与恢复](研发/数据与并发.md) |
-| 今天开工 | [M1-01 开工单](研发/M1-01开工单.md) | [OpenAPI](contracts/m1-01.openapi.yaml) · [样例包](examples/r17/README.md) · [合并前检查](研发/M1-01开工单.md#checks) |
+| 运行或复验首单 | [本地启动与测试](../backend/README.md) · [M1-01 开工单](研发/M1-01开工单.md) | [OpenAPI](contracts/m1-01.openapi.yaml) · [样例包](examples/r17/README.md) · [验收结果](研发/M1-01验收.md#checks) |
 | 准备组内试用 | [真实委托与交接](研发/试用与故障演练.md#pilot) | [后续十张实施单](研发/试用与故障演练.md#tickets) · [故障演练](研发/试用与故障演练.md#drills) |
 
 **查约定时**　开发顺序看工作单，HTTP 字段和响应看对应阶段的 OpenAPI，角色交付形状看 [诊断](contracts/diagnosis.v1.schema.json) 和 [研究提案](contracts/proposal.v1.schema.json) 两份 Schema。权限、证据、状态及业务检查不能只靠格式判断。讨论记录和旧稿用于追溯。
