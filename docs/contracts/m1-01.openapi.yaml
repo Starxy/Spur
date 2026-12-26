@@ -262,17 +262,85 @@ components:
         state: { type: string }
         waitingFor: { type: array, maxItems: 1, items: { type: string } }
         report: { type: 'null' }
+        coverage: { $ref: '#/components/schemas/Coverage' }
+        inputError:
+          type: object
+          additionalProperties: false
+          required: [slot, rev, line, code]
+          properties:
+            slot: { enum: [expected, predictions] }
+            rev: { $ref: '#/components/schemas/Id' }
+            line: { type: integer, minimum: 1 }
+            code: { enum: [invalid_header, empty_expected, invalid_row, invalid_id, duplicate_id] }
+            firstLine: { type: integer, minimum: 2 }
+      if: { required: [inputError] }
+      then: { properties: { state: { const: Closed } } }
       oneOf:
-        - properties:
+        - required: [inputError]
+          not: { required: [coverage] }
+          properties:
+            state: { const: Closed }
+            generation: { minimum: 1 }
+            waitingFor: { maxItems: 0 }
+        - not: { required: [coverage] }
+          properties:
             state: { const: Ready }
             waitingFor: { maxItems: 0 }
-        - properties:
+        - not: { required: [coverage] }
+          properties:
             state: { const: Active }
             generation: { minimum: 1 }
             waitingFor: { maxItems: 0 }
-        - properties:
+        - not: { required: [coverage] }
+          properties:
             state: { enum: [Blocked, Waiting] }
             waitingFor: { minItems: 1, items: { enum: [authorization, artifact_integrity] } }
+        - required: [coverage]
+          properties:
+            state: { const: Waiting }
+            generation: { minimum: 1 }
+            waitingFor: { minItems: 1, items: { enum: [diagnosis, acceptance] } }
+    Coverage:
+      type: object
+      additionalProperties: false
+      required: [ruleRevision, expected, predictions, expectedCount, coveredCount, missing, duplicates, extra, passed, scanned, missingEvidence]
+      properties:
+        ruleRevision: { const: coverage/v1 }
+        expected: { $ref: '#/components/schemas/Id' }
+        predictions: { $ref: '#/components/schemas/Id' }
+        expectedCount: { type: integer, minimum: 1 }
+        coveredCount: { type: integer, minimum: 0 }
+        missing: { type: array, items: { type: string, minLength: 1, maxLength: 2000 } }
+        duplicates: { type: array, items: { $ref: '#/components/schemas/Occurrence' } }
+        extra: { type: array, items: { $ref: '#/components/schemas/Occurrence' } }
+        passed: { type: boolean }
+        scanned:
+          type: object
+          description: 预测文件实际扫描的物理数据行。仅有表头时两端均为空。
+          additionalProperties: false
+          required: [startLine, endLine]
+          oneOf:
+            - properties: { startLine: { const: 2 }, endLine: { type: integer, minimum: 2 } }
+            - properties: { startLine: { type: 'null' }, endLine: { type: 'null' } }
+          properties:
+            startLine: { type: [integer, 'null'] }
+            endLine: { type: [integer, 'null'] }
+        missingEvidence:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, expectedLine]
+            properties:
+              id: { type: string, minLength: 1, maxLength: 2000 }
+              expectedLine: { type: integer, minimum: 2 }
+    Occurrence:
+      type: object
+      additionalProperties: false
+      required: [id, lines]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 2000 }
+        lines: { type: array, minItems: 1, items: { type: integer, minimum: 2 } }
     Error:
       type: object
       additionalProperties: false

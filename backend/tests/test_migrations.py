@@ -9,24 +9,14 @@ from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
 from .database import ROOT, fresh_database, migrate
+from .service import command
+from .support import assert_one_task, submit, upload_inputs
 
 TABLES = {
     "project", "project_member", "artifact_revision", "artifact_grant",
     "task", "task_input", "request_receipt", "outbox_event", "alembic_version",
     "attempt", "event_consumption", "coverage_result",
 }
-from .support import assert_one_task, submit, upload_inputs
-
-
-def command(db, *args, environment="development"):
-    env = {**os.environ, "SPUR_DATABASE_URL": db.url.render_as_string(hide_password=False)}
-    env.pop("SPUR_DEV_TOKEN", None)
-    env.pop("SPUR_TEST_DATABASE_URL", None)
-    env["SPUR_ENV"] = environment
-    return subprocess.run(
-        [sys.executable, "-m", *args], cwd=ROOT, env=env, timeout=20,
-        capture_output=True, encoding="utf-8", errors="replace",
-    )
 
 
 def test_a12_empty_database_round_trip_and_repeatable_local_seed():

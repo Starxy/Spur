@@ -99,7 +99,7 @@ def get_task(
     task = session.execute(
         text("""
             SELECT id, revision, kind, question, rule_revision, state, requested_by,
-                   generation, waiting_for FROM task
+                   generation, waiting_for, input_error FROM task
             WHERE project_id=:project AND id=:task FOR SHARE
         """),
         params,
@@ -111,6 +111,9 @@ def get_task(
         params,
     ).all())
     ArtifactStore(session, member).authorized(inputs, analyze=for_analysis)
+    coverage = session.scalar(text("""
+        SELECT facts FROM coverage_result WHERE project_id=:project AND task_id=:task
+    """), params)
     return {
         "taskId": task.id,
         "revision": task.revision,
@@ -121,5 +124,7 @@ def get_task(
         "state": task.state,
         **({"generation": task.generation} if task.revision > 1 else {}),
         "waitingFor": [task.waiting_for] if task.waiting_for else [],
+        **({"coverage": coverage} if coverage else {}),
+        **({"inputError": task.input_error} if task.input_error else {}),
         "report": None,
     }

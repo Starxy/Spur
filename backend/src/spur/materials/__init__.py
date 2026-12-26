@@ -88,6 +88,10 @@ class ArtifactStore:
         _, rights = self._load(inputs.values(), inputs, analyze)
         return rights
 
+    def coverage_inputs(self, inputs: dict[str, str]) -> tuple[bytes, bytes]:
+        originals, _ = self._load(inputs.values(), inputs, analyze=True)
+        return originals[inputs["expected"]].payload, originals[inputs["predictions"]].payload
+
     def _load(
         self, refs: Collection[str], slots: dict[str, str] | None = None, analyze: bool = False
     ) -> tuple[dict, dict]:
