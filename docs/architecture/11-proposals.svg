@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 11　负责人怎样查成员、交提案，谁把计划变成任务</title>
+  <desc id="desc">Spur 派出一次规划工作。执行端可以按需查询多次，但本次只有一种正式收件方式。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text13">11 工具提案</text>
+  <polyline id="edge14" points="1191.00,70.00 1283.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">负责人怎样查成员、交提案，谁把计划变成任务</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">Spur 派出一次规划工作。执行端可以按需查询多次，但本次只有一种正式收件方式。</text>
+  <rect x="44" y="211" width="1352" height="80" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="dispatch11" />
+  <text x="720.0" y="259.64" fill="#FFFFFF" font-size="24" font-weight="700" text-anchor="middle" id="text19">Spur    /    TaskExecutor 派出 L01，附问题、可见材料、候选、权限、预算和停止条件</text>
+  <polygon points="254.00,330.00 247.86,317.20 260.14,317.20" fill="#597384" />
+  <polyline id="edge20" points="254.00,291.00 254.00,319.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="330" width="420" height="104" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="cd11" />
+  <text x="254.0" y="375.25" fill="#215887" font-size="25" font-weight="700" text-anchor="middle" id="text21">Codex App Server</text>
+  <text x="254.0" y="404.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text22">按需查询 Spur MCP</text>
+  <rect x="44" y="473" width="420" height="107" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="cd11back" />
+  <text x="254.0" y="519.42" fill="#122F43" font-size="22" font-weight="700" text-anchor="middle" id="text23">turn/start.outputSchema</text>
+  <text x="254.0" y="548.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text24">约束本轮最终答复</text>
+  <polygon points="254.00,473.00 247.86,460.20 260.14,460.20" fill="#597384" />
+  <polyline id="edge25" points="254.00,434.00 254.00,462.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="254.00,621.00 247.86,608.20 260.14,608.20" fill="#597384" />
+  <polyline id="edge26" points="254.00,580.00 254.00,610.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,330.00 713.86,317.20 726.14,317.20" fill="#597384" />
+  <polyline id="edge27" points="720.00,291.00 720.00,319.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="510" y="330" width="420" height="104" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="ag11" />
+  <text x="720.0" y="375.25" fill="#006958" font-size="25" font-weight="700" text-anchor="middle" id="text28">agy ACP</text>
+  <text x="720.0" y="404.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text29">会话连接 Spur MCP</text>
+  <rect x="510" y="473" width="420" height="107" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="ag11back" />
+  <text x="720.0" y="519.42" fill="#122F43" font-size="22" font-weight="700" text-anchor="middle" id="text30">submit_proposal</text>
+  <text x="720.0" y="548.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text31">暂存提案，核对本轮停止原因</text>
+  <polygon points="720.00,473.00 713.86,460.20 726.14,460.20" fill="#597384" />
+  <polyline id="edge32" points="720.00,434.00 720.00,462.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,621.00 713.86,608.20 726.14,608.20" fill="#597384" />
+  <polyline id="edge33" points="720.00,580.00 720.00,610.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1186.00,330.00 1179.86,317.20 1192.14,317.20" fill="#597384" />
+  <polyline id="edge34" points="1186.00,291.00 1186.00,319.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="330" width="420" height="104" rx="12" fill="#F1EDF9" stroke="#B8A9D4" stroke-width="2" id="hs11" />
+  <text x="1186.0" y="375.25" fill="#604B8A" font-size="25" font-weight="700" text-anchor="middle" id="text35">自研 Harness</text>
+  <text x="1186.0" y="404.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text36">函数调用或 MCP</text>
+  <rect x="976" y="473" width="420" height="107" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="hs11back" />
+  <text x="1186.0" y="519.42" fill="#122F43" font-size="22" font-weight="700" text-anchor="middle" id="text37">原生结构化答复或提交函数</text>
+  <text x="1186.0" y="548.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text38">自行控制推理和工具循环</text>
+  <polygon points="1186.00,473.00 1179.86,460.20 1192.14,460.20" fill="#597384" />
+  <polyline id="edge39" points="1186.00,434.00 1186.00,462.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1186.00,621.00 1179.86,608.20 1192.14,608.20" fill="#597384" />
+  <polyline id="edge40" points="1186.00,580.00 1186.00,610.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="621" width="1352" height="102" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="gate11" />
+  <text x="720.0" y="665.0" fill="#FFFFFF" font-size="25" font-weight="700" text-anchor="middle" id="text41">统一收件    /    ResearchProposal</text>
+  <text x="720.0" y="695.56" fill="#E6F1F6" font-size="21" font-weight="400" text-anchor="middle" id="text42">核验来源与唯一交付，检查任务代次、计划版本、证据、依赖、权限和额度</text>
+  <polygon points="254.00,762.00 247.86,749.20 260.14,749.20" fill="#597384" />
+  <polyline id="edge43" points="254.00,723.00 254.00,751.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="762" width="420" height="129" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="outcome44" />
+  <text x="254.0" y="806.01" fill="#006958" font-size="24" font-weight="700" text-anchor="middle" id="text44">可以应用</text>
+  <text x="254.0" y="835.14" fill="#29465B" font-size="19.5" font-weight="400" text-anchor="middle" id="text45">保存计划、任务和事件</text>
+  <text x="254.0" y="862.64" fill="#29465B" font-size="19.5" font-weight="400" text-anchor="middle" id="text46">调度器逐项复查后派发</text>
+  <polygon points="720.00,762.00 713.86,749.20 726.14,749.20" fill="#597384" />
+  <polyline id="edge47" points="720.00,723.00 720.00,751.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="510" y="762" width="420" height="129" rx="12" fill="#F1EDF9" stroke="#B8A9D4" stroke-width="2" id="outcome510" />
+  <text x="720.0" y="806.01" fill="#604B8A" font-size="24" font-weight="700" text-anchor="middle" id="text48">需要人决定</text>
+  <text x="720.0" y="835.14" fill="#29465B" font-size="19.5" font-weight="400" text-anchor="middle" id="text49">保留依据、选择与成本</text>
+  <text x="720.0" y="862.64" fill="#29465B" font-size="19.5" font-weight="400" text-anchor="middle" id="text50">等有权人确认再继续</text>
+  <polygon points="1186.00,762.00 1179.86,749.20 1192.14,749.20" fill="#597384" />
+  <polyline id="edge51" points="1186.00,723.00 1186.00,751.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="762" width="420" height="129" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="outcome976" />
+  <text x="1186.0" y="806.01" fill="#945016" font-size="24" font-weight="700" text-anchor="middle" id="text52">过期、无效或效果不明</text>
+  <text x="1186.0" y="835.14" fill="#29465B" font-size="19.5" font-weight="400" text-anchor="middle" id="text53">记录原因，重新核实</text>
+  <text x="1186.0" y="862.64" fill="#29465B" font-size="19.5" font-weight="400" text-anchor="middle" id="text54">禁止从进度文字直接派工</text>
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c55" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c56" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text57">查工具清单和查课题成员是两件事。查询不预订资源，提案收据也不代表计划已经生效。</text>
+</svg>

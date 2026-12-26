@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 12　M1-01    第一次受理怎样保证可查回</title>
+  <desc id="desc">学生交三份小文件和一个问题。服务重启、回执丢失或重复提交，都应找到当时的同一份工作。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text14">12 首次受理</text>
+  <polyline id="edge15" points="1295.00,70.00 1387.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">M1-01    第一次受理怎样保证可查回</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">学生交三份小文件和一个问题。服务重启、回执丢失或重复提交，都应找到当时的同一份工作。</text>
+  <rect x="44" y="210" width="420" height="94" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="person12" />
+  <text x="254.0" y="250.14" fill="#215887" font-size="24" font-weight="700" text-anchor="middle" id="text19">学生或测试客户端</text>
+  <text x="254.0" y="279.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text20">同一意图保留同一请求键</text>
+  <polyline id="edge21" points="254.00,304.00 254.00,841.00" fill="none" stroke="#94B7D6" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="510" y="210" width="420" height="94" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="api12" />
+  <text x="720.0" y="250.14" fill="#006958" font-size="24" font-weight="700" text-anchor="middle" id="text22">Spur API</text>
+  <text x="720.0" y="279.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text23">身份、用途和请求校验</text>
+  <polyline id="edge24" points="720.00,304.00 720.00,841.00" fill="none" stroke="#82BBAB" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="976" y="210" width="420" height="94" rx="12" fill="#F1EDF9" stroke="#B8A9D4" stroke-width="2" id="db12" />
+  <text x="1186.0" y="250.14" fill="#604B8A" font-size="24" font-weight="700" text-anchor="middle" id="text25">PostgreSQL</text>
+  <text x="1186.0" y="279.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text26">项目范围、唯一键与事务</text>
+  <polyline id="edge27" points="1186.00,304.00 1186.00,841.00" fill="none" stroke="#B8A9D4" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <text x="487.0" y="351.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text28">1   依次登记 E1、P1、L1</text>
+  <polygon points="720.00,366.00 707.20,372.14 707.20,359.86" fill="#215887" />
+  <polyline id="edge29" points="254.00,366.00 709.20,366.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="320" width="420" height="52" rx="8" fill="#F2F6F8" stroke="none" stroke-width="0" id="c30" />
+  <text x="1186" y="353.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text31">每份原件、授权与上传回执一同提交</text>
+  <text x="487.0" y="415.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text32">2   返回版本号与内容摘要</text>
+  <polygon points="254.00,430.00 266.80,423.86 266.80,436.14" fill="#215887" />
+  <polyline id="edge33" points="720.00,430.00 264.80,430.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="976" y="384" width="420" height="52" rx="8" fill="#E1F3EC" stroke="none" stroke-width="0" id="c34" />
+  <text x="1186" y="417.2" fill="#006958" font-size="20" font-weight="400" text-anchor="middle" id="text35">按版本可读回原始字节</text>
+  <text x="487.0" y="479.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text36">3   提交问题、三个版本和请求键</text>
+  <polygon points="720.00,494.00 707.20,500.14 707.20,487.86" fill="#215887" />
+  <polyline id="edge37" points="254.00,494.00 709.20,494.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="448" width="420" height="52" rx="8" fill="#F2F6F8" stroke="none" stroke-width="0" id="c38" />
+  <text x="1186" y="481.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text39">尚无模型请求、尝试或作业</text>
+  <text x="953.0" y="543.56" fill="#006958" font-size="21" font-weight="700" text-anchor="middle" id="text40">4   同一事务写回执、任务、输入和事件</text>
+  <polygon points="1186.00,558.00 1173.20,564.14 1173.20,551.86" fill="#006958" />
+  <polyline id="edge41" points="720.00,558.00 1175.20,558.00" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="512" width="420" height="52" rx="8" fill="#FFF2DF" stroke="none" stroke-width="0" id="c42" />
+  <text x="254" y="545.2" fill="#945016" font-size="20" font-weight="400" text-anchor="middle" id="text43">同键异参返回 409，不能新增任务</text>
+  <text x="953.0" y="607.56" fill="#006958" font-size="21" font-weight="700" text-anchor="middle" id="text44">5   提交成功或整笔回滚</text>
+  <polygon points="720.00,622.00 732.80,615.86 732.80,628.14" fill="#006958" />
+  <polyline id="edge45" points="1186.00,622.00 730.80,622.00" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="44" y="576" width="420" height="52" rx="8" fill="#F2F6F8" stroke="none" stroke-width="0" id="c46" />
+  <text x="254" y="609.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text47">回滚后原键可以重试</text>
+  <text x="487.0" y="671.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text48">6   返回 202、任务号和查询地址</text>
+  <polygon points="254.00,686.00 266.80,679.86 266.80,692.14" fill="#215887" />
+  <polyline id="edge49" points="720.00,686.00 264.80,686.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="976" y="640" width="420" height="52" rx="8" fill="#E1F3EC" stroke="none" stroke-width="0" id="c50" />
+  <text x="1186" y="673.2" fill="#006958" font-size="20" font-weight="400" text-anchor="middle" id="text51">回执丢失后仍按原键找回</text>
+  <text x="487.0" y="735.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text52">7   服务重启后打开查询地址</text>
+  <polygon points="720.00,750.00 707.20,756.14 707.20,743.86" fill="#215887" />
+  <polyline id="edge53" points="254.00,750.00 709.20,750.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="704" width="420" height="52" rx="8" fill="#F2F6F8" stroke="none" stroke-width="0" id="c54" />
+  <text x="1186" y="737.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text55">重查当前权限，读取固定版本</text>
+  <text x="487.0" y="799.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text56">8   返回 Ready 与三项输入引用</text>
+  <polygon points="254.00,814.00 266.80,807.86 266.80,820.14" fill="#215887" />
+  <polyline id="edge57" points="720.00,814.00 264.80,814.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="976" y="768" width="420" height="52" rx="8" fill="#F2F6F8" stroke="none" stroke-width="0" id="c58" />
+  <text x="1186" y="801.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text59">只读查询不派发、不产生新事件</text>
+  <rect x="44" y="849" width="1352" height="49" rx="12" fill="#F2F6F8" stroke="#C6D4DA" stroke-width="2" id="end12" />
+  <text x="720.0" y="881.06" fill="#122F43" font-size="21" font-weight="700" text-anchor="middle" id="text60">验收基准    /    三份原件、一个任务、三个具名输入、一条 TaskReady，其他执行动作均为零</text>
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c61" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c62" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text63">第一单只负责接住工作。下一单才领取并核对覆盖，异常解释必须由获准的真实执行端交回。</text>
+</svg>

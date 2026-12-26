@@ -1,0 +1,56 @@
+{
+  "kind": "plan",
+  "projectId": "R17",
+  "taskId": "L01",
+  "actor": "lead-17",
+  "roleRevision": 3,
+  "orderRevision": "O1/r1",
+  "basePlan": null,
+  "reason": "OrderConfirmed",
+  "goal": "判断 B 相对 A 的优势在未见供体上是否仍成立",
+  "available": {
+    "E1": "预期清单",
+    "P1": "B 的现有导出",
+    "L1": "P1 对应的运行日志",
+    "I1": "已有运行索引",
+    "S1": "训练与评价划分说明"
+  },
+  "candidates": [
+    {
+      "id": "data-17",
+      "can": [
+        "check_scope",
+        "check_coverage"
+      ]
+    },
+    {
+      "id": "exp-17",
+      "can": [
+        "inspect_runs"
+      ]
+    },
+    {
+      "id": "stats-17",
+      "can": [
+        "compare_groups"
+      ]
+    },
+    {
+      "id": "review-17",
+      "can": [
+        "independent_review"
+      ]
+    }
+  ],
+  "limits": {
+    "thisTurn": "只读材料并提案",
+    "remainingComputeRuns": 1,
+    "computeCondition": "确认无可复用结果，且符合已批准的运行条件"
+  },
+  "allowedDecisions": [
+    "propose",
+    "wait",
+    "ask",
+    "finish"
+  ]
+}

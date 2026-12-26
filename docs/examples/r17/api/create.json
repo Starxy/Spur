@@ -1,0 +1,9 @@
+{
+  "kind": "coverage_diagnosis",
+  "question": "方法 B 的预测结果齐了吗？有缺项先查哪里？",
+  "inputs": {
+    "expected": "E1",
+    "predictions": "P1",
+    "log": "L1"
+  }
+}

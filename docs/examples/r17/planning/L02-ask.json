@@ -1,0 +1,21 @@
+{
+  "action": "ask",
+  "basePlan": "V6",
+  "evidence": [
+    "U1",
+    "U2"
+  ],
+  "why": "只有 D01 的误差改善，当前范围不能支持稳定优势。",
+  "question": "是否另行授权查 D01 的结果来源？",
+  "options": [
+    {
+      "choice": "只做一次来源核对",
+      "cost": "占用一次只读调查，新增计算为零"
+    },
+    {
+      "choice": "以现有证据结束",
+      "cost": "不再调查，保留解释缺口"
+    }
+  ],
+  "deciderRole": "project_owner"
+}

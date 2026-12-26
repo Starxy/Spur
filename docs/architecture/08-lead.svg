@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 08　谁在任务结束后唤醒课题负责人</title>
+  <desc id="desc">R17  ·  负责人按次提出方案。Spur 保存任务和证据，通过同一个 TaskExecutor 分别调用负责人和专业角色。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text10">08 再次规划</text>
+  <polyline id="edge11" points="879.00,70.00 971.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">谁在任务结束后唤醒课题负责人</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">R17  ·  负责人按次提出方案。Spur 保存任务和证据，通过同一个 TaskExecutor 分别调用负责人和专业角色。</text>
+  <rect x="44" y="210" width="420" height="94" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="lead" />
+  <text x="254.0" y="250.25" fill="#006958" font-size="25" font-weight="700" text-anchor="middle" id="text19">课题负责人智能体</text>
+  <text x="254.0" y="279.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text20">读目标、选分工、提建议</text>
+  <polyline id="edge21" points="254.00,304.00 254.00,831.00" fill="none" stroke="#82BBAB" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="510" y="210" width="420" height="94" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="core" />
+  <text x="720.0" y="250.25" fill="#FFFFFF" font-size="25" font-weight="700" text-anchor="middle" id="text22">Spur 后台</text>
+  <text x="720.0" y="279.95" fill="#E6F1F6" font-size="20" font-weight="400" text-anchor="middle" id="text23">核准计划、派发、验收、接续</text>
+  <polyline id="edge24" points="720.00,304.00 720.00,831.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="976" y="210" width="420" height="94" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="roles" />
+  <text x="1186.0" y="250.25" fill="#215887" font-size="25" font-weight="700" text-anchor="middle" id="text25">专业智能体</text>
+  <text x="1186.0" y="279.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text26">查材料、分析、交回证据</text>
+  <polyline id="edge27" points="1186.00,304.00 1186.00,831.00" fill="none" stroke="#94B7D6" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <text x="487.0" y="355.56" fill="#006958" font-size="21" font-weight="700" text-anchor="middle" id="text28">1   发起规划 L01，附目标与候选成员</text>
+  <polygon points="254.00,370.00 266.80,363.86 266.80,376.14" fill="#006958" />
+  <polyline id="edge29" points="720.00,370.00 264.80,370.00" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="325" width="420" height="52" rx="8" fill="#F2F6F8" stroke="none" stroke-width="0" id="c30" />
+  <text x="1186" y="358.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text31">有权成员确认委托，此时还没有计划</text>
+  <text x="487.0" y="420.56" fill="#006958" font-size="21" font-weight="700" text-anchor="middle" id="text32">2   建议同时核对范围和已有结果</text>
+  <polygon points="720.00,435.00 707.20,441.14 707.20,428.86" fill="#006958" />
+  <polyline id="edge33" points="254.00,435.00 709.20,435.00" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="976" y="390" width="420" height="52" rx="8" fill="#F2F6F8" stroke="none" stroke-width="0" id="c34" />
+  <text x="1186" y="423.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text35">平台查权限、预算和依赖，发布 V1</text>
+  <text x="953.0" y="485.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text36">3   分别派发数据核查和结果盘点</text>
+  <polygon points="1186.00,500.00 1173.20,506.14 1173.20,493.86" fill="#215887" />
+  <polyline id="edge37" points="720.00,500.00 1175.20,500.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="455" width="420" height="52" rx="8" fill="#E1F3EC" stroke="none" stroke-width="0" id="c38" />
+  <text x="254" y="488.2" fill="#006958" font-size="20" font-weight="400" text-anchor="middle" id="text39">等待期间无需保持负责人会话</text>
+  <text x="953.0" y="550.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text40">4   交回带来源的报告，等待验收</text>
+  <polygon points="720.00,565.00 732.80,558.86 732.80,571.14" fill="#215887" />
+  <polyline id="edge41" points="1186.00,565.00 730.80,565.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="44" y="520" width="420" height="52" rx="8" fill="#FFF2DF" stroke="none" stroke-width="0" id="c42" />
+  <text x="254" y="553.2" fill="#945016" font-size="20" font-weight="400" text-anchor="middle" id="text43">报告验收通过，缺 D04 仍阻止比较</text>
+  <text x="953.0" y="615.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text44">5   V6 条件满足，安排分析与复核</text>
+  <polygon points="1186.00,630.00 1173.20,636.14 1173.20,623.86" fill="#215887" />
+  <polyline id="edge45" points="720.00,630.00 1175.20,630.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="585" width="420" height="52" rx="8" fill="#F2F6F8" stroke="none" stroke-width="0" id="c46" />
+  <text x="254" y="618.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text47">已有安排由程序推进，无需再次规划</text>
+  <text x="953.0" y="680.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text48">6   分析与复核结果均已交回</text>
+  <polygon points="720.00,695.00 732.80,688.86 732.80,701.14" fill="#215887" />
+  <polyline id="edge49" points="1186.00,695.00 730.80,695.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="44" y="650" width="420" height="52" rx="8" fill="#FFF2DF" stroke="none" stroke-width="0" id="c50" />
+  <text x="254" y="683.2" fill="#945016" font-size="20" font-weight="400" text-anchor="middle" id="text51">只有 D01 改善，现有计划未解释</text>
+  <text x="487.0" y="745.56" fill="#006958" font-size="21" font-weight="700" text-anchor="middle" id="text52">7   发起 L02，附新证据与最新限制</text>
+  <polygon points="254.00,760.00 266.80,753.86 266.80,766.14" fill="#006958" />
+  <polyline id="edge53" points="720.00,760.00 264.80,760.00" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="715" width="420" height="52" rx="8" fill="#F2F6F8" stroke="none" stroke-width="0" id="c54" />
+  <text x="1186" y="748.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text55">后台合并重复请求，重读当前计划</text>
+  <text x="487.0" y="810.56" fill="#006958" font-size="21" font-weight="700" text-anchor="middle" id="text56">8   建议收窄结论，请导师决定投入</text>
+  <polygon points="720.00,825.00 707.20,831.14 707.20,818.86" fill="#006958" />
+  <polyline id="edge57" points="254.00,825.00 709.20,825.00" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="976" y="780" width="420" height="52" rx="8" fill="#FFF2DF" stroke="none" stroke-width="0" id="c58" />
+  <text x="1186" y="813.2" fill="#945016" font-size="20" font-weight="400" text-anchor="middle" id="text59">超出授权的工作保留建议，等待决定</text>
+  <rect x="44" y="851" width="1352" height="49" rx="12" fill="#F2F6F8" stroke="#C6D4DA" stroke-width="2" id="resume" />
+  <text x="720.0" y="883.06" fill="#122F43" font-size="21" font-weight="700" text-anchor="middle" id="text60">再次规划可以换执行端。能接着做，靠的是委托、计划版本、证据和决定记录。</text>
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c61" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c62" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text63">任务交付后先查计划。下一步已定就继续，出现新问题才请负责人判断，超出授权则交给人。</text>
+</svg>

@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 04　Codex 中断后，怎样让另一执行器接手</title>
+  <desc id="desc">任务 T3 的目标未变。尝试从 A1 换到 A2，计算作业 J6 沿用原请求，两个会话各自独立。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text6">04 中断接手</text>
+  <polyline id="edge7" points="463.00,70.00 555.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">Codex 中断后，怎样让另一执行器接手</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">任务 T3 的目标未变。尝试从 A1 换到 A2，计算作业 J6 沿用原请求，两个会话各自独立。</text>
+  <rect x="44" y="207" width="300" height="75" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="actor0" />
+  <text x="194.0" y="253.14" fill="#215887" font-size="24" font-weight="700" text-anchor="middle" id="text19">Codex  ·  A1</text>
+  <polyline id="edge20" points="194.00,282.00 194.00,898.00" fill="none" stroke="#94B7D6" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="394" y="207" width="300" height="75" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="actor1" />
+  <text x="544.0" y="253.14" fill="#FFFFFF" font-size="24" font-weight="700" text-anchor="middle" id="text21">Spur 任务模块</text>
+  <polyline id="edge22" points="544.00,282.00 544.00,898.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="746" y="207" width="300" height="75" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="actor2" />
+  <text x="896.0" y="253.14" fill="#945016" font-size="24" font-weight="700" text-anchor="middle" id="text23">计算模块与集群</text>
+  <polyline id="edge24" points="896.00,282.00 896.00,898.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="1096" y="207" width="300" height="75" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="actor3" />
+  <text x="1246.0" y="253.14" fill="#006958" font-size="24" font-weight="700" text-anchor="middle" id="text25">agy  ·  A2</text>
+  <polyline id="edge26" points="1246.00,282.00 1246.00,898.00" fill="none" stroke="#82BBAB" stroke-width="2" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <text x="369.0" y="329.2" fill="#215887" font-size="20" font-weight="700" text-anchor="middle" id="text27">请求运行方法 B</text>
+  <polygon points="544.00,341.00 531.40,347.05 531.40,334.95" fill="#215887" />
+  <polyline id="edge28" points="194.00,341.00 533.40,341.00" fill="none" stroke="#215887" stroke-width="2.6" stroke-linejoin="round" />
+  <rect x="585" y="302" width="614" height="48" rx="6" fill="#F2F6F8" stroke="none" stroke-width="0" id="c29" />
+  <text x="892.0" y="333.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text30">先保存稳定请求号及输入版本，再对外提交</text>
+  <text x="720.0" y="389.2" fill="#945016" font-size="20" font-weight="700" text-anchor="middle" id="text31">提交原请求，回执丢失</text>
+  <polygon points="896.00,401.00 883.40,407.05 883.40,394.95" fill="#945016" />
+  <polyline id="edge32" points="544.00,401.00 885.40,401.00" fill="none" stroke="#945016" stroke-width="2.6" stroke-linejoin="round" />
+  <rect x="925" y="368" width="296" height="48" rx="6" fill="#FFF2DF" stroke="none" stroke-width="0" id="c33" />
+  <text x="1073.0" y="399.2" fill="#945016" font-size="20" font-weight="400" text-anchor="middle" id="text34">作业可能已经启动</text>
+  <text x="369.0" y="449.2" fill="#215887" font-size="20" font-weight="700" text-anchor="middle" id="text35">额度用尽，交回进度</text>
+  <polygon points="544.00,461.00 531.40,467.05 531.40,454.95" fill="#215887" />
+  <polyline id="edge36" points="194.00,461.00 533.40,461.00" fill="none" stroke="#215887" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="585" y="425" width="614" height="48" rx="6" fill="#F2F6F8" stroke="none" stroke-width="0" id="c37" />
+  <text x="892.0" y="456.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text38">冻结 A1 的新动作，任务进入待核实</text>
+  <text x="720.0" y="509.2" fill="#945016" font-size="20" font-weight="700" text-anchor="middle" id="text39">按原请求号查回</text>
+  <polygon points="896.00,521.00 883.40,527.05 883.40,514.95" fill="#945016" />
+  <polyline id="edge40" points="544.00,521.00 885.40,521.00" fill="none" stroke="#945016" stroke-width="2.6" stroke-linejoin="round" />
+  <rect x="925" y="485" width="296" height="48" rx="6" fill="#FFF2DF" stroke="none" stroke-width="0" id="c41" />
+  <text x="1073.0" y="516.2" fill="#945016" font-size="20" font-weight="400" text-anchor="middle" id="text42">未查明时禁止重发</text>
+  <text x="720.0" y="569.2" fill="#945016" font-size="20" font-weight="700" text-anchor="middle" id="text43">找到 J6，仍在运行</text>
+  <polygon points="544.00,581.00 556.60,574.95 556.60,587.05" fill="#945016" />
+  <polyline id="edge44" points="896.00,581.00 554.60,581.00" fill="none" stroke="#945016" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="218" y="542" width="300" height="48" rx="6" fill="#F2F6F8" stroke="none" stroke-width="0" id="c45" />
+  <text x="368.0" y="573.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text46">等待时无需模型在线</text>
+  <text x="720.0" y="629.2" fill="#945016" font-size="20" font-weight="700" text-anchor="middle" id="text47">J6 结束，交回原件</text>
+  <polygon points="544.00,641.00 556.60,634.95 556.60,647.05" fill="#945016" />
+  <polyline id="edge48" points="896.00,641.00 554.60,641.00" fill="none" stroke="#945016" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="218" y="605" width="300" height="48" rx="6" fill="#F2F6F8" stroke="none" stroke-width="0" id="c49" />
+  <text x="368.0" y="636.2" fill="#122F43" font-size="20" font-weight="400" text-anchor="middle" id="text50">核验产物和剩余权限</text>
+  <rect x="883" y="667" width="26" height="28" rx="0" fill="#FFFFFF" stroke="none" stroke-width="0" id="c51" />
+  <text x="895.0" y="689.2" fill="#006958" font-size="20" font-weight="700" text-anchor="middle" id="text52">建立新代次 A2，交接 T3、原件和待办</text>
+  <polygon points="1246.00,701.00 1233.40,707.05 1233.40,694.95" fill="#006958" />
+  <polyline id="edge53" points="544.00,701.00 1235.40,701.00" fill="none" stroke="#006958" stroke-width="2.6" stroke-linejoin="round" />
+  <rect x="883" y="727" width="26" height="28" rx="0" fill="#FFFFFF" stroke="none" stroke-width="0" id="c54" />
+  <text x="895.0" y="749.2" fill="#006958" font-size="20" font-weight="700" text-anchor="middle" id="text55">A2 使用新会话交回候选成果</text>
+  <polygon points="544.00,761.00 556.60,754.95 556.60,767.05" fill="#006958" />
+  <polyline id="edge56" points="1246.00,761.00 554.60,761.00" fill="none" stroke="#006958" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="218" y="727" width="300" height="48" rx="6" fill="#E1F3EC" stroke="none" stroke-width="0" id="c57" />
+  <text x="368.0" y="758.2" fill="#006958" font-size="20" font-weight="400" text-anchor="middle" id="text58">核对当前代次并验收</text>
+  <text x="369.0" y="809.2" fill="#215887" font-size="20" font-weight="700" text-anchor="middle" id="text59">A1 的旧报告迟到</text>
+  <polygon points="544.00,821.00 531.40,827.05 531.40,814.95" fill="#215887" />
+  <polyline id="edge60" points="194.00,821.00 533.40,821.00" fill="none" stroke="#215887" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="585" y="786" width="614" height="48" rx="6" fill="#EAF3FC" stroke="none" stroke-width="0" id="c61" />
+  <text x="892.0" y="817.2" fill="#215887" font-size="20" font-weight="400" text-anchor="middle" id="text62">保留旧报告，不覆盖 A2 的成果</text>
+  <rect x="44" y="855" width="1352" height="49" rx="12" fill="#F2F6F8" stroke="#C6D4DA" stroke-width="2" id="last" />
+  <text x="720.0" y="887.06" fill="#122F43" font-size="21" font-weight="700" text-anchor="middle" id="text63">若迟到的是作业号，仍按原请求核对真实作业状态。</text>
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c64" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c65" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text66">移交目标、原件、已完成事项、未决操作和剩余权限。只有确认原请求未生效，才考虑再次提交。</text>
+</svg>

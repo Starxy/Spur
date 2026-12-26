@@ -1,0 +1,14 @@
+{
+  "action": "wait",
+  "basePlan": "V6",
+  "evidence": [
+    "U1"
+  ],
+  "why": "待资料持有人提供来源对照表。",
+  "waiting": {
+    "kind": "artifact",
+    "ref": "source-map",
+    "owner": "student-17",
+    "until": "2027-01-05T09:00:00+08:00"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "ruleRevision": "coverage/v1",
+  "expected": "E1",
+  "predictions": "P1",
+  "expectedCount": 4,
+  "coveredCount": 3,
+  "missing": [
+    "D04"
+  ],
+  "duplicates": [],
+  "extra": [],
+  "passed": false,
+  "scanned": {
+    "startLine": 2,
+    "endLine": 4
+  },
+  "missingEvidence": [
+    {
+      "id": "D04",
+      "expectedLine": 5
+    }
+  ]
+}

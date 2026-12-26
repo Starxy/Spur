@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 05　个人执行、组内协作和计算如何隔离</title>
+  <desc id="desc">M1 可整套部署在一台个人设备上。以下展示扩展到多人协作后，谁持有身份、材料和执行权限。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">04 中断接手</text>
+  <text x="613" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text7">05 部署权限</text>
+  <polyline id="edge8" points="567.00,70.00 659.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">个人执行、组内协作和计算如何隔离</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">M1 可整套部署在一台个人设备上。以下展示扩展到多人协作后，谁持有身份、材料和执行权限。</text>
+  <rect x="44" y="212" width="400" height="682" rx="12" fill="#F1F6FC" stroke="#94B7D6" stroke-width="2" id="personal" />
+  <text x="244" y="263.72" fill="#215887" font-size="27" font-weight="700" text-anchor="middle" id="text19">研究者设备</text>
+  <rect x="520" y="212" width="400" height="682" rx="12" fill="#EFF8F5" stroke="#82BBAB" stroke-width="2" id="group" />
+  <text x="720" y="263.72" fill="#006958" font-size="27" font-weight="700" text-anchor="middle" id="text20">课题组后台</text>
+  <rect x="996" y="212" width="400" height="682" rx="12" fill="#FEF7EE" stroke="#DCAC72" stroke-width="2" id="resources" />
+  <text x="1196" y="263.72" fill="#945016" font-size="27" font-weight="700" text-anchor="middle" id="text21">模型与计算环境</text>
+  <rect x="68" y="299" width="352" height="118" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="ui" />
+  <text x="244.0" y="337.14" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text22">浏览器工作台</text>
+  <text x="244.0" y="366.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text23">以成员身份提交委派</text>
+  <text x="244.0" y="394.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text24">查看获准的成果和原文</text>
+  <rect x="544" y="299" width="352" height="118" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="api" />
+  <text x="720.0" y="337.14" fill="#006958" font-size="24" font-weight="700" text-anchor="middle" id="text25">API 与任务数据库</text>
+  <text x="720.0" y="366.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text26">核对课题和成员权限</text>
+  <text x="720.0" y="394.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text27">保存授权、代次与验收记录</text>
+  <rect x="1020" y="299" width="352" height="118" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="compute" />
+  <text x="1196.0" y="337.14" fill="#945016" font-size="24" font-weight="700" text-anchor="middle" id="text28">计算环境</text>
+  <text x="1196.0" y="366.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text29">只接收获准的运行请求</text>
+  <text x="1196.0" y="394.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text30">返回作业号、日志和产物</text>
+  <rect x="68" y="488" width="352" height="118" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="local" />
+  <text x="244.0" y="526.14" fill="#215887" font-size="24" font-weight="700" text-anchor="middle" id="text31">个人执行进程</text>
+  <text x="244.0" y="555.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text32">本人登录的 Codex 或 agy</text>
+  <text x="244.0" y="583.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text33">隔离工作区，按次领取任务</text>
+  <rect x="544" y="488" width="352" height="118" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="work" />
+  <text x="720.0" y="526.14" fill="#006958" font-size="24" font-weight="700" text-anchor="middle" id="text34">后台执行与作业跟踪</text>
+  <text x="720.0" y="555.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text35">按授权选择执行端</text>
+  <text x="720.0" y="583.7" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text36">计算端另用服务身份</text>
+  <rect x="1020" y="488" width="352" height="118" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="model" />
+  <text x="1196.0" y="526.14" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text37">模型服务</text>
+  <text x="1196.0" y="555.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text38">组内模型或获准的外部服务</text>
+  <text x="1196.0" y="583.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text39">只接收本次允许的内容</text>
+  <rect x="68" y="676" width="352" height="114" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="identity" />
+  <text x="244.0" y="712.14" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text40">个人凭据</text>
+  <text x="244.0" y="741.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text41">保留在设备上</text>
+  <text x="244.0" y="769.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text42">不能变成全组账号池</text>
+  <rect x="544" y="676" width="352" height="114" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="repo" />
+  <text x="720.0" y="712.14" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text43">受控材料库</text>
+  <text x="720.0" y="741.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text44">原件、版本和引用</text>
+  <text x="720.0" y="769.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text45">向执行端提供最少必要内容</text>
+  <rect x="1020" y="676" width="352" height="114" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="check" />
+  <text x="1196.0" y="712.14" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text46">权限如何落实</text>
+  <text x="1196.0" y="741.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text47">执行环境限制文件与网络</text>
+  <text x="1196.0" y="769.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text48">集群校验身份和资源额度</text>
+  <polygon points="544.00,358.00 531.20,364.14 531.20,351.86" fill="#215887" />
+  <polyline id="edge49" points="420.00,358.00 533.20,358.00" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,488.00 713.86,475.20 726.14,475.20" fill="#006958" />
+  <polyline id="edge50" points="720.00,417.00 720.00,477.20" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,606.00 726.05,618.60 713.95,618.60" fill="#006958" />
+  <polyline id="edge51" points="720.00,676.00 720.00,616.60" fill="none" stroke="#006958" stroke-width="2.6" stroke-linejoin="round" />
+  <polygon points="244.00,606.00 250.05,618.60 237.95,618.60" fill="#215887" />
+  <polyline id="edge52" points="244.00,676.00 244.00,616.60" fill="none" stroke="#215887" stroke-width="2.6" stroke-linejoin="round" />
+  <polygon points="420.00,524.00 432.70,517.90 432.70,530.10" fill="#215887" />
+  <polyline id="edge53" points="544.00,524.00 430.70,524.00" fill="none" stroke="#215887" stroke-width="2.7" stroke-linejoin="round" />
+  <polygon points="544.00,569.00 531.30,575.10 531.30,562.90" fill="#215887" />
+  <polyline id="edge54" points="420.00,569.00 533.30,569.00" fill="none" stroke="#215887" stroke-width="2.7" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <polygon points="1020.00,358.00 1007.30,364.10 1007.30,351.90" fill="#945016" />
+  <polyline id="edge55" points="896.00,509.00 957.00,509.00 957.00,358.00 1009.30,358.00" fill="none" stroke="#945016" stroke-width="2.7" stroke-linejoin="round" />
+  <polygon points="1020.00,568.00 1007.30,574.10 1007.30,561.90" fill="#006958" />
+  <polyline id="edge56" points="896.00,568.00 1009.30,568.00" fill="none" stroke="#006958" stroke-width="2.7" stroke-linejoin="round" />
+  <text x="244" y="854.56" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text57">个人会话只在本人授权内使用</text>
+  <text x="720" y="854.56" fill="#006958" font-size="21" font-weight="700" text-anchor="middle" id="text58">组内长期任务使用独立身份</text>
+  <text x="1196" y="854.56" fill="#945016" font-size="21" font-weight="700" text-anchor="middle" id="text59">受限资料留在获准环境</text>
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c60" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c61" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text62">本地启动不等于资料留在本地。个人执行器连接外部模型前，同样需要确认内容能否离开当前环境。</text>
+</svg>

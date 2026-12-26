@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 03　R17  ·  两条路线什么时候可以放在一起比较</title>
+  <desc id="desc">示例沿用 A 的已有结果。B 缺 D04，查明没有可复用结果后才获准补算。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text5">03 任务依赖</text>
+  <polyline id="edge6" points="359.00,70.00 451.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">R17  ·  两条路线什么时候可以放在一起比较</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">示例沿用 A 的已有结果。B 缺 D04，查明没有可复用结果后才获准补算。</text>
+  <rect x="44" y="208" width="1352" height="76" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="spec" />
+  <text x="720.0" y="255.72" fill="#FFFFFF" font-size="27" font-weight="700" text-anchor="middle" id="text19">先约定研究问题、数据版本、可变条件和共同评价口径</text>
+  <rect x="44" y="326" width="420" height="86" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="aprep" />
+  <text x="254.0" y="362.39" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text20">准备基线 A</text>
+  <text x="254.0" y="391.09" fill="#4B6273" font-size="19" font-weight="400" text-anchor="middle" id="text21">核对资料、实现和运行环境</text>
+  <rect x="44" y="451" width="420" height="86" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="arun" />
+  <text x="254.0" y="487.39" fill="#215887" font-size="24" font-weight="700" text-anchor="middle" id="text22">复用 A 的输出</text>
+  <text x="254.0" y="516.09" fill="#29465B" font-size="19" font-weight="400" text-anchor="middle" id="text23">确认来源与比较条件</text>
+  <rect x="44" y="576" width="420" height="86" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="acheck" />
+  <text x="254.0" y="612.39" fill="#006958" font-size="24" font-weight="700" text-anchor="middle" id="text24">检查 A 的原始输出</text>
+  <text x="254.0" y="641.09" fill="#29465B" font-size="19" font-weight="400" text-anchor="middle" id="text25">满足条件，可先做单项分析</text>
+  <polygon points="254.00,326.00 247.90,313.30 260.10,313.30" fill="#597384" />
+  <polyline id="edge26" points="254.00,284.00 254.00,315.30" fill="none" stroke="#597384" stroke-width="2.7" stroke-linejoin="round" />
+  <polygon points="254.00,451.00 247.86,438.20 260.14,438.20" fill="#597384" />
+  <polyline id="edge27" points="254.00,412.00 254.00,440.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="254.00,576.00 247.86,563.20 260.14,563.20" fill="#597384" />
+  <polyline id="edge28" points="254.00,537.00 254.00,565.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="510" y="326" width="420" height="86" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="bprep" />
+  <text x="720.0" y="362.39" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text29">准备候选方法 B</text>
+  <text x="720.0" y="391.09" fill="#4B6273" font-size="19" font-weight="400" text-anchor="middle" id="text30">P1 缺 D04，先查已有导出</text>
+  <rect x="510" y="451" width="420" height="86" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="brun" />
+  <text x="720.0" y="487.39" fill="#215887" font-size="24" font-weight="700" text-anchor="middle" id="text31">T3  ·  运行 B 并接回输出</text>
+  <text x="720.0" y="516.09" fill="#29465B" font-size="19" font-weight="400" text-anchor="middle" id="text32">按已批条件启动 J6，收集原件</text>
+  <rect x="510" y="576" width="420" height="86" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="bcheck" />
+  <text x="720.0" y="612.39" fill="#945016" font-size="24" font-weight="700" text-anchor="middle" id="text33">检查 B 的原始输出</text>
+  <text x="720.0" y="641.09" fill="#29465B" font-size="19" font-weight="400" text-anchor="middle" id="text34">核对 J6 输出是否齐全、可用</text>
+  <polygon points="720.00,326.00 713.90,313.30 726.10,313.30" fill="#597384" />
+  <polyline id="edge35" points="720.00,284.00 720.00,315.30" fill="none" stroke="#597384" stroke-width="2.7" stroke-linejoin="round" />
+  <polygon points="720.00,451.00 713.86,438.20 726.14,438.20" fill="#597384" />
+  <polyline id="edge36" points="720.00,412.00 720.00,440.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,576.00 713.86,563.20 726.14,563.20" fill="#597384" />
+  <polyline id="edge37" points="720.00,537.00 720.00,565.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="326" width="420" height="336" rx="12" fill="#F2F6F8" stroke="#C6D4DA" stroke-width="2" id="eval" />
+  <text x="1186" y="380.0" fill="#122F43" font-size="25" font-weight="700" text-anchor="middle" id="text38">准备共同评价程序</text>
+  <text x="1186" y="426.56" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text39">同两条路线并行准备</text>
+  <polyline id="edge40" points="1011.00,460.00 1361.00,460.00" fill="none" stroke="#C6D4DA" stroke-width="1.8" stroke-linejoin="round" />
+  <text x="1186" y="513.92" fill="#29465B" font-size="22" font-weight="400" text-anchor="middle" id="text41">读入相同格式的原始结果</text>
+  <text x="1186" y="563.92" fill="#29465B" font-size="22" font-weight="400" text-anchor="middle" id="text42">固定分析程序与规则版本</text>
+  <text x="1186" y="613.92" fill="#29465B" font-size="22" font-weight="400" text-anchor="middle" id="text43">用已知样例确认计算口径</text>
+  <polygon points="1186.00,326.00 1179.90,313.30 1192.10,313.30" fill="#597384" />
+  <polyline id="edge44" points="1186.00,284.00 1186.00,315.30" fill="none" stroke="#597384" stroke-width="2.7" stroke-linejoin="round" />
+  <rect x="44" y="712" width="1352" height="75" rx="12" fill="#006958" stroke="#006958" stroke-width="2" id="merge" />
+  <text x="720.0" y="758.86" fill="#FFFFFF" font-size="26" font-weight="700" text-anchor="middle" id="text45">未见范围已核实，双方覆盖和评价口径均通过，才允许共同分析</text>
+  <polygon points="254.00,712.00 247.86,699.20 260.14,699.20" fill="#006958" />
+  <polyline id="edge46" points="254.00,662.00 254.00,701.20" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,712.00 713.86,699.20 726.14,699.20" fill="#945016" />
+  <polyline id="edge47" points="720.00,662.00 720.00,701.20" fill="none" stroke="#945016" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <text x="741" y="692.84" fill="#945016" font-size="19" font-weight="700" text-anchor="start" id="text48">核查通过</text>
+  <polygon points="1186.00,712.00 1179.86,699.20 1192.14,699.20" fill="#597384" />
+  <polyline id="edge49" points="1186.00,662.00 1186.00,701.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="830" width="646" height="63" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="an" />
+  <text x="367.0" y="869.78" fill="#006958" font-size="23" font-weight="700" text-anchor="middle" id="text50">统计分析  ·  解释差异，标明局限</text>
+  <rect x="750" y="830" width="646" height="63" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="rev" />
+  <text x="1073.0" y="869.78" fill="#215887" font-size="23" font-weight="700" text-anchor="middle" id="text51">独立复核  ·  从原始结果复算，寻找反例</text>
+  <polygon points="367.00,830.00 360.90,817.30 373.10,817.30" fill="#597384" />
+  <polyline id="edge52" points="367.00,787.00 367.00,819.30" fill="none" stroke="#597384" stroke-width="2.7" stroke-linejoin="round" />
+  <polygon points="1073.00,830.00 1066.90,817.30 1079.10,817.30" fill="#597384" />
+  <polyline id="edge53" points="1073.00,787.00 1073.00,819.30" fill="none" stroke="#597384" stroke-width="2.7" stroke-linejoin="round" />
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c54" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c55" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text56">研究者根据两份意见决定是否扩大实验。出现新问题时修订计划，已经通过的无关工作继续沿用。</text>
+</svg>

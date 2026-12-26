@@ -1,0 +1,73 @@
+{
+  "action": "propose",
+  "basePlan": "V5",
+  "why": "当前只有总体比较，先保留 J6 和复核，新增分组统计。导师的暂停由平台单独执行。",
+  "evidence": [
+    "S1",
+    "E1",
+    "R-mean"
+  ],
+  "requestedComputeRuns": 0,
+  "tasks": [
+    {
+      "key": "groups",
+      "capability": "compare_groups",
+      "preferredMember": "stats-17",
+      "inputs": [
+        "E1",
+        "S1",
+        {
+          "from": "TA",
+          "output": "validated_a"
+        },
+        {
+          "from": "TB",
+          "output": "validated_b"
+        },
+        {
+          "from": "TE",
+          "output": "metric"
+        }
+      ],
+      "requires": [
+        {
+          "type": "passed",
+          "ref": "T-S",
+          "check": "unseen"
+        },
+        {
+          "type": "passed",
+          "ref": "TA",
+          "check": "coverage"
+        },
+        {
+          "type": "passed",
+          "ref": "TB",
+          "check": "coverage"
+        },
+        {
+          "type": "passed",
+          "ref": "TE",
+          "check": "comparable"
+        }
+      ],
+      "deliver": "等权分组表、差值和适用范围",
+      "acceptance": "paired_errors_v1"
+    }
+  ],
+  "changes": {
+    "keep": [
+      "T-S",
+      "T-F",
+      "TA",
+      "T3",
+      "TB",
+      "TE",
+      "TR",
+      "TM"
+    ],
+    "pause": [],
+    "replace": []
+  },
+  "nextReview": "分组方向不一致时，等独立复算意见后复议。"
+}

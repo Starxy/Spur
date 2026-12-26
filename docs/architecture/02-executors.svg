@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 02　同一份任务约定如何接入三种执行端</title>
+  <desc id="desc">一次委派交给一个符合要求的执行端。只有自研运行循环需要直接调用模型推理接口。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text4">02 执行接口</text>
+  <polyline id="edge5" points="255.00,70.00 347.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">同一份任务约定如何接入三种执行端</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">一次委派交给一个符合要求的执行端。只有自研运行循环需要直接调用模型推理接口。</text>
+  <rect x="44" y="211" width="395" height="105" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="task" />
+  <text x="241.5" y="256.75" fill="#122F43" font-size="25" font-weight="700" text-anchor="middle" id="text19">任务包  TaskPacket</text>
+  <text x="241.5" y="286.45" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text20">目标、获准输入、验收规则</text>
+  <rect x="504" y="211" width="432" height="105" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="eligibility" />
+  <text x="720.0" y="256.75" fill="#006958" font-size="25" font-weight="700" text-anchor="middle" id="text21">先筛硬限制，再看偏好</text>
+  <text x="720.0" y="286.45" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text22">资料去向、工具、预算、隔离</text>
+  <rect x="1001" y="211" width="395" height="105" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="gate" />
+  <text x="1198.5" y="256.75" fill="#945016" font-size="25" font-weight="700" text-anchor="middle" id="text23">没有合格执行端</text>
+  <text x="1198.5" y="286.45" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text24">显示原因，等待或交给人</text>
+  <polygon points="504.00,263.50 491.20,269.64 491.20,257.36" fill="#006958" />
+  <polyline id="edge25" points="439.00,263.50 493.20,263.50" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1001.00,263.50 988.20,269.64 988.20,257.36" fill="#945016" />
+  <polyline id="edge26" points="936.00,263.50 990.20,263.50" fill="none" stroke="#945016" stroke-width="2.8" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="44" y="360" width="1352" height="75" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="port" />
+  <text x="720.0" y="406.86" fill="#FFFFFF" font-size="26" font-weight="700" text-anchor="middle" id="text27">任务执行接口  TaskExecutor      /      派发、观察、取消、核实回执</text>
+  <polygon points="720.00,360.00 713.86,347.20 726.14,347.20" fill="#006958" />
+  <polyline id="edge28" points="720.00,316.00 720.00,349.20" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="486" width="420" height="273" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="native" />
+  <text x="254" y="540.08" fill="#006958" font-size="28" font-weight="700" text-anchor="middle" id="text29">自研运行循环</text>
+  <text x="254" y="586.92" fill="#29465B" font-size="22" font-weight="400" text-anchor="middle" id="text30">决定每次推理的上下文</text>
+  <text x="254" y="620.92" fill="#29465B" font-size="22" font-weight="400" text-anchor="middle" id="text31">核对权限，执行工具并观察</text>
+  <polyline id="edge32" points="74.00,647.00 434.00,647.00" fill="none" stroke="#82BBAB" stroke-width="1.7" stroke-linejoin="round" />
+  <text x="254" y="687.92" fill="#006958" font-size="22" font-weight="700" text-anchor="middle" id="text33">ModelPort  ·  普通模型 API</text>
+  <text x="254" y="724.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text34">应用控制调用与停止</text>
+  <polygon points="254.00,486.00 247.86,473.20 260.14,473.20" fill="#006958" />
+  <polyline id="edge35" points="254.00,435.00 254.00,475.20" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="510" y="486" width="420" height="273" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="codex" />
+  <text x="720" y="540.08" fill="#215887" font-size="28" font-weight="700" text-anchor="middle" id="text36">Codex 适配器</text>
+  <text x="720" y="586.92" fill="#29465B" font-size="22" font-weight="400" text-anchor="middle" id="text37">启动或恢复线程，发起一轮</text>
+  <text x="720" y="620.92" fill="#29465B" font-size="22" font-weight="400" text-anchor="middle" id="text38">处理服务端审批与进度通知</text>
+  <polyline id="edge39" points="540.00,647.00 900.00,647.00" fill="none" stroke="#94B7D6" stroke-width="1.7" stroke-linejoin="round" />
+  <text x="720" y="687.92" fill="#215887" font-size="22" font-weight="700" text-anchor="middle" id="text40">Codex App Server</text>
+  <text x="720" y="724.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text41">Codex 管理内部智能体循环</text>
+  <polygon points="720.00,486.00 713.86,473.20 726.14,473.20" fill="#215887" />
+  <polyline id="edge42" points="720.00,435.00 720.00,475.20" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="486" width="420" height="273" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="agy" />
+  <text x="1186" y="540.08" fill="#215887" font-size="28" font-weight="700" text-anchor="middle" id="text43">Antigravity 适配器</text>
+  <text x="1186" y="586.92" fill="#29465B" font-size="22" font-weight="400" text-anchor="middle" id="text44">协商能力，新建会话</text>
+  <text x="1186" y="620.92" fill="#29465B" font-size="22" font-weight="400" text-anchor="middle" id="text45">发送提示，接收更新与权限请求</text>
+  <polyline id="edge46" points="1006.00,647.00 1366.00,647.00" fill="none" stroke="#94B7D6" stroke-width="1.7" stroke-linejoin="round" />
+  <text x="1186" y="687.92" fill="#215887" font-size="22" font-weight="700" text-anchor="middle" id="text47">agy acp  ·  Agent Client Protocol</text>
+  <text x="1186" y="724.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text48">Antigravity 管理内部智能体循环</text>
+  <polygon points="1186.00,486.00 1179.86,473.20 1192.14,473.20" fill="#215887" />
+  <polyline id="edge49" points="1186.00,435.00 1186.00,475.20" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="811" width="1352" height="77" rx="12" fill="#006958" stroke="#006958" stroke-width="2" id="del" />
+  <text x="720.0" y="858.5" fill="#FFFFFF" font-size="25" font-weight="700" text-anchor="middle" id="text50">候选交付  Delivery      /      产物、原文定位、观察、解释、未决项与建议</text>
+  <polygon points="254.00,811.00 247.90,798.30 260.10,798.30" fill="#006958" />
+  <polyline id="edge51" points="254.00,759.00 254.00,800.30" fill="none" stroke="#006958" stroke-width="2.7" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <polygon points="720.00,811.00 713.90,798.30 726.10,798.30" fill="#215887" />
+  <polyline id="edge52" points="720.00,759.00 720.00,800.30" fill="none" stroke="#215887" stroke-width="2.7" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <polygon points="1186.00,811.00 1179.90,798.30 1192.10,798.30" fill="#215887" />
+  <polyline id="edge53" points="1186.00,759.00 1186.00,800.30" fill="none" stroke="#215887" stroke-width="2.7" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c54" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c55" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text56">厂商会话号留在适配器中。执行结束后，Spur 仍要核验引用、版本、权限与本次交付资格。</text>
+</svg>

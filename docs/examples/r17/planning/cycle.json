@@ -1,0 +1,52 @@
+{
+  "action": "propose",
+  "basePlan": null,
+  "why": "未核实训练范围和最终导出，不能直接比较",
+  "evidence": [
+    "E1",
+    "S1",
+    "P1",
+    "I1"
+  ],
+  "requestedComputeRuns": 0,
+  "tasks": [
+    {
+      "key": "scope",
+      "capability": "check_scope",
+      "preferredMember": "data-17",
+      "inputs": [
+        "E1",
+        "S1"
+      ],
+      "requires": [
+        {
+          "type": "accepted",
+          "ref": "files",
+          "check": null
+        }
+      ],
+      "deliver": "逐项列出未见、重叠或未知，并附来源",
+      "acceptance": "scope_report_v1"
+    },
+    {
+      "key": "files",
+      "capability": "inspect_runs",
+      "preferredMember": "exp-17",
+      "inputs": [
+        "I1",
+        "P1",
+        "L1"
+      ],
+      "requires": [
+        {
+          "type": "accepted",
+          "ref": "scope",
+          "check": null
+        }
+      ],
+      "deliver": "列出可复用输出、对应运行和未解决的缺项",
+      "acceptance": "run_inventory_v1"
+    }
+  ],
+  "nextReview": "范围不清、没有完整导出或两份证据冲突时复议"
+}

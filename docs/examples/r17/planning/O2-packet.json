@@ -1,0 +1,68 @@
+{
+  "kind": "plan",
+  "projectId": "R17",
+  "taskId": "L-auto",
+  "actor": "lead-17",
+  "roleRevision": 3,
+  "orderRevision": "O2/r1",
+  "basePlan": null,
+  "reason": "OrderConfirmed",
+  "goal": "已有研究约定，能否根据一轮分组结果决定是否扩算？",
+  "available": {
+    "E1": "评价对象清单",
+    "S1": "训练、评价与对象映射",
+    "I2": "含搜索范围和版本的运行目录",
+    "A0": "A 原始输出及来源清单",
+    "B0": "B 运行配方、代码和环境版本",
+    "M0": "已确认的等权误差口径与评价程序",
+    "G0": "可用资源与一次补算的条件摘要"
+  },
+  "candidates": [
+    {
+      "id": "data-17",
+      "can": [
+        "check_scope",
+        "check_coverage"
+      ]
+    },
+    {
+      "id": "exp-17",
+      "can": [
+        "inspect_runs",
+        "obtain_b"
+      ]
+    },
+    {
+      "id": "code-17",
+      "can": [
+        "check_metric",
+        "check_comparability"
+      ]
+    },
+    {
+      "id": "stats-17",
+      "can": [
+        "compare_groups"
+      ]
+    },
+    {
+      "id": "review-17",
+      "can": [
+        "independent_review"
+      ]
+    }
+  ],
+  "limits": {
+    "thisTurn": "只读与提案，不能由负责人直接调用计算",
+    "remainingComputeRuns": 1,
+    "computeCondition": "未见条件、A 覆盖、程序预检通过，盘点确认 B 没有可复用输出，发出前 G0 与实时授权、额度和控制仍允许。不得改配方或自动重跑。",
+    "onDoubt": "只挡住依赖这项证据的工作。候选有歧义请主责学生，新增资源请审批者。",
+    "end": "分组和独立复核齐备后交回。仅在出现未解决的新问题时允许再判断一次。"
+  },
+  "allowedDecisions": [
+    "propose",
+    "wait",
+    "ask",
+    "finish"
+  ]
+}

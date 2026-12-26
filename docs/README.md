@@ -1,0 +1,59 @@
+# Spur 设计文档
+
+[项目首页](../README.md) · [讨论记录](讨论记录/README.md) · [开发前走查](开发前走查.md) · [参考资料](../references/README.md)
+
+**2026 年 12 月 26 日开发前设计。** 现在可以从 M1-01 开始。以下是设计规格、静态样例和验收要求，产品和真实研究尚未运行。
+
+## 按要做的事选入口
+
+| 我在做什么 | 先打开 | 接着核对 |
+| --- | --- | --- |
+| 确认课题组究竟需要什么 | [导师回顾、用户纠正与设计取舍](需求依据与范围.md#sources) | [需求到功能、模块和验收的映射](需求依据与范围.md#needs) |
+| 推演一次组会 | [并行处理五项委托](场景与验收.md#meeting) · [十四个场景](场景与验收.md) | [从在研课题接手，到组会决定](科研需求与工作流程.md#timeline) |
+| 看自主研究会推进到哪一步 | [一次确认后接续九项工作](科研需求与工作流程.md#autonomous) | [逐步验收](examples/r17/README.md#handoff) · [没有下一项任务时](课题负责人智能体.md#continue) |
+| 确认调研、编程与数据整理能否交给它 | [跨角色交接](功能规格与人机分工.md#handoffs) | [真实研究工具验收](研发/试用与故障演练.md#research-tools) |
+| 评审架构 | [各模块的写入责任](系统架构与技术选型.md#modules) | [执行与提案](研发/执行与提案.md) · [并发、权限与恢复](研发/数据与并发.md) |
+| 今天开工 | [M1-01 开工单](研发/M1-01开工单.md) | [OpenAPI](contracts/m1-01.openapi.yaml) · [样例包](examples/r17/README.md) · [合并前检查](研发/M1-01开工单.md#checks) |
+| 准备组内试用 | [真实委托与交接](研发/试用与故障演练.md#pilot) | [后续十张实施单](研发/试用与故障演练.md#tickets) · [故障演练](研发/试用与故障演练.md#drills) |
+
+**查约定时**　开发顺序看工作单，HTTP 字段和响应看对应阶段的 OpenAPI，角色交付形状看 [诊断](contracts/diagnosis.v1.schema.json) 和 [研究提案](contracts/proposal.v1.schema.json) 两份 Schema。权限、证据、状态及业务检查不能只靠格式判断。讨论记录和旧稿用于追溯。
+
+## 想看系统怎么用
+
+1. [从一项 R17 研究委托开始](科研需求与工作流程.md)。看如何核对已有结果、发现缺项、决定是否补算，以及组会能拿到什么。
+2. [从一份报告进团队讨论](多智能体协作与自主规划.md#workspace)。学生查 [D04](多智能体协作与自主规划.md#d04)，导师[纠正研究方向](多智能体协作与自主规划.md#direction)。
+3. [按研究工作查交付物](功能规格与人机分工.md)。这里列出[九类专业角色](功能规格与人机分工.md#roles)和[十五个科研环节](功能规格与人机分工.md#stages)，可从任一处接手。
+
+## 想弄清负责人怎么实现
+
+| 问题 | 设计位置 |
+| --- | --- |
+| 没有计划时，谁第一次调用负责人？ | [已确认的委托与 L01](课题负责人智能体.md#bootstrap) |
+| 它怎么知道当前能用哪些成员？ | [角色、成员、权限、执行能力](课题负责人智能体.md#directory) |
+| 三种执行端收到什么？ | [统一执行接口](系统架构与技术选型.md#executors) · [规划任务包](课题负责人智能体.md#packet) |
+| 怎么让两人同时工作，谁负责真正派发？ | [结构化的分工建议和平台校验](课题负责人智能体.md#proposal) |
+| 什么时候需要再问它？负责人断线后怎么办？ | [唤醒条件](课题负责人智能体.md#wake) · [同时返回和迟到结果](课题负责人智能体.md#recovery) |
+| 服务、后台进程、数据库、作业怎样放在一起？ | [系统架构与技术选型](系统架构与技术选型.md#overview) · [部署与权限](系统架构与技术选型.md#deployment) |
+
+## 想开始开发或评审
+
+| 开发建议 | 交付标准 | 需要的约定 |
+| --- | --- | --- |
+| [M1-01](DEVELOPMENT.md#m1-01) | 同一请求只受理一次，原件和任务重启可查 | [四个 HTTP 接口](接口与状态约定.md#minimum) |
+| [M1-02 至 05](DEVELOPMENT.md#m1-demo) | 从真实执行端拿回可复查的缺项报告 | [执行与交付](接口与状态约定.md#executor-contract) · [任务状态](接口与状态约定.md#states) |
+| [M1-06 至 07](DEVELOPMENT.md#m1-collaboration) | 追问、邀请另一角色、确认一次重查 | [纠正与冲突](接口与状态约定.md#guidance) |
+| [M2](DEVELOPMENT.md#m2) | 找回真实作业 J6 | [计算提交与查回](接口与状态约定.md#jobs) |
+| [M3](DEVELOPMENT.md#m3) | 首次规划、并行分工和换端接手 | [计划发布](接口与状态约定.md#plan) |
+| [M4](DEVELOPMENT.md#m4) | 新证据引发下一轮判断，人的纠正生效 | [事件处理](接口与状态约定.md#events) · [负责人验收](课题负责人智能体.md#checks) |
+
+开发顺序以[工作单](DEVELOPMENT.md)为准。执行规则以[接口与状态约定](接口与状态约定.md)为准。首个执行端、部署与授权范围见[待确认的选择](DEVELOPMENT.md#decisions)。
+
+## 看图或查当时的讨论
+
+[十二页 PDF，含页签和书签](../output/pdf/Spur-架构图.pdf) · [可编辑 draw.io](architecture/Spur-架构图.drawio)
+
+[01 总体架构](architecture/01-overview.svg) · [02 执行接口](architecture/02-executors.svg) · [03 任务依赖](architecture/03-planning.svg) · [04 中断接手](architecture/04-recovery.svg) · [05 部署权限](architecture/05-deployment.svg) · [06 角色议题](architecture/06-collaboration.svg) · [07 方向纠正](architecture/07-guidance.svg) · [08 再次规划](architecture/08-lead.svg)
+
+[09 科研路径](architecture/09-research.svg) · [10 证据追溯](architecture/10-lineage.svg) · [11 工具提案](architecture/11-proposals.svg) · [12 首次受理](architecture/12-intake.svg)
+
+[12 月 26 日问答](讨论记录/2026-12-26.md) · [早期讨论](讨论记录/早期讨论.md) · [走查前六份旧稿](archive/2026-12-26/README.md)。逐轮原问答保存在资料整理机的 `local/讨论记录/` 中。

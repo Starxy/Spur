@@ -1,0 +1,479 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spur · ResearchProposal · v1",
+  "type": "object",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]",
+      "not": {
+        "pattern": "[^A-Za-z0-9._-]"
+      }
+    },
+    "Text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "pattern": "\\S",
+      "not": {
+        "pattern": "\\u0000"
+      }
+    },
+    "Requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "ref",
+        "check"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "accepted",
+            "passed"
+          ]
+        },
+        "ref": {
+          "$ref": "#/$defs/Id"
+        },
+        "check": {}
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "type": {
+              "const": "accepted"
+            },
+            "check": {
+              "type": "null"
+            }
+          }
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "passed"
+            },
+            "check": {
+              "$ref": "#/$defs/Id"
+            }
+          }
+        }
+      ]
+    },
+    "TaskSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "capability",
+        "preferredMember",
+        "inputs",
+        "requires",
+        "deliver",
+        "acceptance"
+      ],
+      "properties": {
+        "key": {
+          "$ref": "#/$defs/Id"
+        },
+        "capability": {
+          "$ref": "#/$defs/Id"
+        },
+        "preferredMember": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/Id"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "from",
+                  "output"
+                ],
+                "properties": {
+                  "from": {
+                    "$ref": "#/$defs/Id"
+                  },
+                  "output": {
+                    "$ref": "#/$defs/Id"
+                  }
+                }
+              }
+            ]
+          },
+          "uniqueItems": true
+        },
+        "requires": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "uniqueItems": true
+        },
+        "deliver": {
+          "$ref": "#/$defs/Text"
+        },
+        "acceptance": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    "PlanChanges": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "keep",
+        "pause",
+        "replace"
+      ],
+      "properties": {
+        "keep": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "pause": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "replace": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "old",
+              "by"
+            ],
+            "properties": {
+              "old": {
+                "$ref": "#/$defs/Id"
+              },
+              "by": {
+                "$ref": "#/$defs/Id"
+              }
+            }
+          },
+          "uniqueItems": true
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "basePlan",
+        "why",
+        "evidence",
+        "requestedComputeRuns",
+        "tasks",
+        "nextReview"
+      ],
+      "properties": {
+        "action": {
+          "const": "propose"
+        },
+        "basePlan": {
+          "type": "null"
+        },
+        "why": {
+          "$ref": "#/$defs/Text"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "requestedComputeRuns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tasks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/TaskSpec"
+          },
+          "uniqueItems": true
+        },
+        "nextReview": {
+          "$ref": "#/$defs/Text"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "basePlan",
+        "why",
+        "evidence",
+        "requestedComputeRuns",
+        "tasks",
+        "nextReview",
+        "changes"
+      ],
+      "properties": {
+        "action": {
+          "const": "propose"
+        },
+        "basePlan": {
+          "$ref": "#/$defs/Id"
+        },
+        "why": {
+          "$ref": "#/$defs/Text"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "requestedComputeRuns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tasks": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/TaskSpec"
+          },
+          "uniqueItems": true
+        },
+        "nextReview": {
+          "$ref": "#/$defs/Text"
+        },
+        "changes": {
+          "$ref": "#/$defs/PlanChanges"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "basePlan",
+        "why",
+        "evidence",
+        "question",
+        "options",
+        "deciderRole"
+      ],
+      "properties": {
+        "action": {
+          "const": "ask"
+        },
+        "basePlan": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "why": {
+          "$ref": "#/$defs/Text"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "question": {
+          "$ref": "#/$defs/Text"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "choice",
+              "cost"
+            ],
+            "properties": {
+              "choice": {
+                "$ref": "#/$defs/Text"
+              },
+              "cost": {
+                "$ref": "#/$defs/Text"
+              }
+            }
+          },
+          "uniqueItems": true
+        },
+        "deciderRole": {
+          "$ref": "#/$defs/Id"
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "basePlan",
+        "why",
+        "evidence",
+        "waiting"
+      ],
+      "properties": {
+        "action": {
+          "const": "wait"
+        },
+        "basePlan": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "why": {
+          "$ref": "#/$defs/Text"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "waiting": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "ref",
+            "owner",
+            "until"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "artifact",
+                "decision",
+                "job",
+                "manual"
+              ]
+            },
+            "ref": {
+              "$ref": "#/$defs/Id"
+            },
+            "owner": {
+              "$ref": "#/$defs/Id"
+            },
+            "until": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action",
+        "basePlan",
+        "why",
+        "evidence",
+        "answer",
+        "limits"
+      ],
+      "properties": {
+        "action": {
+          "const": "finish"
+        },
+        "basePlan": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "why": {
+          "$ref": "#/$defs/Text"
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "uniqueItems": true
+        },
+        "answer": {
+          "$ref": "#/$defs/Text"
+        },
+        "limits": {
+          "$ref": "#/$defs/Text"
+        }
+      }
+    }
+  ]
+}

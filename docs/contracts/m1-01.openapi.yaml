@@ -1,0 +1,304 @@
+openapi: 3.1.0
+info:
+  title: Spur 单项核查受理
+  version: 0.1.0
+  description: |
+    M1-01 拟议契约。仅适用于登记原件、受理任务和读取原件与任务。
+    版本号、任务号由服务签发。示例 E1、T1 是测试别名。路径均相对当前服务。
+    两种 POST 均要求请求键。按课题、身份、操作和键去重，重放时重新鉴权。
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/projects/{project_id}/artifacts:
+    parameters:
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: registerArtifact
+      summary: 保存一个只读材料版本
+      parameters:
+        - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Upload'
+      responses:
+        '201':
+          description: 已登记。响应丢失后同键同内容重放，返回原版本和相同状态码。
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+              example:
+                rev: E1
+                kind: expected
+                source: fixture-E1
+                sizeBytes: 19
+                sha256: '0058d512f0e306d78a738b61c6565ee04b7764419cb712d0292f0f0b8deea40e'
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Denied' }
+        '404': { $ref: '#/components/responses/Invisible' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/Media' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/projects/{project_id}/artifacts/{rev}/content:
+    parameters:
+      - $ref: '#/components/parameters/Project'
+      - name: rev
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    get:
+      operationId: readArtifact
+      summary: 按已授权的版本取回原始字节
+      responses:
+        '200':
+          description: 返回摘要核对通过的原件。禁止共享缓存或内联解释为网页。
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string, const: no-store }
+            Content-Disposition:
+              required: true
+              schema: { type: string, const: attachment }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Denied' }
+        '404': { $ref: '#/components/responses/Invisible' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/projects/{project_id}/analyses:
+    parameters:
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: createAnalysis
+      summary: 按三个已登记版本受理一项核查
+      parameters:
+        - $ref: '#/components/parameters/Idempotency'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAnalysis' }
+            example:
+              kind: coverage_diagnosis
+              question: 方法 B 的预测结果齐了吗？有缺项先查哪里？
+              inputs: { expected: E1, predictions: P1, log: L1 }
+      responses:
+        '202':
+          description: 任务及待处理事件已一起提交。重放返回原受理回执。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Accepted' }
+              example:
+                taskId: T1
+                statusUrl: /api/v1/projects/R17/tasks/T1
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Denied' }
+        '404': { $ref: '#/components/responses/Invisible' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/Media' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/v1/projects/{project_id}/tasks/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Project'
+      - name: id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/Id' }
+    get:
+      operationId: getTask
+      summary: 查询本次受理的任务，不触发执行
+      responses:
+        '200':
+          description: M1-01 尚未启用后台领取，只会返回 Ready。后续状态另行扩展契约。
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadyTask' }
+              example:
+                taskId: T1
+                revision: 1
+                kind: coverage_diagnosis
+                question: 方法 B 的预测结果齐了吗？有缺项先查哪里？
+                inputs: { expected: E1, predictions: P1, log: L1 }
+                ruleRevision: coverage/v1
+                state: Ready
+                waitingFor: []
+                report: null
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Denied' }
+        '404': { $ref: '#/components/responses/Invisible' }
+        '422': { $ref: '#/components/responses/Invalid' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 本地开发凭据由服务端映射到预置主体。禁止从请求正文取得身份或权限。
+  parameters:
+    Project:
+      name: project_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/Id' }
+    Idempotency:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+        pattern: '^[A-Za-z0-9]'
+        not: { pattern: '[^A-Za-z0-9._-]' }
+  schemas:
+    Id:
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: '^[A-Za-z0-9]'
+      not: { pattern: '[^A-Za-z0-9._-]' }
+    Kind:
+      type: string
+      enum: [expected, predictions, log]
+    Source:
+      type: string
+      minLength: 1
+      maxLength: 120
+      pattern: '\S'
+      not: { pattern: '\u0000' }
+      description: 非空来源标签。不能用作磁盘路径、远程地址或命令。
+    Question:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      pattern: '\S'
+      not: { pattern: '\u0000' }
+    Upload:
+      type: object
+      additionalProperties: false
+      required: [kind, source, file]
+      properties:
+        kind: { $ref: '#/components/schemas/Kind' }
+        source: { $ref: '#/components/schemas/Source' }
+        file:
+          type: string
+          format: binary
+          description: 一份 1 至 1048576 字节的 UTF-8 文本，按原始字节保存。
+    Artifact:
+      type: object
+      additionalProperties: false
+      required: [rev, kind, source, sizeBytes, sha256]
+      properties:
+        rev: { $ref: '#/components/schemas/Id' }
+        kind: { $ref: '#/components/schemas/Kind' }
+        source: { $ref: '#/components/schemas/Source' }
+        sizeBytes: { type: integer, minimum: 1, maximum: 1048576 }
+        sha256: { type: string, minLength: 64, maxLength: 64, pattern: '^[0-9a-f]{64}$' }
+    Inputs:
+      type: object
+      additionalProperties: false
+      required: [expected, predictions, log]
+      properties:
+        expected: { $ref: '#/components/schemas/Id' }
+        predictions: { $ref: '#/components/schemas/Id' }
+        log: { $ref: '#/components/schemas/Id' }
+    CreateAnalysis:
+      type: object
+      additionalProperties: false
+      required: [kind, question, inputs]
+      properties:
+        kind: { type: string, const: coverage_diagnosis }
+        question: { $ref: '#/components/schemas/Question' }
+        inputs: { $ref: '#/components/schemas/Inputs' }
+    Accepted:
+      type: object
+      additionalProperties: false
+      required: [taskId, statusUrl]
+      properties:
+        taskId: { $ref: '#/components/schemas/Id' }
+        statusUrl:
+          type: string
+          pattern: '^/api/v1/projects/[A-Za-z0-9][A-Za-z0-9._-]{0,63}/tasks/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
+          not: { pattern: '[^A-Za-z0-9._/-]' }
+    ReadyTask:
+      type: object
+      additionalProperties: false
+      required: [taskId, revision, kind, question, inputs, ruleRevision, state, waitingFor, report]
+      properties:
+        taskId: { $ref: '#/components/schemas/Id' }
+        revision: { type: integer, const: 1 }
+        kind: { type: string, const: coverage_diagnosis }
+        question: { $ref: '#/components/schemas/Question' }
+        inputs: { $ref: '#/components/schemas/Inputs' }
+        ruleRevision: { type: string, const: coverage/v1 }
+        state: { type: string, const: Ready }
+        waitingFor: { type: array, maxItems: 0, items: { type: string } }
+        report: { type: 'null' }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message, requestId]
+      properties:
+        code:
+          type: string
+          enum: [unauthenticated, forbidden, not_found, idempotency_conflict, too_large, unsupported_media, invalid_request, unavailable]
+        message: { type: string, minLength: 1, maxLength: 256, pattern: '\S', not: { pattern: '\u0000' } }
+        requestId: { $ref: '#/components/schemas/Id' }
+  responses:
+    Unauthenticated:
+      description: 未提供有效身份。unauthenticated
+      headers:
+        WWW-Authenticate:
+          required: true
+          schema: { type: string, const: Bearer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Denied:
+      description: 可见但缺少操作或用途授权。forbidden
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invisible:
+      description: 对象不存在或当前主体不可见。not_found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: 已使用同一请求键提交不同内容。idempotency_conflict
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example:
+            code: idempotency_conflict
+            message: 该请求键已用于不同内容。
+            requestId: req-02
+    TooLarge:
+      description: 文件超过 1 MiB、上传正文超过 2 MiB 或分析 JSON 超过 32 KiB。too_large
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Media:
+      description: 不支持的请求媒体类型。unsupported_media
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Invalid:
+      description: 请求格式、键、字段、文本编码或材料用途类型不合约。invalid_request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unavailable:
+      description: 存储不可用、原件校验失败或提交结果待核实。unavailable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }

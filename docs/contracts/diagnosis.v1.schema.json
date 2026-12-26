@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Spur · 缺项诊断 Delivery · v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "findings",
+    "explanation",
+    "nextStep"
+  ],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 32,
+      "items": {
+        "$ref": "#/$defs/Finding"
+      },
+      "uniqueItems": true
+    },
+    "explanation": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000,
+      "pattern": "\\S",
+      "not": {
+        "pattern": "\\u0000"
+      }
+    },
+    "nextStep": {
+      "enum": [
+        "inspect_latest_export",
+        "request_evidence",
+        "recheck_input"
+      ]
+    }
+  },
+  "$defs": {
+    "Finding": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "status",
+            "citation"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "pattern": "\\S",
+              "not": {
+                "pattern": "\\u0000"
+              }
+            },
+            "status": {
+              "const": "skip_recorded"
+            },
+            "citation": {
+              "$ref": "#/$defs/Citation"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "status",
+            "citation"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "pattern": "\\S",
+              "not": {
+                "pattern": "\\u0000"
+              }
+            },
+            "status": {
+              "const": "not_explained"
+            },
+            "citation": {
+              "type": "null"
+            }
+          }
+        }
+      ]
+    },
+    "Citation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rev",
+        "line",
+        "quote"
+      ],
+      "properties": {
+        "rev": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9]",
+          "not": {
+            "pattern": "[^A-Za-z0-9._-]"
+          }
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "quote": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "pattern": "\\S",
+          "not": {
+            "pattern": "\\u0000"
+          }
+        }
+      }
+    }
+  }
+}

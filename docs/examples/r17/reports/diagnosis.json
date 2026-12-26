@@ -1,0 +1,15 @@
+{
+  "findings": [
+    {
+      "id": "D04",
+      "status": "skip_recorded",
+      "citation": {
+        "rev": "L1",
+        "line": 3,
+        "quote": "D04 skipped: input missing"
+      }
+    }
+  ],
+  "explanation": "本次日志记载了跳过 D04，未能核实其他导出或输入缺失的根因。",
+  "nextStep": "inspect_latest_export"
+}

@@ -1,0 +1,286 @@
+{
+  "action": "propose",
+  "basePlan": null,
+  "why": "先验证能否比较，再复用已有输出或在条件成立时补一次。统计与独立评审各从原件取数。",
+  "evidence": [
+    "E1",
+    "S1",
+    "I2",
+    "A0",
+    "B0",
+    "M0",
+    "G0"
+  ],
+  "requestedComputeRuns": 1,
+  "tasks": [
+    {
+      "key": "scope",
+      "capability": "check_scope",
+      "preferredMember": "data-17",
+      "inputs": [
+        "E1",
+        "S1"
+      ],
+      "requires": [],
+      "deliver": "逐项核实训练范围，缺映射与重叠分列",
+      "acceptance": "scope_report_v1"
+    },
+    {
+      "key": "files",
+      "capability": "inspect_runs",
+      "preferredMember": "exp-17",
+      "inputs": [
+        "E1",
+        "S1",
+        "I2",
+        "B0"
+      ],
+      "requires": [],
+      "deliver": "核对 B 的运行与导出，标明可复用、确定缺少或仍不明确",
+      "acceptance": "run_inventory_v1"
+    },
+    {
+      "key": "a",
+      "capability": "check_coverage",
+      "preferredMember": "data-17",
+      "inputs": [
+        "E1",
+        "A0"
+      ],
+      "requires": [],
+      "deliver": "核对 A 覆盖和原始输出来源",
+      "acceptance": "validated_output_v1"
+    },
+    {
+      "key": "metric",
+      "capability": "check_metric",
+      "preferredMember": "code-17",
+      "inputs": [
+        "E1",
+        "M0",
+        "B0"
+      ],
+      "requires": [],
+      "deliver": "先核对样例、指标方向、单位与程序版本是否匹配",
+      "acceptance": "metric_preflight_v1"
+    },
+    {
+      "key": "obtain",
+      "capability": "obtain_b",
+      "preferredMember": "exp-17",
+      "inputs": [
+        "G0",
+        "B0",
+        {
+          "from": "scope",
+          "output": "scope_map"
+        },
+        {
+          "from": "metric",
+          "output": "metric"
+        },
+        {
+          "from": "files",
+          "output": "inventory_b"
+        }
+      ],
+      "requires": [
+        {
+          "type": "passed",
+          "ref": "scope",
+          "check": "unseen"
+        },
+        {
+          "type": "passed",
+          "ref": "a",
+          "check": "coverage"
+        },
+        {
+          "type": "passed",
+          "ref": "metric",
+          "check": "executable"
+        },
+        {
+          "type": "passed",
+          "ref": "files",
+          "check": "inventory_resolved"
+        }
+      ],
+      "deliver": "优先取回可复用 B 的原件和来源。仅在符合 G0 时经计算模块补一次",
+      "acceptance": "obtained_output_v1"
+    },
+    {
+      "key": "b",
+      "capability": "check_coverage",
+      "preferredMember": "data-17",
+      "inputs": [
+        "E1",
+        {
+          "from": "obtain",
+          "output": "raw_b"
+        }
+      ],
+      "requires": [
+        {
+          "type": "accepted",
+          "ref": "obtain",
+          "check": null
+        }
+      ],
+      "deliver": "独立检查返回的 B 原件、覆盖和来源",
+      "acceptance": "validated_output_v1"
+    },
+    {
+      "key": "joint",
+      "capability": "check_comparability",
+      "preferredMember": "code-17",
+      "inputs": [
+        {
+          "from": "scope",
+          "output": "scope_map"
+        },
+        {
+          "from": "a",
+          "output": "validated_a"
+        },
+        {
+          "from": "b",
+          "output": "validated_b"
+        },
+        {
+          "from": "metric",
+          "output": "metric"
+        }
+      ],
+      "requires": [
+        {
+          "type": "passed",
+          "ref": "scope",
+          "check": "unseen"
+        },
+        {
+          "type": "passed",
+          "ref": "a",
+          "check": "coverage"
+        },
+        {
+          "type": "passed",
+          "ref": "b",
+          "check": "coverage"
+        },
+        {
+          "type": "passed",
+          "ref": "metric",
+          "check": "executable"
+        }
+      ],
+      "deliver": "核对实际划分、单位、预处理、指标及允许差异，形成共同版本清单",
+      "acceptance": "joint_check_v1"
+    },
+    {
+      "key": "groups",
+      "capability": "compare_groups",
+      "preferredMember": "stats-17",
+      "inputs": [
+        {
+          "from": "a",
+          "output": "validated_a"
+        },
+        {
+          "from": "b",
+          "output": "validated_b"
+        },
+        {
+          "from": "metric",
+          "output": "metric"
+        },
+        {
+          "from": "joint",
+          "output": "manifest"
+        }
+      ],
+      "requires": [
+        {
+          "type": "passed",
+          "ref": "scope",
+          "check": "unseen"
+        },
+        {
+          "type": "passed",
+          "ref": "a",
+          "check": "coverage"
+        },
+        {
+          "type": "passed",
+          "ref": "b",
+          "check": "coverage"
+        },
+        {
+          "type": "passed",
+          "ref": "metric",
+          "check": "executable"
+        },
+        {
+          "type": "passed",
+          "ref": "joint",
+          "check": "comparable"
+        }
+      ],
+      "deliver": "从双方原件计算等权分组表，列出反例、差值和可用范围",
+      "acceptance": "paired_errors_v1"
+    },
+    {
+      "key": "review",
+      "capability": "independent_review",
+      "preferredMember": "review-17",
+      "inputs": [
+        {
+          "from": "a",
+          "output": "validated_a"
+        },
+        {
+          "from": "b",
+          "output": "validated_b"
+        },
+        {
+          "from": "metric",
+          "output": "metric"
+        },
+        {
+          "from": "joint",
+          "output": "manifest"
+        }
+      ],
+      "requires": [
+        {
+          "type": "passed",
+          "ref": "scope",
+          "check": "unseen"
+        },
+        {
+          "type": "passed",
+          "ref": "a",
+          "check": "coverage"
+        },
+        {
+          "type": "passed",
+          "ref": "b",
+          "check": "coverage"
+        },
+        {
+          "type": "passed",
+          "ref": "metric",
+          "check": "executable"
+        },
+        {
+          "type": "passed",
+          "ref": "joint",
+          "check": "comparable"
+        }
+      ],
+      "deliver": "独立取原件复算，封存第一份意见后才允许查看分析解释",
+      "acceptance": "blind_review_v1"
+    }
+  ],
+  "nextReview": "统计与独立意见都交回后，若有方向相反或无法解释的分歧，请负责人再判断一次。"
+}

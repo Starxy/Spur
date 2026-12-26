@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 01　一次科研委派由谁负责</title>
+  <desc id="desc">Spur 保存任务并决定能否交付。执行器负责本次工作，计算作业由平台单独跟踪。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text3">01 总体架构</text>
+  <polyline id="edge4" points="151.00,70.00 243.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">一次科研委派由谁负责</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">Spur 保存任务并决定能否交付。执行器负责本次工作，计算作业由平台单独跟踪。</text>
+  <rect x="406" y="207" width="628" height="681" rx="16" fill="#F1F8F6" stroke="#B3D5CA" stroke-width="2" id="platform" />
+  <text x="447" y="249.28" fill="#006958" font-size="23" font-weight="700" text-anchor="start" id="text19">Spur 业务核心</text>
+  <text x="990" y="249.2" fill="#4B6273" font-size="20" font-weight="400" text-anchor="end" id="text20">API 与后台进程共用</text>
+  <rect x="448" y="278" width="544" height="138" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="accept" />
+  <text x="720.0" y="340.08" fill="#FFFFFF" font-size="28" font-weight="700" text-anchor="middle" id="text21">1   受理任务，核准范围</text>
+  <text x="720.0" y="371.92" fill="#E6F1F6" font-size="22" font-weight="400" text-anchor="middle" id="text22">固定目标、材料版本、权限与验收规则</text>
+  <rect x="448" y="487" width="544" height="138" rx="12" fill="#006958" stroke="#006958" stroke-width="2" id="dispatch" />
+  <text x="720.0" y="549.08" fill="#FFFFFF" font-size="28" font-weight="700" text-anchor="middle" id="text23">2   领取任务，记录本次尝试</text>
+  <text x="720.0" y="580.92" fill="#E1F4EE" font-size="22" font-weight="400" text-anchor="middle" id="text24">按能力选择执行端，保存派发与回执</text>
+  <rect x="448" y="696" width="544" height="138" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="review" />
+  <text x="720.0" y="758.08" fill="#FFFFFF" font-size="28" font-weight="700" text-anchor="middle" id="text25">3   核查交付，确定用途</text>
+  <text x="720.0" y="789.92" fill="#E6F1F6" font-size="22" font-weight="400" text-anchor="middle" id="text26">核对依据与当前代次，按条件唤醒下游</text>
+  <rect x="44" y="278" width="318" height="138" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="people" />
+  <text x="203.0" y="325.61" fill="#122F43" font-size="26" font-weight="700" text-anchor="middle" id="text27">导师与学生</text>
+  <text x="203.0" y="356.31" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text28">选择已有材料</text>
+  <text x="203.0" y="385.31" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text29">委派、纠正、接管</text>
+  <rect x="1078" y="278" width="318" height="138" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="db" />
+  <text x="1237.0" y="325.61" fill="#122F43" font-size="26" font-weight="700" text-anchor="middle" id="text30">任务与事件库</text>
+  <text x="1237.0" y="356.31" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text31">PostgreSQL</text>
+  <text x="1237.0" y="385.31" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text32">任务、授权、代次、进度</text>
+  <rect x="44" y="487" width="318" height="138" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="executor" />
+  <text x="203.0" y="534.61" fill="#215887" font-size="26" font-weight="700" text-anchor="middle" id="text33">任务执行器</text>
+  <text x="203.0" y="565.31" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text34">TaskExecutor</text>
+  <text x="203.0" y="594.31" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text35">获准工具与工作目录</text>
+  <rect x="1078" y="487" width="318" height="138" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="job" />
+  <text x="1237.0" y="534.61" fill="#945016" font-size="26" font-weight="700" text-anchor="middle" id="text36">计算作业</text>
+  <text x="1237.0" y="565.31" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text37">JobPort</text>
+  <text x="1237.0" y="594.31" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text38">提交、查回、收集产物</text>
+  <rect x="44" y="696" width="318" height="138" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="policy" />
+  <text x="203.0" y="743.5" fill="#122F43" font-size="25" font-weight="700" text-anchor="middle" id="text39">科研规则与复核</text>
+  <text x="203.0" y="774.06" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text40">程序复算客观事实</text>
+  <text x="203.0" y="803.06" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text41">人确认解释与重大取舍</text>
+  <rect x="1078" y="696" width="318" height="138" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="fs" />
+  <text x="1237.0" y="743.61" fill="#122F43" font-size="26" font-weight="700" text-anchor="middle" id="text42">受控材料库</text>
+  <text x="1237.0" y="774.31" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text43">ArtifactStore</text>
+  <text x="1237.0" y="803.31" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text44">固定原件、成果与来源</text>
+  <polygon points="720.00,487.00 713.86,474.20 726.14,474.20" fill="#006958" />
+  <polyline id="edge45" points="720.00,416.00 720.00,476.20" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,696.00 713.86,683.20 726.14,683.20" fill="#006958" />
+  <polyline id="edge46" points="720.00,625.00 720.00,685.20" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="448.00,347.00 435.20,353.14 435.20,340.86" fill="#597384" />
+  <polyline id="edge47" points="362.00,347.00 437.20,347.00" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1078.00,347.00 1065.20,353.14 1065.20,340.86" fill="#597384" />
+  <polyline id="edge48" points="992.00,347.00 1067.20,347.00" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="362.00,534.00 375.00,527.76 375.00,540.24" fill="#215887" />
+  <polyline id="edge49" points="448.00,534.00 373.00,534.00" fill="none" stroke="#215887" stroke-width="3" stroke-linejoin="round" />
+  <polygon points="448.00,578.00 435.40,584.05 435.40,571.95" fill="#215887" />
+  <polyline id="edge50" points="362.00,578.00 437.40,578.00" fill="none" stroke="#215887" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <polygon points="1078.00,534.00 1065.00,540.24 1065.00,527.76" fill="#945016" />
+  <polyline id="edge51" points="992.00,534.00 1067.00,534.00" fill="none" stroke="#945016" stroke-width="3" stroke-linejoin="round" />
+  <polygon points="992.00,578.00 1004.60,571.95 1004.60,584.05" fill="#945016" />
+  <polyline id="edge52" points="1078.00,578.00 1002.60,578.00" fill="none" stroke="#945016" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <polygon points="362.00,743.00 375.00,736.76 375.00,749.24" fill="#597384" />
+  <polyline id="edge53" points="448.00,743.00 373.00,743.00" fill="none" stroke="#597384" stroke-width="3" stroke-linejoin="round" />
+  <polygon points="448.00,787.00 435.40,793.05 435.40,780.95" fill="#597384" />
+  <polyline id="edge54" points="362.00,787.00 437.40,787.00" fill="none" stroke="#597384" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <polygon points="1078.00,743.00 1065.00,749.24 1065.00,736.76" fill="#597384" />
+  <polyline id="edge55" points="992.00,743.00 1067.00,743.00" fill="none" stroke="#597384" stroke-width="3" stroke-linejoin="round" />
+  <polygon points="992.00,787.00 1004.60,780.95 1004.60,793.05" fill="#597384" />
+  <polyline id="edge56" points="1078.00,787.00 1002.60,787.00" fill="none" stroke="#597384" stroke-width="2.6" stroke-linejoin="round" stroke-dasharray="9 7" />
+  <text x="45" y="248.56" fill="#4B6273" font-size="21" font-weight="700" text-anchor="start" id="text57">研究者与执行者</text>
+  <text x="1079" y="248.56" fill="#4B6273" font-size="21" font-weight="700" text-anchor="start" id="text58">存储与计算环境</text>
+  <text x="720" y="867.84" fill="#4B6273" font-size="19" font-weight="400" text-anchor="middle" id="text59">实线表示发起操作，虚线表示返回事实</text>
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c60" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c61" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text62">例如，平台可以验收一份“缺 D04”的报告，仍然阻止方法 B 进入共同分析。</text>
+</svg>

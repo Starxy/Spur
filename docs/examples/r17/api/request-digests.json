@@ -1,0 +1,12 @@
+[
+  {
+    "requestKey": "upload-e1",
+    "canonicalFields": ["registerArtifact/v1","expected","fixture-E1",19,"0058d512f0e306d78a738b61c6565ee04b7764419cb712d0292f0f0b8deea40e"],
+    "sha256": "7155c98a76a6889acf929821edfb31b77d24ff08ea14ea72da3237c0982f6e31"
+  },
+  {
+    "requestKey": "check-b-001",
+    "canonicalFields": ["createAnalysis/v1","coverage_diagnosis","方法 B 的预测结果齐了吗？有缺项先查哪里？","E1","P1","L1"],
+    "sha256": "79e894f0968ebb88071a108806858a8c2dbfeb08ca08c48cc92a5801967779a7"
+  }
+]

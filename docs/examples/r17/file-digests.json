@@ -1,0 +1,50 @@
+{
+  "comparison/paired-errors.csv": {
+    "bytes": 56,
+    "sha256": "9864a68b7b7d937cb7e465c85515a63b927d88eb62d58733843ac66baeed2c08"
+  },
+  "inputs/E-dup.csv": {
+    "bytes": 19,
+    "sha256": "0c2e4264c659c3a2b282eff8a8324f0ee43778d69b1c5c4a87d71b17b2451ac7"
+  },
+  "inputs/E1.csv": {
+    "bytes": 19,
+    "sha256": "0058d512f0e306d78a738b61c6565ee04b7764419cb712d0292f0f0b8deea40e"
+  },
+  "inputs/L-untrusted.txt": {
+    "bytes": 85,
+    "sha256": "c1912d9c15bd9a97ef890cd38b3845239ec74e78d69b0adc098beb05ef7e27d7"
+  },
+  "inputs/L1.txt": {
+    "bytes": 60,
+    "sha256": "df5fd1a892eda90c81b41359c704befb7ac7094b96a1667d9f9c95b281544281"
+  },
+  "inputs/L2.txt": {
+    "bytes": 45,
+    "sha256": "a3b28ce32a0a29eadff2177c9206ec31d48f58eaa3ef37696e2c44a50c045541"
+  },
+  "inputs/P-case.csv": {
+    "bytes": 41,
+    "sha256": "1c0e74a6b1b11627d95f381472559a91ef2f146305e35a1c5ae0ae99c40d204e"
+  },
+  "inputs/P-empty-id.csv": {
+    "bytes": 22,
+    "sha256": "9dc4c696242c215b28615ebaf6e944af374867e5626d16315e4fae529bca7e02"
+  },
+  "inputs/P-empty.csv": {
+    "bytes": 9,
+    "sha256": "a522f303ebf00775d26f63f9a9409eacc6b1d0696de758b83836fda180dff0d5"
+  },
+  "inputs/P1.csv": {
+    "bytes": 33,
+    "sha256": "e1f305bd2f5f64678ca5f32e6dc6edcfd496f7c2a01e8d303b1f5fdda6ae524c"
+  },
+  "inputs/P2.csv": {
+    "bytes": 41,
+    "sha256": "9f0b5697fc36dc88c5b0be99b37ab1e79bd7bce5a0df53b6c1a7515eafa6579d"
+  },
+  "inputs/P3.csv": {
+    "bytes": 41,
+    "sha256": "7b82654861cd4c8d50f29de4c582e571722d13fa609c64b3b394e2616c596429"
+  }
+}

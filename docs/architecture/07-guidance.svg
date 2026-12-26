@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 07　研究者纠正方向后，哪些工作会改变</title>
+  <desc id="desc">从同一个议题发起三种操作。追问只产生答复，纠正需要确认，紧急暂停直接限制新动作。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">06 角色议题</text>
+  <text x="821" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text9">07 方向纠正</text>
+  <polyline id="edge10" points="775.00,70.00 867.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">研究者纠正方向后，哪些工作会改变</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">从同一个议题发起三种操作。追问只产生答复，纠正需要确认，紧急暂停直接限制新动作。</text>
+  <rect x="44" y="210" width="420" height="115" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="aska" />
+  <text x="254.0" y="260.61" fill="#215887" font-size="26" font-weight="700" text-anchor="middle" id="text19">追问角色</text>
+  <text x="254.0" y="291.31" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text20">“为什么要补跑？”</text>
+  <rect x="44" y="381" width="420" height="133" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="askb" />
+  <text x="254.0" y="426.0" fill="#122F43" font-size="25" font-weight="700" text-anchor="middle" id="text21">只读答疑</text>
+  <text x="254.0" y="456.56" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text22">调取该判断的依据和范围</text>
+  <text x="254.0" y="485.56" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text23">点名的角色说明其他选择</text>
+  <rect x="44" y="571" width="420" height="130" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="askc" />
+  <text x="254.0" y="614.39" fill="#215887" font-size="24" font-weight="700" text-anchor="middle" id="text24">收到答复</text>
+  <text x="254.0" y="644.81" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text25">原核查与作业保持原样</text>
+  <text x="254.0" y="673.81" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text26">答复可引用到后续提案</text>
+  <polygon points="254.00,381.00 247.86,368.20 260.14,368.20" fill="#215887" />
+  <polyline id="edge27" points="254.00,325.00 254.00,370.20" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="254.00,571.00 247.86,558.20 260.14,558.20" fill="#215887" />
+  <polyline id="edge28" points="254.00,514.00 254.00,560.20" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <text x="274" y="359.48" fill="#4B6273" font-size="18" font-weight="700" text-anchor="start" id="text29">M1-06</text>
+  <rect x="510" y="210" width="420" height="115" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="changea" />
+  <text x="720.0" y="260.61" fill="#006958" font-size="26" font-weight="700" text-anchor="middle" id="text30">提出纠正</text>
+  <text x="720.0" y="291.31" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text31">“用 P2、L2 重查，不补跑。”</text>
+  <rect x="510" y="381" width="420" height="133" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="changeb" />
+  <text x="720.0" y="426.0" fill="#122F43" font-size="25" font-weight="700" text-anchor="middle" id="text32">预览影响，核对权限</text>
+  <text x="720.0" y="456.56" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text33">保留 E1，只更换 B 的材料</text>
+  <text x="720.0" y="485.56" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text34">有权成员确认后记录 D1</text>
+  <rect x="510" y="571" width="420" height="130" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="changec" />
+  <text x="720.0" y="614.39" fill="#006958" font-size="24" font-weight="700" text-anchor="middle" id="text35">新任务 T2 交回 R2</text>
+  <text x="720.0" y="644.81" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text36">P2 覆盖 4/4，新增作业 0 项</text>
+  <text x="720.0" y="673.81" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text37">R1 仍保留 P1 的 3/4</text>
+  <polygon points="720.00,381.00 713.86,368.20 726.14,368.20" fill="#006958" />
+  <polyline id="edge38" points="720.00,325.00 720.00,370.20" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,571.00 713.86,558.20 726.14,558.20" fill="#006958" />
+  <polyline id="edge39" points="720.00,514.00 720.00,560.20" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <text x="740" y="359.48" fill="#4B6273" font-size="18" font-weight="700" text-anchor="start" id="text40">M1-07</text>
+  <rect x="976" y="210" width="420" height="115" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="holda" />
+  <text x="1186.0" y="260.61" fill="#945016" font-size="26" font-weight="700" text-anchor="middle" id="text41">立即暂停</text>
+  <text x="1186.0" y="291.31" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text42">“暂停 B 的新增计算。”</text>
+  <rect x="976" y="381" width="420" height="133" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="holdb" />
+  <text x="1186.0" y="426.0" fill="#122F43" font-size="25" font-weight="700" text-anchor="middle" id="text43">平台检查权限后暂停</text>
+  <text x="1186.0" y="456.56" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text44">限制新提交，核对在途请求</text>
+  <text x="1186.0" y="485.56" fill="#4B6273" font-size="21" font-weight="400" text-anchor="middle" id="text45">无需等待智能体先回复</text>
+  <rect x="976" y="571" width="420" height="130" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="holdc" />
+  <text x="1186.0" y="614.39" fill="#945016" font-size="24" font-weight="700" text-anchor="middle" id="text46">分开显示两个状态</text>
+  <text x="1186.0" y="644.81" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text47">B 禁止新提交，J6 仍在运行</text>
+  <text x="1186.0" y="673.81" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text48">取消 J6 需要另行授权和回查</text>
+  <polygon points="1186.00,381.00 1179.86,368.20 1192.14,368.20" fill="#945016" />
+  <polyline id="edge49" points="1186.00,325.00 1186.00,370.20" fill="none" stroke="#945016" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1186.00,571.00 1179.86,558.20 1192.14,558.20" fill="#945016" />
+  <polyline id="edge50" points="1186.00,514.00 1186.00,560.20" fill="none" stroke="#945016" stroke-width="2.8" stroke-linejoin="round" />
+  <text x="1206" y="359.48" fill="#4B6273" font-size="18" font-weight="700" text-anchor="start" id="text51">M2 起</text>
+  <rect x="44" y="765" width="1352" height="118" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="feedback" />
+  <text x="720.0" y="816.97" fill="#FFFFFF" font-size="27" font-weight="700" text-anchor="middle" id="text52">回到原议题查看实际结果</text>
+  <text x="720.0" y="848.67" fill="#E6F1F6" font-size="22" font-weight="400" text-anchor="middle" id="text53">显示答复、决定人、已生效的变更、尚未确认的操作及最终成果。每项均可回到对应记录。</text>
+  <polygon points="254.00,765.00 247.86,752.20 260.14,752.20" fill="#215887" />
+  <polyline id="edge54" points="254.00,701.00 254.00,754.20" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,765.00 713.86,752.20 726.14,752.20" fill="#006958" />
+  <polyline id="edge55" points="720.00,701.00 720.00,754.20" fill="none" stroke="#006958" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1186.00,765.00 1179.86,752.20 1192.14,752.20" fill="#945016" />
+  <polyline id="edge56" points="1186.00,701.00 1186.00,754.20" fill="none" stroke="#945016" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c57" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c58" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text59">目标版本已变时重新预览。同一确认只产生一次重查。旧答复注明原版本，不能改写新决定。</text>
+</svg>

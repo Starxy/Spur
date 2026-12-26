@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 10　从组会上的一句话，怎样查回原始证据</title>
+  <desc id="desc">以 R17 为例。向左查说法依据，向右查材料换版以后哪些分析、结论和文稿需要重核。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text12">10 证据追溯</text>
+  <polyline id="edge13" points="1087.00,70.00 1179.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">从组会上的一句话，怎样查回原始证据</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">以 R17 为例。向左查说法依据，向右查材料换版以后哪些分析、结论和文稿需要重核。</text>
+  <rect x="44" y="226" width="302" height="145" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="lineage0" />
+  <text x="195.0" y="277.64" fill="#215887" font-size="24" font-weight="700" text-anchor="middle" id="text19">原件和运行</text>
+  <text x="195.0" y="307.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text20">划分 S1、A 输出</text>
+  <text x="195.0" y="335.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text21">B 的作业 J6 与输出</text>
+  <rect x="394" y="226" width="302" height="145" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="lineage1" />
+  <text x="545.0" y="277.64" fill="#006958" font-size="24" font-weight="700" text-anchor="middle" id="text22">用途核查</text>
+  <text x="545.0" y="307.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text23">对象未见、覆盖完整</text>
+  <text x="545.0" y="335.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text24">比较口径与版本一致</text>
+  <polygon points="394.00,298.50 381.20,304.64 381.20,292.36" fill="#597384" />
+  <polyline id="edge25" points="346.00,298.50 383.20,298.50" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="744" y="226" width="302" height="145" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="lineage2" />
+  <text x="895.0" y="277.64" fill="#006958" font-size="24" font-weight="700" text-anchor="middle" id="text26">分析与复算</text>
+  <text x="895.0" y="307.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text27">U1 的逐组误差</text>
+  <text x="895.0" y="335.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text28">U2 的独立复算记录</text>
+  <polygon points="744.00,298.50 731.20,304.64 731.20,292.36" fill="#597384" />
+  <polyline id="edge29" points="696.00,298.50 733.20,298.50" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="1094" y="226" width="302" height="145" rx="12" fill="#F1EDF9" stroke="#B8A9D4" stroke-width="2" id="lineage3" />
+  <text x="1245.0" y="277.64" fill="#604B8A" font-size="24" font-weight="700" text-anchor="middle" id="text30">主张和简报</text>
+  <text x="1245.0" y="307.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text31">平均误差低 7.5%</text>
+  <text x="1245.0" y="335.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text32">改善只出现在 D01</text>
+  <polygon points="1094.00,298.50 1081.20,304.64 1081.20,292.36" fill="#597384" />
+  <polyline id="edge33" points="1046.00,298.50 1083.20,298.50" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <text x="44" y="437.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text34">如果学生换了一份分组表</text>
+  <polyline id="edge35" points="392.00,428.00 1396.00,428.00" fill="none" stroke="#C6D4DA" stroke-width="1.6" stroke-linejoin="round" />
+  <rect x="44" y="465" width="420" height="143" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="change100" />
+  <text x="254.0" y="515.64" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text36">1    登记新版本</text>
+  <text x="254.0" y="545.2" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text37">上传不自动推翻旧版</text>
+  <text x="254.0" y="573.2" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text38">先查材料范围和变更理由</text>
+  <rect x="510" y="465" width="420" height="143" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="change101" />
+  <text x="720.0" y="515.64" fill="#215887" font-size="24" font-weight="700" text-anchor="middle" id="text39">2    确认影响范围</text>
+  <text x="720.0" y="545.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text40">沿引用查任务、输入、主张和图表</text>
+  <text x="720.0" y="573.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text41">保留异议、原件与当时的决定</text>
+  <polygon points="510.00,536.50 497.20,542.64 497.20,530.36" fill="#597384" />
+  <polyline id="edge42" points="464.00,536.50 499.20,536.50" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="465" width="420" height="143" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="change102" />
+  <text x="1186.0" y="515.64" fill="#945016" font-size="24" font-weight="700" text-anchor="middle" id="text43">3    授权后定向重核</text>
+  <text x="1186.0" y="545.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text44">旧结论先限制用途</text>
+  <text x="1186.0" y="573.2" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text45">只重做依赖已改变条件的工作</text>
+  <polygon points="976.00,536.50 963.20,542.64 963.20,530.36" fill="#597384" />
+  <polyline id="edge46" points="930.00,536.50 965.20,536.50" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <text x="44" y="677.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text47">研究者应看到三种不同处置</text>
+  <polyline id="edge48" points="419.00,668.00 1396.00,668.00" fill="none" stroke="#C6D4DA" stroke-width="1.6" stroke-linejoin="round" />
+  <rect x="44" y="703" width="420" height="166" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="impact44" />
+  <text x="254.0" y="765.25" fill="#006958" font-size="25" font-weight="700" text-anchor="middle" id="text49">可沿用</text>
+  <text x="254.0" y="794.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text50">没引用这份表的文献梳理</text>
+  <text x="254.0" y="822.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text51">原始输出未受影响时可再分析</text>
+  <rect x="510" y="703" width="420" height="166" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="impact510" />
+  <text x="720.0" y="765.25" fill="#945016" font-size="25" font-weight="700" text-anchor="middle" id="text52">待复核</text>
+  <text x="720.0" y="794.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text53">分组表、对应图注和摘要数值</text>
+  <text x="720.0" y="822.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text54">原说法留在原版本，注明用途</text>
+  <rect x="976" y="703" width="420" height="166" rx="12" fill="#F1EDF9" stroke="#B8A9D4" stroke-width="2" id="impact976" />
+  <text x="1186.0" y="765.25" fill="#604B8A" font-size="25" font-weight="700" text-anchor="middle" id="text55">需另行批准</text>
+  <text x="1186.0" y="794.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text56">新增计算、共享受限资料</text>
+  <text x="1186.0" y="822.95" fill="#29465B" font-size="20" font-weight="400" text-anchor="middle" id="text57">正式改变方向或提交稿件</text>
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c58" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c59" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text60">同一份输出被两人复算，仍只有一份数据来源。要扩大适用范围，还要检查独立证据。</text>
+</svg>

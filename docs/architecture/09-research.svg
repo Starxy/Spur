@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 09　研究者离开以后，哪些事可以继续做</title>
+  <desc id="desc">用三个不同起点检验同一套工作流程。每次交回都要说明证据、适用范围和需要人决定的事。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">05 部署权限</text>
+  <text x="717" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text8">06 角色议题</text>
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text9">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text11">09 科研路径</text>
+  <polyline id="edge12" points="983.00,70.00 1075.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">研究者离开以后，哪些事可以继续做</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">用三个不同起点检验同一套工作流程。每次交回都要说明证据、适用范围和需要人决定的事。</text>
+  <rect x="44" y="210" width="420" height="100" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="idea" />
+  <text x="254.0" y="253.11" fill="#215887" font-size="26" font-weight="700" text-anchor="middle" id="text19">只有一个想法</text>
+  <text x="254.0" y="283.81" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text20">为新方法投入时间值得吗？</text>
+  <rect x="44" y="353" width="420" height="136" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="ideawork" />
+  <text x="254.0" y="400.14" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text21">先例、条件、反例同时查</text>
+  <text x="254.0" y="429.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text22">对照最近的工作和原始材料</text>
+  <text x="254.0" y="457.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text23">说明怎样的观察能推翻预期</text>
+  <rect x="44" y="531" width="420" height="75" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="ideafact" />
+  <text x="254.0" y="576.06" fill="#215887" font-size="21" font-weight="700" text-anchor="middle" id="text24">找不到关键字段，列出替代问题</text>
+  <polygon points="254.00,353.00 247.86,340.20 260.14,340.20" fill="#597384" />
+  <polyline id="edge25" points="254.00,310.00 254.00,342.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="254.00,531.00 247.86,518.20 260.14,518.20" fill="#597384" />
+  <polyline id="edge26" points="254.00,489.00 254.00,520.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="254.00,650.00 247.86,637.20 260.14,637.20" fill="#597384" />
+  <polyline id="edge27" points="254.00,606.00 254.00,639.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="510" y="210" width="420" height="100" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="ongoing" />
+  <text x="720.0" y="253.11" fill="#006958" font-size="26" font-weight="700" text-anchor="middle" id="text28">接手在研课题</text>
+  <text x="720.0" y="283.81" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text29">B 对未见对象还占优吗？</text>
+  <rect x="510" y="353" width="420" height="136" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="ongoingwork" />
+  <text x="720.0" y="400.14" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text30">复用结果，优先核实范围</text>
+  <text x="720.0" y="429.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text31">A 与 B 分开核查，准备评价口径</text>
+  <text x="720.0" y="457.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text32">输出回来后独立复算</text>
+  <rect x="510" y="531" width="420" height="75" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="ongoingfact" />
+  <text x="720.0" y="576.06" fill="#006958" font-size="21" font-weight="700" text-anchor="middle" id="text33">均值更低，但只有 D01 改善</text>
+  <polygon points="720.00,353.00 713.86,340.20 726.14,340.20" fill="#597384" />
+  <polyline id="edge34" points="720.00,310.00 720.00,342.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,531.00 713.86,518.20 726.14,518.20" fill="#597384" />
+  <polyline id="edge35" points="720.00,489.00 720.00,520.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,650.00 713.86,637.20 726.14,637.20" fill="#597384" />
+  <polyline id="edge36" points="720.00,606.00 720.00,639.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="210" width="420" height="100" rx="12" fill="#F1EDF9" stroke="#B8A9D4" stroke-width="2" id="revise" />
+  <text x="1186.0" y="253.11" fill="#604B8A" font-size="26" font-weight="700" text-anchor="middle" id="text37">收到审稿意见</text>
+  <text x="1186.0" y="283.81" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text38">哪一条真的需要补实验？</text>
+  <rect x="976" y="353" width="420" height="136" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="revisework" />
+  <text x="1186.0" y="400.14" fill="#122F43" font-size="24" font-weight="700" text-anchor="middle" id="text39">把意见定位到主张和图表</text>
+  <text x="1186.0" y="429.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text40">已有依据可以先行澄清</text>
+  <text x="1186.0" y="457.7" fill="#4B6273" font-size="20" font-weight="400" text-anchor="middle" id="text41">缺对照才申请新增工作</text>
+  <rect x="976" y="531" width="420" height="75" rx="12" fill="#F1EDF9" stroke="#B8A9D4" stroke-width="2" id="revisefact" />
+  <text x="1186.0" y="576.06" fill="#604B8A" font-size="21" font-weight="700" text-anchor="middle" id="text42">一条可以回复，一条仍缺证据</text>
+  <polygon points="1186.00,353.00 1179.86,340.20 1192.14,340.20" fill="#597384" />
+  <polyline id="edge43" points="1186.00,310.00 1186.00,342.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1186.00,531.00 1179.86,518.20 1192.14,518.20" fill="#597384" />
+  <polyline id="edge44" points="1186.00,489.00 1186.00,520.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1186.00,650.00 1179.86,637.20 1192.14,637.20" fill="#597384" />
+  <polyline id="edge45" points="1186.00,606.00 1186.00,639.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="650" width="1352" height="99" rx="12" fill="#122F43" stroke="#122F43" stroke-width="2" id="report9" />
+  <text x="720.0" y="692.61" fill="#FFFFFF" font-size="26" font-weight="700" text-anchor="middle" id="text46">交回能作决定的证据</text>
+  <text x="720.0" y="723.31" fill="#E6F1F6" font-size="21" font-weight="400" text-anchor="middle" id="text47">原件与版本    /    方法和实际结果    /    反例与分歧    /    已经落实的动作    /    可选方案及代价</text>
+  <polygon points="254.00,790.00 247.86,777.20 260.14,777.20" fill="#597384" />
+  <polyline id="edge48" points="254.00,749.00 254.00,779.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="790" width="420" height="105" rx="12" fill="#E1F3EC" stroke="#82BBAB" stroke-width="2" id="decision44" />
+  <text x="254.0" y="835.54" fill="#006958" font-size="22" font-weight="700" text-anchor="middle" id="text49">已有安排，条件满足</text>
+  <text x="254.0" y="864.39" fill="#29465B" font-size="19.5" font-weight="400" text-anchor="middle" id="text50">后台放行就绪工作，无须再次催办</text>
+  <polygon points="720.00,790.00 713.86,777.20 726.14,777.20" fill="#597384" />
+  <polyline id="edge51" points="720.00,749.00 720.00,779.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="510" y="790" width="420" height="105" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="decision510" />
+  <text x="720.0" y="835.54" fill="#215887" font-size="22" font-weight="700" text-anchor="middle" id="text52">出现新疑点，原计划未覆盖</text>
+  <text x="720.0" y="864.39" fill="#29465B" font-size="19.5" font-weight="400" text-anchor="middle" id="text53">合并依据，按授权请负责人重新判断</text>
+  <polygon points="1186.00,790.00 1179.86,777.20 1192.14,777.20" fill="#597384" />
+  <polyline id="edge54" points="1186.00,749.00 1186.00,779.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="976" y="790" width="420" height="105" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="decision976" />
+  <text x="1186.0" y="835.54" fill="#945016" font-size="22" font-weight="700" text-anchor="middle" id="text55">缺权限、缺材料或已到停止条件</text>
+  <text x="1186.0" y="864.39" fill="#29465B" font-size="19.5" font-weight="400" text-anchor="middle" id="text56">列明阻塞、责任人和重开条件</text>
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c57" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c58" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text59">加快课题也包括及早放弃不合适的路线。研究者保留对方向、投入和正式结论的决定权。</text>
+</svg>

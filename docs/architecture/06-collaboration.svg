@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 1018" width="1440" height="1018" role="img" aria-labelledby="title desc" font-family="'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif">
+  <title id="title">Spur · 06　从一条研究判断找到当时的角色</title>
+  <desc id="desc">看板、成员和议题都能打开同一条记录。角色换了执行器，研究者仍能沿着原任务追问。</desc>
+  <rect x="0" y="0" width="1440" height="1018" fill="#FFFFFF" />
+  <text x="45" y="49.72" fill="#122F43" font-size="27" font-weight="700" text-anchor="start" id="text1">SPUR</text>
+  <polyline id="edge2" points="142.00,26.00 142.00,55.00" fill="none" stroke="#C6D4DA" stroke-width="2" stroke-linejoin="round" />
+  <text x="197" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text3">01 总体架构</text>
+  <text x="301" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text4">02 执行接口</text>
+  <text x="405" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text5">03 任务依赖</text>
+  <text x="509" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text6">04 中断接手</text>
+  <text x="613" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text7">05 部署权限</text>
+  <text x="717" y="45.94" fill="#006958" font-size="16.5" font-weight="700" text-anchor="middle" id="text8">06 角色议题</text>
+  <polyline id="edge9" points="671.00,70.00 763.00,70.00" fill="none" stroke="#008071" stroke-width="5" stroke-linejoin="round" />
+  <text x="821" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text10">07 方向纠正</text>
+  <text x="925" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text11">08 再次规划</text>
+  <text x="1029" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text12">09 科研路径</text>
+  <text x="1133" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text13">10 证据追溯</text>
+  <text x="1237" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text14">11 工具提案</text>
+  <text x="1341" y="45.94" fill="#4B6273" font-size="16.5" font-weight="400" text-anchor="middle" id="text15">12 首次受理</text>
+  <polyline id="edge16" points="44.00,74.00 1396.00,74.00" fill="none" stroke="#C6D4DA" stroke-width="1.5" stroke-linejoin="round" />
+  <text x="44" y="133.4" fill="#122F43" font-size="40" font-weight="700" text-anchor="start" id="text17">从一条研究判断找到当时的角色</text>
+  <text x="46" y="174.28" fill="#4B6273" font-size="23" font-weight="400" text-anchor="start" id="text18">看板、成员和议题都能打开同一条记录。角色换了执行器，研究者仍能沿着原任务追问。</text>
+  <rect x="44" y="208" width="420" height="114" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="board" />
+  <text x="254.0" y="257.86" fill="#122F43" font-size="26" font-weight="700" text-anchor="middle" id="text19">科研看板</text>
+  <text x="254.0" y="289.42" fill="#4B6273" font-size="22" font-weight="400" text-anchor="middle" id="text20">方法 B 为何暂缓比较？</text>
+  <rect x="510" y="208" width="420" height="114" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="team" />
+  <text x="720.0" y="257.86" fill="#122F43" font-size="26" font-weight="700" text-anchor="middle" id="text21">课题团队</text>
+  <text x="720.0" y="289.42" fill="#4B6273" font-size="22" font-weight="400" text-anchor="middle" id="text22">数据智能体最近如何判断？</text>
+  <rect x="976" y="208" width="420" height="114" rx="12" fill="#FFFFFF" stroke="#C6D4DA" stroke-width="2" id="discussion" />
+  <text x="1186.0" y="257.86" fill="#122F43" font-size="26" font-weight="700" text-anchor="middle" id="text23">研究议题</text>
+  <text x="1186.0" y="289.42" fill="#4B6273" font-size="22" font-weight="400" text-anchor="middle" id="text24">D04 到底缺没缺？</text>
+  <rect x="44" y="378" width="1352" height="292" rx="13" fill="#F2F8F6" stroke="#82BBAB" stroke-width="2" id="k1" />
+  <text x="79" y="430.08" fill="#006958" font-size="28" font-weight="700" text-anchor="start" id="text25">数据智能体的判断  K1</text>
+  <text x="1357" y="429.92" fill="#4B6273" font-size="22" font-weight="700" text-anchor="end" id="text26">方法 B   /   任务 T1   /   报告 R1</text>
+  <polyline id="edge27" points="75.00,457.00 1365.00,457.00" fill="none" stroke="#B5D4C9" stroke-width="1.8" stroke-linejoin="round" />
+  <text x="78" y="514.28" fill="#006958" font-size="23" font-weight="700" text-anchor="start" id="text28">核查依据</text>
+  <text x="78" y="568.28" fill="#29465B" font-size="23" font-weight="400" text-anchor="start" id="text29">C1 显示 P1 只覆盖 3/4。</text>
+  <text x="78" y="616.28" fill="#29465B" font-size="23" font-weight="400" text-anchor="start" id="text30">L1 第 3 行记录跳过 D04。</text>
+  <text x="534" y="514.28" fill="#006958" font-size="23" font-weight="700" text-anchor="start" id="text31">选择与理由</text>
+  <text x="534" y="568.28" fill="#29465B" font-size="23" font-weight="400" text-anchor="start" id="text32">先问这是否是最终导出。</text>
+  <text x="534" y="616.28" fill="#29465B" font-size="23" font-weight="400" text-anchor="start" id="text33">现有日志只能说明这一次。</text>
+  <text x="988" y="514.28" fill="#006958" font-size="23" font-weight="700" text-anchor="start" id="text34">实际动作</text>
+  <text x="988" y="568.28" fill="#29465B" font-size="23" font-weight="400" text-anchor="start" id="text35">交回报告，未提交计算。</text>
+  <text x="988" y="616.28" fill="#29465B" font-size="23" font-weight="400" text-anchor="start" id="text36">换一份导出可以重新核查。</text>
+  <polyline id="edge37" points="497.00,485.00 497.00,637.00" fill="none" stroke="#C1DACF" stroke-width="1.6" stroke-linejoin="round" />
+  <polyline id="edge38" points="954.00,485.00 954.00,637.00" fill="none" stroke="#C1DACF" stroke-width="1.6" stroke-linejoin="round" />
+  <rect x="44" y="732" width="420" height="145" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="qdata" />
+  <text x="254.0" y="783.0" fill="#215887" font-size="25" font-weight="700" text-anchor="middle" id="text39">问数据智能体</text>
+  <text x="254.0" y="813.56" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text40">“你查过别的导出吗？”</text>
+  <text x="254.0" y="842.56" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text41">沿用 K1，打开引用的原件</text>
+  <rect x="510" y="732" width="420" height="145" rx="12" fill="#EAF3FC" stroke="#94B7D6" stroke-width="2" id="qstats" />
+  <text x="720.0" y="783.0" fill="#215887" font-size="25" font-weight="700" text-anchor="middle" id="text42">请统计分析智能体回应</text>
+  <text x="720.0" y="813.56" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text43">“只比较三项可以吗？”</text>
+  <text x="720.0" y="842.56" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text44">同一议题，单独保留意见 K2</text>
+  <rect x="976" y="732" width="420" height="145" rx="12" fill="#FFF2DF" stroke="#DCAC72" stroke-width="2" id="update" />
+  <text x="1186.0" y="783.0" fill="#945016" font-size="25" font-weight="700" text-anchor="middle" id="text45">提出纠正</text>
+  <text x="1186.0" y="813.56" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text46">“我传错了，改用 P2 和 L2。”</text>
+  <text x="1186.0" y="842.56" fill="#29465B" font-size="21" font-weight="400" text-anchor="middle" id="text47">先看会改变哪些工作</text>
+  <polygon points="254.00,378.00 247.86,365.20 260.14,365.20" fill="#597384" />
+  <polyline id="edge48" points="254.00,322.00 254.00,367.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="254.00,732.00 247.86,719.20 260.14,719.20" fill="#215887" />
+  <polyline id="edge49" points="254.00,670.00 254.00,721.20" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,378.00 713.86,365.20 726.14,365.20" fill="#597384" />
+  <polyline id="edge50" points="720.00,322.00 720.00,367.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="720.00,732.00 713.86,719.20 726.14,719.20" fill="#215887" />
+  <polyline id="edge51" points="720.00,670.00 720.00,721.20" fill="none" stroke="#215887" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1186.00,378.00 1179.86,365.20 1192.14,365.20" fill="#597384" />
+  <polyline id="edge52" points="1186.00,322.00 1186.00,367.20" fill="none" stroke="#597384" stroke-width="2.8" stroke-linejoin="round" />
+  <polygon points="1186.00,732.00 1179.86,719.20 1192.14,719.20" fill="#945016" />
+  <polyline id="edge53" points="1186.00,670.00 1186.00,721.20" fill="none" stroke="#945016" stroke-width="2.8" stroke-linejoin="round" />
+  <rect x="44" y="920" width="1352" height="68" rx="9" fill="#F2F6F8" stroke="none" stroke-width="0" id="c54" />
+  <rect x="44" y="920" width="7" height="68" rx="2" fill="#008071" stroke="none" stroke-width="0" id="c55" />
+  <text x="72" y="960.92" fill="#122F43" font-size="22" font-weight="700" text-anchor="start" id="text56">分别记录程序发现了什么、角色建议什么、人决定什么，以及系统实际做了什么。</text>
+</svg>

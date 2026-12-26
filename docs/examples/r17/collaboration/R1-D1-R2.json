@@ -1,0 +1,164 @@
+{
+  "caseId": "R17-B",
+  "mode": "direct",
+  "scope": "coverage_diagnosis",
+  "projectId": "R17",
+  "caseHead": {
+    "before": {
+      "revision": 1,
+      "taskId": "T1"
+    },
+    "after": {
+      "revision": 2,
+      "taskId": "T2"
+    }
+  },
+  "baseline": {
+    "taskId": "T1",
+    "reportId": "R1",
+    "state": "Delivered",
+    "inputs": {
+      "expected": "E1",
+      "predictions": "P1",
+      "log": "L1"
+    },
+    "checkId": "C1",
+    "coverage": {
+      "covered": 3,
+      "total": 4,
+      "result": "fail"
+    },
+    "source": "program_and_member",
+    "judgment": {
+      "id": "K1",
+      "author": "data-17",
+      "basis": [
+        "C1",
+        "L1"
+      ],
+      "observed": "P1 不含 D04，L1 第 3 行有跳过记录。",
+      "limits": "未核实是否另有导出。",
+      "nextStep": "inspect_latest_export"
+    }
+  },
+  "discussion": {
+    "id": "Q1",
+    "target": [
+      "T1",
+      "R1",
+      "K1"
+    ],
+    "messages": [
+      {
+        "id": "m1",
+        "to": "data-17",
+        "question": "你核实过其他导出吗？",
+        "basis": [
+          "K1",
+          "C1",
+          "L1"
+        ],
+        "reply": "没有。我只核实了 P1 和配套日志。",
+        "readOnly": true
+      },
+      {
+        "id": "m2",
+        "to": "stats-17",
+        "question": "只比剩下三项可以吗？",
+        "basis": [
+          "E1",
+          "C1"
+        ],
+        "reply": "可以另作三项描述。不能作为原约定的四项比较。",
+        "judgmentId": "K2",
+        "independentReview": false,
+        "readOnly": true
+      }
+    ],
+    "approvedShareWithStats": [
+      "E1",
+      "C1"
+    ],
+    "newResearchTasks": 0,
+    "newComputeRuns": 0
+  },
+  "preview": {
+    "id": "PV1",
+    "targetHead": 1,
+    "keep": {
+      "expected": "E1"
+    },
+    "replace": {
+      "predictions": {
+        "before": "P1",
+        "after": "P2"
+      },
+      "log": {
+        "before": "L1",
+        "after": "L2"
+      }
+    },
+    "expectedNewChecks": 1,
+    "maxNewComputeRuns": 0,
+    "newTaskBeforeConfirmation": false
+  },
+  "confirmation": {
+    "previewId": "PV1",
+    "decisionId": "D1",
+    "triggeredTaskId": "T2",
+    "decisionRecordedEvents": 1,
+    "taskReadyEventsForT2": 1,
+    "reportAtConfirmation": null
+  },
+  "recheck": {
+    "taskId": "T2",
+    "reportId": "R2",
+    "state": "Delivered",
+    "inputs": {
+      "expected": "E1",
+      "predictions": "P2",
+      "log": "L2"
+    },
+    "checkId": "C2",
+    "coverage": {
+      "covered": 4,
+      "total": 4,
+      "result": "pass"
+    },
+    "source": "program",
+    "judgment": null,
+    "newComputeRuns": 0,
+    "comparisonAutomaticallyApproved": false
+  },
+  "alternatives": [
+    {
+      "when": "same_preview_same_choice",
+      "newDecisions": 0,
+      "newRechecks": 0,
+      "returns": "D1"
+    },
+    {
+      "when": "different_preview_old_head",
+      "newDecisions": 0,
+      "newRechecks": 0,
+      "status": 409
+    },
+    {
+      "when": "access_revoked_before_decision",
+      "newDecisions": 0,
+      "newRechecks": 0,
+      "discloseProtectedContent": false
+    },
+    {
+      "when": "T2_failed_before_report",
+      "currentTask": "T2",
+      "newReports": 0,
+      "historicalReport": "R1"
+    },
+    {
+      "when": "late_answer_for_K1",
+      "belongsToTask": "T1",
+      "changesNewReport": false
+    }
+  ]
+}

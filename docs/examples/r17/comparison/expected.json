@@ -1,0 +1,25 @@
+{
+  "unit": "donor",
+  "weight": "equal",
+  "direction": "lower_is_better",
+  "n": 4,
+  "meanA": 10,
+  "meanB": 9.25,
+  "deltaBMinusA": -0.75,
+  "relativeReductionPercent": 7.5,
+  "improved": [
+    "D01"
+  ],
+  "worsened": [
+    "D02",
+    "D03",
+    "D04"
+  ],
+  "sensitivity": {
+    "omit": "D01",
+    "meanA": 9.3333,
+    "meanB": 10.3333,
+    "deltaBMinusA": 1
+  },
+  "generalAdvantageEstablished": false
+}

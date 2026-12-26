@@ -1,0 +1,15 @@
+{
+  "taskId": "T1",
+  "revision": 1,
+  "kind": "coverage_diagnosis",
+  "question": "方法 B 的预测结果齐了吗？有缺项先查哪里？",
+  "inputs": {
+    "expected": "E1",
+    "predictions": "P1",
+    "log": "L1"
+  },
+  "ruleRevision": "coverage/v1",
+  "state": "Ready",
+  "waitingFor": [],
+  "report": null
+}
