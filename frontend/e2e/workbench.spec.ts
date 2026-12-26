@@ -1,0 +1,194 @@
+import { readFile } from "node:fs/promises"
+import { expect, test, type Page } from "@playwright/test"
+
+const inputs = "../docs/examples/r17/inputs/"
+
+async function sample(page: Page, name: RegExp) {
+  await page.goto("/?view=check")
+  await page.getByRole("button", { name: "载入样例" }).click()
+  await page.getByRole("button", { name }).click()
+}
+
+async function chooseLine(page: Page, line: string) {
+  await page.getByRole("button", { name: "选择日志范围" }).click()
+  await page.getByLabel("起始行").fill(line)
+  await page.getByLabel("结束行").fill(line)
+}
+
+async function fits(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+}
+
+async function saveReport(page: Page) {
+  const download = page.waitForEvent("download")
+  await page.getByRole("button", { name: "保存报告" }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/^Spur-R17-[a-f0-9]{32}\.txt$/)
+  return readFile(await file.path(), "utf8")
+}
+
+test("load materials, submit, verify a clean report and reopen by task ID", async ({ page }) => {
+  const errors: string[] = []
+  page.on("pageerror", error => errors.push(error.message))
+  await sample(page, /完整导出/)
+  await page.getByRole("button", { name: "提交核查" }).click()
+  await expect(page.getByRole("heading", { name: "覆盖完整" })).toBeVisible({ timeout: 10000 })
+  const task = new URL(page.url()).searchParams.get("task")
+  expect(task).toMatch(/^[a-f0-9]{32}$/)
+  const id = await page.getByTestId("report-id").textContent()
+  await page.reload()
+  await expect(page.getByTestId("report-id")).toHaveText(id!)
+  await page.getByRole("button", { name: "新建核查" }).click()
+  await page.getByRole("button", { name: "按任务号打开" }).click()
+  await page.getByLabel("任务号", { exact: true }).fill(task!)
+  await page.getByRole("button", { name: "打开任务" }).click()
+  await expect(page.getByTestId("report-id")).toHaveText(id!)
+  const report = await saveReport(page)
+  expect(report).toContain(id!)
+  expect(report).toContain(task!)
+  expect(report).toContain("覆盖 4/4")
+  expect(report).not.toContain("数据角色诊断")
+  expect(errors).toEqual([])
+})
+
+test("upload three files on a narrow screen, consent to just line 3 and verify originals", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  const requests: string[] = []
+  page.on("request", req => { if (req.url().endsWith("/diagnosis")) requests.push(req.postData()!) })
+  await page.goto("/?view=check")
+  await page.getByLabel("核查问题").fill("核实上传的 D04")
+  await page.getByLabel("选择预期清单").setInputFiles(inputs + "E1.csv")
+  await page.getByLabel("选择预测导出").setInputFiles(inputs + "P1.csv")
+  await page.getByLabel("选择运行日志").setInputFiles(inputs + "L1.txt")
+  await expect(page.getByText("3 / 3")).toBeVisible()
+  await fits(page)
+  await page.getByRole("button", { name: "提交核查" }).click()
+  await expect(page.getByRole("img", { name: "已覆盖 3 项，应有 4 项" })).toBeVisible()
+  await chooseLine(page, "5")
+  const confirm = page.getByRole("button", { name: "授权并诊断一次" })
+  await expect(confirm).toBeDisabled()
+  await page.getByRole("button", { name: "取消" }).click()
+  await chooseLine(page, "3")
+  const dialog = page.getByRole("dialog")
+  await expect(dialog).toContainText("D04 skipped: input missing")
+  await expect(dialog).not.toContainText("D03 written")
+  expect(requests).toEqual([])
+  await confirm.click()
+  await expect(page.getByTestId("report-id")).toBeVisible({ timeout: 12000 })
+  await expect(page.getByRole("heading", { name: "暂缓比较" })).toBeVisible()
+  await page.getByRole("button", { name: "清单第 5 行" }).click()
+  await expect(page.locator(".highlight[data-line='5'] code")).toHaveText("D04")
+  await page.getByRole("button", { name: /导出第 2–4 行/ }).click()
+  await expect(page.locator(".highlight code")).toHaveText(["D01,0.8", "D02,0.6", "D03,0.5"])
+  await page.getByRole("button", { name: /日志第 3 行/ }).click()
+  const line = page.locator(".highlight[data-line='3'] code")
+  await expect(line).toHaveText("D04 skipped: input missing")
+  await expect(line).toBeInViewport()
+  const download = page.waitForEvent("download")
+  await page.getByRole("button", { name: "下载原件" }).click()
+  const file = await download
+  expect(await readFile(await file.path())).toEqual(await readFile(inputs + "L1.txt"))
+  await page.getByText("验收与执行记录").click()
+  await expect(page.getByText("判断编号")).toBeVisible()
+  const report = await saveReport(page)
+  expect(report).toContain("暂缓比较")
+  expect(report).toContain("覆盖 3/4")
+  expect(report).toContain("D04 skipped: input missing")
+  expect(report).toContain("日志第 3 行")
+  expect(report).not.toContain("D03 written")
+  await fits(page)
+  await page.getByRole("button", { name: "打开导航" }).click()
+  await page.getByRole("button", { name: "新建核查" }).click()
+  await page.getByRole("button", { name: "打开导航" }).click()
+  await page.getByRole("button", { name: /核实上传的 D04/ }).click()
+  await expect(line).toHaveText("D04 skipped: input missing")
+  expect(requests).toHaveLength(1)
+  expect(JSON.parse(requests[0])).toMatchObject({ first: 3, last: 3, consent: "one_local_request" })
+})
+
+test("lost model response remains unknown across refresh without another dispatch", async ({ page }) => {
+  await sample(page, /缺少一项/)
+  await page.getByRole("button", { name: "提交核查" }).click()
+  await chooseLine(page, "2")
+  await page.getByRole("button", { name: "授权并诊断一次" }).click()
+  const message = page.getByText(/尚不能确认原调用结果/)
+  await expect(message).toBeVisible({ timeout: 10000 })
+  const operation = await page.getByText(/^操作号 /).textContent()
+  await page.reload()
+  await expect(message).toBeVisible()
+  await page.getByRole("button", { name: "刷新" }).click()
+  await expect(page.getByText(/^操作号 /)).toHaveText(operation!)
+  await expect(page.getByRole("button", { name: "选择日志范围" })).toHaveCount(0)
+  await expect(page.getByTestId("report-id")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "保存报告" })).toHaveCount(0)
+})
+
+for (const action of ["下载原件", "保存报告"]) {
+  test("revocation at " + action + " hides the report, sources and stale recent title", async ({ page }) => {
+    await sample(page, /完整导出/)
+    const title = "撤权后应清除这个标题 " + action
+    await page.getByLabel("核查问题").fill(title)
+    await page.getByRole("button", { name: "提交核查" }).click()
+    await expect(page.getByTestId("report-id")).toBeVisible({ timeout: 10000 })
+    await expect(page.getByRole("button", { name: title })).toBeVisible()
+    await expect(page.locator(".lines code").first()).toBeVisible()
+    let files = 0
+    page.on("download", () => files++)
+    await page.route("**/tasks", route => route.fulfill({ status: 200, json: { tasks: [] } }))
+    await page.route("**/tasks/*", route => route.fulfill({ status: 403 }))
+    await page.route("**/artifacts/*/content", route => route.fulfill({ status: 403 }))
+    await page.getByRole("button", { name: action, exact: true }).click()
+    await expect(page.getByRole("heading", { name: "无法读取任务" })).toBeVisible()
+    await expect(page.getByText(title)).toHaveCount(0)
+    await expect(page.getByTestId("report-id")).toHaveCount(0)
+    await expect(page.locator(".lines")).toHaveCount(0)
+    expect(files).toBe(0)
+  })
+}
+
+test("four rows can cover two IDs and have both duplicates and extra records", async ({ page }) => {
+  await sample(page, /重复与额外项/)
+  await page.getByRole("button", { name: "提交核查" }).click()
+  await expect(page.getByRole("img", { name: "已覆盖 2 项，应有 4 项" })).toBeVisible()
+  await expect(page.locator(".issue strong")).toHaveText(["D03", "D04"])
+  await page.getByRole("button", { name: "重复 1" }).click()
+  await expect(page.locator(".issue strong")).toHaveText(["D02"])
+  await page.getByRole("button", { name: "4", exact: true }).click()
+  await expect(page.locator(".highlight code")).toHaveText("D02,0.5")
+  await page.getByRole("button", { name: "额外 1" }).click()
+  await expect(page.locator(".issue strong")).toHaveText(["D05"])
+  await expect(page.getByTestId("report-id")).toHaveCount(0)
+})
+
+test("invalid expected IDs point to the offending line and cannot be delivered", async ({ page }) => {
+  await sample(page, /完整导出/)
+  await page.getByRole("button", { name: "移除预期清单" }).click()
+  await page.getByRole("button", { name: "提交核查" }).click()
+  await expect(page.getByRole("alert")).toContainText("请先选齐三份材料")
+  await page.getByLabel("选择预期清单").setInputFiles(inputs + "E-dup.csv")
+  await page.getByRole("button", { name: "提交核查" }).click()
+  await expect(page.getByText(/预期 ID 重复，首次出现在第 3 行/)).toBeVisible()
+  await expect(page.locator(".highlight[data-line='4'] code")).toHaveText("D02")
+  await expect(page.getByTestId("report-id")).toHaveCount(0)
+})
+
+test("loss of an intake response can be retried with the original request key", async ({ page }) => {
+  await sample(page, /完整导出/)
+  const keys: string[] = []
+  await page.route("**/analyses", async route => {
+    keys.push(route.request().headers()["idempotency-key"])
+    if (keys.length === 1) {
+      expect((await route.fetch()).status()).toBe(202)
+      return route.abort()
+    }
+    return route.continue()
+  })
+  await page.getByLabel("核查问题").fill("确认回执丢失后恢复同一任务")
+  await page.getByRole("button", { name: "提交核查" }).click()
+  await page.getByRole("button", { name: "用原请求重试" }).click()
+  await expect(page.getByTestId("report-id")).toBeVisible({ timeout: 10000 })
+  expect(keys).toHaveLength(2)
+  expect(keys[0]).toBeTruthy()
+  expect(keys[0]).toEqual(keys[1])
+  await expect(page.getByRole("button", { name: /确认回执丢失后/ })).toHaveCount(1)
+})
