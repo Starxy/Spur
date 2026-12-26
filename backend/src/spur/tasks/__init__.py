@@ -98,7 +98,8 @@ def get_task(
     params = {**member.scope, "task": task_id}
     task = session.execute(
         text("""
-            SELECT id, revision, kind, question, rule_revision, state, requested_by FROM task
+            SELECT id, revision, kind, question, rule_revision, state, requested_by,
+                   generation, waiting_for FROM task
             WHERE project_id=:project AND id=:task FOR SHARE
         """),
         params,
@@ -118,6 +119,7 @@ def get_task(
         "inputs": inputs,
         "ruleRevision": task.rule_revision,
         "state": task.state,
-        "waitingFor": [],
+        **({"generation": task.generation} if task.revision > 1 else {}),
+        "waitingFor": [task.waiting_for] if task.waiting_for else [],
         "report": None,
     }

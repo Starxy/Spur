@@ -13,8 +13,9 @@ from .database import ROOT, fresh_database, migrate
 TABLES = {
     "project", "project_member", "artifact_revision", "artifact_grant",
     "task", "task_input", "request_receipt", "outbox_event", "alembic_version",
+    "attempt", "event_consumption", "coverage_result",
 }
-from .support import submit, upload_inputs
+from .support import assert_one_task, submit, upload_inputs
 
 
 def command(db, *args, environment="development"):
@@ -91,7 +92,7 @@ def test_a12_constraints_protect_scope_receipts_and_complete_ready_tasks(client,
     rejects("UPDATE artifact_revision SET size_bytes=1")
     rejects("UPDATE artifact_revision SET sha256='invalid'")
     rejects("UPDATE task SET state='Running'")
-    rejects("UPDATE task SET revision=2")
+    rejects("UPDATE task SET revision=0")
     rejects("UPDATE task SET rule_revision='coverage/v2'")
     rejects("UPDATE request_receipt SET task_id=%s WHERE status_code=201", (task,))
     rejects("UPDATE request_receipt SET status_code=201 WHERE status_code=202")
@@ -110,3 +111,23 @@ def test_a12_constraints_protect_scope_receipts_and_complete_ready_tasks(client,
         FROM task
     """)
     assert client.get(receipt["statusUrl"]).json()["inputs"] == inputs
+
+
+def test_pending_intake_survives_upgrade(client, db):
+    from spur.tasks.queue import CoverageQueue
+
+    inputs = upload_inputs(client)
+    receipt = submit(client, inputs).json()
+    before = client.get(receipt["statusUrl"]).json()
+    migrate(db, "0001_intake", downgrade=True)
+    try:
+        assert_one_task(db, receipt["taskId"])
+        with db.connect() as conn:
+            assert conn.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0001_intake"
+            assert conn.exec_driver_sql("SELECT count(*) FROM artifact_revision").scalar() == 3
+    finally:
+        migrate(db)
+    assert submit(client, inputs).json() == receipt
+    assert client.get(receipt["statusUrl"]).json() == before
+    assert_one_task(db, receipt["taskId"])
+    assert CoverageQueue(db).claim().task_id == receipt["taskId"]

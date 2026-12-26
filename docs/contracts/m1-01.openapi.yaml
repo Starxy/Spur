@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: Spur 单项核查受理
-  version: 0.1.0
+  version: 0.2.0
   description: |
-    M1-01 本地受理契约。仅适用于登记原件、受理任务和读取原件与任务。
+    M1-01 本地受理与 M1-02 核查共用的四个接口。首次 Ready 快照保持原形。
     版本号、任务号由服务签发。示例 E1、T1 是测试别名。路径均相对当前服务。
     两种 POST 均要求请求键。按课题、身份、操作和键去重，重放时重新鉴权。
 security:
@@ -118,10 +118,10 @@ paths:
       summary: 查询本次受理的任务，不触发执行
       responses:
         '200':
-          description: M1-01 尚未启用后台领取，只会返回 Ready。后续状态另行扩展契约。
+          description: 读取当前任务修订。第 2 版起包含执行代次，0 表示尚未领取。
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ReadyTask' }
+              schema: { $ref: '#/components/schemas/Task' }
               example:
                 taskId: T1
                 revision: 1
@@ -229,6 +229,10 @@ components:
           type: string
           pattern: '^/api/v1/projects/[A-Za-z0-9][A-Za-z0-9._-]{0,63}/tasks/[A-Za-z0-9][A-Za-z0-9._-]{0,63}$'
           not: { pattern: '[^A-Za-z0-9._/-]' }
+    Task:
+      oneOf:
+        - { $ref: '#/components/schemas/ReadyTask' }
+        - { $ref: '#/components/schemas/ProgressTask' }
     ReadyTask:
       type: object
       additionalProperties: false
@@ -243,6 +247,32 @@ components:
         state: { type: string, const: Ready }
         waitingFor: { type: array, maxItems: 0, items: { type: string } }
         report: { type: 'null' }
+    ProgressTask:
+      type: object
+      additionalProperties: false
+      required: [taskId, revision, generation, kind, question, inputs, ruleRevision, state, waitingFor, report]
+      properties:
+        taskId: { $ref: '#/components/schemas/Id' }
+        revision: { type: integer, minimum: 2 }
+        generation: { type: integer, minimum: 0 }
+        kind: { type: string, const: coverage_diagnosis }
+        question: { $ref: '#/components/schemas/Question' }
+        inputs: { $ref: '#/components/schemas/Inputs' }
+        ruleRevision: { type: string, const: coverage/v1 }
+        state: { type: string }
+        waitingFor: { type: array, maxItems: 1, items: { type: string } }
+        report: { type: 'null' }
+      oneOf:
+        - properties:
+            state: { const: Ready }
+            waitingFor: { maxItems: 0 }
+        - properties:
+            state: { const: Active }
+            generation: { minimum: 1 }
+            waitingFor: { maxItems: 0 }
+        - properties:
+            state: { enum: [Blocked, Waiting] }
+            waitingFor: { minItems: 1, items: { enum: [authorization, artifact_integrity] } }
     Error:
       type: object
       additionalProperties: false

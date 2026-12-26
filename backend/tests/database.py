@@ -52,11 +52,11 @@ def fresh_database():
         admin.dispose()
 
 
-def migrate(db, target="head"):
+def migrate(db, target="head", *, downgrade=False):
     cfg = Config(ROOT / "alembic.ini")
     with db.connect() as conn:
         cfg.attributes["connection"] = conn
-        if target == "base":
+        if target == "base" or downgrade:
             command.downgrade(cfg, target)
         else:
             command.upgrade(cfg, target)

@@ -26,7 +26,7 @@ def test_a12_openapi_routes_and_all_examples(application):
     assert SPEC["security"] == [{"bearerAuth": []}]
     samples = {
         "Artifact": "artifact", "CreateAnalysis": "create", "Accepted": "accepted",
-        "ReadyTask": "ready", "Error": "conflict",
+        "Task": "ready", "Error": "conflict",
     }
 
     def embedded(node):
