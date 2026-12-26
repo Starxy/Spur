@@ -184,7 +184,9 @@ class CoverageQueue:
                 FROM task t JOIN project p ON p.id=t.project_id AND p.synthetic
                 LEFT JOIN attempt a ON a.project_id=t.project_id AND a.task_id=t.id
                                    AND a.generation=t.generation
-                WHERE t.project_id=:project AND (
+                WHERE t.project_id=:project AND NOT EXISTS (
+                    SELECT FROM coverage_result c WHERE c.project_id=t.project_id AND c.task_id=t.id
+                ) AND (
                     (t.state='Active' AND a.ended_at IS NULL AND a.lease_until <= clock_timestamp())
                     OR t.waiting_for IN ('authorization', 'artifact_integrity')
                 )

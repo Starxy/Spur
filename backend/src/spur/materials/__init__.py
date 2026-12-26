@@ -92,13 +92,28 @@ class ArtifactStore:
         originals, _ = self._load(inputs.values(), inputs, analyze=True)
         return originals[inputs["expected"]].payload, originals[inputs["predictions"]].payload
 
+    def analysis_inputs(self, inputs: dict[str, str]) -> tuple[dict[str, bytes], dict]:
+        """Return verified originals and the authority actually used, for platform checks only."""
+        originals, grants = self._load(inputs.values(), inputs, analyze=True)
+        authority = {
+            "principal": self.member.principal, "policyRevision": self.member.policy_revision,
+            "memberRevision": self.member.revision,
+        }
+        for slot, rev in inputs.items():
+            artifact = originals[rev]
+            authority[slot] = {
+                "rev": rev, "sha256": artifact.sha256, "owner": artifact.registered_by,
+                "grantRevision": grants[rev].revision,
+            }
+        return {slot: originals[rev].payload for slot, rev in inputs.items()}, authority
+
     def _load(
         self, refs: Collection[str], slots: dict[str, str] | None = None, analyze: bool = False
     ) -> tuple[dict, dict]:
         params = {**self.member.scope, "refs": sorted(set(refs))}
         originals = self.session.execute(
             text("""
-                SELECT rev, kind, source, size_bytes, sha256, payload FROM artifact_revision
+                SELECT rev, kind, source, size_bytes, sha256, payload, registered_by FROM artifact_revision
                 WHERE project_id=:project AND rev=ANY(:refs) ORDER BY rev FOR SHARE
             """),
             params,

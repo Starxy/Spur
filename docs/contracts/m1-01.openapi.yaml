@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: Spur 单项核查受理
-  version: 0.2.0
+  version: 0.3.0
   description: |
-    M1-01 本地受理与 M1-02 核查共用的四个接口。首次 Ready 快照保持原形。
+    M1-01 至 03 共用的四个接口。首次 Ready 快照保持原形。诊断候选与正式报告分开。
     版本号、任务号由服务签发。示例 E1、T1 是测试别名。路径均相对当前服务。
     两种 POST 均要求请求键。按课题、身份、操作和键去重，重放时重新鉴权。
 security:
@@ -263,6 +263,8 @@ components:
         waitingFor: { type: array, maxItems: 1, items: { type: string } }
         report: { type: 'null' }
         coverage: { $ref: '#/components/schemas/Coverage' }
+        diagnosis: { $ref: '#/components/schemas/Diagnosis' }
+        diagnosisTrace: { $ref: '#/components/schemas/DiagnosisTrace' }
         inputError:
           type: object
           additionalProperties: false
@@ -275,6 +277,15 @@ components:
             firstLine: { type: integer, minimum: 2 }
       if: { required: [inputError] }
       then: { properties: { state: { const: Closed } } }
+      allOf:
+        - if: { required: [diagnosis] }
+          then:
+            required: [diagnosisTrace]
+            properties:
+              state: { const: Review }
+              diagnosisTrace: { properties: { status: { const: candidate } } }
+        - if: { required: [diagnosisTrace] }
+          then: { required: [coverage] }
       oneOf:
         - required: [inputError]
           not: { required: [coverage] }
@@ -299,7 +310,98 @@ components:
           properties:
             state: { const: Waiting }
             generation: { minimum: 1 }
-            waitingFor: { minItems: 1, items: { enum: [diagnosis, acceptance] } }
+            waitingFor:
+              minItems: 1
+              items:
+                enum: [diagnosis, acceptance, authorization, artifact_integrity,
+                       diagnosis_authorization, diagnosis_inputs, diagnosis_executor,
+                       diagnosis_fragment, diagnosis_context, invalid_log_line_ending,
+                       diagnosis_invalid, diagnosis_withheld, diagnosis_rejected]
+        - required: [coverage]
+          properties:
+            state: { const: Reconcile }
+            generation: { minimum: 1 }
+            waitingFor: { minItems: 1, items: { const: diagnosis_receipt } }
+        - required: [coverage]
+          properties:
+            state: { const: Review }
+            generation: { minimum: 1 }
+            waitingFor: { maxItems: 0 }
+    Diagnosis:
+      description: 本轮候选内容遵守 diagnosis.v1.schema.json，尚非正式报告。
+      type: object
+      additionalProperties: false
+      required: [findings, explanation, nextStep]
+      properties:
+        findings:
+          type: array
+          maxItems: 32
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, status, citation]
+            properties:
+              id: { $ref: '#/components/schemas/Question' }
+              status: { enum: [skip_recorded, not_explained] }
+              citation: {}
+            if: { properties: { status: { const: skip_recorded } } }
+            then:
+              properties:
+                citation:
+                  type: object
+                  additionalProperties: false
+                  required: [rev, line, quote]
+                  properties:
+                    rev: { $ref: '#/components/schemas/Id' }
+                    line: { type: integer, minimum: 1 }
+                    quote: { type: string, minLength: 1, maxLength: 512, pattern: '\S', not: { pattern: '\u0000' } }
+            else:
+              properties: { citation: { type: 'null' } }
+        explanation: { $ref: '#/components/schemas/Question' }
+        nextStep: { enum: [inspect_latest_export, request_evidence, recheck_input] }
+    DiagnosisTrace:
+      type: object
+      additionalProperties: false
+      required: [operationId, generation, agent, roleRevision, schema, executor, model, status, reason, requests, scope, usage]
+      properties:
+        operationId: { $ref: '#/components/schemas/Id' }
+        generation: { type: integer, minimum: 1 }
+        agent: { const: data }
+        roleRevision: { const: data/v1 }
+        schema: { const: diagnosis/v1 }
+        executor: { type: string }
+        model: { type: string }
+        status: { enum: [pending, in_flight, unknown, rejected, invalid, withheld, candidate] }
+        reason: { type: [string, 'null'] }
+        requests: { type: [integer, 'null'], minimum: 0, maximum: 1 }
+        scope:
+          type: object
+          additionalProperties: false
+          required: [missingTotal, missingSent, missingOmitted, logRev, lines, truncated, omitted]
+          properties:
+            missingTotal: { type: integer, minimum: 0 }
+            missingSent: { type: integer, minimum: 0, maximum: 32 }
+            missingOmitted: { type: integer, minimum: 0 }
+            logRev: { $ref: '#/components/schemas/Id' }
+            lines: { type: array, maxItems: 32, items: { type: integer, minimum: 1 } }
+            truncated: { type: boolean }
+            omitted:
+              type: object
+              additionalProperties: false
+              required: [overlongLines, lineBudget, count]
+              properties:
+                overlongLines: { type: array, items: { type: integer, minimum: 1 } }
+                lineBudget: { type: integer, minimum: 0 }
+                count: { type: integer, minimum: 0 }
+        usage:
+          type: object
+          additionalProperties: false
+          required: [inputTokens, outputTokens, cost]
+          properties:
+            inputTokens: { type: [integer, 'null'], minimum: 0 }
+            outputTokens: { type: [integer, 'null'], minimum: 0 }
+            cost: { type: 'null' }
     Coverage:
       type: object
       additionalProperties: false

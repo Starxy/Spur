@@ -15,7 +15,7 @@ from .support import assert_one_task, submit, upload_inputs
 TABLES = {
     "project", "project_member", "artifact_revision", "artifact_grant",
     "task", "task_input", "request_receipt", "outbox_event", "alembic_version",
-    "attempt", "event_consumption", "coverage_result",
+    "attempt", "event_consumption", "coverage_result", "diagnosis_grant", "dispatch_intent",
 }
 
 
@@ -121,3 +121,29 @@ def test_pending_intake_survives_upgrade(client, db):
     assert client.get(receipt["statusUrl"]).json() == before
     assert_one_task(db, receipt["taskId"])
     assert CoverageQueue(db).claim().task_id == receipt["taskId"]
+
+
+def test_m1_02_c1_survives_diagnosis_upgrade_without_an_implicit_grant(client, db):
+    from spur.tasks.queue import CoverageQueue
+    from spur.worker import run_once
+
+    receipt = submit(client, upload_inputs(client)).json()
+    assert run_once(CoverageQueue(db))
+    before = client.get(receipt["statusUrl"]).json()
+    migrate(db, "0002_coverage", downgrade=True)
+    try:
+        with db.connect() as conn:
+            assert conn.exec_driver_sql("SELECT facts FROM coverage_result").scalar() == before["coverage"]
+    finally:
+        migrate(db)
+    assert client.get(receipt["statusUrl"]).json() == before
+    grant = ("spur.diagnose", "grant", receipt["taskId"], "--log-rev", before["inputs"]["log"],
+             "--first", "3", "--last", "3")
+    assert command(db, *grant, environment="production").returncode != 0
+    with db.connect() as conn:
+        assert conn.exec_driver_sql("SELECT count(*) FROM diagnosis_grant").scalar() == 0
+    assert command(db, *grant).returncode == 0
+    assert command(db, *grant).returncode != 0
+    with db.connect() as conn:
+        assert conn.exec_driver_sql("SELECT first_line, last_line FROM diagnosis_grant").all() == [(3, 3)]
+        assert conn.exec_driver_sql("SELECT count(*) FROM dispatch_intent").scalar() == 0

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from spur.diagnosis.service import read_diagnosis
 from spur.errors import Failure
 from spur.materials import ArtifactStore
 from spur.persistence.receipts import Intent, reserve
@@ -125,6 +126,7 @@ def get_task(
         **({"generation": task.generation} if task.revision > 1 else {}),
         "waitingFor": [task.waiting_for] if task.waiting_for else [],
         **({"coverage": coverage} if coverage else {}),
+        **(read_diagnosis(session, params, task, member.principal) if coverage else {}),
         **({"inputError": task.input_error} if task.input_error else {}),
         "report": None,
     }
