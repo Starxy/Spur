@@ -201,6 +201,8 @@ def _observe(engine: Engine, key: dict, operation: str, receipt: Receipt) -> str
                 status=CASE WHEN expired THEN 'withheld' ELSE :status END,
                 reason=CASE WHEN expired THEN 'authorization_expired' ELSE :reason END,
                 candidate=CASE WHEN expired THEN NULL ELSE CAST(:candidate AS jsonb) END,
+                candidate_sha256=CASE WHEN expired THEN NULL ELSE
+                    sha256(convert_to(CAST(:candidate AS jsonb)::text, 'UTF8')) END,
                 requests=:requests, native=CAST(:native AS jsonb),
                 observed_at=clock_timestamp()
             FROM decision WHERE operation_id=:operation RETURNING status

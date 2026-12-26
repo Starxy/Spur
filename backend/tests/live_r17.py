@@ -6,6 +6,7 @@ from hashlib import sha256
 
 from jsonschema import Draft202012Validator
 
+from spur.acceptance.service import accept_report
 from spur.diagnosis import build_packet, executor
 from spur.diagnosis.service import diagnose, grant_demo
 from spur.tasks.queue import CoverageQueue
@@ -99,3 +100,21 @@ def test_local_r17_once(client, db, tmp_path):
     assert task["coverage"]["missing"] == ["D04"]
     assert grant_demo(db, task["taskId"], refs["log"], first=3, last=3)
     verify_round(client, db, receipt, task, tmp_path)
+    before = client.get(receipt["statusUrl"]).json()
+    assert accept_report(db, task["taskId"], generation=task["generation"]) == "delivered"
+    assert accept_report(db, task["taskId"]) == "already_delivered"
+    delivered = client.get(receipt["statusUrl"]).json()
+    assert delivered["state"] == "Delivered" and delivered["coverage"] == task["coverage"]
+    report = delivered["report"]
+    assert report["comparisonBlockedByCoverage"] and not report["comparisonAutomaticallyApproved"]
+    assert report["judgment"]["diagnosis"] == before["diagnosis"]
+    assert report["judgment"]["operationId"] == before["diagnosisTrace"]["operationId"]
+    assert report["computeRuns"] == 0
+    with db.connect() as conn:
+        assert conn.exec_driver_sql("SELECT type FROM outbox_event ORDER BY task_revision").all() == [
+            ("TaskReady",), ("TaskDelivered",),
+        ]
+    print(json.dumps({
+        "task": task["taskId"], "report": report["reportId"], "judgment": report["judgment"]["id"],
+        "accepted": report["acceptance"], "deliveredAt": report["deliveredAt"],
+    }))

@@ -83,7 +83,7 @@ def read_evidence(session: Session, key: dict, principal: str) -> Evidence:
 
 def lock_task(session: Session, key: dict) -> RowMapping | None:
     return session.execute(text("""
-        SELECT t.*, c.facts, c.generation AS coverage_generation
+        SELECT t.*, c.facts, c.check_id, c.generation AS coverage_generation
         FROM task t JOIN coverage_result c ON c.project_id=t.project_id AND c.task_id=t.id
         WHERE t.project_id=:project AND t.id=:task
         FOR UPDATE OF t FOR SHARE OF c

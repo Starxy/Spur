@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: Spur 单项核查受理
-  version: 0.3.0
+  version: 0.4.0
   description: |
-    M1-01 至 03 共用的四个接口。首次 Ready 快照保持原形。诊断候选与正式报告分开。
+    M1-01 至 04 共用的四个接口。首次 Ready 快照保持原形。诊断候选与正式报告分开。
     版本号、任务号由服务签发。示例 E1、T1 是测试别名。路径均相对当前服务。
     两种 POST 均要求请求键。按课题、身份、操作和键去重，重放时重新鉴权。
 security:
@@ -261,10 +261,17 @@ components:
         ruleRevision: { type: string, const: coverage/v1 }
         state: { type: string }
         waitingFor: { type: array, maxItems: 1, items: { type: string } }
-        report: { type: 'null' }
+        report:
+          oneOf:
+            - { type: 'null' }
+            - { $ref: '#/components/schemas/Report' }
         coverage: { $ref: '#/components/schemas/Coverage' }
         diagnosis: { $ref: '#/components/schemas/Diagnosis' }
         diagnosisTrace: { $ref: '#/components/schemas/DiagnosisTrace' }
+        acceptanceFailure:
+          enum: [invalid_receipt, authorization, inputs_changed, rule_changed, packet_mismatch, candidate_mismatch,
+                 coverage_mismatch, unexpected_candidate, missing_candidate, invalid_diagnosis,
+                 finding_ids, missing_evidence, invalid_citation]
         inputError:
           type: object
           additionalProperties: false
@@ -278,6 +285,16 @@ components:
       if: { required: [inputError] }
       then: { properties: { state: { const: Closed } } }
       allOf:
+        - if: { required: [acceptanceFailure] }
+          then:
+            properties:
+              state: { const: Waiting }
+              waitingFor: { const: [acceptance_rejected] }
+        - if: { properties: { state: { const: Delivered } } }
+          then:
+            properties: { report: { type: object } }
+            not: { anyOf: [{ required: [diagnosis] }, { required: [diagnosisTrace] }] }
+          else: { properties: { report: { type: 'null' } } }
         - if: { required: [diagnosis] }
           then:
             required: [diagnosisTrace]
@@ -316,7 +333,7 @@ components:
                 enum: [diagnosis, acceptance, authorization, artifact_integrity,
                        diagnosis_authorization, diagnosis_inputs, diagnosis_executor,
                        diagnosis_fragment, diagnosis_context, invalid_log_line_ending,
-                       diagnosis_invalid, diagnosis_withheld, diagnosis_rejected]
+                       diagnosis_invalid, diagnosis_withheld, diagnosis_rejected, acceptance_rejected]
         - required: [coverage]
           properties:
             state: { const: Reconcile }
@@ -327,6 +344,88 @@ components:
             state: { const: Review }
             generation: { minimum: 1 }
             waitingFor: { maxItems: 0 }
+        - required: [coverage]
+          properties:
+            state: { const: Delivered }
+            generation: { minimum: 1 }
+            waitingFor: { maxItems: 0 }
+          if: { properties: { coverage: { properties: { passed: { const: true } } } } }
+          then: { properties: { report: { properties: { source: { const: program } } } } }
+          else: { properties: { report: { properties: { source: { const: program_and_member } } } } }
+    Report:
+      description: 已验收的正式交付。原问题、固定输入与覆盖事实见同一任务快照。
+      type: object
+      additionalProperties: false
+      required: [reportId, checkId, source, deliveredAt, acceptance, judgment, comparisonBlockedByCoverage, comparisonAutomaticallyApproved, computeRuns]
+      properties:
+        reportId: { $ref: '#/components/schemas/Id' }
+        checkId: { $ref: '#/components/schemas/Id' }
+        source: { enum: [program, program_and_member] }
+        deliveredAt: { type: string, format: date-time }
+        acceptance:
+          type: object
+          additionalProperties: false
+          required: [id, checker, ruleRevision, checks]
+          properties:
+            id: { $ref: '#/components/schemas/Id' }
+            checker: { const: acceptance/v1 }
+            ruleRevision: { const: coverage/v1 }
+            checks:
+              type: object
+              additionalProperties: false
+              required: [coverage, unassigned, items]
+              properties:
+                coverage: { const: matched }
+                unassigned: { type: integer, minimum: 0 }
+                items:
+                  type: array
+                  maxItems: 32
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, expectedLine, status, logLine]
+                    properties:
+                      id: { $ref: '#/components/schemas/Question' }
+                      expectedLine: { type: integer, minimum: 2 }
+                      status: { enum: [skip_recorded, not_explained] }
+                      logLine: { type: [integer, 'null'], minimum: 1 }
+                    if: { properties: { status: { const: skip_recorded } } }
+                    then: { properties: { logLine: { type: integer } } }
+                    else: { properties: { logLine: { type: 'null' } } }
+        judgment: {}
+        comparisonBlockedByCoverage: { type: boolean }
+        comparisonAutomaticallyApproved: { const: false }
+        computeRuns: { const: 0 }
+      if: { properties: { source: { const: program } } }
+      then:
+        properties:
+          judgment: { type: 'null' }
+          comparisonBlockedByCoverage: { const: false }
+      else:
+        properties:
+          judgment: { $ref: '#/components/schemas/AgentJudgment' }
+          comparisonBlockedByCoverage: { const: true }
+    AgentJudgment:
+      type: object
+      description: 原判断固定到当时的角色、派发、核查与日志版本。没有提交新的作业。
+      additionalProperties: false
+      required: [id, author, roleRevision, operationId, observedAt, executor, model, scope, basis, diagnosis]
+      properties:
+        id: { $ref: '#/components/schemas/Id' }
+        author: { const: data }
+        roleRevision: { const: data/v1 }
+        operationId: { $ref: '#/components/schemas/Id' }
+        observedAt: { type: string, format: date-time }
+        executor: { type: string, minLength: 1 }
+        model: { type: string, minLength: 1 }
+        scope: { $ref: '#/components/schemas/DiagnosisTrace/properties/scope' }
+        basis:
+          type: array
+          description: 依次为核查编号和日志版本。
+          minItems: 2
+          maxItems: 2
+          items: { $ref: '#/components/schemas/Id' }
+        diagnosis: { $ref: '#/components/schemas/Diagnosis' }
     Diagnosis:
       description: 本轮候选内容遵守 diagnosis.v1.schema.json，尚非正式报告。
       type: object

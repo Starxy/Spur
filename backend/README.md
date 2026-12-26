@@ -1,12 +1,12 @@
-# Spur 本地受理服务
+# Spur 本地核查与报告服务
 
-[M1-01 开工单](../docs/研发/M1-01开工单.md) · [四个接口](../docs/contracts/m1-01.openapi.yaml) · [R17 样例](../docs/examples/r17/README.md) · [验收记录](../docs/研发/M1-01验收.md)
+[科研看板启动与复验](../frontend/README.md) · [核查接口](../docs/contracts/m1-01.openapi.yaml) · [R17 样例](../docs/examples/r17/README.md) · [验收记录](../docs/研发/M1-04验收.md)
 
-学生登记清单、预测结果和日志，提交一个核查问题。服务保存原始字节、问题和版本，返回可重复查询的任务地址。只启动 API 时任务停在 `Ready`。工作进程只做[覆盖核查 C1](../docs/研发/M1-02验收.md)。另行授权并指定任务后可取得[数据角色的诊断候选](../docs/研发/M1-03验收.md)。查询和重启不会发起推理。
+学生登记清单、预测结果和日志，提交一个核查问题。服务保存原始字节、问题和版本，返回可重复查询的任务地址。只启动 API 时任务停在 `Ready`。工作进程默认做[覆盖核查 C1](../docs/研发/M1-02验收.md)，加 `--accept-reports` 可接续[报告验收](#acceptance)。另行授权并指定任务后可取得[数据角色的诊断候选](../docs/研发/M1-03验收.md)。查询、验收和重启均不会发起推理。
 
 <a id="test"></a>
 
-## 复验受理和覆盖核查
+## 复验受理、核查、诊断与正式报告
 
 所有命令都在 `backend/` 运行。使用已有的 Python 3.12 环境，运行依赖和测试依赖分别见 [pyproject.toml](pyproject.toml) 的 `dependencies` 和 `dev`，版本见 [uv.lock](uv.lock)。以下示例中的 `python` 指这个解释器。运行测试无需设置开发令牌或准备开发库。
 
@@ -57,6 +57,21 @@ python -m spur.diagnose run $taskId
 ```
 
 当前只接已核对摘要的本地 Ollama 模型 `qwen3.5:9b-q4_K_M`。不拉取模型、不配置凭据。缺合格执行端时保留 C1 并显示 `diagnosis_executor`。没有合格的日志行时显示 `diagnosis_fragment`。有候选时状态为 `Review`。断线或回执不明时显示 `Reconcile`，按原操作号人工核实，不重新发送。详见[边界与实测](../docs/研发/M1-03验收.md)。
+
+<a id="acceptance"></a>
+
+## 验收并按原任务号查回报告
+
+先迁移至 `head`。完整无异常的核查进入 `Waiting / acceptance`，异常样例有合格诊断才会进入 `Review`。以下两种方式任选其一，使用与 API 一致的专用开发库和 Python 环境。
+
+```powershell
+# 只验收指定任务。可加 --generation 1 限定来源代次。
+python -m spur.acceptance $taskId
+# 持续处理本地核查与验收。加 --once 只执行一轮。
+python -m spur.worker --accept-reports
+```
+
+原地址的 `Delivered` 和非空 `report` 表示报告已保存，重复验收只返回 `already_delivered`。若 `comparisonBlockedByCoverage` 为真，报告可以查阅，比较仍要等。完整覆盖只解除覆盖条件。两种报告都不会提交计算。验收退回时看 `acceptanceFailure`，保留原材料和 C1。权限或原件有问题先核实原授权与来源。更换材料需另行受理。原调用待核实时不能靠重启或刷新重发。
 
 <a id="requests"></a>
 

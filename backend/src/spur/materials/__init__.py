@@ -88,6 +88,10 @@ class ArtifactStore:
         _, rights = self._load(inputs.values(), inputs, analyze)
         return rights
 
+    def verified_digests(self, inputs: dict[str, str], *, analyze: bool) -> dict[str, str]:
+        originals, _ = self._load(inputs.values(), inputs, analyze)
+        return {slot: originals[rev].sha256 for slot, rev in inputs.items()}
+
     def coverage_inputs(self, inputs: dict[str, str]) -> tuple[bytes, bytes]:
         originals, _ = self._load(inputs.values(), inputs, analyze=True)
         return originals[inputs["expected"]].payload, originals[inputs["predictions"]].payload

@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from spur.acceptance.service import read_report
 from spur.diagnosis.service import read_diagnosis
 from spur.errors import Failure
 from spur.materials import ArtifactStore
@@ -97,7 +98,7 @@ def get_task(
     task = session.execute(
         text("""
             SELECT id, revision, kind, question, rule_revision, state, requested_by,
-                   generation, waiting_for, input_error FROM task
+                   generation, waiting_for, input_error, report_id FROM task
             WHERE project_id=:project AND id=:task FOR SHARE
         """),
         params,
@@ -113,12 +114,20 @@ def get_task(
     ).all())
     if not matches_submission(session, member.project, task, inputs):
         raise Failure("not_found")
-    ArtifactStore(session, member).authorized(inputs, analyze=for_analysis)
+    digests = ArtifactStore(session, member).verified_digests(inputs, analyze=for_analysis)
     coverage = session.scalar(text("""
-        SELECT facts FROM coverage_result WHERE project_id=:project AND task_id=:task
+        SELECT facts FROM coverage_result WHERE project_id=:project AND task_id=:task FOR SHARE
     """), params)
     if coverage and any(coverage.get(slot) != inputs[slot] for slot in ("expected", "predictions")):
         raise Failure("not_found")
+    details = {}
+    if task.waiting_for == "acceptance_rejected":
+        details["acceptanceFailure"] = session.execute(text("""
+            SELECT reason FROM acceptance WHERE project_id=:project AND task_id=:task
+              AND task_revision=:revision AND NOT passed
+        """), {**params, "revision": task.revision - 1}).scalar_one()
+    elif coverage and not task.report_id:
+        details = read_diagnosis(session, params, task, member.principal)
     return {
         "taskId": task.id,
         "revision": task.revision,
@@ -130,7 +139,7 @@ def get_task(
         **({"generation": task.generation} if task.revision > 1 else {}),
         "waitingFor": [task.waiting_for] if task.waiting_for else [],
         **({"coverage": coverage} if coverage else {}),
-        **(read_diagnosis(session, params, task, member.principal) if coverage else {}),
+        **details,
         **({"inputError": task.input_error} if task.input_error else {}),
-        "report": None,
+        "report": read_report(session, params, task, coverage, digests) if task.report_id else None,
     }

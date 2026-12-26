@@ -36,6 +36,8 @@ def analysis_intent(key: str, kind: str, question: str, inputs: dict[str, str]) 
 
 def matches_submission(session: Session, project: str, task, inputs: dict[str, str]) -> bool:
     """The original receipt binds all three slots, even those absent from C1."""
+    if inputs.keys() != {"expected", "predictions", "log"}:
+        return False
     digest = analysis_intent("", task.kind, task.question, inputs).digest
     return bool(session.scalar(text("""
         SELECT true FROM request_receipt
@@ -44,6 +46,22 @@ def matches_submission(session: Session, project: str, task, inputs: dict[str, s
     """), {
         "project": project, "principal": task.requested_by, "task": task.id, "digest": digest,
     }))
+
+
+def matches_registrations(session: Session, project: str, task_id: str) -> bool:
+    """Verify even bytes that do not affect coverage, e.g. scores and uncited lines."""
+    rows = session.execute(text("""
+        SELECT a.kind, a.source, a.size_bytes, a.sha256, r.request_digest
+        FROM task_input i
+        JOIN artifact_revision a ON a.project_id=i.project_id AND a.rev=i.rev
+        JOIN request_receipt r ON r.project_id=a.project_id AND r.artifact_rev=a.rev
+          AND r.principal_id=a.registered_by AND r.operation='registerArtifact'
+        WHERE i.project_id=:project AND i.task_id=:task FOR SHARE OF r
+    """), {"project": project, "task": task_id}).all()
+    return len(rows) == 3 and all(
+        Intent.prepare("", "registerArtifact", row.kind, row.source, row.size_bytes, row.sha256).digest
+        == row.request_digest for row in rows
+    )
 
 
 @dataclass(frozen=True)

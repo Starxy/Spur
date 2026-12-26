@@ -45,10 +45,11 @@ class Capabilities:
     @property
     def eligible(self) -> bool:
         return (
-            self.executor == EXECUTOR and bool(self.version)
+            self.executor == EXECUTOR and isinstance(self.version, str) and bool(self.version.strip())
             and self.model == MODEL and self.digest == DIGEST
             and self.channel == "assistant_final" and self.tools == ()
-            and self.max_requests == 1 and self.auto_retry is False
+            and type(self.max_requests) is int and self.max_requests == 1 and self.auto_retry is False
+            and isinstance(self.supports_cancel, bool) and isinstance(self.supports_lookup, bool)
         )
 
 
@@ -97,6 +98,11 @@ def _body(packet: TaskPacket) -> bytes:
         "options": {"temperature": 0, "num_ctx": 16384, "num_predict": 6144},
         "format": schema,
     }, ensure_ascii=False).encode()
+
+
+def request_digest(packet: TaskPacket) -> str:
+    """Reconstruct the exact pinned adapter request without contacting the model."""
+    return sha256(_body(packet)).hexdigest()
 
 
 class OllamaExecutor:
