@@ -53,6 +53,39 @@ const review = {
   },
 }
 
+test("only a delivered formal report exposes the judgment and links it to its originals", async () => {
+  const report = {
+    reportId: "R1", checkId: "C1", source: "program_and_member", deliveredAt: "2026-12-26T17:00:00+08:00",
+    comparisonBlockedByCoverage: true, comparisonAutomaticallyApproved: false, computeRuns: 0,
+    acceptance: {
+      id: "A1", checker: "acceptance/v1", ruleRevision: "coverage/v1",
+      checks: { coverage: "matched", items: [
+        { id: "D04", status: "skip_recorded", expectedLine: 5, logLine: 3 },
+      ], unassigned: 0 },
+    },
+    judgment: {
+      id: "K1", author: "data", roleRevision: "data/v1", operationId: "op1", basis: ["C1", "L1"],
+      observedAt: "2026-12-26T16:59:59+08:00", executor: "synthetic", model: "stub",
+      scope: review.diagnosisTrace.scope, diagnosis,
+    },
+  }
+  const replies = [
+    { ...review, report },
+    { ...checked, revision: 6, state: "Delivered", report, waitingFor: [] },
+    { ...checked, revision: 6, waitingFor: ["acceptance_rejected"], acceptanceFailure: "invalid_citation" },
+  ]
+  const reader = createTaskReader(async () => Response.json(replies.shift()))
+  for (const available of [false, true, false]) {
+    await reader.load(scope)
+    const current = reader.getSnapshot()
+    assert.equal(current.status, "loaded")
+    assert.equal(current.task.reportAvailable, available)
+    assert.deepEqual(current.task.report, available ? report : null)
+    assert.ok(!("diagnosis" in current.task))
+    if (current.task.state === "Waiting") assert.equal(current.task.acceptanceFailure, "invalid_citation")
+  }
+})
+
 test("C1, a visible review candidate and a formal report have distinct availability", async () => {
   const replies = [
     checked,
@@ -115,6 +148,42 @@ test("a revoked, hidden or expired read cannot expose cached task or response bo
     await reader.load(scope)
     assert.deepEqual(reader.getSnapshot(), { status: "denied", httpStatus: status })
   }
+})
+
+test("background updates keep the same task mounted only for an unchanged reader scope", async () => {
+  const again = Promise.withResolvers<Response>()
+  let calls = 0
+  const reader = createTaskReader(async () => {
+    calls++
+    if (calls === 2) return again.promise
+    return calls === 4 ? new Response(null, { status: 403 }) : Response.json(ready)
+  })
+  const original = { ...scope }
+  await reader.load(original)
+  const pending = reader.refresh(original)
+  assert.equal(reader.getSnapshot().status, "loaded")
+  again.resolve(Response.json(checked))
+  const result = await pending
+  assert.equal(result?.status, "loaded")
+  assert.equal(result.task.state, "Waiting")
+  original.bearer = "another-student"
+  const switched = reader.refresh(original)
+  assert.deepEqual(reader.getSnapshot(), { status: "loading" })
+  await switched
+  await reader.refresh(original)
+  assert.deepEqual(reader.getSnapshot(), { status: "denied", httpStatus: 403 })
+})
+
+test("a cancelled background update cannot hand back a report to a closed page", async () => {
+  const reply = Promise.withResolvers<Response>()
+  let count = 0
+  const reader = createTaskReader(async () => ++count === 1 ? Response.json(ready) : reply.promise)
+  await reader.load(scope)
+  const result = reader.refresh(scope)
+  reader.clear()
+  reply.resolve(Response.json(ready))
+  assert.equal(await result, undefined)
+  assert.deepEqual(reader.getSnapshot(), { status: "idle" })
 })
 
 for (const status of [200, 401, 403, 404]) {
