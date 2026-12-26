@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from spur.diagnosis.service import read_diagnosis
 from spur.errors import Failure
 from spur.materials import ArtifactStore
-from spur.persistence.receipts import Intent, reserve
+from spur.persistence.receipts import Intent, analysis_intent, matches_submission, reserve
 from spur.projects import Member
 from spur.validation import Identifier, Question
 
@@ -30,10 +30,7 @@ class Analysis(BaseModel):
     inputs: Inputs
 
     def intent(self, key: str) -> Intent:
-        return Intent.prepare(
-            key, "createAnalysis", self.kind, self.question,
-            self.inputs.expected, self.inputs.predictions, self.inputs.log,
-        )
+        return analysis_intent(key, self.kind, self.question, self.inputs.model_dump())
 
 
 def accept(session: Session, member: Member, intent: Intent, request: Analysis, cause: str) -> dict:
@@ -108,13 +105,20 @@ def get_task(
     if task is None or (task.requested_by != member.principal and not member.can_view_tasks):
         raise Failure("not_found")
     inputs = dict(session.execute(
-        text("SELECT slot, rev FROM task_input WHERE project_id=:project AND task_id=:task"),
+        text("""
+            SELECT slot, rev FROM task_input WHERE project_id=:project AND task_id=:task
+            ORDER BY slot FOR SHARE
+        """),
         params,
     ).all())
+    if not matches_submission(session, member.project, task, inputs):
+        raise Failure("not_found")
     ArtifactStore(session, member).authorized(inputs, analyze=for_analysis)
     coverage = session.scalar(text("""
         SELECT facts FROM coverage_result WHERE project_id=:project AND task_id=:task
     """), params)
+    if coverage and any(coverage.get(slot) != inputs[slot] for slot in ("expected", "predictions")):
+        raise Failure("not_found")
     return {
         "taskId": task.id,
         "revision": task.revision,

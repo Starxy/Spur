@@ -5,10 +5,12 @@ from dataclasses import dataclass, field
 from sqlalchemy import RowMapping, text
 from sqlalchemy.orm import Session
 
+from spur.coverage import InvalidCSV, check_coverage
 from spur.diagnosis import TaskPacket, build_packet
 from spur.diagnosis.executor import EXECUTOR, ROLE
 from spur.errors import Failure
 from spur.materials import ArtifactStore
+from spur.persistence.receipts import matches_submission
 from spur.projects import member_for
 
 
@@ -27,6 +29,12 @@ class Evidence:
             and g.granted_by == self.authority.get("principal") and g.authority == self.authority
         )
 
+    def matches(self, session: Session, task) -> bool:
+        if self.error:
+            return False
+        refs = {slot: self.authority[slot]["rev"] for slot in self.originals}
+        return matches_submission(session, task.project_id, task, refs)
+
     def binding(self) -> dict:
         return self.authority | {
             "roleGrant": self.grant.revision,
@@ -36,12 +44,17 @@ class Evidence:
     def packet(self, facts: dict) -> TaskPacket:
         if not self.authorized():
             raise ValueError(self.error or "diagnosis_authorization")
-        if facts["expected"] != self.authority["expected"]["rev"] or (
-            facts["predictions"] != self.authority["predictions"]["rev"]
-        ):
+        try:
+            verified = check_coverage(
+                self.authority["expected"]["rev"], self.originals["expected"],
+                self.authority["predictions"]["rev"], self.originals["predictions"],
+            )
+        except InvalidCSV:
+            raise ValueError("diagnosis_inputs") from None
+        if verified != facts:
             raise ValueError("diagnosis_inputs")
         return build_packet(
-            facts, self.authority["log"]["rev"], self.originals["log"],
+            verified, self.authority["log"]["rev"], self.originals["log"],
             first=self.grant.first_line, last=self.grant.last_line,
         )
 

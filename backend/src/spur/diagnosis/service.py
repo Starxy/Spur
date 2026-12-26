@@ -35,7 +35,7 @@ def grant_demo(engine: Engine, task_id: str, log_rev: str, *, first: int, last: 
         evidence = read_evidence(session, key, "student")
         task = lock_task(session, key)
         if (
-            not _waiting(task) or evidence.error or evidence.grant or not 1 <= first <= last
+            not _waiting(task) or not evidence.matches(session, task) or evidence.grant or not 1 <= first <= last
             or evidence.authority["log"]["rev"] != log_rev
             or any(evidence.authority[s]["owner"] != "student" for s in evidence.originals)
         ):
@@ -63,7 +63,7 @@ def _transition(session: Session, key: dict, state: str, reason: str | None):
 
 def _intent(session: Session, key: dict):
     return session.execute(text("""
-        SELECT *, send_before > clock_timestamp() AS fresh FROM dispatch_intent
+        SELECT * FROM dispatch_intent
         WHERE project_id=:project AND task_id=:task FOR UPDATE
     """), key).mappings().one_or_none()
 
@@ -80,6 +80,8 @@ def _prepare(engine: Engine, key: dict, caps: Capabilities | None) -> tuple[str,
         if not _waiting(task):
             return "not_applicable", None
         try:
+            if not evidence.matches(session, task):
+                raise ValueError(evidence.error or "diagnosis_inputs")
             packet = evidence.packet(task.facts)
             if len(packet.content().encode()) > MAX_PACKET_BYTES:
                 raise ValueError("diagnosis_context")
@@ -129,14 +131,24 @@ def _reserve_send(engine: Engine, key: dict, operation: str, caps: Capabilities)
         intent = _intent(session, key)
         if not intent or intent.operation_id != operation or intent.status != "pending":
             return None
+        packet = None
         if (
-            not _waiting(task) or not _bound(evidence, task, intent, intent.task_revision)
-            or not intent.fresh or not caps.eligible or caps.snapshot() != intent.capabilities
+            _waiting(task) and evidence.matches(session, task)
+            and _bound(evidence, task, intent, intent.task_revision)
+            and caps.eligible and caps.snapshot() == intent.capabilities
         ):
-            packet = None
-        else:
-            packet = evidence.packet(task.facts)
-        if not packet or packet.digest != intent.packet_sha256:
+            try:
+                packet = evidence.packet(task.facts)
+            except ValueError:
+                pass  # A changed basis cannot use the pending operation.
+        # The grant row is locked, but time may have advanced during lock waits and parsing.
+        sent = packet and packet.digest == intent.packet_sha256 and session.scalar(text("""
+            UPDATE dispatch_intent SET status='in_flight', sent_at=clock_timestamp()
+            WHERE operation_id=:operation AND status='pending'
+              AND send_before > clock_timestamp() AND :expires > clock_timestamp()
+            RETURNING true
+        """), {"operation": operation, "expires": evidence.grant.valid_until})
+        if not sent:
             session.execute(text("""
                 UPDATE dispatch_intent SET status='withheld', reason='authorization_or_basis', requests=0
                 WHERE operation_id=:operation
@@ -144,10 +156,6 @@ def _reserve_send(engine: Engine, key: dict, operation: str, caps: Capabilities)
             if _waiting(task) and task.revision == intent.task_revision and task.generation == intent.generation:
                 _transition(session, key, "Waiting", "diagnosis_withheld")
             return None
-        session.execute(text("""
-            UPDATE dispatch_intent SET status='in_flight', sent_at=clock_timestamp()
-            WHERE operation_id=:operation AND status='pending' RETURNING operation_id
-        """), {"operation": operation}).scalar_one()
         _transition(session, key, "Reconcile", "diagnosis_receipt")
         return packet
 
@@ -167,26 +175,40 @@ def _observe(engine: Engine, key: dict, operation: str, receipt: Receipt) -> str
             receipt = Receipt(operation, "unknown", None, {})
         status, reason, candidate = receipt.outcome, None, None
         if status == "completed":
-            if not current or not _bound(evidence, task, intent, intent.task_revision + 1):
+            if (
+                not current or not evidence.matches(session, task)
+                or not _bound(evidence, task, intent, intent.task_revision + 1)
+            ):
                 status, reason = "withheld", "authorization_or_basis"
             else:
-                packet = evidence.packet(task.facts)
-                if packet.digest != intent.packet_sha256 or receipt.requests != 1:
-                    status, reason = "withheld", "packet_or_request_count"
+                try:
+                    packet = evidence.packet(task.facts)
+                    if packet.digest != intent.packet_sha256 or receipt.requests != 1:
+                        raise ValueError("packet_or_request_count")
+                except ValueError as exc:
+                    status, reason = "withheld", str(exc)
                 else:
                     try:
                         candidate = validate_candidate(packet, receipt.content or "")
                         status = "candidate"
                     except ValueError as exc:
                         status, reason = "invalid", str(exc)
-        session.execute(text("""
-            UPDATE dispatch_intent SET status=:status, reason=:reason, requests=:requests,
-                native=CAST(:native AS jsonb), candidate=CAST(:candidate AS jsonb),
+        status = session.execute(text("""
+            WITH decision AS (
+                SELECT :has_candidate AND :expires <= clock_timestamp() AS expired
+            )
+            UPDATE dispatch_intent SET
+                status=CASE WHEN expired THEN 'withheld' ELSE :status END,
+                reason=CASE WHEN expired THEN 'authorization_expired' ELSE :reason END,
+                candidate=CASE WHEN expired THEN NULL ELSE CAST(:candidate AS jsonb) END,
+                requests=:requests, native=CAST(:native AS jsonb),
                 observed_at=clock_timestamp()
-            WHERE operation_id=:operation RETURNING operation_id
+            FROM decision WHERE operation_id=:operation RETURNING status
         """), {
             "operation": operation, "status": status, "reason": reason, "requests": receipt.requests,
             "native": json.dumps(receipt.native), "candidate": json.dumps(candidate) if candidate else None,
+            "has_candidate": candidate is not None,
+            "expires": evidence.grant.valid_until if evidence.grant else None,
         }).scalar_one()
         if current:
             if status == "candidate":

@@ -5,13 +5,14 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 
 import pytest
+from sqlalchemy import event
 
 from spur.diagnosis.executor import OllamaExecutor
 from spur.diagnosis.service import diagnose, grant_demo
 from spur.tasks.queue import CoverageQueue
 from spur.worker import run_once
 
-from .support import R17, assert_one_task, submit, upload, upload_inputs
+from .support import R17, assert_failure, assert_one_task, submit, upload, upload_inputs
 from .live_r17 import verify_round
 from .test_diagnosis import report
 from .test_executor import receiver
@@ -281,3 +282,78 @@ def test_truncation_is_traceable_and_only_supplied_line_can_be_cited(client, db,
     message = body["messages"][1]["content"]
     assert "😺" not in message and "private" not in message
     assert json.loads(message)["log"]["omitted"] == scope["omitted"]
+
+
+@pytest.mark.parametrize(("phase", "expected_posts"), [("send", 0), ("observe", 1)])
+def test_grant_expiring_during_lock_wait_cannot_authorize_a_write(
+    client, db, receiver, phase, expected_posts,
+):
+    receipt, task, _ = authorized(client, db, receiver)
+    api = OllamaExecutor()
+    assert api.capabilities().eligible
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE diagnosis_grant SET valid_until=clock_timestamp()+interval '1 second'")
+    locks = []
+
+    def delay_lock(conn, cursor, statement, params, context, many):
+        if "FOR UPDATE OF t FOR SHARE OF c" in statement:
+            locks.append(True)
+            if len(locks) == (2 if phase == "send" else 3):
+                # The authorization read succeeded, then the task lock took us past expiry.
+                cursor.execute("SELECT pg_sleep(1.05)")
+
+    event.listen(db, "before_cursor_execute", delay_lock)
+    try:
+        result = diagnose(db, task["taskId"], api)
+    finally:
+        event.remove(db, "before_cursor_execute", delay_lock)
+    assert len(receiver.attempts) == expected_posts
+    assert result == ("not_sent" if phase == "send" else "withheld")
+    assert client.get(receipt["statusUrl"]).json()["waitingFor"] == ["diagnosis_withheld"]
+    with db.connect() as conn:
+        assert conn.exec_driver_sql("SELECT status, requests, candidate FROM dispatch_intent").one() == (
+            "withheld", expected_posts, None,
+        )
+
+
+@pytest.mark.parametrize("field", ["scanned", "missing"])
+def test_changed_c1_is_never_sent_even_with_a_current_grant(client, db, receiver, field):
+    receipt, task, _ = authorized(client, db, receiver)
+    facts = task["coverage"]
+    if field == "scanned":
+        facts[field]["unrelated"] = "PRIVATE-MARKER"
+    else:
+        facts[field] = ["PRIVATE-MARKER"]
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE coverage_result SET facts=%s::jsonb", (json.dumps(facts),))
+    assert diagnose(db, task["taskId"], OllamaExecutor()) == "diagnosis_inputs"
+    assert not receiver.attempts
+    with db.connect() as conn:
+        assert conn.exec_driver_sql("SELECT count(*) FROM dispatch_intent").scalar() == 0
+
+
+@pytest.mark.parametrize(("slot", "data"), [
+    ("expected", b"id\nVISIBLE\n"), ("predictions", b"id,score\nVISIBLE,1"),
+    ("log", b"other log"),
+])
+def test_swapping_a_visible_slot_cannot_expose_hidden_results(client, db, receiver, slot, data):
+    receipt, task, _ = authorized(client, db, receiver)
+    assert diagnose(db, task["taskId"], OllamaExecutor()) == "candidate"
+    original = task["inputs"][slot]
+    other = upload(client, "other", "new", data, "fixture-other", slot).json()["rev"]
+    assert client.get(receipt["statusUrl"]).json()["coverage"]["missing"] == ["D04"]
+    with db.begin() as conn:
+        conn.exec_driver_sql("UPDATE task_input SET rev=%s WHERE slot=%s", (other, slot))
+        conn.exec_driver_sql("""
+            UPDATE artifact_grant SET can_view=false, can_read=false, can_analyze=false
+            WHERE rev=%s
+        """, (original,))
+    for response in (
+        client.get(receipt["statusUrl"]),
+        submit(client, task["inputs"], question=task["question"]),
+        submit(client, task["inputs"] | {slot: other}, question=task["question"]),
+    ):
+        assert_failure(response, 404, "not_found")
+        assert original not in response.text and "D04" not in response.text
+    assert_one_task(db, task["taskId"])
+    assert len(receiver.attempts) == 1

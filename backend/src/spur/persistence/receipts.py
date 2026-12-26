@@ -27,6 +27,25 @@ class Intent:
         return cls(key, operation, sha256(data.encode("utf-8")).hexdigest())
 
 
+def analysis_intent(key: str, kind: str, question: str, inputs: dict[str, str]) -> Intent:
+    return Intent.prepare(
+        key, "createAnalysis", kind, question,
+        inputs["expected"], inputs["predictions"], inputs["log"],
+    )
+
+
+def matches_submission(session: Session, project: str, task, inputs: dict[str, str]) -> bool:
+    """The original receipt binds all three slots, even those absent from C1."""
+    digest = analysis_intent("", task.kind, task.question, inputs).digest
+    return bool(session.scalar(text("""
+        SELECT true FROM request_receipt
+        WHERE project_id=:project AND principal_id=:principal AND task_id=:task
+          AND operation='createAnalysis' AND request_digest=:digest FOR SHARE
+    """), {
+        "project": project, "principal": task.requested_by, "task": task.id, "digest": digest,
+    }))
+
+
 @dataclass(frozen=True)
 class Reservation:
     target: str
