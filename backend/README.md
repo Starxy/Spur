@@ -96,8 +96,45 @@ python -m spur.worker --accept-reports
 
 仓库根目录的 [Start-Spur.ps1](../Start-Spur.ps1) 启动独立数据库、核查与验收进程和[本机应用](src/spur/workbench.py)。普通 API 不挂载自动取得身份、静态网页和课题讨论路由。演示身份只适用于本机合成数据。
 
-在本机应用里，`X-Spur-Study` 指定当前看板，缺省为 R17。受理任务时在同一事务绑定看板，旧任务保留在 R17。核查读写、报告引用和最近任务均核对所属看板。全部看板归同一人，不能把这个请求头用作访问凭据。
+本机首页打开[分子调控网络构建](../docs/examples/scikg/README.md)，核查请求带 `X-Spur-Study: scikg`。血管切片仍用 `vessel`，缺少该请求头的旧请求仍按 R17 处理。预置看板在首次写入时保存，已有同名看板优先。首次操作可以直接提交核查。任务受理与看板绑定在同一事务内完成。核查读写、报告引用和最近任务均核对所属看板。全部看板归同一人，不能把这个请求头用作访问凭据。
+
+[示例看板](src/spur/research/scikg.py)只定义问题、角色和分工。短答文件的 `score` 表示模拟可解析状态，窗口文件的同列表示预设候选。覆盖程序不解释该列。复验题面与答案分离、缺项补回和窗口引用见 [test_coverage.py](tests/test_coverage.py)。
 
 [课题接口](src/spur/research/api.py)的前缀为 `/_local/projects/R17/research/{study}`。GET 读取当前版本、课题列表、成员、卡片、讨论和可读报告。POST 按版本执行一项编辑，版本冲突返回 409。向 `/messages` POST 会为每名受邀成员保存一个独立操作号。同一消息编号重投不会再次请求模型。问答失败或回执不明时保留原操作号。普通笔记不触发推理。
 
 看板、消息和受邀成员快照见[数据库迁移](migrations/versions/0005_research.py)，核查归属见[课题关联](migrations/versions/0006_study_tasks.py)。负责人提出的建议经人确认后只生成普通卡片。查看、移动、编辑卡片不会改变正式报告或批准比较。
+
+<a id="inquiries"></a>
+
+### 任意看板上的团队研究
+
+本机工作台的 `/_local/projects/R17/research/{study}/inquiries` 由[课题路由](src/spur/research/api.py)提供。研究问题来自当前看板。原件使用独立的 `research` 类型，不能填入覆盖核查的三个输入槽。普通 API 不提供这些原件的下载入口。
+
+| 请求 | 生效条件与结果 |
+| --- | --- |
+| `POST`，`action=start` | [提交字段](src/spur/research/inquiries/__init__.py)包括 32 位十六进制操作编号、看板版本、`consent=local_inquiry_9` 和材料清单。每份材料提供 `name`、`text`，或用 `parent` 指向同课题旧轮并引用该轮的 `rev`。原件、成员快照和首个请求在一次事务中保存 |
+| `GET`，可选 `?run={id}` | 当前轮与最近 20 次记录的索引。明确编号可重开更早记录。读取不会调用模型 |
+| `GET /{run}/sources/{source}` | 按轮次核对原件、权限和完整性后返回对应文件的版本和正文。文件标识如 `M1` 仅在本轮内有意义 |
+| `POST`，`action=stop` 或 `resume` | 停止后不再派工。只有预检未通过且明确未发出请求时，才可带原 `operationId` 继续。请求结果未知时保留凭据，不自动重发 |
+
+[后台执行器](src/spur/research/inquiries/worker.py)由 `--team-reviews` 启用。每步先检查授权，再领取一次模型调用。提交结果时再次检查并复算之前的工具结果。[材料与步骤迁移](migrations/versions/0008_inquiries.py) · [工具](src/spur/research/inquiries/tools.py) · [复验与限制](../docs/研发/团队研究验收.md)
+
+在 `backend` 目录运行。第一条使用隔离测试接收端。第二条使用独立测试库和真实本机 Ollama，发送合成材料，打印步骤和回执。两条命令均不修改现有工作台的课题。
+
+```powershell
+uv run --isolated --frozen --python 3.12 python scripts/run_tests.py -q tests/test_inquiries.py
+uv run --isolated --frozen --python 3.12 python scripts/run_tests.py -q -s tests/live_inquiries.py
+```
+
+<a id="short-answers"></a>
+
+### 三组短答试跑
+
+本机工作台专用的 `/_local/projects/R17/research/{study}/runs` 用 GET 读回最近一轮或指定的 `?run=`，用 POST 接收[操作](src/spur/research/runs/__init__.py)。`start` 共用一份清单，`preview` 返回变更摘要，`confirm` 校验摘要和版本后只重查一个组。`review` 需要单独许可，`stop` 阻止继续派工，`resume` 只接受确认零请求的预检失败。`decide` 保存人的决定，`end` 允许原件不可读时结束本轮。[数据库迁移](migrations/versions/0007_study_runs.py) · [运行与验收](../docs/研发/短答试跑验收.md)
+
+`--accept-reports` 同时接续分组汇总。`--team-reviews` 领取研究者已授权的复查请求，启动脚本已启用两项。重新打开页面不会创建新请求。仅在专用本机合成环境运行。以下命令从 `backend` 目录执行，第一条使用隔离的测试接收端，第二条会实际请求本机 Ollama 做一次诊断和至多五次团队推理。
+
+```powershell
+uv run --isolated --frozen --python 3.12 python scripts/run_tests.py -q tests/test_runs.py
+uv run --isolated --frozen --python 3.12 python scripts/run_tests.py -q -s tests/live_runs.py
+```

@@ -1,0 +1,6 @@
+开始合并视野计数表
+甲-近 written
+甲-远 written
+甲-远 written
+丙-近 written
+合并结束
