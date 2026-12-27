@@ -7,7 +7,8 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from spur.acceptance import same_json
-from spur.diagnosis.executor import DIGEST, MODEL, OllamaExecutor
+from spur.diagnosis.executor import default_executor
+from spur.model_access import OLLAMA_PROVIDER, binding, destination_matches
 from spur.errors import Failure
 from spur.materials import ArtifactStore
 from spur.projects import member_for
@@ -105,12 +106,14 @@ def change(session, member, params, board, run, cmd):
         return {"id": run.id}
     if run.state != "ready":
         raise Failure("task_conflict")
+    if not destination_matches(cmd.modelBinding) or (cmd.consent == "local_team_5" and cmd.modelBinding):
+        raise Failure("task_conflict")
     checks, authorities = verified(session, member, run)
     if cmd.purpose == "prioritize" and all(c["result"]["parsed"] >= run.minimum for c in checks):
         raise Failure("task_conflict")
     mandate = {
         "question": cmd.question, "purpose": cmd.purpose, "consent": cmd.consent, "goal": run.question,
-        "model": MODEL, "digest": DIGEST, "authority": authorities,
+        **binding(), "authority": authorities,
         "roster": {a: find(board["agents"], a) for a in ("lead", "stats", "data", "review")},
     }
     session.execute(text("""
@@ -138,8 +141,11 @@ def basis(session, run, sequence):
     first = sequence[0].mandate
     member = member_for(session, run.project_id, run.principal_id)
     checks, authority = verified(session, member, run)
-    if (authority != first["authority"] or first["digest"] != DIGEST or first["model"] != MODEL
-            or first["goal"] != run.question or first["consent"] != "local_team_5"):
+    identity = binding()
+    if (authority != first["authority"] or first["digest"] != identity["digest"] or first["model"] != identity["model"]
+            or first.get("provider", OLLAMA_PROVIDER) != identity["provider"] or first["goal"] != run.question
+            or first["consent"] not in ("local_team_5", "team_review_5")
+            or (first["consent"] == "local_team_5" and identity["provider"] != OLLAMA_PROVIDER)):
         raise Failure("task_conflict")
     for turn in sequence:
         if not same_json(turn.observation, agents.observe(turn.tool, checks, run.minimum)):
@@ -242,7 +248,7 @@ def run_review_once(engine: Engine) -> bool:
         """)).mappings().one_or_none()
     if not params:
         return False
-    executor = OllamaExecutor()
+    executor = default_executor()
     caps = executor.capabilities() if params.status == "queued" else None
     packet = reserve(engine, params, caps)
     if packet:

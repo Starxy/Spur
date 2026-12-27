@@ -52,7 +52,8 @@ def analysis(request: Request, data: bytes) -> tuple[str, Analysis]:
 
 class DiagnosisApproval(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    consent: Literal["one_local_request"]
+    consent: Literal["one_local_request", "one_model_request"]
+    modelBinding: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     revision: int = Field(ge=2)
     generation: int = Field(ge=1)
     logRev: Identifier

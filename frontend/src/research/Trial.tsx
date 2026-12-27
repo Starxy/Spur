@@ -202,7 +202,7 @@ export function Trial({ bearer, study, path, navigate, returnTo }: Props) {
           {run.state === "checking" && <div><Busy>正在核对原件</Busy>
             <p className="trial-hint">同一批 {run.expected} 道题，每组至少 {run.minimum} 道可解析。</p></div>}
           {run.state === "needs_input" && gap && <>
-            <LogEntry key={gap.taskId} check={gap} api={api} bearer={bearer} source={source}
+            <LogEntry key={gap.taskId} check={gap} api={api} bearer={bearer} study={study} source={source}
               refresh={refresh} onDenied={onDenied} disabled={busy}>
               {gap.position === 2 && gap.version === 1 &&
                 <button className="primary" aria-disabled={busy} onClick={() => showChange(gap)}>查看新版变化<ArrowRight size={16}/></button>}

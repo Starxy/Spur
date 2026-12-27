@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from spur.acceptance import Review, Submission, assess, same_json
 from spur.diagnosis.evidence import Evidence, lock_task, read_evidence
-from spur.diagnosis.executor import MODEL, ROLE, Capabilities
+from spur.diagnosis.executor import ROLE, Capabilities
 from spur.errors import Failure
 from spur.persistence.receipts import matches_registrations
 
@@ -102,7 +102,7 @@ def _valid_origin(intent) -> bool:
         and intent.sent_at and intent.observed_at
         and intent.created_at <= intent.sent_at <= intent.observed_at
         and type(native.get("httpStatus")) is int and native["httpStatus"] == 200
-        and native.get("model") == MODEL
+        and native.get("model") == capabilities.model
         and native.get("done") is True and native.get("done_reason") == "stop"
         and isinstance(native.get("created_at"), str) and native["created_at"]
     )

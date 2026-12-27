@@ -50,11 +50,11 @@ def receiver(monkeypatch):
         monkeypatch.setattr(executor, "PORT", server.server_port)
         server.attempts = attempts
         server.models = [{
-            "name": executor.MODEL, "digest": executor.DIGEST, "details": {"format": "gguf"},
+            "name": executor.OLLAMA_MODEL, "digest": executor.OLLAMA_DIGEST, "details": {"format": "gguf"},
         }]
         server.status = 200
         server.body = {
-            "model": executor.MODEL, "created_at": "2026-12-26T09:00:00Z",
+            "model": executor.OLLAMA_MODEL, "created_at": "2026-12-26T09:00:00Z",
             "done": True, "done_reason": "stop", "prompt_eval_count": 82, "eval_count": 34,
             "message": {"role": "assistant", "content": json.dumps(report("diagnosis"))},
         }

@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { AlertCircle, ArrowUpRight, ChevronRight, FileSearch, MessagesSquare, RotateCw } from "lucide-react"
 import { createTaskReader, type View } from "../task-reader.mts"
 import { labels, projectId, HttpError, type Api } from "./api.mts"
-import { Busy, Dialog, errorText, saveFile, states } from "./shared"
+import { Busy, Dialog, errorText, modelDestination, saveFile, states } from "./shared"
 import { reportText } from "./report-text.mts"
 import { Original, useOriginal, type Selection } from "./Sources"
 import { CoverageSection, Delivery, RoleJudgment } from "./Report"
@@ -11,7 +11,7 @@ import { CoverageSection, Delivery, RoleJudgment } from "./Report"
 const waiting: Record<string, string> = {
   authorization: "当前权限不足，请联系授权人恢复材料的读取与分析权限。",
   artifact_integrity: "原件校验失败，请联系材料负责人恢复登记时的原件。",
-  diagnosis_executor: "没有可用的本机模型。请检查 Ollama 和指定模型后，沿用原行范围重试。",
+  diagnosis_executor: "模型暂不可用。请检查服务和凭据后，沿用原行范围重试。",
   diagnosis_inputs: "材料与核查依据不符，请核实登记版本。",
   diagnosis_authorization: "数据角色尚无有效授权，请核实当前权限。",
   diagnosis_fragment: "获准的片段没有可用原文，请检查空行和超长行，另行提交材料。",
@@ -45,9 +45,8 @@ function Approval({ api, task, close, confirm, onDenied }: {
     && b <= data.length && b - a < 32
   const lines = valid ? data.slice(a - 1, b) : []
   useEffect(() => { if (error) onDenied(error) }, [error, onDenied])
-  return <Dialog title="确认本机诊断范围" close={close} className="approval">
-    <p>数据角色将获得覆盖统计、版本号、前 32 个缺项和下方选中的日志行。只向本机 Ollama 的
-      <code> qwen3.5:9b-q4_K_M </code>发送一次请求，不提交计算作业。</p>
+  return <Dialog title="确认诊断范围" close={close} className="approval">
+    <p>仅向 {modelDestination(task.diagnosisModel)} 发送一次请求，包含覆盖统计、版本号、前 32 个缺项和下方选中的日志行。不提交计算作业。</p>
     {error ? <p className="error">{errorText(error)}</p> : !data ? <Busy>正在读取日志</Busy> : <>
       <div className="range">
         <label>起始行<input type="number" min={1} max={data.length} value={first}

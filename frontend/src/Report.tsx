@@ -118,7 +118,7 @@ export function Delivery({ report, save }: { report: Report; save: () => Promise
         {judgment && <>
           <dt>判断编号</dt><dd>{judgment.id}</dd>
           <dt>角色版本</dt><dd>{judgment.roleRevision}</dd>
-          <dt>本机模型</dt><dd>{judgment.model}</dd>
+          <dt>模型</dt><dd>{judgment.model}</dd>
           <dt>日志行号</dt><dd>{judgment.scope.lines.join("、")}</dd>
           <dt>派发编号</dt><dd>{judgment.operationId}</dd>
         </>}

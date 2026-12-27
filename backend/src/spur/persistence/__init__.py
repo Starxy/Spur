@@ -28,5 +28,5 @@ def make_engine(url: str) -> Engine:
 def check_migration(engine: Engine) -> None:
     with engine.connect() as conn:
         revisions = conn.execute(text("SELECT version_num FROM alembic_version")).scalars().all()
-        if revisions != ["0008_inquiries"]:
+        if revisions != ["0011_inquiry_mandate"]:
             raise RuntimeError("Migrate the database to the expected revision before startup")

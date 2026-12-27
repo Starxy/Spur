@@ -8,7 +8,7 @@ from spur.acceptance.service import accept_next
 from spur.coverage import InvalidCSV, check_coverage
 from spur.persistence import check_migration, database_url, make_engine
 from spur.projects.development import development_only
-from spur.research.inquiries.worker import run_inquiry_once
+from spur.research.inquiries.worker import run_analysis_once, run_inquiry_once
 from spur.research.runs.review import run_review_once
 from spur.research.runs.worker import advance_next
 from spur.tasks.queue import CoverageQueue
@@ -51,8 +51,8 @@ def main():
     try:
         check_migration(engine)
         queue = CoverageQueue(engine)
-        with ThreadPoolExecutor(max_workers=1) as team:
-            review = None
+        with ThreadPoolExecutor(max_workers=2) as team:
+            review = analysis = None
             while True:
                 processed = run_once(queue)
                 if args.accept_reports:
@@ -63,9 +63,15 @@ def main():
                     if review is not None:
                         processed = review.result() or processed
                     review = team.submit(run_team_once, engine)
+                if args.team_reviews and (analysis is None or analysis.done()):
+                    if analysis is not None:
+                        processed = analysis.result() or processed
+                    analysis = team.submit(run_analysis_once, engine)
                 if args.once:
                     if review is not None:
                         review.result()
+                    if analysis is not None:
+                        analysis.result()
                     return
                 if not processed:
                     time.sleep(1)

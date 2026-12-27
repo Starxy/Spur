@@ -8,7 +8,8 @@ from sqlalchemy.orm import Session
 
 from spur.diagnosis import MAX_PACKET_BYTES, TaskPacket, validate_candidate
 from spur.diagnosis.evidence import Evidence, lock_task, read_evidence
-from spur.diagnosis.executor import EXECUTOR, ROLE, Capabilities, Receipt, TaskExecutor
+from spur.diagnosis.executor import ROLE, Capabilities, Receipt, TaskExecutor
+from spur.model_access import CHAT_PROVIDER, OLLAMA_PROVIDER, grant_executor
 
 REOPENABLE = {
     "diagnosis", "diagnosis_authorization", "diagnosis_inputs", "diagnosis_executor",
@@ -61,7 +62,7 @@ def grant_demo(
                 :first, :last, clock_timestamp() + interval '1 hour'
             ) ON CONFLICT DO NOTHING RETURNING true
         """), {
-            **key, "role": ROLE, "executor": EXECUTOR, "authority": json.dumps(evidence.authority),
+            **key, "role": ROLE, "executor": grant_executor(), "authority": json.dumps(evidence.authority),
             "first": first, "last": last,
         }))
 
@@ -265,7 +266,11 @@ def read_diagnosis(session: Session, key: dict, task, principal: str) -> dict:
     if not intent or intent.status == "pending":
         return {}
     evidence = read_evidence(session, key, principal)
-    if not evidence.authorized() or evidence.binding() != intent.authority:
+    provider = intent.capabilities["executor"]
+    if provider not in (CHAT_PROVIDER, OLLAMA_PROVIDER):
+        return {}
+    recorded = provider + ":" + intent.capabilities["digest"] if provider == CHAT_PROVIDER else provider
+    if not evidence.authorized(for_executor=recorded) or evidence.binding() != intent.authority:
         return {}
     native = intent.native or {}
     trace = {

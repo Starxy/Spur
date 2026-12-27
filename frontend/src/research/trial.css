@@ -1,6 +1,9 @@
 .rs-trial-open { display:flex; align-items:center; gap:8px 14px; margin:18px 0 24px; flex-wrap:wrap; }
 .rs-trial-open span { font-size:13px; color:var(--quiet); }
 .rs-shell .rs-trial-shortcut { color:var(--teal); font-weight:600; }
+@container (width < 800px) {
+  .rs-shell .rs-trial-shortcut#trial-launch { display:none; }
+}
 @container (width < 630px) {
   .rs-shell .rs-trial-shortcut { display:none; }
 }

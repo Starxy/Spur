@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
+from spur.research.toolbox import ToolSelection
 from spur.validation import Identifier, Question
 
 Stage = Literal["todo", "doing", "review", "done"]
@@ -22,6 +23,7 @@ class Agent(Model):
     role: Annotated[Question, Field(max_length=32)]
     instructions: Annotated[Question, Field(max_length=700)]
     avatar: Literal["jade", "indigo", "gold", "rose", "sky", "plum", "clay", "leaf"]
+    tools: ToolSelection | None = None
 
 
 class Card(Model):
@@ -90,6 +92,7 @@ change = TypeAdapter(Annotated[
 
 class Message(Edit):
     id: Identifier
+    modelBinding: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     text: Question
     channel: Identifier = "team"
     agents: list[Identifier] = Field(max_length=4)

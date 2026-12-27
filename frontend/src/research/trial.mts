@@ -131,7 +131,7 @@ export function brief(run: Run, origin: string, study: string) {
   const turns = run.turns.filter(t => t.version === run.version)
   const last = turns.at(-1)
   if (last) {
-    lines.push("", "团队复查（同一本机模型）", last.question)
+    lines.push("", "团队复查（同一模型）", last.question)
     for (const { name, answer } of turns) {
       if (!answer?.text || !["report", "finish"].includes(answer.action)) continue
       const label = answer.action === "report" ? "提出回查" : "建议先查"

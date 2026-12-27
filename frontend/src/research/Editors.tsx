@@ -2,11 +2,14 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { Archive, ArrowUpRight, FileChartColumn, MessageCircle, RotateCcw } from "lucide-react"
 import { Dialog } from "../shared"
 import { Avatar } from "./Avatar"
+import { AgentTools, ToolLibrary } from "./Toolbox.tsx"
+import { allowedTools } from "./toolbox.mts"
 import { colors, stages, stageNames, type Agent, type Card, type Navigate, type Save, type Study } from "./model.mts"
 
 export type Editor =
   | { type: "create" | "goal" }
-  | { type: "agent"; value?: Agent }
+  | { type: "agent"; value?: Agent; tools?: boolean }
+  | { type: "tools" }
   | { type: "card"; value: Card }
 
 export function makeCard(data: Partial<Card> = {}): Card {
@@ -45,8 +48,8 @@ function GoalEditor({ study, save, isNew, ...base }: Base & { isNew: boolean }) 
   </Dialog>
 }
 
-function AgentEditor({ study, save, original, talk, open, ...base }: Base & {
-  original?: Agent; talk: (id: string) => void; open: Navigate
+function AgentEditor({ study, save, original, talk, open, tools, ...base }: Base & {
+  original?: Agent; talk: (id: string) => void; open: Navigate; tools?: boolean
 }) {
   const [item, update] = useState<Agent>(() => original ?? {
     id: crypto.randomUUID(), name: "", role: "", instructions: "", avatar: colors[study.agents.length % colors.length],
@@ -59,7 +62,8 @@ function AgentEditor({ study, save, original, talk, open, ...base }: Base & {
     if (study.agents.some(a => a.id !== item.id && a.name.toLowerCase() === name.toLowerCase())) {
       return setWarning("已有同名智能体，请换一个名字。")
     }
-    void save({ type: "agent", agent: { ...item, name, role: item.role.trim(), instructions: item.instructions.trim() } })
+    void save({ type: "agent", agent: { ...item, name, role: item.role.trim(), instructions: item.instructions.trim(),
+      tools: item.tools == null ? item.tools : allowedTools(study.toolbox, item) } })
   }
   const assigned = study.cards.filter(c => c.owner === item.id && !c.archived && c.stage !== "done")
   const judgments = original?.id === "data" ? study.reports.filter(r => r.judgmentId) : []
@@ -78,7 +82,8 @@ function AgentEditor({ study, save, original, talk, open, ...base }: Base & {
       <label>职责与回答方式<textarea required maxLength={700} rows={4} value={item.instructions}
         placeholder="说明这个角色擅长什么、回答要有什么依据、哪些结论需要保留。"
         onChange={e => update({ ...item, instructions: e.target.value })} /></label>
-      <p className="note">本机模型 {study.model} · {item.id === "lead" ? "主持讨论，受托研究时分派查询" : "参与讨论和受托研究"}</p>
+      <p className="note">模型 {study.model} · {item.id === "lead" ? "主持讨论，可直接研究或委派问题" : "参与讨论，受托后自主选择工具"}</p>
+      <AgentTools study={study} agent={item} expanded={tools} change={tools => update({ ...item, tools })}/>
       {original && <div className="rs-assigned">
         <button type="button" className="link" onClick={() => talk(original.id)}><MessageCircle size={15}/>单独对话</button>
         <span>负责 {assigned.length} 项未完成任务</span></div>}
@@ -143,11 +148,13 @@ function CardEditor({ original, study, save, ...base }: Base & { original: Card 
   </Dialog>
 }
 
-export function EditorDialog({ editor, talk, open, ...base }: Base & {
-  editor: Editor; talk: (id: string) => void; open: Navigate
+export function EditorDialog({ editor, talk, open, edit, ...base }: Base & {
+  editor: Editor; talk: (id: string) => void; open: Navigate; edit: (item: Editor) => void
 }) {
+  if (editor.type === "tools") return <ToolLibrary study={base.study} close={base.close}
+    edit={value => edit({ type: "agent", value, tools: true })}/>
   if (editor.type === "card") return <CardEditor {...base} original={editor.value}/>
-  if (editor.type === "agent") return <AgentEditor {...base} original={editor.value} talk={talk} open={open}/>
+  if (editor.type === "agent") return <AgentEditor {...base} original={editor.value} talk={talk} open={open} tools={editor.tools}/>
   return <GoalEditor {...base} isNew={editor.type === "create"}/>
 }
 

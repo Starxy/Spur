@@ -12,6 +12,12 @@ export function compact(value: string) {
   return value.length > 15 ? value.slice(0, 8) + "…" + value.slice(-4) : value
 }
 
+export function modelDestination(target?: { model: string; modelUrl?: string }) {
+  if (!target?.modelUrl) return "本机 " + (target?.model ?? "Ollama")
+  const warning = target.modelUrl.startsWith("http://") ? "（HTTP 未加密）" : ""
+  return target.model + " · " + target.modelUrl + warning
+}
+
 export function saveFile(name: string, file: Blob) {
   const url = URL.createObjectURL(file)
   const link = document.createElement("a")

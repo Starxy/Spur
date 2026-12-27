@@ -78,6 +78,7 @@ type Task = {
   waitingFor: string[]
   coverage?: Coverage
   diagnosis?: unknown
+  diagnosisModel?: { model: string; modelUrl: string; modelBinding: string }
   diagnosisTrace?: { status: string; operationId: string }
   inputError?: { slot: Slot; rev: string; line: number; code: string; firstLine?: number }
   acceptanceFailure?: string
@@ -169,7 +170,7 @@ export function createTaskReader(read: Read) {
         taskId: data.taskId, revision: data.revision, generation: data.generation,
         question: data.question, inputs: data.inputs, state: data.state, waitingFor: data.waitingFor,
         coverage: data.coverage ?? null, report, inputError: data.inputError,
-        acceptanceFailure: data.acceptanceFailure,
+        acceptanceFailure: data.acceptanceFailure, diagnosisModel: data.diagnosisModel,
         trace: data.diagnosisTrace && {
           operationId: data.diagnosisTrace.operationId, status: data.diagnosisTrace.status,
         },

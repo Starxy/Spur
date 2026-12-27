@@ -31,7 +31,10 @@ if ($listeners | Where-Object { $_.Port -eq $Port -and $_.Address.ToString() -in
 }
 
 Push-Location -LiteralPath (Join-Path $PSScriptRoot 'frontend')
+$modelKeyOverride = $env:SPUR_MODEL_API_KEY
 try {
+    # Only the backend may inherit a model key supplied via the environment.
+    $env:SPUR_MODEL_API_KEY = $null
     if (-not (Test-Path -LiteralPath 'node_modules/.bin/vite.cmd')) {
         npm.cmd ci --no-audit --no-fund
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -43,6 +46,8 @@ try {
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
+    $env:SPUR_MODEL_API_KEY = $modelKeyOverride
+    $modelKeyOverride = $null
     Pop-Location
 }
 

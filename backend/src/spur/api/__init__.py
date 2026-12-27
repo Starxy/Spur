@@ -9,7 +9,8 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
 from spur.api import payloads
-from spur.diagnosis.executor import OllamaExecutor
+from spur.diagnosis.executor import default_executor
+from spur.model_access import destination_matches, public_destination
 from spur.diagnosis.service import diagnose, grant_demo
 from spur.errors import Failure
 from spur.intake import execute
@@ -166,12 +167,16 @@ def list_tasks(request: Request, response: Response, project_id: str):
 @router.get("/tasks/{id}", operation_id="getTask")
 def read_task(request: Request, response: Response, project_id: str, id: str):
     response.headers["Cache-Control"] = "no-store"
-    return dispatch(
+    task = dispatch(
         request, project_id,
         lambda session, member: get_task(
             session, member, identifier(id), study=getattr(request.state, "study", None),
         ),
     )
+    destination = public_destination()
+    if task["state"] == "Waiting" and "modelUrl" in destination:
+        task["diagnosisModel"] = destination
+    return task
 
 
 @router.post("/tasks/{id}/diagnosis", status_code=202, operation_id="requestDiagnosis")
@@ -185,6 +190,10 @@ def request_diagnosis(
         return payloads.approval(request, body)
 
     approval = dispatch(request, project_id, check)
+    if not destination_matches(approval.modelBinding) or (
+        approval.consent == "one_local_request" and approval.modelBinding
+    ):
+        raise Failure("task_conflict")
     engine = request.app.state.engine
     # Recheck the exact revision, log and authority under lock before creating a grant.
     if not grant_demo(
@@ -192,5 +201,5 @@ def request_diagnosis(
         revision=approval.revision, generation=approval.generation,
     ):
         raise Failure("task_conflict")
-    background.add_task(diagnose, engine, id, OllamaExecutor())
+    background.add_task(diagnose, engine, id, default_executor())
     return {"taskId": id, "statusUrl": f"/api/v1/projects/{project_id}/tasks/{id}"}

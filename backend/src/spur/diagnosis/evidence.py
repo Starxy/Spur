@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from spur.coverage import InvalidCSV, check_coverage
 from spur.diagnosis import TaskPacket, build_packet
-from spur.diagnosis.executor import EXECUTOR, ROLE
+from spur.diagnosis.executor import ROLE
+from spur.model_access import grant_executor
 from spur.errors import Failure
 from spur.materials import ArtifactStore
 from spur.persistence.receipts import matches_submission
@@ -21,11 +22,11 @@ class Evidence:
     grant: RowMapping | None
     error: str | None = None
 
-    def authorized(self) -> bool:
+    def authorized(self, *, for_executor: str | None = None) -> bool:
         g = self.grant
         return bool(
             g and g.enabled and g.current and g.agent_id == "data"
-            and g.role_revision == ROLE and g.executor == EXECUTOR
+            and g.role_revision == ROLE and g.executor == (for_executor or grant_executor())
             and g.granted_by == self.authority.get("principal") and g.authority == self.authority
         )
 

@@ -6,6 +6,8 @@ type Show = (selection: Selection) => void
 
 export function focusEvidence(id: string) {
   const target = document.getElementById("evidence-" + id)
+  const details = target?.closest("details")
+  if (details) details.open = true
   target?.focus({ preventScroll: true })
   target?.scrollIntoView({ block: "start" })
 }

@@ -2,7 +2,7 @@
 
 import argparse
 
-from spur.diagnosis.executor import OllamaExecutor
+from spur.diagnosis.executor import default_executor
 from spur.diagnosis.service import diagnose, grant_demo
 from spur.persistence import check_migration, database_url, make_engine
 from spur.projects.development import development_only
@@ -28,7 +28,7 @@ def main():
                 raise SystemExit("Grant not created. Check the scope and the existing task.")
             print("granted")
         else:
-            result = diagnose(engine, args.task, OllamaExecutor())
+            result = diagnose(engine, args.task, default_executor())
             if result != "candidate":
                 raise SystemExit(result)
             print(result)

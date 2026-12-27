@@ -64,7 +64,8 @@ class Review(Action):
     action: Literal["review"]
     question: Annotated[Question, Field(max_length=300)]
     purpose: Literal["explain", "prioritize"] = "explain"
-    consent: Literal["local_team_5"]
+    consent: Literal["local_team_5", "team_review_5"]
+    modelBinding: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class Stop(Action):

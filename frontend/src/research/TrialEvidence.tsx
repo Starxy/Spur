@@ -3,7 +3,8 @@ import { ArrowRight, ArrowUpRight, Check, ChevronRight, FileText, History } from
 import { createTaskReader } from "../../task-reader.mts"
 import { HttpError, projectId, type Api } from "../api.mts"
 import { revisedExport } from "../examples"
-import { Busy, Dialog, errorText, states } from "../shared"
+import { Busy, Dialog, errorText, modelDestination, states } from "../shared"
+import type { Study } from "./model.mts"
 import { useOriginal, type Selection } from "../Sources"
 import { activeChecks, logDifference, type Check as Result, type Revision, type Run } from "./trial.mts"
 
@@ -101,7 +102,8 @@ export function Results({ run, source, report }: {
   </section>
 }
 
-export function LogEntry({ check: c, api, bearer, source, refresh, disabled, onDenied, children }: {
+export function LogEntry({ check: c, api, bearer, study, source, refresh, disabled, onDenied, children }: {
+  study: Study
   check: Result; api: Api; bearer: string; source: PickSource; refresh: () => void
   disabled: boolean; onDenied: (error: unknown) => void; children?: ReactNode
 }) {
@@ -130,6 +132,7 @@ export function LogEntry({ check: c, api, bearer, source, refresh, disabled, onD
       const reader = createTaskReader(api.read)
       const result = await reader.refresh({ projectId, taskId: c.taskId, bearer })
       if (result?.status !== "loaded" || result.task.inputs.log !== c.inputs.log) throw new Error()
+      if (result.task.diagnosisModel?.modelBinding !== study.modelBinding) throw new HttpError(409)
       await api.diagnose(result.task, line, line)
       setSubmitted(c.revision)
     } catch (err) {
@@ -157,8 +160,8 @@ export function LogEntry({ check: c, api, bearer, source, refresh, disabled, onD
           unknown ? <p>回执还没确认。请打开{c.name}的核查记录查看。</p> :
           canAsk ? <div>
             <button className="link" disabled={sending || disabled} onClick={ask}>请数据核查员核对第 {line} 行</button>
-            <span className="trial-hint">仅发送计数、缺项和这一行。本机模型 1 次。</span>
-            {c.waitingFor[0] === "diagnosis_executor" && <p>本机模型尚未就绪。</p>}
+            <span className="trial-hint">仅向 {modelDestination(study)} 发送一次计数、版本号、缺项和这一行。</span>
+            {c.waitingFor[0] === "diagnosis_executor" && <p>模型尚未就绪。</p>}
           </div> : <p>{c.state === "Review" ? "正在验收日志引用" : c.state === "Reconcile" ?
             "等待核实诊断回执，可在核查记录中查看操作号。" : "完整进度见该组核查记录。"}</p>}
       </>}

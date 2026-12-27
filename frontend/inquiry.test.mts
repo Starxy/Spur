@@ -1,11 +1,47 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { asMaterial, assignments, linesOf, materialList, number, type Original, type Turn } from "./src/research/inquiry.mts"
+import { asMaterial, assignments, citedLines, deliveryLinks, linesOf, materialList, number, submittedAnswer, type Original, type Turn } from "./src/research/inquiry.mts"
+
+test("a tested table and its rule share a destination while each actual version retains its own columns", () => {
+  const first = { type: "table" as const, kind: "tested", evidence: "E2", file: "测量.csv", columns: ["行号", "结果"] }
+  const second = { ...first, evidence: "E3", columns: ["批次", "结果"] }
+  const rule = { type: "checked_rule", kind: "tested", evidence: "E2" } as const
+  assert.deepEqual(deliveryLinks([first, rule, second]), [first, second])
+  assert.deepEqual(deliveryLinks([second, rule]), [second, rule])
+})
+
+test("only reviewed proposals are shown as results, and unfinished work keeps its own status", () => {
+  const reply = { actor: "lead", step: 2, answer: { move: { action: "answer", summary: "已有结果", next: "" } } } as Turn
+  const check = { step: 3, phase: "review" } as Turn
+  const run = { state: "running", turns: [reply, check], objective: { proposalStep: 2 } } as const
+  assert.equal(submittedAnswer(run), undefined)
+  assert.equal(submittedAnswer({ ...run, state: "completed" }), reply)
+  assert.equal(submittedAnswer({ ...run, state: "budget_limited" }), reply)
+  assert.equal(submittedAnswer({ ...run, state: "invalid" }), undefined)
+  assert.equal(submittedAnswer({ state: "answered", turns: [reply] }), reply)
+})
 
 const file: Original = {
   id: "M1", name: "客流.csv", rev: "old", sizeBytes: 30, sha256: "stored",
   lines: 2, rows: 1, columns: ["日期", "人数"],
 }
+
+test("one reference per physical line, with only the complete text actually cited", () => {
+  const refs = ["R1", "R2", "R2", "R3"].map((key, i) => ({ key, source: "M1", line: Math.max(1, i) }))
+  const answer = citedLines(refs, [{
+    id: "E1", label: "阅读原文", query: { tool: "read" }, sources: ["M1"], facts: {}, omitted: 0,
+    rows: [
+      { source: "M1", line: 1, text: "排班 R1、R2" },
+      { source: "M1", line: 2, text: "R2 未记录检修" },
+      { source: "M1", line: 3, text: "R3 仅节选", truncated: true },
+      { source: "M1", line: 4, text: "未引用的行" },
+    ],
+  }])
+  assert.equal(answer.length, 3)
+  assert.deepEqual(answer[0].keys, ["R1", "R2"])
+  assert.equal(answer[1].text, "R2 未记录检修")
+  assert.equal(answer[2].text, undefined)
+})
 
 test("decode strictly, keep the source bytes in the order, and use physical lines for navigation", async () => {
   const bytes = "\uFEFF地点,人数\r\n北\u2028街,19\r南街,20\n"

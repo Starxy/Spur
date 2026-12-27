@@ -4,15 +4,15 @@ import {
   FileText, GitMerge, Info, ListTree, MessagesSquare, NotebookPen, Reply as ReplyIcon, X,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
-import { Busy, Dialog } from "../shared"
+import { Busy, Dialog, modelDestination } from "../shared"
 import { makeCard, type Editor } from "./Editors"
 import {
   agentFor, busy, mentions, type Answer, type Message, type Navigate, type Post, type Route, type Save, type Study,
 } from "./model.mts"
 
 const states = {
-  queued: "等待本机模型", running: "正在回答", unknown: "回执待核实，未自动重发。",
-  unavailable: "本机模型未就绪。请检查 Ollama 和指定模型。", invalid: "回复格式无效，未记为研究结果。",
+  queued: "等待模型", running: "正在回答", unknown: "回执待核实，未自动重发。",
+  unavailable: "模型未就绪。请检查服务和凭据。", invalid: "回复格式无效，未记为研究结果。",
   rejected: "模型未受理这次提问。", withheld: "课题版本或权限有变化，已停止本次答复。",
   done: "",
 }
@@ -119,7 +119,7 @@ function Reply({ answer: a, message, ...props }: Base & { answer: Answer; messag
     </div>
     {show && <Dialog title="答复来源" close={() => setShow(false)}>
       <p>{a.name} · {a.role}</p>
-      <dl><dt>本机模型</dt><dd>{a.model}</dd><dt>操作号</dt><dd>{a.operationId}</dd>
+      <dl><dt>模型</dt><dd>{a.model}</dd><dt>操作号</dt><dd>{a.operationId}</dd>
         <dt>模型请求</dt><dd>{a.requests ?? "待核实"}</dd>
         <dt>用量</dt><dd>输入 {a.inputTokens ?? "未知"}，输出 {a.outputTokens ?? "未知"} token</dd>
         <dt>看板版本</dt><dd>{message.revision}</dd>
@@ -128,7 +128,7 @@ function Reply({ answer: a, message, ...props }: Base & { answer: Answer; messag
           <dt>结果导出版本</dt><dd>{report.inputs.predictions}</dd>
           {report.judgmentId && <><dt>原判断编号</dt><dd>{report.judgmentId}</dd></>}</>}
       </dl>
-      <p className="rs-disclosure">各角色使用同一本机模型，意见不能视为独立复核。没有访问文件、调用工具或提交计算。</p>
+      <p className="rs-disclosure">各角色使用同一模型，意见不能视为独立复核。没有访问文件、调用工具或提交计算。</p>
     </Dialog>}
   </div>
 }
@@ -363,11 +363,11 @@ export function Chat(props: Props) {
         </div>
       </div>
       <button className="rs-model" title="查看本次共享范围" onClick={() => setInfo(true)}>
-        {mode === "note" ? "保存在当前课题" : "本机 " + study.model + (reportId ? "，附报告摘要" : "")}<Info size={12}/></button>
+        {mode === "note" ? "保存在当前课题" : (study.modelUrl ? "模型服务 " : "本机 ") + study.model + (reportId ? "，附报告摘要" : "")}<Info size={12}/></button>
     </div>
     {info && <Dialog title="讨论范围" close={() => setInfo(false)}>
-      <div className="help"><p>每位被点名的智能体各请求本机模型一次。各角色共用 {study.model}，以各自职责作答。单聊与群聊分别保存。</p>
-        <p>发送时包含课题名称、研究问题、当前发言和同一会话、同一任务及报告内最近的发言节选。笔记不会自动发给模型。拆解任务还会附上成员分工和普通任务标题。</p>
+      <div className="help"><p>每位被点名的智能体各请求一次 {modelDestination(study)}，以各自职责作答。单聊与群聊分别保存。</p>
+        <p>发送时包含课题名称、研究问题和当前发言。近期发言只取自同一会话、任务和报告，且限于使用当前服务地址和模型时的讨论。笔记不会自动发给模型。拆解任务还会附上成员分工和普通任务标题。</p>
         {quote && <p>本次还附带所引用答复的作者、角色和每人前 600 字。</p>}
         {card && <p>当前附带任务名称、说明、负责人、类别与进展。</p>}
         {reportId && <p>当前附带报告号、原问题、覆盖与异常计数、最多 8 个缺项示例及原角色解释节选。不发送原始文件。</p>}

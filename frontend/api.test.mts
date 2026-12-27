@@ -76,3 +76,20 @@ test("an explicit approval binds revision and lines, without sending the raw log
   await assert.rejects(api.diagnose(task, 3, 3), HttpError)
   assert.equal(calls, 1)
 })
+
+test("a network diagnosis confirms the displayed destination without sending its address or a model key", async () => {
+  const modelBinding = "e".repeat(64)
+  const task = {
+    taskId: "T1", generation: 1, revision: 3, inputs: { log: "L1" },
+    state: "Waiting", coverage: { passed: false }, waitingFor: ["diagnosis"],
+    diagnosisModel: { model: "fixture", modelUrl: "https://example.invalid/v1", modelBinding },
+  } as View
+  const api = clientFor("workbench", async (url, init) => {
+    assert.equal(url, "/api/v1/projects/R17/tasks/T1/diagnosis")
+    assert.deepEqual(JSON.parse(String(init.body)), {
+      first: 3, last: 3, logRev: "L1", revision: 3, generation: 1, consent: "one_model_request", modelBinding,
+    })
+    return Response.json({ taskId: "T1" }, { status: 202 })
+  })
+  await api.diagnose(task, 3, 3)
+})

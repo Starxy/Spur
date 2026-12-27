@@ -1,15 +1,15 @@
 import { useState } from "react"
 import { ChevronDown, CornerDownRight, Square } from "lucide-react"
 import { Avatar } from "./Avatar"
-import { Busy, compact, when } from "../shared"
+import { Busy, compact, modelDestination, when } from "../shared"
 import type { Study } from "./model.mts"
 import { activeChecks, reviewQuestion, tools, type Run, type Turn } from "./trial.mts"
 
 const stopped = {
   invalid: "答复没有通过依据检查，复查已暂停。仍可核对各组原件。",
   unknown: "没有收到回执。请用操作号核实这次请求。",
-  rejected: "本机模型没有接受这次请求。",
-  unavailable: "还没发出请求。请启动本机模型后继续。",
+  rejected: "模型服务没有接受这次请求。",
+  unavailable: "还没发出请求。请检查模型服务和凭据后继续。",
   withheld: "没有继续传递材料。请核对原件和查看权限。",
   stopped: "已停止后续请求。",
 }
@@ -39,7 +39,7 @@ function Contribution({ turn: t, run }: { turn: Turn; run: Run }) {
       <div className="trial-by"><strong>{t.name}</strong><span>{t.role}</span>
         <time dateTime={t.at}>{when(t.at).split(" ").at(-1)}</time></div>
       {status === "queued" || status === "running" ?
-        <Busy>{status === "queued" ? "等候本机模型" : t.actor === "lead" ? "在看已有证据" : "在核对" + tools[t.tool]}</Busy>
+        <Busy>{status === "queued" ? "等候模型" : t.actor === "lead" ? "在看已有证据" : "在核对" + tools[t.tool]}</Busy>
         : status === "done" ? <p>{answer?.focusId && !answer.text?.includes(answer.focusId) && <strong>{answer.focusId}　</strong>}
           {answer?.text ?? request}</p> : <p className="trial-warn">{stopped[status]}</p>}
       <details id={"trial-evidence-" + t.operationId}>
@@ -76,15 +76,16 @@ export function Team({ run, study, busy, submit }: {
       {run.state === "ready" && last.status === "unavailable" &&
         <button className="secondary" disabled={busy} onClick={() => submit({ action: "resume", operationId: last.operationId })}>
           继续复查</button>}
-      <p className="trial-hint">各角色共用同一个本机模型。</p>
+      <p className="trial-hint">各角色共用同一个模型。</p>
     </> : run.state === "ready" && !run.summary?.conflicts.length && <>
       <div className="trial-invite"><Avatar color={lead?.avatar} size={32}/><p>{lead?.name}会根据你的问题，
         请成员核对各组差距，或查哪些题在多组都没读出主答案。</p></div>
       <textarea aria-label="想请团队复查什么" value={question} maxLength={300} rows={2}
         onChange={e => setQuestion(e.target.value)}/>
-      <p className="trial-hint">最多请求本机模型 5 次。成员可见问题、各组计数、失败题号和行号，以及本轮复查意见。</p>
+      <p className="trial-hint">最多请求 {modelDestination(study)} 5 次。成员可见问题、各组计数、失败题号和行号，以及本轮复查意见。</p>
       <button className="secondary" disabled={busy || !question.trim()} onClick={() => submit({
-        action: "review", question: question.trim(), consent: "local_team_5",
+        action: "review", question: question.trim(), consent: study.modelBinding ? "team_review_5" : "local_team_5",
+        modelBinding: study.modelBinding,
         purpose: !run.summary?.meetsMinimum && question.trim() === reviewQuestion(run) ? "prioritize" : "explain",
       })}><CornerDownRight size={16}/>请团队复查</button>
     </>}

@@ -1,4 +1,4 @@
-"""Synchronous TaskExecutor for the pinned, tool-free R17 local model."""
+"""Single-send task receipt contract and the optional legacy loopback adapter."""
 
 import http.client
 import json
@@ -8,11 +8,9 @@ from hashlib import sha256
 from typing import Literal, Protocol
 
 from spur.diagnosis import Diagnosis, TaskPacket, _unique
+from spur.model_access import OLLAMA_DIGEST, OLLAMA_MODEL, OLLAMA_PROVIDER, binding, selected_endpoint
 
 PORT = 11434
-MODEL = "qwen3.5:9b-q4_K_M"
-DIGEST = "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90"
-EXECUTOR = "ollama-local/v1"
 ROLE = "data/v1"
 TIMEOUT = 120
 
@@ -44,9 +42,10 @@ class Capabilities:
 
     @property
     def eligible(self) -> bool:
+        expected = binding()
         return (
-            self.executor == EXECUTOR and isinstance(self.version, str) and bool(self.version.strip())
-            and self.model == MODEL and self.digest == DIGEST
+            self.executor == expected["provider"] and isinstance(self.version, str) and bool(self.version.strip())
+            and self.model == expected["model"] and self.digest == expected["digest"]
             and self.channel == "assistant_final" and self.tools == ()
             and type(self.max_requests) is int and self.max_requests == 1 and self.auto_retry is False
             and isinstance(self.supports_cancel, bool) and isinstance(self.supports_lookup, bool)
@@ -81,7 +80,7 @@ def _metadata(path: str) -> dict:
         connection.close()
 
 
-def _body(packet: TaskPacket) -> bytes:
+def diagnosis_schema(packet: TaskPacket) -> dict:
     schema = Diagnosis.model_json_schema()
     # Constrain copied identifiers, leaving the judgment and exact quote to the role.
     ids = packet.coverage["missing"]
@@ -89,24 +88,37 @@ def _body(packet: TaskPacket) -> bytes:
     if ids:
         schema["$defs"]["Finding"]["properties"]["id"] = {"type": "string", "enum": ids}
     schema["$defs"]["Citation"]["properties"]["rev"] = {"type": "string", "enum": [packet.log["rev"]]}
+    return schema
+
+
+def _body(packet: TaskPacket) -> bytes:
     return json.dumps({
-        "model": MODEL, "stream": False, "think": False,
+        "model": OLLAMA_MODEL, "stream": False, "think": False,
         "messages": [
             {"role": "system", "content": INSTRUCTIONS},
             {"role": "user", "content": packet.content()},
         ],
         "options": {"temperature": 0, "num_ctx": 16384, "num_predict": 6144},
-        "format": schema,
+        "format": diagnosis_schema(packet),
     }, ensure_ascii=False).encode()
 
 
 def request_digest(packet: TaskPacket) -> str:
     """Reconstruct the exact pinned adapter request without contacting the model."""
-    return sha256(_body(packet)).hexdigest()
+    return sha256(default_executor().diagnosis_body(packet)).hexdigest()
+
+
+def default_executor():
+    from spur.diagnosis.chat import ChatCompletionsExecutor
+
+    endpoint = selected_endpoint()
+    return ChatCompletionsExecutor(endpoint) if endpoint else OllamaExecutor()
 
 
 class OllamaExecutor:
-    """One native final message. No SDK, redirect handler, tools or retry loop."""
+    """One local model request per action. No redirects, tool execution or retries."""
+
+    diagnosis_body = staticmethod(_body)
 
     def capabilities(self) -> Capabilities | None:
         return self._probe
@@ -118,10 +130,10 @@ class OllamaExecutor:
             version = _metadata("/api/version")["version"]
             for model in _metadata("/api/tags")["models"]:
                 if (
-                    model["name"] == MODEL and model["digest"] == DIGEST
+                    model["name"] == OLLAMA_MODEL and model["digest"] == OLLAMA_DIGEST
                     and model["details"]["format"] == "gguf" and not model.get("remote_host")
                 ):
-                    return Capabilities(EXECUTOR, version, MODEL, DIGEST, (), 1, False)
+                    return Capabilities(OLLAMA_PROVIDER, version, OLLAMA_MODEL, OLLAMA_DIGEST, (), 1, False)
         except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError):
             pass
         return None
@@ -132,14 +144,22 @@ class OllamaExecutor:
     def discuss(self, operation_id: str, messages: list[dict], schema: dict | None, *, temperature=0.25) -> Receipt:
         """Separate read-only classroom exchange. It cannot publish a diagnosis."""
         request = {
-            "model": MODEL, "stream": False, "think": False, "messages": messages,
+            "model": OLLAMA_MODEL, "stream": False, "think": False, "messages": messages,
             "options": {"num_ctx": 16384, "num_predict": 1350 if schema else 640, "temperature": temperature},
         }
         if schema:
             request["format"] = schema
         return self._send(operation_id, json.dumps(request, ensure_ascii=False).encode())
 
-    def _send(self, operation_id: str, body: bytes) -> Receipt:
+    def functions(self, operation_id, messages, tools, decode) -> Receipt:
+        """One native tool-selection request. Execution stays outside the model client."""
+        request = {
+            "model": OLLAMA_MODEL, "stream": False, "think": False, "messages": messages, "tools": tools,
+            "options": {"num_ctx": 16384, "num_predict": 1350, "temperature": 0},
+        }
+        return self._send(operation_id, json.dumps(request, ensure_ascii=False).encode(), decode=decode)
+
+    def _send(self, operation_id: str, body: bytes, *, decode=None) -> Receipt:
         connection = http.client.HTTPConnection("127.0.0.1", PORT, timeout=TIMEOUT)
         native = {"requestSha256": sha256(body).hexdigest()}
         requests = 0
@@ -161,7 +181,7 @@ class OllamaExecutor:
         native["responseSha256"] = sha256(raw).hexdigest()
         try:
             reply = json.loads(raw.decode(), object_pairs_hook=_unique)
-            if reply["model"] != MODEL or not isinstance(reply["created_at"], str) or not reply["created_at"]:
+            if reply["model"] != OLLAMA_MODEL or not isinstance(reply["created_at"], str) or not reply["created_at"]:
                 raise ValueError("source")
             for key in ("model", "created_at", "done", "done_reason"):
                 native[key] = reply.get(key)
@@ -169,6 +189,10 @@ class OllamaExecutor:
                 if type(reply.get(key)) is int and reply[key] >= 0:
                     native[key] = reply[key]
             message = reply["message"]
+            if (decode is not None and reply["done"] is True and reply["done_reason"] == "stop"
+                    and isinstance(message, dict) and message.get("role") == "assistant"):
+                content = decode(message, native)
+                return Receipt(operation_id, "completed", requests, native, content)
             if (
                 reply["done"] is not True or reply["done_reason"] != "stop"
                 or message["role"] != "assistant" or message.get("tool_calls")

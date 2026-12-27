@@ -1,4 +1,4 @@
-"""One user action can invite several independent, tool-free local replies."""
+"""One user action can invite several independent, tool-free replies."""
 
 import json
 import logging
@@ -10,12 +10,14 @@ from pydantic import ValidationError
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
-from spur.diagnosis.executor import MODEL, OllamaExecutor
+from spur.diagnosis.executor import default_executor
+from spur.model_access import OLLAMA_MODEL, destination_matches, public_destination
 from spur.errors import Failure
 from spur.projects import Member, member_for
 from spur.research import VESSEL_GOAL, Message, Plan
 from spur.research.boards import VESSEL, evidence, find, key, read_board, reports, studies
 from spur.research.scikg import GOAL, SCIKG
+from spur.research.toolbox import catalog
 
 logger = logging.getLogger(__name__)
 slots = BoundedSemaphore(2)
@@ -48,7 +50,8 @@ def timeline(session: Session, params: dict) -> list[dict]:
             messages[row.id]["answers"].append({
                 "agentId": row.agent_id, "name": row.agent["name"], "role": row.agent["role"],
                 "avatar": row.agent["avatar"], "status": row.status, "operationId": row.operation_id,
-                "model": MODEL, "at": row.finished_at.isoformat() if row.finished_at else None,
+                "model": row.agent.get("model", OLLAMA_MODEL),
+                "at": row.finished_at.isoformat() if row.finished_at else None,
                 "inputTokens": native.get("prompt_eval_count"), "outputTokens": native.get("eval_count"),
                 "requests": native.get("requests"), **(row.answer or {}),
             })
@@ -79,7 +82,7 @@ def snapshot(session: Session, member: Member, study: str) -> dict:
         **board, "id": study, "revision": revision, "studies": studies(session, member),
         "cards": [c for c in board["cards"] if not c.get("taskId") or c["taskId"] in readable],
         "messages": [m for m in messages if not m["taskId"] or m["taskId"] in readable],
-        "reports": sources, "model": MODEL,
+        "reports": sources, **public_destination(), "toolbox": catalog(),
     }
 
 
@@ -122,6 +125,8 @@ def post(session: Session, member: Member, study: str, message: Message) -> list
         return []
     if revision != message.revision:
         raise Failure("task_conflict")
+    if message.agents and not destination_matches(message.modelBinding):
+        raise Failure("task_conflict")
     if (
         (message.mode == "note") != (not message.agents)
         or len(set(message.agents)) != len(message.agents)
@@ -148,19 +153,21 @@ def post(session: Session, member: Member, study: str, message: Message) -> list
             INSERT INTO research_answer (
                 project_id, principal_id, study_id, message_id, agent_id, operation_id, agent
             ) VALUES (:project,:principal,:study,:msg,:agent,:operation,CAST(:snapshot AS jsonb))
-        """), {**job, "snapshot": json.dumps(agent)})
+        """), {**job, "snapshot": json.dumps(agent | public_destination())})
         jobs.append(job)
     return jobs
 
 
 def conversation(session: Session, job: dict, message: dict) -> list[dict]:
-    # Never inherit another study, private room, task thread or material grant.
+    # Explicit quotes are selected separately. Never automatically forward a
+    # conversation to a different model or destination, including local history.
     history = session.execute(text(f"""
         WITH previous AS (
             SELECT id, body, created_at FROM research_message
             WHERE {FILTER} AND created_at < (
                 SELECT created_at FROM research_message WHERE {FILTER} AND id=:msg
             ) AND body->>'channel'=:channel AND body->>'mode' <> 'note'
+              AND (body->>'modelBinding') IS NOT DISTINCT FROM CAST(:destination AS text)
               AND id IS DISTINCT FROM CAST(:parent AS varchar)
               AND (body->>'cardId') IS NOT DISTINCT FROM CAST(:card AS text)
               AND task_id IS NOT DISTINCT FROM CAST(:task AS varchar)
@@ -170,7 +177,7 @@ def conversation(session: Session, job: dict, message: dict) -> list[dict]:
             SELECT * FROM research_answer WHERE {FILTER} AND status='done'
         ) a ON a.message_id=m.id ORDER BY m.created_at, a.finished_at
     """), {**job, "channel": message["channel"], "card": message["cardId"], "task": message["taskId"],
-           "parent": message.get("replyTo")})
+           "parent": message.get("replyTo"), "destination": message.get("modelBinding")})
     items = []
     last = None
     for row in history:
@@ -248,7 +255,7 @@ def authorize(session: Session, job: dict):
     message = session.scalar(text(f"""
         SELECT body FROM research_message WHERE {FILTER} AND id=:msg
     """), job)
-    if not message or message["revision"] != revision:
+    if not message or message["revision"] != revision or not destination_matches(message.get("modelBinding")):
         raise Failure("task_conflict")
     return member, board, message
 
@@ -278,7 +285,7 @@ def finish(engine: Engine, job: dict, status: str, receipt=None, answer=None):
 
 def respond(engine: Engine, job: dict):
     with slots:
-        executor = OllamaExecutor()
+        executor = default_executor()
         caps = executor.capabilities()
         if not caps or not caps.eligible:
             finish(engine, job, "unavailable")

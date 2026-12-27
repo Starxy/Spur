@@ -19,6 +19,14 @@ from .contract import validate_response
 from .database import fresh_database, migrate
 
 
+@pytest.fixture(autouse=True)
+def isolate_test_models(monkeypatch):
+    # The opt-in live_ scripts were written for loopback. Never send fixtures
+    # to a configured network service by inheriting production defaults.
+    monkeypatch.setenv("SPUR_MODEL_PROVIDER", "ollama")
+    monkeypatch.setenv("SPUR_MODEL_API_KEY", "")
+
+
 def pytest_sessionstart(session):
     if not session.config.option.collectonly and not os.getenv("SPUR_TEST_DATABASE_URL"):
         raise pytest.UsageError(

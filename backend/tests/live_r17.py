@@ -47,7 +47,7 @@ def verify_round(client, db, receipt, task, tmp_path):
             assert calls == ["/api/chat"]
         else:
             payload = json.loads(raw)
-            assert payload["model"] == executor.MODEL and "tools" not in payload
+            assert payload["model"] == executor.OLLAMA_MODEL and "tools" not in payload
             assert payload["messages"] == [
                 {"role": "system", "content": executor.INSTRUCTIONS},
                 {"role": "user", "content": expected.content()},

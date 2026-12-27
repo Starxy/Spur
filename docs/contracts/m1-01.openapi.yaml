@@ -166,7 +166,7 @@ paths:
         schema: { $ref: '#/components/schemas/Id' }
     post:
       operationId: requestDiagnosis
-      summary: 仅 R17 主责学生可确认一次限定行范围的本机诊断
+      summary: 仅 R17 主责学生可确认一次限定行范围和模型接收方的诊断
       requestBody:
         required: true
         content:
@@ -288,7 +288,11 @@ components:
       description: 仅当前版本。首尾行都包含，最多连续 32 行，不续期或扩大已有授权。
       required: [consent, revision, generation, logRev, first, last]
       properties:
-        consent: { const: one_local_request }
+        consent: { enum: [one_local_request, one_model_request] }
+        modelBinding:
+          description: 使用配置的网络服务时，须确认本次任务读取结果中的接收方摘要。旧的本机授权不能转移。
+          type: string
+          pattern: '^[0-9a-f]{64}$'
         revision: { type: integer, minimum: 2 }
         generation: { type: integer, minimum: 1 }
         logRev: { $ref: '#/components/schemas/Id' }
@@ -350,6 +354,14 @@ components:
         coverage: { $ref: '#/components/schemas/Coverage' }
         diagnosis: { $ref: '#/components/schemas/Diagnosis' }
         diagnosisTrace: { $ref: '#/components/schemas/DiagnosisTrace' }
+        diagnosisModel:
+          type: object
+          additionalProperties: false
+          required: [model, modelUrl, modelBinding]
+          properties:
+            model: { type: string, minLength: 1 }
+            modelUrl: { type: string, minLength: 1 }
+            modelBinding: { type: string, pattern: '^[0-9a-f]{64}$' }
         acceptanceFailure:
           enum: [invalid_receipt, authorization, inputs_changed, rule_changed, packet_mismatch, candidate_mismatch,
                  coverage_mismatch, unexpected_candidate, missing_candidate, invalid_diagnosis,

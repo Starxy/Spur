@@ -107,7 +107,8 @@ export function clientFor(bearer: string, send: Request = fetch, study = project
       method: "POST", signal, headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         revision: task.revision, generation: task.generation, logRev: identifier(task.inputs.log),
-        first, last, consent: "one_local_request",
+        first, last, consent: task.diagnosisModel ? "one_model_request" : "one_local_request",
+        modelBinding: task.diagnosisModel?.modelBinding,
       }),
     })
     if ((await response.json()).taskId !== task.taskId) throw new Error("诊断回执不符")

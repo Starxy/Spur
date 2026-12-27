@@ -1,0 +1,24 @@
+{
+  "name": "describe_numbers",
+  "title": "数列概况",
+  "description": "计算所给数列的个数、范围和算术平均值。",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "values": {"type": "array", "items": {"type": "number"}, "minItems": 1, "maxItems": 256}
+    },
+    "required": ["values"],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "count": {"type": "integer", "minimum": 1},
+      "min": {"type": "number"},
+      "max": {"type": "number"},
+      "mean": {"type": "number"}
+    },
+    "required": ["count", "min", "max", "mean"],
+    "additionalProperties": false
+  }
+}

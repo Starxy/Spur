@@ -150,7 +150,8 @@ def edit(session: Session, member: Member, study: str, cmd, *, run_id: str | Non
     if isinstance(cmd, EditGoal):
         board.update(title=cmd.title, goal=cmd.goal)
     elif isinstance(cmd, SaveAgent):
-        item = cmd.agent.model_dump()
+        # Older clients editing a name must not reset an explicit restriction.
+        item = cmd.agent.model_dump(exclude_unset=True)
         if item["id"] in {"human", "team"} or any(
             a["name"].casefold() == item["name"].casefold() and a["id"] != item["id"] for a in agents
         ):

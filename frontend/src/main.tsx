@@ -141,7 +141,7 @@ function Workspace({ bearer, leave }: { bearer: string; leave: () => void }) {
     {dialog === "help" && <Dialog title="如何核查一份导出" close={() => setDialog(null)}>
       <div className="help">
         <p>准备三份 UTF-8 文件。预期清单的表头为 <code>id</code>，结果导出为 <code>id,score</code>，日志按原始行号引用。每份不超过 1 MiB。</p>
-        <p>只检查 ID 的覆盖、缺项、重复和额外项。遇到异常，可以选定日志行，授权一次本机诊断。提交核查本身不会调用模型。</p>
+        <p>只检查 ID 的覆盖、缺项、重复和额外项。遇到异常，可以选定日志行，授权一次模型诊断。提交核查本身不会调用模型。</p>
         <p>按任务号重开时会重新核对读取权限。报告已交付表示核查有了答复，能否比较还取决于其他研究条件。</p>
         <p>此工作台仅供本机合成课题使用。请勿上传真实课题或敏感材料。</p>
       </div>

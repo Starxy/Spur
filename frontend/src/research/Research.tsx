@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
-  ArrowLeft, ArrowUpRight, BookOpenCheck, Check, ChevronDown, CircleCheck, ClipboardCheck,
+  ArrowLeft, ArrowUpRight, BookOpenCheck, Boxes, Check, ChevronDown, CircleCheck, ClipboardCheck,
   Columns3, FileCheck2, FlaskConical, LogOut, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen,
   Plus, RefreshCw, Settings2, UsersRound, X,
 } from "lucide-react"
@@ -162,6 +162,7 @@ export function Research({ bearer, leave }: Props) {
         }
         if (change.type === "adopt") setNotice("已添加 " + change.indices.length + " 项任务")
         if (change.type === "card") setNotice("已保存到看板")
+        if (change.type === "agent") setNotice("已保存" + change.agent.name + "的资料与工具范围")
       }
       return true
     } catch (error) {
@@ -176,7 +177,7 @@ export function Research({ bearer, leave }: Props) {
     setPending(true)
     setProblem("")
     try {
-      await api.post(path.study, message)
+      await api.post(path.study, { ...message, modelBinding: message.agents.length ? study?.modelBinding : undefined })
       await client.invalidateQueries({ queryKey: ["research", path.study] })
       return true
     } catch (error) {
@@ -242,6 +243,8 @@ export function Research({ bearer, leave }: Props) {
           <button aria-current={path.inquiry ? "page" : undefined} title="团队研究" aria-label="团队研究" id="inquiry-nav"
             onClick={() => navigate({ inquiry: "latest", view: "board", trial: undefined, card: undefined, report: undefined, direct: undefined })}>
             <UsersRound size={17}/><span>团队研究</span>{study.latestInquiry?.state === "running" && <b>进行中</b>}</button>
+          <button title="工具仓库" aria-label="工具仓库" onClick={() => edit({ type: "tools" })}>
+            <Boxes size={17}/><span>工具仓库</span></button>
           {study.id === exampleStudy && <button aria-current={trial ? "page" : undefined}
             title="短答试跑" aria-label="短答试跑" onClick={() => navigate({ trial: "latest", card: undefined, report: undefined, direct: undefined })}>
             <FlaskConical size={17}/><span>短答试跑</span></button>}
@@ -294,7 +297,8 @@ export function Research({ bearer, leave }: Props) {
       </header>
       <div className="rs-work" key={study.id + "/" + (tasksView ? "tasks" : view)}>
         <Board study={study} navigate={navigate} path={path} edit={edit} save={save} plan={plan} ask={ask}/>
-        {path.inquiry && <InquiryPage key={path.inquiry} desk={api} study={study} selected={path.inquiry} navigate={navigate}/>}
+        {path.inquiry && <InquiryPage key={path.inquiry} desk={api} study={study} selected={path.inquiry}
+          navigate={navigate} openTools={() => edit({ type: "tools" })}/>}
         {trial && <Trial key={path.trial} bearer={bearer} study={study} path={path} navigate={navigate}
           returnTo={trialReport}/>}
         {report && <EmbeddedReport key={report} study={study} bearer={bearer} report={report} onAccess={checkReport}
@@ -314,12 +318,12 @@ export function Research({ bearer, leave }: Props) {
           <FlaskConical size={16}/><span>{s.title}</span>{s.id === study.id && <Check size={15}/>}</button>)}
         <button onClick={() => edit({ type: "create" })}><Plus size={16}/>新建课题</button>
       </div></Dialog>}
-    {editor && <EditorDialog editor={editor.editor} study={study} save={save} talk={talk} saving={saving}
+    {editor && <EditorDialog editor={editor.editor} study={study} save={save} talk={talk} saving={saving} edit={edit}
       open={target => { closeEditor(); navigate(target) }} error={problem} close={closeEditor}/>}
     {help && <Dialog title="本机科研工作区" close={() => setHelp(false)}>
       <div className="help"><p>仅供本机合成课题使用。每个课题都有自己的看板、讨论和核查记录。同一个本机身份可以切换课题，请勿录入真实敏感数据。</p>
         <p>任务可拖动或在列表中调整状态。点智能体头像单聊，点旁边的设置修改职责。团队讨论可以同时邀请四位成员。</p>
-        <p>角色通过同一本机模型回答，看板分工由你确认。覆盖核查可独立运行，正式报告由后台验收，和手动任务状态分开。</p>
+        <p>角色通过同一模型回答，看板分工由你确认。覆盖核查可独立运行，正式报告由后台验收，和手动任务状态分开。</p>
         <a href={checkURL(study.id)} className="rs-plain"><CircleCheck size={16}/>打开结果核查</a></div></Dialog>}
     {!editor && problem && <div className="rs-toast error" role="alert">{problem}
       <button onClick={() => setProblem("")} aria-label="关闭提示"><X size={14}/></button></div>}

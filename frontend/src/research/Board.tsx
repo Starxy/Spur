@@ -201,7 +201,7 @@ export function Board(props: Props) {
           <button aria-pressed={list} onClick={() => navigate({ view: "list" })}><List size={15}/>列表</button>
         </div> : <button className="rs-plain" onClick={() => navigate({ view: "board" })}><ArrowLeft size={15}/>返回看板</button>}
         {!archive && !reportPage && !firstTask && planButton}
-        {!archive && !reportPage && !firstTask && study.id !== exampleStudy && inquiryButton}
+        {!archive && !reportPage && !firstTask && inquiryButton}
         {study.id === exampleStudy && !archive && !reportPage &&
           <button className="rs-plain rs-trial-shortcut" id="trial-launch"
             onClick={() => navigate({ trial: "latest", direct: undefined })}><FileChartColumn size={16}/>
@@ -231,7 +231,10 @@ export function Board(props: Props) {
           {reportPage ? "清除关键词" : "清除搜索和筛选"}</button>
       </> : firstTask ? <>
         <h2>{!latest ? "还没有研究任务" : latest.state === "running" ? "团队正在查阅材料" :
-          latest.state === "answered" ? "团队已交回研究结果" : latest.state === "needs_input" ? "还需要补充材料" : "查看上次的研究进度"}</h2>
+          latest.state === "answered" || latest.state === "completed" ? "团队已交回研究结果" :
+          latest.state === "needs_input" ? "还需要补充材料" : latest.state === "partial" ? "团队已交回部分结果" :
+          latest.state === "stalled" ? "团队没能继续推进" : latest.state === "budget_limited" ? "剩余请求不足以完成研究" :
+          "查看上次的研究进度"}</h2>
         <p>{latest ? "可以查看分工、工具结果和原始材料。" :
           "给" + agentFor(study, "lead")?.name + "一些材料，让团队分工查证，按结果继续研究。"}</p>
         <div className="rs-start-options">{inquiryButton}{planButton}</div>

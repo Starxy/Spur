@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from spur.errors import Failure
 from spur.materials import ArtifactStore, TextFile
-from spur.research.inquiries import Material
+from spur.research.inquiries import TEAM_PROTOCOL, Material
 
 
 class MaterialError(ValueError):
@@ -75,7 +75,10 @@ def load(session, member, run, *, analyze: bool):
     """), {"project": run.project_id, "run": run.id}).scalars().all()
     files, authority = ArtifactStore(session, member).research_files(refs, analyze=analyze)
     order = run.mandate
-    if not files or len(files) != len(order["sources"]):
+    remote_only = order["protocol"] == TEAM_PROTOCOL and order["online"] and any(
+        "literature" in allowed for allowed in order["scopes"].values()
+    )
+    if len(files) != len(order["sources"]) or not files and not remote_only:
         raise Failure("task_conflict")
     if analyze and (not member.can_analyze or authority != order["authority"]):
         raise Failure("forbidden")

@@ -1,13 +1,16 @@
 import { exampleStudy, HttpError, projectId } from "../api.mts"
 import { id } from "../../task-reader.mts"
 import type { Inquiry, Journal } from "./inquiry.mts"
+import type { Toolbox } from "./toolbox.mts"
 
 export const stages = ["todo", "doing", "review", "done"] as const
 export const stageNames = { todo: "待开展", doing: "进行中", review: "待确认", done: "已完成" }
 export const colors = ["jade", "gold", "sky", "indigo", "rose", "plum", "clay", "leaf"] as const
 export type Stage = typeof stages[number]
 export type Color = typeof colors[number]
-export type Agent = { id: string; name: string; role: string; instructions: string; avatar: Color }
+export type Agent = {
+  id: string; name: string; role: string; instructions: string; avatar: Color; tools?: string[] | null
+}
 export type Suggestion = { owner: string; title: string; detail: string }
 export type Card = Suggestion & {
   id: string; stage: Stage; kind: string; due?: string | null; taskId?: string | null
@@ -25,6 +28,7 @@ export type Answer = Pick<Agent, "name" | "role" | "avatar"> & {
   requests: number | null; inputTokens: number | null; outputTokens: number | null; model: string
 }
 export type Post = {
+  modelBinding?: string
   id: string; revision: number; text: string; agents: string[]; channel: string
   cardId: string | null; taskId: string | null; mode: "chat" | "note" | "plan"
   replyTo?: string | null; replyAgent?: string | null
@@ -32,6 +36,8 @@ export type Post = {
 export type Message = Post & { at: string; answers: Answer[]; adopted: number[] }
 export type Study = {
   id: string; title: string; goal: string; revision: number; model: string
+  modelUrl?: string; modelBinding?: string
+  toolbox: Toolbox
   openRun?: { id: string; version: number } | null
   latestInquiry?: Pick<Inquiry, "id" | "state"> | null
   starters?: string[]

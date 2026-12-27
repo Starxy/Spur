@@ -21,6 +21,20 @@ DIST = ROOT.parent / "frontend/dist"
 STOP = Path(os.environ.get("LOCALAPPDATA", Path.home() / ".local/share")) / "Spur" / "stop-r17"
 
 
+def worker_environment(base):
+    """Keep the isolated database and pass the same local tool settings as the web app."""
+    env = base.copy()
+    for key in ("SPUR_MCP_CATALOG", "SPUR_CLI_CATALOG", "SPUR_SKILLS_DIR"):
+        if value := os.getenv(key):
+            env[key] = str(Path(value).resolve())
+    if image := os.getenv("SPUR_ANALYSIS_IMAGE"):
+        env["SPUR_ANALYSIS_IMAGE"] = image
+    for key in ("SPUR_MODEL_PROVIDER", "SPUR_MODEL_BASE_URL", "SPUR_MODEL_NAME", "SPUR_MODEL_API_KEY"):
+        if key in os.environ:
+            env[key] = os.environ[key]
+    return env
+
+
 @contextmanager
 def local_database(env, profile="r17"):
     with socket.socket() as sock:
@@ -85,7 +99,7 @@ def main():
         ))
         worker = subprocess.Popen(
             [sys.executable, "-m", "spur.worker", "--accept-reports", "--team-reviews"],
-            cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+            cwd=ROOT, env=worker_environment(env), stdin=subprocess.DEVNULL,
         )
         finished = threading.Event()
 

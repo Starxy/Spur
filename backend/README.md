@@ -47,6 +47,20 @@ python -m spur.worker --once
 
 一次先检查可恢复任务，再最多领取一项。去掉 `--once` 可持续处理。用原任务地址查看 `coverage` 或 `inputError`。失联的本地尝试在 60 秒租约到期后由工作进程接手。处理过任务的库保留消费和尝试历史，迁移会拒绝降回首单版本。
 
+<a id="model-access"></a>
+
+## 模型接入与授权
+
+默认由后端通过 Chat Completions 接口访问 `http://192.168.100.10:18443/v1` 上的 `qwen4-35b-open`。工作台和后台进程应使用同一份配置。HTTP 没有传输加密，仅在可信网络中使用合成材料。关闭 Europe PMC 公开检索只影响检索工具。
+
+Windows 上首次配置或更换令牌时，在 `backend` 目录运行 `python scripts/set_model_key.py`，在隐藏提示中输入令牌。脚本按当前 Windows 用户、服务地址和模型名保存到系统凭据管理器。服务端可通过 `SPUR_MODEL_BASE_URL`、`SPUR_MODEL_NAME` 更换接收方，或由受控环境注入 `SPUR_MODEL_API_KEY` 覆盖系统凭据。不要把令牌写到项目、前端或启动参数中。更换配置后重启对应工作台。启动器不下载模型。
+
+[接收方配置](src/spur/model_access.py)默认选择 `SPUR_MODEL_PROVIDER=chat_completions`。[传输层](src/spur/diagnosis/chat.py)用 `GET /models` 确认模型名，每次推理最多发出一次 `POST /chat/completions`，不跟随重定向，不自动重试或改用其他模型。`modelBinding` 是协议、地址和模型名的公开摘要，无法证明服务背后的权重版本。旧的回环适配器只在显式配置 `SPUR_MODEL_PROVIDER=ollama` 且存在原固定版本时可用。
+
+- 讨论和团队研究从课题 GET 获取 `modelBinding`，发起请求时原样带回。讨论只自动附上同一接收地址和模型的近期发言。用户明确引用的旧答复按本次选择发送。分组复查使用 `team_review_5`。笔记不触发推理。
+- 日志诊断从任务 GET 的 `diagnosisModel` 读取接收方，提交 `one_model_request` 和对应的 `modelBinding`。服务端校验摘要，客户端无法指定其他地址。旧的本机授权不能转给网络服务。
+- 历史记录按原模型展示。切换接收方时，请用新的授权开始下一轮。用 `tests/test_chat_completions.py` 可在隔离的模拟服务上复验，测试不会请求上述默认地址。
+
 ## 对合成 R17 发起一次受限诊断
 
 仅限主责学生本人登记的三个合成版本。先在原任务地址确认 C1 有异常。把回执中的任务号放入 `$taskId`，把任务中的 `inputs.log` 放入 `$logRev`。第一条命令预置该任务的本地演示授权，允许数据角色在一小时内查看必要计数、前 32 个缺项和下列闭区间内的日志行。重复运行不能扩大范围或恢复撤权。第二条才会尝试一次推理。
@@ -56,7 +70,7 @@ python -m spur.diagnose grant $taskId --log-rev $logRev --first 3 --last 3
 python -m spur.diagnose run $taskId
 ```
 
-当前只接已核对摘要的本地 Ollama 模型 `qwen3.5:9b-q4_K_M`。不拉取模型、不配置凭据。缺合格执行端时保留 C1 并显示 `diagnosis_executor`。没有合格的日志行时显示 `diagnosis_fragment`。有候选时状态为 `Review`。断线或回执不明时显示 `Reconcile`，按原操作号人工核实，不重新发送。详见[边界与实测](../docs/研发/M1-03验收.md)。
+诊断沿用授权时的接收方。缺合格执行端时保留 C1 并显示 `diagnosis_executor`。没有合格的日志行时显示 `diagnosis_fragment`。有候选时状态为 `Review`。断线或回执不明时显示 `Reconcile`，按原操作号人工核实，不重新发送。详见[边界与实测](../docs/研发/M1-03验收.md)。
 
 <a id="acceptance"></a>
 
@@ -108,23 +122,107 @@ python -m spur.worker --accept-reports
 
 ### 任意看板上的团队研究
 
-本机工作台的 `/_local/projects/R17/research/{study}/inquiries` 由[课题路由](src/spur/research/api.py)提供。研究问题来自当前看板。原件使用独立的 `research` 类型，不能填入覆盖核查的三个输入槽。普通 API 不提供这些原件的下载入口。
+本机工作台的 `/_local/projects/R17/research/{study}/inquiries` 由[课题路由](src/spur/research/api.py)提供。研究问题默认来自当前看板，可单独填写 `focus`。原件使用独立的 `research` 类型，不能填入覆盖核查的三个输入槽。普通 API 不提供这些原件的下载入口。
 
 | 请求 | 生效条件与结果 |
 | --- | --- |
-| `POST`，`action=start` | [提交字段](src/spur/research/inquiries/__init__.py)包括 32 位十六进制操作编号、看板版本、`consent=local_inquiry_9` 和材料清单。每份材料提供 `name`、`text`，或用 `parent` 指向同课题旧轮并引用该轮的 `rev`。原件、成员快照和首个请求在一次事务中保存 |
+| `POST`，`action=start` | [提交字段](src/spur/research/inquiries/__init__.py)包括 32 位十六进制操作编号、看板版本、`consent=team_goals_v3`、材料和本轮选项。每份材料提供 `name`、`text`，或用 `parent` 指向同课题旧轮并引用该轮的 `rev`。原件、成员、有效工具范围和首个请求在一次事务中保存 |
 | `GET`，可选 `?run={id}` | 当前轮与最近 20 次记录的索引。明确编号可重开更早记录。读取不会调用模型 |
 | `GET /{run}/sources/{source}` | 按轮次核对原件、权限和完整性后返回对应文件的版本和正文。文件标识如 `M1` 仅在本轮内有意义 |
 | `POST`，`action=stop` 或 `resume` | 停止后不再派工。只有预检未通过且明确未发出请求时，才可带原 `operationId` 继续。请求结果未知时保留凭据，不自动重发 |
 
-[后台执行器](src/spur/research/inquiries/worker.py)由 `--team-reviews` 启用。每步先检查授权，再领取一次模型调用。提交结果时再次检查并复算之前的工具结果。[材料与步骤迁移](migrations/versions/0008_inquiries.py) · [工具](src/spur/research/inquiries/tools.py) · [复验与限制](../docs/研发/团队研究验收.md)
+[后台执行器](src/spur/research/inquiries/worker.py)由 `--team-reviews` 启用。每步先检查授权，再领取一次模型调用。提交结果时重新检查授权、动作和已保存的结果摘要。重开记录不会运行历史代码或重新检索文献。旧协议 `local_inquiry_9` 可继续读取，配置过角色工具的课题不能用它新开研究。[迁移](migrations/versions/0009_agent_turns.py) · [决策与权限](src/spur/research/inquiries/team.py) · [工具执行](src/spur/research/inquiries/operations.py) · [复验与限制](../docs/研发/自主研究验收.md)
 
-在 `backend` 目录运行。第一条使用隔离测试接收端。第二条使用独立测试库和真实本机 Ollama，发送合成材料，打印步骤和回执。两条命令均不修改现有工作台的课题。
+课题 GET 返回 `toolbox.tools` 和 `toolbox.presets`。编辑成员沿用看板版本号。省略 `tools` 保留原设置，传 `null` 恢复预设，传 `[]` 明确关闭。新角色只有公共工具。提交时 `scopes` 按成员 ID 指定子集，不能扩大，`online` 默认关闭。没有文件时需开放 Europe PMC 检索并有成员能用。全队 `maxTurns` 可取 6 至 48，默认 24。成员每次受托的 `maxCalls` 可取 1 至 12，默认 5。分工、修订、交回、结论与核对均占模型请求预算。
+
+#### 目标、委派与停止
+
+先升级至 `head`，含[目标状态](migrations/versions/0010_inquiry_goals.py)与[授权摘要](migrations/versions/0011_inquiry_mandate.py)。创建时保存本轮完整授权的摘要，派发和接收时核对。旧轮以迁移时内容为起点。旧轮和旧客户端的 `team_tools_v2` 保留原来的直接交回语义。新工作台以 `team_goals_v3` 开始，沿用 `inquiry/v2` 的工具和原件协议。[目标管理](src/spur/research/inquiries/goals.py)把原问题按句段保留在授权记录中，至多八项，较长问题合并相邻段，保留全文。执行计划可以更新。GET 的 `objective` 从原问题和已保存的核对决定重建，不能通过重写计划缩减目标。
+
+- 每次通过格式和引用检查的 `answer`、`partial`、`needs_input` 或成员 `report` 都进入 `phase=review`。使用同一提供方的新请求，只有核对动作 `assess`。核对者看到当前任务的原话、候选答复、可见依据和权限，不能执行工具。每次请求有单独操作号和回执。中断后按已保存的阶段领取，不能重发结果未知的调用。
+- 成员只核对当前委派。刚接到委派就发现缺少必要输入时，可以直接说明限制，无需先调用工具。没有证据的报告可以退回调查或交回缺口，不能判为已完成。缺权限、用尽本次工具额度、无进展或修订失败时，负责人可利用已有结果重新判断。已退回的陈述不能当成证据。调度为交回、最终答复和各自核对预留请求。
+- 负责人一次提交多项发现，部分通过基础检查、部分仍缺依据时，修订失败后可重新选择调查、委派或只交回有依据的内容。每次新增证据后最多给一次这样的机会，至少要留三次请求。不会将未通过的陈述写入后续上下文，也不会把通过基础检查的部分自动当成正式答复。
+- `maxIdle` 可取 2 至 8，默认 3。连续操作未取得新依据时收回探索动作。相同内容的重复调阅、方法说明和工具失败不增加研究证据。同一成员在修订与无进展操作间切换时，合并计数，达到上限后结束修订。重复提交既无新依据也没多解决任何一项时，成员交回负责人。若阈值大于 2、预算充足且仍能调查或委派，负责人可再换一次方法，期间不开放原样提交完整答案。仍无进展则停止。该判据只能衡量可观察变化，无法保证每次新增内容都有用。
+- 读取 `turn.answer.decision` 查看核对对象、对应的 `proposalStep`、逐项依据和决定。负责人最终状态区分 `completed`、`partial`、`needs_input`、`blocked`、`stalled` 和 `budget_limited`。格式或证据校验失败保留 `invalid`。不要把最后一次模型调用当成答复正文。同一模型核对仍可能误判，详见[对照记录](../docs/研发/目标管理与停止条件实测.md)。
+
+#### 调用、证据与交付
+
+`calling` 默认是 `structured`，也可选 `functions`。两种方式共用同一份动作定义与执行检查。[核对器](src/spur/research/inquiries/reviewer.py)只接受逐项评估。原生函数模式只提交当前角色可用的函数，单步只接受一个调用。相邻的同角色工具调用与返回值按调用编号配对，跨角色使用证据索引。多调用、无效参数或截断输出不会触发半次执行。新接收端实现 [Provider](src/spur/research/inquiries/calling.py)，提供接收方标识、就绪状态和单次请求回执。
+
+可选 `deliverables` 包含 `table`、`plot`、`checked_rule`。团队计划不能增加或撤销研究者指定的必交项。工具清单的 `produces` 表示能产出的类型，实际是否交付以 `delivery.artifacts` 为准。缺少必交项时不能以 `answer` 结束。新轮的 `partial` 也经过核对，仍可继续。旧轮的 `answer` 和 `partial` 都曾记为 `answered`，要查看最后一个 `move.action` 才能区分。表格检查限于文件格式和非空数据行，无法证明内容答对了题。
+
+多项答复以 `findings` 逐项列出结果和引用。服务端分别检查每项的引用、数字和部分对照条件，并生成供原有界面和导出使用的 `summary`、`cites`。单段历史答复保留原文。工具结果里的 `provenance` 标明材料、标注、试算或实测等来源。原文阅读范围见 `coverage`。同一结果被调阅多次不会增加独立证据。
+
+方法说明放在 [methods](src/spur/research/methods)。可通过 `SPUR_SKILLS_DIR` 增加已审阅的本地目录，结构为 `目录/技能名/SKILL.md`。使用 [Agent Skills 格式](https://agentskills.io/specification)的只读子集。YAML 头必须有与文件夹一致的 `name` 和至多 300 字的 `description`，正文至多 2400 字，每份文件最多 16 KiB，外部目录最多 16 项。只加载说明，未执行附带脚本。完整方法按需通过 `read_skill` 阅读，不能充当证据。内容变化后重启工作台并开新一轮。
+
+#### Python 和后台计算
+
+Windows 使用 WSL 的 Ubuntu，Linux 直接使用 Docker。若要使用 Python，在仓库根目录显式构建[分析镜像](analysis/Dockerfile)。运行时不拉取镜像。没有镜像会把错误交回成员，其他工具可照常使用。
 
 ```powershell
-uv run --isolated --frozen --python 3.12 python scripts/run_tests.py -q tests/test_inquiries.py
-uv run --isolated --frozen --python 3.12 python scripts/run_tests.py -q -s tests/live_inquiries.py
+wsl.exe -d Ubuntu -- docker build -t spur-analysis:1 backend/analysis
 ```
+
+每次调用使用一个离线、非特权、无宿主目录挂载的容器。普通分析限时 25 秒，后台计算限时 120 秒。工作进程另开一条队列处理后台计算，同一轮等待结果后交回提交者。停止本轮会取消排队中的计算并通知正在运行的后台容器退出。执行回执未知时不会重跑。仅供本机合成材料测试。
+
+可将 `SPUR_ANALYSIS_IMAGE` 设为本机完整镜像 ID（`sha256:` 和 64 位小写十六进制），固定用于本轮的分析环境。默认标签 `spur-analysis:1` 可变，复现实验时优先记录并指定 ID。新镜像包含文泉驿中文字体。
+
+代码用 `files["M1"]` 取原文、`tables["M1"]` 取表格，也可以直接打开 `files/M1`。输出用 `print`。最多收录一张 192 KiB 以内的图，可直接写入 `workspace` 中的 PNG。可用 `save("样本.csv", df)`、`save("笔记.md", text)` 或直接向 `workspace` 目录写入 UTF-8 文本。支持 csv、tsv、txt、md、json，每次最多 4 份、共 32 KiB。回执中的 `access` 记录常见输入接口和路径的读取情况。它不证明计算确实依赖这些数据。
+
+工作区从本轮可见的版本中载入最多 32 份、共 160 KiB，优先最近的文件。用 `workspace["E1/样本.csv"]` 取回文本，或按普通文件打开 `workspace/E1/样本.csv`。本次调用的版本目录会预先创建。用 `save` 保存时可省略 `workspace/` 前缀和版本目录。修改已有文件也会产生当前调用的新版本，原记录保留。普通成员需通过 `recall` 调入他人结果。负责人能复核全队结果。
+
+候选关系只接受成员完整读到的原行或开放论文段落。两个对象的名称和原句必须能回到同一处。论文来源保留 PMCID、正文段号、检索记录与版本校验值。属性差异提示比较的是模型标注，不能替代原文核实。
+
+逐条解释用 `annotate`，必须提供已读位置及逐字摘录。仅当标识和位置不应改变结果时，才适合用 `test_rule`。传入 `sources`、标识列 `key` 及定义 `transform(row)` 的 Python 代码。每条记录是列名到字符串的字典，限 2 至 256 条，返回短文本、布尔值或有限数值。纯文本采用 `prefix` 键，每个非空行都必须是一条“标识符 空白 正文”记录，标题行不会自动剔除。五个独立容器分别运行原件两次、替换标识、逆序、轮换，每次限时 12 秒。
+
+任一结果变化时保留反例并拒收表。输出恒定或观察到通过 `row[key]`、`row.get(key, default)` 读取不存在的字段时，结果表留给研究者核对，不计为已交付 `checked_rule`。缺字段提示只覆盖直接观察到的访问，不能自动判定缺值的业务含义，也不覆盖所有复制字典后的访问路径。检验通过仅说明输出对这些变动稳定，仍应独立核对正确性。
+
+#### 可选的本机扩展
+
+MCP 是供不同程序发现和调用工具的协议。Spur 实现了 [2025-06-18 版的本地标准输入输出通信](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)、[初始化](https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle)和[工具发现与调用](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)的有限子集。只接本机已有的离线容器。参数支持限定层数的对象、数组、字符串、数值和布尔值，不解析外部引用。接收文本与 `structuredContent`，声明 `outputSchema` 时还会按其校验。模型无法指定宿主程序、镜像、挂载目录或网络地址。
+
+以下示例需先构建分析镜像。从仓库根目录创建独立的示例镜像，读取它的工具定义并保存到一个新文件。先检查清单再启用。已存在的清单不会被覆盖。
+
+```powershell
+wsl.exe -d Ubuntu -- docker build --network=none -t spur-example-mcp:1 backend/analysis/example-mcp
+if ($LASTEXITCODE -ne 0) { throw '扩展镜像构建失败' }
+$image = wsl.exe -d Ubuntu -- docker image inspect spur-example-mcp:1 -f '{{.Id}}'
+if ($LASTEXITCODE -ne 0) { throw '请检查镜像' }
+$catalog = Join-Path $env:TEMP 'spur-reviewed-tools.json'
+uv run --project backend --isolated --frozen --python 3.12 python backend/scripts/discover_tools.py $image.Trim() --output $catalog
+if ($LASTEXITCODE -ne 0) { throw '工具清单未生成' }
+Get-Content -LiteralPath $catalog -Encoding utf8
+```
+
+确认清单后在同一终端设置 `$env:SPUR_MCP_CATALOG = $catalog` 再启动工作台。它会读取这份清单，工具仓库会显示“本机扩展”。进入成员资料手动授权。工具 ID 绑定镜像和完整定义。每次调用先重新核对定义，仅发送成员提交的参数。清单或镜像升级后需重新核对授权。可用 `--tool spread` 只登记指定工具。
+
+CLI 扩展用固定启动参数，模型只能提供通过输入结构检验的 JSON。标准输出必须是一份符合登记结构的 JSON 对象，最多 16 KiB。示例使用[数列概况定义](analysis/example-cli/tool.json)。从仓库根目录运行以下命令。
+
+```powershell
+wsl.exe -d Ubuntu -- docker build --network=none -t spur-example-cli:1 backend/analysis/example-cli
+if ($LASTEXITCODE -ne 0) { throw '命令行镜像构建失败' }
+$image = wsl.exe -d Ubuntu -- docker image inspect -f '{{.Id}}' spur-example-cli:1
+if ($LASTEXITCODE -ne 0) { throw '请检查镜像' }
+$spec = Get-Content -LiteralPath backend/analysis/example-cli/tool.json -Raw -Encoding utf8 | ConvertFrom-Json
+$json = ConvertTo-Json -Depth 16 -InputObject @(@{image=$image.Trim(); argv=@('--json'); tool=$spec})
+$path = Join-Path $env:TEMP ('spur-cli-' + [guid]::NewGuid().ToString('N') + '.json')
+[IO.File]::WriteAllText($path, $json, [Text.UTF8Encoding]::new($false))
+Get-Content -LiteralPath $path -Encoding utf8
+```
+
+核对后设置 `$env:SPUR_CLI_CATALOG = $path` 再启动工作台。两种扩展默认均未授权，需手动为课题成员选择。每次仅接收模型填写的参数，若其中包含原文也会一并传给扩展。示例只用合成材料。工作台将两份清单、方法目录和分析镜像设置同步给工作进程。
+
+#### 复验与比较
+
+在 `backend` 目录运行。第一条使用隔离测试接收端。第二条额外调用真实容器。第三条使用独立测试库和真实本机 Ollama，发送合成材料，打印步骤和回执。它只检查执行和回执，结论准确性须另行核对。三条命令均不修改现有工作台的课题。
+
+```powershell
+uv run --isolated --frozen --python 3.12 python scripts/run_tests.py -q tests/test_inquiries.py tests/test_agent_loops.py tests/test_mcp_tools.py tests/test_analysis_jobs.py tests/test_harness.py
+uv run --isolated --frozen --python 3.12 python scripts/run_tests.py -q tests/live_agent_tools.py
+uv run --isolated --frozen --python 3.12 python scripts/run_tests.py -q -s tests/live_team.py
+```
+
+从团队研究页导出两轮 JSON 后，使用 `uv run --isolated --frozen --python 3.12 python scripts/review_inquiries.py before.json after.json`。第一份作为基准，逐份列出材料与配置差异、调用数、失败原因、交付缺口和可复核的步骤摘要。退出码 1 表示记录不一致或有无效引用等问题，2 表示文件或用法错误。它不执行导出中的程序，不对研究答案评分，摘要也不能证明文件由谁生成。见[运行机制与实测](../docs/研发/智能体运行机制与对照试验.md)。
 
 <a id="short-answers"></a>
 
