@@ -14,6 +14,7 @@ from spur.diagnosis.service import diagnose, grant_demo
 from spur.errors import Failure
 from spur.intake import execute
 from spur.materials import ArtifactStore
+from spur.research.boards import ensure_example, key
 from spur.tasks import accept, get_task, recent_tasks
 from spur.validation import identifier
 
@@ -142,13 +143,16 @@ def read_artifact(request: Request, project_id: str, rev: str):
 @router.post("/analyses", status_code=202, operation_id="createAnalysis")
 def create_analysis(request: Request, project_id: str, body: AnalysisBody):
     cause = request_id(request)
-    return write(
-        request, project_id,
-        lambda: payloads.analysis(request, body),
-        lambda session, member, intent, data: accept(
-            session, member, intent, data, cause, study=getattr(request.state, "study", None),
-        ),
-    )
+    study = getattr(request.state, "study", None)
+
+    def submit(session, member, intent, data):
+        # A check can be the first write to a built-in study. Its task needs the
+        # same parent row as a board edit, in the same transaction.
+        if study and study != member.project:
+            ensure_example(session, key(member, study))
+        return accept(session, member, intent, data, cause, study=study)
+
+    return write(request, project_id, lambda: payloads.analysis(request, body), submit)
 
 
 @router.get("/tasks", operation_id="recentTasks")

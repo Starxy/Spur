@@ -13,7 +13,7 @@ from spur.tasks.queue import CoverageQueue
 from spur.worker import run_once
 
 from .service import workbench
-from .support import BASE, submit
+from .support import BASE, submit, upload_inputs
 from .test_delivery import clean_task
 from .test_executor import receiver
 
@@ -88,7 +88,51 @@ def test_board_persists_reassignment_and_separates_studies(db, tmp_path, monkeyp
         loaded = snapshot(client, study)
         assert loaded["cards"][0]["stage"] == "review"
         assert loaded["agents"][-1]["instructions"] == "检查图例"
-        assert loaded["revision"] == 4 and len(loaded["studies"]) == 2
+        assert loaded["revision"] == 4
+        assert [s["id"] for s in loaded["studies"]] == ["scikg", "vessel", "R17", study]
+
+
+def test_scikg_starts_from_the_pilot_and_keeps_the_earlier_boards_separate(desk):
+    board = snapshot(desk, "scikg")
+    cards = {c["id"]: c for c in board["cards"]}
+    assert len(cards) == len(board["cards"]) == 12
+    assert [c["id"] for c in board["cards"] if c["stage"] == "done"] == ["pilot"]
+    assert cards["decision"]["stage"] == "review" and cards["decision"]["owner"] == "human"
+    assert "44 道" in cards["decision"]["detail"] and "反例" in cards["decision"]["detail"]
+    assert "表达" in cards["networks"]["detail"] and "活性" in cards["networks"]["detail"]
+    assert "OSM" in cards["osm"]["detail"] and "STAT1" in cards["ranking"]["detail"]
+    assert {c["owner"] for c in cards.values()} == {"human", *(a["id"] for a in board["agents"])}
+    vessel = snapshot(desk, "vessel")
+    edit(desk, {"type": "move", "id": "grading", "stage": "review", "revision": 1}, "scikg")
+    assert snapshot(desk, "scikg")["starters"] == board["starters"]
+    assert snapshot(desk, "vessel")["cards"] == vessel["cards"]
+    assert snapshot(desk)["revision"] == 1
+
+
+@pytest.mark.parametrize(("study", "question", "count"), [
+    ("scikg", "谁调控谁", 12),
+    ("vessel", "只能再观察一次", 6),
+])
+def test_example_keeps_legacy_edits_and_can_start_with_a_check(desk, db, study, question, count):
+    board = snapshot(desk, study)
+    assert question in board["goal"] and len(board["cards"]) == count
+    assert board["starters"] and not board["reports"] and not board["messages"]
+    with db.connect() as conn:
+        assert conn.exec_driver_sql("SELECT count(*) FROM research_space").scalar() == 0
+    edit(desk, {"type": "goal", "title": "原课题", "goal": "保留原问题", "revision": 1})
+    edit(desk, {"type": "create", "title": "覆盖", "goal": "占用示例"}, study, status=409)
+    inputs = upload_inputs(desk)
+    old = submit(desk, inputs).json()
+    desk.headers["X-Spur-Study"] = study
+    assert desk.get(old["statusUrl"]).status_code == 404
+    new = submit(desk, inputs, key="first-check", question="核对清单").json()
+    assert [item["taskId"] for item in desk.get(BASE + "/tasks").json()["tasks"]] == [new["taskId"]]
+    assert snapshot(desk, study)["cards"] == board["cards"]
+    edit(desk, {"type": "goal", "title": "新问题", "goal": "研究其他现象", "revision": 1}, study)
+    assert "starters" not in snapshot(desk, study)
+    del desk.headers["X-Spur-Study"]
+    assert snapshot(desk)["goal"] == "保留原问题"
+    assert desk.get(new["statusUrl"]).status_code == 404
 
 
 def test_multi_role_exchange_is_idempotent_and_keeps_private_context_separate(desk, receiver):

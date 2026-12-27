@@ -1,5 +1,6 @@
-import { HttpError, projectId } from "../api.mts"
+import { exampleStudy, HttpError, projectId } from "../api.mts"
 import { id } from "../../task-reader.mts"
+import type { Inquiry, Journal } from "./inquiry.mts"
 
 export const stages = ["todo", "doing", "review", "done"] as const
 export const stageNames = { todo: "待开展", doing: "进行中", review: "待确认", done: "已完成" }
@@ -10,6 +11,7 @@ export type Agent = { id: string; name: string; role: string; instructions: stri
 export type Suggestion = { owner: string; title: string; detail: string }
 export type Card = Suggestion & {
   id: string; stage: Stage; kind: string; due?: string | null; taskId?: string | null
+  runId?: string | null
   source?: string | null; sourceAgent?: string | null; archived?: boolean
 }
 export type Result = {
@@ -30,6 +32,9 @@ export type Post = {
 export type Message = Post & { at: string; answers: Answer[]; adopted: number[] }
 export type Study = {
   id: string; title: string; goal: string; revision: number; model: string
+  openRun?: { id: string; version: number } | null
+  latestInquiry?: Pick<Inquiry, "id" | "state"> | null
+  starters?: string[]
   studies: { id: string; title: string }[]
   cards: Card[]; agents: Agent[]; messages: Message[]; reports: Result[]
 }
@@ -44,7 +49,7 @@ export type Change =
 export type Save = (edit: Change) => Promise<boolean>
 export type Route = {
   study: string; view: "board" | "list" | "reports" | "archive" | "review"
-  card?: string; report?: string; direct?: string
+  card?: string; report?: string; direct?: string; trial?: string; inquiry?: string
 }
 export type Navigate = (patch: Partial<Route>) => void
 
@@ -56,23 +61,41 @@ export function route(): Route {
   }
   const mode = pick("view")
   const view = mode === "list" || mode === "reports" || mode === "review" || mode === "archive" ? mode : "board"
-  return { view, study: pick("study") ?? projectId, card: pick("card"), report: pick("report"), direct: pick("direct") }
+  // Old links to a specific task, report or conversation had no study parameter.
+  const legacy = ["task", "report", "card", "direct"].some(name => params.has(name))
+  const study = pick("study") ?? (legacy ? projectId : exampleStudy)
+  const inquiry = pick("inquiry")
+  if (inquiry) return { view, study, inquiry }
+  return { view, study, card: pick("card"), report: pick("report"), direct: pick("direct"),
+    trial: study === exampleStudy ? pick("trial") : undefined }
 }
 
 export function toURL(path: Route) {
   const params = new URLSearchParams()
   for (const [key, value] of Object.entries(path)) {
-    if (value && !(key === "view" && value === "board") && !(key === "study" && value === projectId)) {
+    if (value && !(key === "view" && value === "board")) {
       params.set(key, value)
     }
   }
+  if (params.size === 1 && path.study === exampleStudy) return "/"
   return params.size ? "?" + params.toString() : "/"
 }
 
 export function checkURL(study: string, task?: string) {
   const params = new URLSearchParams(task ? { task } : { view: "check" })
-  if (study !== projectId) params.set("study", study)
+  params.set("study", study)
   return "?" + params.toString()
+}
+
+export class MaterialError extends HttpError {
+  readonly file: number
+  readonly line: number
+  constructor(file: number, line: number, message: string) {
+    super(422)
+    this.file = file
+    this.line = line
+    this.message = message
+  }
 }
 
 export function researchClient(bearer: string) {
@@ -84,6 +107,10 @@ export function researchClient(bearer: string) {
       method: body ? "POST" : "GET", credentials: "omit", cache: "no-store", redirect: "error",
       headers, body: body ? JSON.stringify(body) : undefined, signal,
     })
+    if (path === "/inquiries" && result.status === 422) {
+      const issue = await result.json().catch(() => ({}))
+      if (issue?.file && issue.line) throw new MaterialError(issue.file, issue.line, issue.message)
+    }
     if (!result.ok) throw new HttpError(result.status)
     return result.json()
   }
@@ -92,6 +119,14 @@ export function researchClient(bearer: string) {
     edit: (study: string, change: Change, revision: number) =>
       request(study, "", change.type === "create" ? change : { ...change, revision }),
     post: (study: string, message: Post) => request(study, "/messages", message),
+    runs: (study: string, run?: string, signal?: AbortSignal) =>
+      request(study, "/runs" + (run && run !== "latest" && run !== "new" ? "?run=" + encodeURIComponent(run) : ""), undefined, signal),
+    act: (study: string, command: object) => request(study, "/runs", command),
+    inquiries: (study: string, run?: string, signal?: AbortSignal): Promise<Journal> =>
+      request(study, "/inquiries" + (run && run !== "latest" && run !== "new" ? "?run=" + encodeURIComponent(run) : ""), undefined, signal),
+    investigate: (study: string, command: object): Promise<{ id: string }> => request(study, "/inquiries", command),
+    original: (study: string, run: string, source: string, signal?: AbortSignal): Promise<{ text: string; rev: string }> =>
+      request(study, "/inquiries/" + encodeURIComponent(run) + "/sources/" + encodeURIComponent(source), undefined, signal),
   }
 }
 

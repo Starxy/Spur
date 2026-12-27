@@ -1,12 +1,50 @@
 """M1-02 · Reproduce the published facts from the original CSV bytes."""
 
+import csv
 import json
+from collections import Counter
+from pathlib import Path
 
 import pytest
 
 from spur.coverage import InvalidCSV, check_coverage
 
 from .support import R17
+
+SCIKG = Path(__file__).resolve().parents[2] / "docs/examples/scikg"
+
+
+def test_network_questions_and_answer_key_are_separate_and_match_the_export():
+    def rows(name):
+        with (SCIKG / name).open(encoding="utf-8", newline="") as stream:
+            return list(csv.DictReader(stream))
+
+    questions = rows("development/items.csv")
+    answers = rows("development/key.csv")
+    assert set(questions[0]) == {"id", "task", "text"}
+    assert Counter(q["task"] for q in questions) == {"段落": 16, "事件": 16, "干预": 16}
+    ids = [q["id"] for q in rows("inputs/questions.csv")]
+    assert [q["id"] for q in questions] == [a["id"] for a in answers] == ids
+    assert len(set(ids)) == 48
+    assert all(q["text"] for q in questions) and all(a["judgment"] for a in answers)
+    partial, complete = rows("inputs/partial.csv"), rows("inputs/complete.csv")
+    assert complete == partial + [{"id": "Q48", "score": "1"}]
+    assert sum(r["score"] == "1" for r in complete) == 43
+    assert check_coverage("questions", (SCIKG / "inputs/questions.csv").read_bytes(),
+                          "complete", (SCIKG / "inputs/complete.csv").read_bytes())["passed"]
+
+
+def test_all_windows_are_covered_but_only_two_are_candidate_edges():
+    inputs = SCIKG / "inputs"
+    facts = check_coverage("windows", (inputs / "windows.csv").read_bytes(),
+                           "evidence", (inputs / "evidence.csv").read_bytes())
+    assert facts["passed"] and facts["coveredCount"] == 8
+    with (inputs / "evidence.csv").open(encoding="utf-8", newline="") as stream:
+        records = list(csv.DictReader(stream))
+    passages = (inputs / "evidence.txt").read_text(encoding="utf-8").splitlines()[1:]
+    assert [line.split()[0] for line in passages] == [r["id"] for r in records]
+    assert [r["id"] for r in records if r["score"] == "1"] == ["W01", "W05"]
+    assert "B 的表达" in passages[0] and "B 的活性" in passages[4]
 
 
 def sample(name):

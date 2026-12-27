@@ -129,11 +129,11 @@ class OllamaExecutor:
     def dispatch(self, operation_id: str, packet: TaskPacket) -> Receipt:
         return self._send(operation_id, _body(packet))
 
-    def discuss(self, operation_id: str, messages: list[dict], schema: dict | None) -> Receipt:
+    def discuss(self, operation_id: str, messages: list[dict], schema: dict | None, *, temperature=0.25) -> Receipt:
         """Separate read-only classroom exchange. It cannot publish a diagnosis."""
         request = {
             "model": MODEL, "stream": False, "think": False, "messages": messages,
-            "options": {"num_ctx": 16384, "num_predict": 1350 if schema else 640, "temperature": 0.25},
+            "options": {"num_ctx": 16384, "num_predict": 1350 if schema else 640, "temperature": temperature},
         }
         if schema:
             request["format"] = schema

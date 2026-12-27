@@ -40,14 +40,14 @@ def workbench(db, dist):
             assert not thread.is_alive()
 
 
-def command(db, *args, environment="development"):
+def command(db, *args, environment="development", timeout=20):
     """Run a local CLI only against this test's disposable database."""
     env = {**os.environ, "SPUR_DATABASE_URL": db.url.render_as_string(hide_password=False)}
     env.pop("SPUR_DEV_TOKEN", None)
     env.pop("SPUR_TEST_DATABASE_URL", None)
     env["SPUR_ENV"] = environment
     return subprocess.run(
-        [sys.executable, "-m", *args], cwd=ROOT, env=env, timeout=20,
+        [sys.executable, "-m", *args], cwd=ROOT, env=env, timeout=timeout,
         capture_output=True, encoding="utf-8", errors="replace",
     )
 

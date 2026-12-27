@@ -3,6 +3,7 @@
 import fcntl
 import json
 import os
+import re
 import secrets
 import stat
 import subprocess
@@ -17,7 +18,10 @@ def main():
         raise SystemExit("Use an ordinary Ubuntu user for the R17 workbench.")
     os.umask(0o077)
     port = int(sys.argv[1])
-    home = Path.home() / ".local/share/spur/r17-demo"
+    if len(sys.argv) != 3 or not re.fullmatch("r17|trials|work-[a-z0-9][a-z0-9-]{0,23}", sys.argv[2]):
+        raise SystemExit("Invalid local workbench profile.")
+    profile = sys.argv[2] + "-demo"
+    home = Path.home() / ".local/share/spur" / profile
     home.mkdir(mode=0o700, parents=True, exist_ok=True)
     if home.is_symlink() or home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077:
         raise SystemExit("The R17 directory must be private to the current user.")

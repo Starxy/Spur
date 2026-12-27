@@ -125,7 +125,7 @@ function Reply({ answer: a, message, ...props }: Base & { answer: Answer; messag
         <dt>看板版本</dt><dd>{message.revision}</dd>
         {message.taskId && <><dt>核查任务</dt><dd>{message.taskId}</dd></>}
         {report && <><dt>报告编号</dt><dd>{report.reportId}</dd>
-          <dt>预测导出版本</dt><dd>{report.inputs.predictions}</dd>
+          <dt>结果导出版本</dt><dd>{report.inputs.predictions}</dd>
           {report.judgmentId && <><dt>原判断编号</dt><dd>{report.judgmentId}</dd></>}</>}
       </dl>
       <p className="rs-disclosure">各角色使用同一本机模型，意见不能视为独立复核。没有访问文件、调用工具或提交计算。</p>
@@ -283,7 +283,7 @@ export function Chat(props: Props) {
   const prompts = direct ? ["你能为这个课题做什么？", "你认为最需要补证据的地方在哪里？"] :
     reportId ? ["@小数 这份报告能确定什么，还缺什么依据？", "@方差 哪些结论现在还不能下？"] :
     card ? ["这项任务的验收条件怎么定？", "有哪些可能的反例？"] :
-    ["先梳理一下目前最关键的问题", "哪些证据能推翻我们的假设？"]
+    study.starters ?? ["先梳理一下目前最关键的问题", "哪些证据能推翻我们的假设？"]
   return <aside className="rs-chat" aria-label="研究讨论" inert={props.inert}>
     <Divider resize={props.resize}/>
     <div className="rs-chat-title" onBlur={e => {

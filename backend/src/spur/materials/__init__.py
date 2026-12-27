@@ -17,9 +17,9 @@ from spur.validation import Source
 Kind = Literal["expected", "predictions", "log"]
 
 
-class Upload(BaseModel):
+class TextFile(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    kind: Kind
+    kind: Kind | Literal["research"]
     source: Source
     data: bytes
 
@@ -41,12 +41,18 @@ class Upload(BaseModel):
         )
 
 
+class Upload(TextFile):
+    """Only the three coverage roles are accepted by the public multipart API."""
+
+    kind: Kind
+
+
 class ArtifactStore:
     def __init__(self, session: Session, member: Member):
         self.session = session
         self.member = member
 
-    def register(self, intent: Intent, content: Upload) -> dict:
+    def register(self, intent: Intent, content: TextFile) -> dict:
         kind, source, data = content.kind, content.source, content.data
         sha = content.checksum
         receipt = reserve(self.session, self.member, intent)
@@ -82,7 +88,21 @@ class ArtifactStore:
 
     def read(self, rev: str) -> bytes:
         artifacts, _ = self._load([rev])
+        if artifacts[rev].kind == "research":
+            # These originals are only addressable via their study and order.
+            raise Failure("not_found")
         return artifacts[rev].payload
+
+    def research_files(self, refs: list[str], *, analyze: bool) -> tuple[list, dict]:
+        originals, grants = self._load(refs, analyze=analyze)
+        if any(a.kind != "research" or a.registered_by != self.member.principal for a in originals.values()):
+            raise Failure("not_found")
+        authority = {
+            "principal": self.member.principal, "policyRevision": self.member.policy_revision,
+            "memberRevision": self.member.revision,
+            "grants": {rev: grants[rev].revision for rev in refs},
+        }
+        return [originals[rev] for rev in refs], authority
 
     def authorized(self, inputs: dict[str, str], *, analyze: bool) -> dict:
         _, rights = self._load(inputs.values(), inputs, analyze)

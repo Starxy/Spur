@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 from spur.diagnosis.executor import MODEL, OllamaExecutor
 from spur.errors import Failure
 from spur.projects import Member, member_for
-from spur.research import Message, Plan
-from spur.research.boards import evidence, find, key, read_board, reports, studies
+from spur.research import VESSEL_GOAL, Message, Plan
+from spur.research.boards import VESSEL, evidence, find, key, read_board, reports, studies
+from spur.research.scikg import GOAL, SCIKG
 
 logger = logging.getLogger(__name__)
 slots = BoundedSemaphore(2)
@@ -57,11 +58,24 @@ def timeline(session: Session, params: dict) -> list[dict]:
 def snapshot(session: Session, member: Member, study: str) -> dict:
     params = key(member, study)
     board, revision = read_board(session, params)
+    if study == SCIKG and board["goal"] == GOAL:
+        board["starters"] = ["48 题都交了，为什么还要查可解析数？", "表达和活性能直接连成路径吗？"]
+    elif study == VESSEL and board["goal"] == VESSEL_GOAL:
+        board["starters"] = ["为什么要看损伤边界？", "什么结果更支持共同损伤？"]
     messages = timeline(session, params)
     links = {x["taskId"] for x in board["cards"] + messages if x.get("taskId")}
     sources = list(reports(session, member, study, links))
     readable = {s["taskId"] for s in sources}
+    # The owner can stop pending work even when access to an input was withdrawn.
+    active = session.execute(text(f"""
+        SELECT id, version FROM study_run WHERE {FILTER} AND state <> 'closed'
+    """), params).mappings().one_or_none()
+    inquiry = session.execute(text(f"""
+        SELECT id, state FROM inquiry WHERE {FILTER} ORDER BY created_at DESC, id DESC LIMIT 1
+    """), params).mappings().one_or_none()
     return {
+        "openRun": dict(active) if active else None,
+        "latestInquiry": dict(inquiry) if inquiry else None,
         **board, "id": study, "revision": revision, "studies": studies(session, member),
         "cards": [c for c in board["cards"] if not c.get("taskId") or c["taskId"] in readable],
         "messages": [m for m in messages if not m["taskId"] or m["taskId"] in readable],

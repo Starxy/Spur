@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Check, Copy, LoaderCircle, X } from "lucide-react"
 import { HttpError } from "./api.mts"
 import type { TaskState } from "../task-reader.mts"
@@ -66,7 +66,8 @@ export function Dialog({ title, children, close, className = "" }: {
   title: string; children: ReactNode; close: () => void; className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  // Close while the dialog is still connected so the browser can restore keyboard focus.
+  useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
     return () => dialog.close()

@@ -2,9 +2,10 @@ import { useLayoutEffect, useRef, useState, type DragEvent } from "react"
 import {
   Archive, ArrowLeft, ArrowUpRight, Calendar, Check, ChevronDown, ChevronRight, CircleCheck,
   CircleDashed, CircleDot, CirclePause, Columns3, FileChartColumn, Filter, List, ListTree,
-  MessageCircle, Pencil, Plus, Search, X,
+  MessageCircle, Pencil, Plus, Search, UsersRound, X,
 } from "lucide-react"
 import { compact, when } from "../shared"
+import { exampleStudy } from "../api.mts"
 import { CoverageMeter } from "../Report"
 import { Avatar } from "./Avatar"
 import { makeCard, type Editor } from "./Editors"
@@ -50,7 +51,7 @@ function Face({ card, study, navigate, edit, list, save }: Pick<Props, "study" |
   return <>
     <button className="rs-face" id={"task-" + card.id} onClick={() => navigate({ card: card.id, report: undefined })}>
       <strong>{card.title}</strong>
-      {!list && card.detail && <span className="rs-abstract">{card.detail}</span>}
+      {!list && card.detail && <span className="rs-abstract">{card.detail.trim().split(/\n\s*\n/, 1)[0]}</span>}
       <span className="rs-assignee"><Avatar color={owner?.avatar} size={23}/>
         <span title={owner?.name}>{owner?.name ?? "我"}</span></span>
       <span className="rs-kind" title={card.kind}>{card.kind}</span>
@@ -73,6 +74,7 @@ function CardDetails({ card, path, study, navigate, edit, save, ask }: Props & {
   const owner = agentFor(study, card.owner)
   const source = study.messages.find(m => m.id === card.source)
   const author = source?.answers.find(a => a.agentId === card.sourceAgent)
+  const trial = study.id === exampleStudy && (card.runId || ["answers", "decision"].includes(card.id))
   const previous = { board: "看板", list: "列表", review: "待我确认", archive: "已归档任务", reports: "报告与原件" }
   return <section className="rs-details">
     <button className="rs-plain" onClick={() => navigate({ card: undefined })}><ArrowLeft size={16}/>返回{previous[path.view]}</button>
@@ -83,6 +85,10 @@ function CardDetails({ card, path, study, navigate, edit, save, ask }: Props & {
     <h1>{card.title}</h1>
     <div className="rs-owner"><Avatar color={owner?.avatar} size={30}/>{owner ? owner.name + " · " + owner.role : "我 · 研究者"}
       {card.due && <time><Calendar size={14}/>{card.due}</time>}</div>
+    {trial && <div className="rs-trial-open"><button className="primary" id="trial-launch"
+      onClick={() => navigate({ trial: card.runId ?? "latest", direct: undefined })}>
+      <FileChartColumn size={16}/>{card.runId ? "查看本轮试跑" : study.openRun ? "继续核对三组短答" : "核对三组短答"}</button>
+      {!card.runId && <span>在同一份清单上逐组核对，缺题时可换新版。</span>}</div>}
     <p>{card.detail || "尚未填写任务说明。"}</p>
     {card.archived ? <button className="secondary" onClick={() => save({ type: "restore", id: card.id })}>恢复任务</button> :
       <>
@@ -93,9 +99,9 @@ function CardDetails({ card, path, study, navigate, edit, save, ask }: Props & {
             <Icon size={16}/>{stageNames[s]}</button>
         })}</div>
         <div className="rs-actions">
-          <button className="primary" onClick={() => ask(card)}><MessageCircle size={16}/>{owner ? "请" + owner.name + "协助" : "和团队讨论"}</button>
+          <button className={trial ? "secondary" : "primary"} onClick={() => ask(card)}><MessageCircle size={16}/>{owner ? "请" + owner.name + "协助" : "和团队讨论"}</button>
           {card.stage === "review" && <button className="secondary" onClick={() => save({ type: "move", id: card.id, stage: "done" })}>
-            <Check size={16}/>确认完成</button>}
+            <Check size={16}/>{trial ? "标记任务完成" : "确认完成"}</button>}
         </div>
       </>}
     {card.taskId && <button className="rs-source-link" onClick={() => navigate({ report: card.taskId ?? undefined })}>
@@ -120,10 +126,15 @@ export function Board(props: Props) {
   const opened = useRef("")
   useLayoutEffect(() => {
     const previous = opened.current
-    opened.current = path.report ? "report-" + path.report : path.card ? "task-" + path.card : ""
+    opened.current = path.inquiry ? "inquiry-launch" : path.trial ? "trial-launch" :
+      path.report ? "report-" + path.report : path.card ? "task-" + path.card : ""
     if (opened.current) document.querySelector(".rs-work")?.scrollTo(0, 0)
-    else if (previous) document.getElementById(previous)?.focus()
-  }, [path.card, path.report])
+    if (previous && (!opened.current || (previous === "trial-launch" && !path.trial))) {
+      const target = document.getElementById(previous) ?? document.getElementById("inquiry-nav")
+      if (target?.offsetWidth) target.focus()
+      else document.querySelector<HTMLButtonElement>(".rs-top .rs-narrow")?.focus()
+    }
+  }, [path.card, path.report, path.trial, path.inquiry])
   const { view } = path
   const archive = view === "archive"
   const list = view !== "board"
@@ -134,13 +145,18 @@ export function Board(props: Props) {
   const narrowed = !!query || filter !== "all"
   const cards = study.cards.filter(c => !!c.archived === archive && (view !== "review" || c.stage === "review")
     && (filter === "all" || filter === c.owner) && matches([c.title, c.detail, c.kind, agentFor(study, c.owner)?.name ?? "我"].join(" ")))
-  const currentLane = lane ?? stages.find(s => cards.some(c => c.stage === s)) ?? "todo"
+  const currentLane = lane ?? (cards.some(c => c.stage === "doing") ? "doing"
+    : stages.find(s => cards.some(c => c.stage === s)) ?? "todo")
   const results = study.reports.filter(r => matches(r.question + " " + r.reportId))
   const shown = !list && filter === "all" ? (query ? results : results.slice(0, 2)) : []
   const showEmpty = reportPage ? !results.length : !cards.length && !(query && shown.length)
   const firstTask = (view === "board" || view === "list") && !cards.length && !narrowed
   const noMatch = reportPage ? "没有匹配的报告" : !list && filter === "all" ? "没有匹配的任务或报告" : "没有匹配的任务"
   const planButton = <button className="rs-plain rs-plan" onClick={plan}><ListTree size={16}/>拆解任务</button>
+  const latest = study.latestInquiry
+  const inquiryButton = <button id="inquiry-launch" className={firstTask ? "primary" : "rs-plain rs-trial-shortcut"}
+    onClick={() => navigate({ inquiry: "latest", direct: undefined })}>
+    <UsersRound size={16}/>{latest?.state === "running" ? "查看研究进度" : latest ? "查看团队研究" : "交给团队研究"}</button>
   function updateSearch(value: string) {
     setSearch(value)
     setLane(undefined)
@@ -166,7 +182,7 @@ export function Board(props: Props) {
     edit({ type: "card", value: makeCard({ stage, owner: filter === "all" ? "human" : filter }) })
   }
   // Keep view state while the report replaces the board. Do not keep evidence in a hidden DOM tree.
-  if (path.report) return null
+  if (path.report || path.trial || path.inquiry) return null
   if (active) return <CardDetails card={active} {...props}/>
   if (path.card) return <div className="rs-empty">无法读取这张任务卡。
     <button className="link" onClick={() => navigate({ card: undefined })}>返回看板</button></div>
@@ -185,6 +201,11 @@ export function Board(props: Props) {
           <button aria-pressed={list} onClick={() => navigate({ view: "list" })}><List size={15}/>列表</button>
         </div> : <button className="rs-plain" onClick={() => navigate({ view: "board" })}><ArrowLeft size={15}/>返回看板</button>}
         {!archive && !reportPage && !firstTask && planButton}
+        {!archive && !reportPage && !firstTask && study.id !== exampleStudy && inquiryButton}
+        {study.id === exampleStudy && !archive && !reportPage &&
+          <button className="rs-plain rs-trial-shortcut" id="trial-launch"
+            onClick={() => navigate({ trial: "latest", direct: undefined })}><FileChartColumn size={16}/>
+            {study.openRun ? "继续试跑" : "三组试跑"}</button>}
         <span className="spacer"/>
         <button className="rs-plain rs-find" ref={searchButton} aria-label="搜索当前视图" title="搜索" aria-expanded={searching}
           onClick={() => searching ? closeSearch() : setSearching(true)}><Search size={16}/><span>搜索</span></button>
@@ -209,9 +230,12 @@ export function Board(props: Props) {
         <button className="link" onClick={() => { setFilter("all"); closeSearch() }}>
           {reportPage ? "清除关键词" : "清除搜索和筛选"}</button>
       </> : firstTask ? <>
-        <h2>还没有研究任务</h2>
-        <p>可以直接新建任务，也可以请{agentFor(study, "lead")?.name}建议分工。<br/>选中并确认的建议才会加入看板。</p>
-        {planButton}
+        <h2>{!latest ? "还没有研究任务" : latest.state === "running" ? "团队正在查阅材料" :
+          latest.state === "answered" ? "团队已交回研究结果" : latest.state === "needs_input" ? "还需要补充材料" : "查看上次的研究进度"}</h2>
+        <p>{latest ? "可以查看分工、工具结果和原始材料。" :
+          "给" + agentFor(study, "lead")?.name + "一些材料，让团队分工查证，按结果继续研究。"}</p>
+        <div className="rs-start-options">{inquiryButton}{planButton}</div>
+        <small>只想先看分工建议，可以选“拆解任务”。</small>
       </> : <p>{reportPage ? "提交核查后，可在这里查阅正式报告和原件。" :
         archive ? "暂无归档任务" : "暂时没有需要确认的任务"}</p>}
     </div>}

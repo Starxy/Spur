@@ -9,11 +9,14 @@ from sqlalchemy.orm import Session
 from spur.errors import Failure
 from spur.projects import Member
 from spur.research import (
-    Adopt, Archive, Card, EditGoal, MoveCard, NewStudy, SaveAgent, SaveCard, example_board, new_board,
+    Adopt, Archive, Card, EditGoal, MoveCard, NewStudy, SaveAgent, SaveCard,
+    example_board, legacy_board, new_board,
 )
+from spur.research.scikg import SCIKG, scikg_board
 from spur.tasks import get_task, recent_tasks
 
-DEFAULT = "R17"
+VESSEL = "vessel"
+EXAMPLES = {SCIKG: scikg_board, VESSEL: example_board, "R17": legacy_board}
 
 
 def key(member: Member, study: str) -> dict:
@@ -35,18 +38,23 @@ def insert(session: Session, params: dict, board: dict) -> bool:
     """), {**params, "board": json.dumps(board)}))
 
 
+def ensure_example(session: Session, params: dict):
+    # Examples are virtual until the first explicit write. Reads never seed data.
+    if example := EXAMPLES.get(params["study"]):
+        insert(session, params, example())
+
+
 def read_board(session: Session, params: dict, *, write=False) -> tuple[dict, int]:
-    if write and params["study"] == DEFAULT:
-        # The example is virtual until the first explicit write. Reads never seed data.
-        insert(session, params, example_board())
+    if write:
+        ensure_example(session, params)
     result = session.execute(text("""
         SELECT board, revision FROM research_space
         WHERE project_id=:project AND principal_id=:principal AND id=:study
     """ + (" FOR UPDATE" if write else " FOR SHARE")), params).one_or_none()
     if result:
         return result.board, result.revision
-    if params["study"] == DEFAULT:
-        return example_board(), 1
+    if example := EXAMPLES.get(params["study"]):
+        return example(), 1
     raise Failure("not_found")
 
 
@@ -55,7 +63,7 @@ def studies(session: Session, member: Member):
         SELECT id, board->>'title' AS title FROM research_space
         WHERE project_id=:project AND principal_id=:principal ORDER BY created_at, id
     """), member.scope)
-    names = {DEFAULT: example_board()["title"]}
+    names = {study: create()["title"] for study, create in EXAMPLES.items()}
     names.update({row.id: row.title for row in rows})
     return [{"id": i, "title": name} for i, name in names.items()]
 
@@ -129,10 +137,10 @@ def adopt(session: Session, member: Member, params: dict, board: dict, cmd: Adop
     """), {**msg, "adopted": json.dumps(message.adopted + cmd.indices)})
 
 
-def edit(session: Session, member: Member, study: str, cmd):
+def edit(session: Session, member: Member, study: str, cmd, *, run_id: str | None = None):
     params = key(member, study)
     if isinstance(cmd, NewStudy):
-        if study == DEFAULT or not insert(session, params, new_board(cmd.title, cmd.goal)):
+        if study in EXAMPLES or not insert(session, params, new_board(cmd.title, cmd.goal)):
             raise Failure("task_conflict")
         return {"id": study, "revision": 1}
     board, revision = read_board(session, params, write=True)
@@ -172,10 +180,14 @@ def edit(session: Session, member: Member, study: str, cmd):
         if previous:
             if previous.get("taskId"):
                 evidence(session, member, study, previous["taskId"])
-            if any(previous.get(k) != item[k] for k in ("source", "sourceAgent")):
+            if any(previous.get(k) != item[k] for k in ("source", "sourceAgent", "runId")):
+                raise Failure("task_conflict")
+            if previous.get("runId") and previous["taskId"] != item["taskId"]:
                 raise Failure("task_conflict")
             previous.update(item)
         else:
+            if item["runId"] != run_id:
+                raise Failure("task_conflict")
             cards.insert(0, item)
     elif isinstance(cmd, (MoveCard, Archive)):
         item = find(cards, cmd.id)

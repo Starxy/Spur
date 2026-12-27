@@ -1,8 +1,10 @@
 import { id, type Slot, type TaskState, type View } from "../task-reader.mts"
 
 export const projectId = "R17"
+export const exampleStudy = "scikg"
+export const vesselStudy = "vessel"
 export const slots: Slot[] = ["expected", "predictions", "log"]
-export const labels = { expected: "预期清单", predictions: "预测导出", log: "运行日志" }
+export const labels = { expected: "预期清单", predictions: "结果导出", log: "运行日志" }
 const root = "/api/v1/projects/" + projectId
 
 export type Recent = { taskId: string; question: string; state: TaskState; createdAt: string }

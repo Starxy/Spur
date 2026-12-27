@@ -100,7 +100,7 @@ function Status({ task, select, approve, requesting }: {
   }
   if (waiting[reason]) return <section className="notice warn"><h2>等待处理</h2><p>{waiting[reason]}</p></section>
   const label = task.state === "Ready" ? "已受理，等待工作进程领取" : task.state === "Active" ?
-    "正在核对预期清单和预测导出" : "正在复算原件并验收报告"
+    "正在核对预期清单和结果导出" : "正在复算原件并验收报告"
   return <section className="notice"><Busy>{label}</Busy>
     <p>可凭任务号稍后重开。如状态长时间不变，请确认核查工作进程仍在运行。</p></section>
 }
@@ -198,8 +198,8 @@ export function TaskPage({ taskId, api, bearer, refresh, discussURL, onAccess }:
       setProblem("报告已变化，请核对后再保存。")
       return
     }
-    saveFile("Spur-" + projectId + "-" + report.reportId + ".txt",
-      new Blob(["\ufeff", reportText(result.task)], { type: "text/plain;charset=utf-8" }))
+    saveFile("Spur-" + api.study + "-" + report.reportId + ".txt",
+      new Blob(["\ufeff", reportText(result.task, api.study)], { type: "text/plain;charset=utf-8" }))
   }
 
   async function approve(a: number, b: number) {

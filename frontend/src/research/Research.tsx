@@ -3,13 +3,15 @@ import { useQuery, useQueryClient } from "@tanstack/react-query"
 import {
   ArrowLeft, ArrowUpRight, BookOpenCheck, Check, ChevronDown, CircleCheck, ClipboardCheck,
   Columns3, FileCheck2, FlaskConical, LogOut, Menu, MessagesSquare, PanelLeftClose, PanelLeftOpen,
-  Plus, RefreshCw, Settings2, X,
+  Plus, RefreshCw, Settings2, UsersRound, X,
 } from "lucide-react"
 import { Busy, Dialog, errorText } from "../shared"
-import { clientFor, HttpError } from "../api.mts"
+import { clientFor, exampleStudy, HttpError } from "../api.mts"
 import { TaskPage } from "../TaskPage"
 import { Avatar } from "./Avatar"
 import { Board } from "./Board"
+import { Trial } from "./Trial.tsx"
+import { InquiryPage } from "./Inquiry.tsx"
 import { Chat, type Draft } from "./Chat"
 import { EditorDialog, makeCard, type Editor } from "./Editors"
 import {
@@ -53,6 +55,7 @@ function EmbeddedReport({ study, report, bearer, back, onAccess }: {
 
 export function Research({ bearer, leave }: Props) {
   const [path, setPath] = useState(route)
+  const [trialReport, setTrialReport] = useState<string>()
   const [compact, collapse] = useState(false)
   const [chatWidth, setChatWidth] = useState<number>()
   const [drawer, setDrawer] = useState(false)
@@ -83,11 +86,19 @@ export function Research({ bearer, leave }: Props) {
   const query = useQuery({
     queryKey: ["research", path.study], queryFn: ({ signal }) => api.read(path.study, signal),
     refetchOnWindowFocus: "always",
-    refetchInterval: q => q.state.data?.messages.some(m => m.answers.some(busy)) ? 1800 : false,
+    refetchInterval: q => q.state.data?.messages.some(m => m.answers.some(busy)) ||
+      (!path.inquiry && q.state.data?.latestInquiry?.state === "running") ? 1800 : false,
   })
   const study = query.data
   const closeMenus = () => { setChooser(false); setDrawer(false) }
   const closeEditor = () => { setEditor(undefined); setProblem("") }
+  useEffect(() => {
+    if (!study || new URLSearchParams(location.search).get("new") !== "study") return
+    // Opening the link only presents the editor. Reload and Back must not
+    // reopen it once the researcher has dismissed it or created the study.
+    history.replaceState(history.state, "", toURL(path))
+    setEditor({ editor: { type: "create" }, revision: study.revision })
+  }, [study, path])
   useEffect(() => {
     const pop = () => {
       setPath(route()); setDraft(undefined); closeMenus(); closeEditor(); chattingNow(false)
@@ -114,13 +125,15 @@ export function Research({ bearer, leave }: Props) {
   }, [notice])
   const navigate: Navigate = patch => {
     const next = patch.study ? { study: patch.study, view: "board" as const } : { ...path, ...patch }
+    if (!("trial" in patch) && ("view" in patch || "direct" in patch || "card" in patch)) delete next.trial
+    if (!("inquiry" in patch)) delete next.inquiry
     if (toURL(next) !== toURL(path)) history.pushState({}, "", toURL(next))
     setPath(next)
     setDraft(undefined)
     setProblem("")
     closeMenus()
-    if ("direct" in patch) chattingNow(true)
-    else chattingNow(false)
+    if (!next.trial || next.report) setTrialReport(next.trial ? next.report : undefined)
+    chattingNow("direct" in patch && !next.trial)
   }
   function talk(id: string) {
     closeEditor()
@@ -178,10 +191,14 @@ export function Research({ bearer, leave }: Props) {
     <button className="primary" onClick={() => location.reload()}>重新连接</button>
     <a className="rs-plain" href="/">返回首页</a></div>
   if (!study) return <div className="rs-loading"><Busy>正在打开科研看板</Busy></div>
-  const { view, card, direct, report } = path
-  const focus = study.cards.find(c => c.id === card)
+  const { view, direct, report } = path
+  const trial = path.trial && !report
+  const inSession = !!(trial || path.inquiry)
+  // Opening a group report retains the originating task for navigation only.
+  const chatPath = path.trial && report ? { ...path, card: undefined } : path
+  const focus = study.cards.find(c => c.id === chatPath.card)
   const tasksView = view === "board" || view === "list"
-  const conversation = [study.id, direct, card, report ?? focus?.taskId].join("/")
+  const conversation = [study.id, direct, chatPath.card, report ?? focus?.taskId].join("/")
   const review = study.cards.filter(c => !c.archived && c.stage === "review").length
   function plan() {
     navigate({ direct: undefined })
@@ -209,7 +226,7 @@ export function Research({ bearer, leave }: Props) {
     navigate({ view, card: undefined, report: undefined })
   }
   return <div style={{ "--rs-width": chatWidth ? chatWidth + "px" : undefined } as CSSProperties}
-    className={"rs-shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "") + (chatting ? " chatting" : "")}>
+    className={"rs-shell" + (compact ? " compact" : "") + (drawer ? " drawer" : "") + (inSession ? " in-session" : chatting ? " chatting" : "")}>
     {drawer && <button className="rs-overlay" aria-label="收起侧栏" tabIndex={-1} onClick={closeMenus}/>}
     <aside id="study-nav" className="rs-side" aria-label="课题导航">
       <header className="rs-brand">
@@ -220,9 +237,15 @@ export function Research({ bearer, leave }: Props) {
       </header>
       <div className="rs-side-body">
         <nav className="rs-nav">
-          <button aria-current={!report && ["board", "list", "archive"].includes(view) ? "page" : undefined}
+          <button aria-current={!inSession && !report && ["board", "list", "archive"].includes(view) ? "page" : undefined}
             aria-label="科研看板" title="科研看板" onClick={() => show("board")}><Columns3 size={17}/><span>科研看板</span></button>
-          <button aria-current={!report && view === "review" ? "page" : undefined} aria-label="待我确认" title="待我确认"
+          <button aria-current={path.inquiry ? "page" : undefined} title="团队研究" aria-label="团队研究" id="inquiry-nav"
+            onClick={() => navigate({ inquiry: "latest", view: "board", trial: undefined, card: undefined, report: undefined, direct: undefined })}>
+            <UsersRound size={17}/><span>团队研究</span>{study.latestInquiry?.state === "running" && <b>进行中</b>}</button>
+          {study.id === exampleStudy && <button aria-current={trial ? "page" : undefined}
+            title="短答试跑" aria-label="短答试跑" onClick={() => navigate({ trial: "latest", card: undefined, report: undefined, direct: undefined })}>
+            <FlaskConical size={17}/><span>短答试跑</span></button>}
+          <button aria-current={!inSession && !report && view === "review" ? "page" : undefined} aria-label="待我确认" title="待我确认"
             onClick={() => show("review")}><ClipboardCheck size={17}/><span>待我确认</span>{!!review && <b>{review}</b>}</button>
           <button aria-current={report || view === "reports" ? "page" : undefined} aria-label="报告与原件" title="报告与原件"
             onClick={() => show("reports")}><BookOpenCheck size={17}/><span>报告与原件</span></button>
@@ -254,28 +277,37 @@ export function Research({ bearer, leave }: Props) {
         <button className="rs-breadcrumb" aria-label="切换课题" title={study.title} onClick={() => setChooser(true)}>
           <FlaskConical size={17}/><span>{study.title}</span><ChevronDown size={15}/></button>
         <span className="spacer"/>
-        {(!tasksView || focus || report) &&
+        {!inSession && (!tasksView || focus || report) &&
           <button className="rs-icon" aria-label="课题设置" title="课题设置" onClick={() => edit({ type: "goal" })}><Settings2 size={16}/></button>}
-        <button className="rs-icon" aria-label="刷新看板" title="刷新看板" onClick={() => query.refetch()}>
+        <button className="rs-icon" aria-label="刷新看板" title="刷新看板" onClick={() => {
+          void query.refetch()
+          if (trial) void client.invalidateQueries({ queryKey: ["trial", study.id] })
+          if (path.inquiry) void client.invalidateQueries({ queryKey: ["inquiry", study.id] })
+        }}>
           <RefreshCw size={15} className={query.isFetching ? "rs-spin" : ""}/></button>
-        {view === "reports" && !report ? <a className="primary rs-create" href={checkURL(study.id)}><Plus size={16}/>新建核查</a> :
+        {inSession ? <button className="rs-plain" onClick={() => navigate({ trial: undefined, inquiry: undefined })}>
+          <ArrowLeft size={15}/>{focus ? "返回任务" : "返回看板"}</button> :
+          view === "reports" && !report ? <a className="primary rs-create" href={checkURL(study.id)}><Plus size={16}/>新建核查</a> :
           <button className={(focus || report ? "secondary" : "primary") + " rs-create"} onClick={() => edit({ type: "card", value: makeCard({
           taskId: report ?? null, stage: view === "review" ? "review" : "todo",
         }) })}><Plus size={16}/>新建任务</button>}
       </header>
       <div className="rs-work" key={study.id + "/" + (tasksView ? "tasks" : view)}>
         <Board study={study} navigate={navigate} path={path} edit={edit} save={save} plan={plan} ask={ask}/>
+        {path.inquiry && <InquiryPage key={path.inquiry} desk={api} study={study} selected={path.inquiry} navigate={navigate}/>}
+        {trial && <Trial key={path.trial} bearer={bearer} study={study} path={path} navigate={navigate}
+          returnTo={trialReport}/>}
         {report && <EmbeddedReport key={report} study={study} bearer={bearer} report={report} onAccess={checkReport}
           back={() => navigate({ report: undefined })}/>}
       </div>
     </main>
-    <Chat key={conversation} inert={drawer} conversation={conversation} drafts={drafts.current} study={study} path={path} navigate={navigate}
+    {!inSession && <><Chat key={conversation} inert={drawer} conversation={conversation} drafts={drafts.current} study={study} path={chatPath} navigate={navigate}
       blocked={!!blocked && blocked === (report ?? focus?.taskId)} resize={setChatWidth}
       save={save} edit={edit} draft={draft} follow={follow} posted={posted} pending={pending}/>
     <nav className="rs-bottom" inert={drawer}>
       <button aria-pressed={!chatting} onClick={() => chattingNow(false)}><Columns3 size={17}/>{focus ? "当前任务" : report ? "报告" : "科研看板"}</button>
       <button aria-pressed={chatting} onClick={() => chattingNow(true)}><MessagesSquare size={17}/>{direct ? "单独对话" : "团队讨论"}</button>
-    </nav>
+    </nav></>}
     {chooser && <Dialog title="课题空间" close={closeMenus} className="rs-form">
       <div className="rs-study-list">
         {study.studies.map(s => <button key={s.id} onClick={() => navigate({ study: s.id })}>

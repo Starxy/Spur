@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { Archive, ArrowUpRight, FileChartColumn, MessageCircle, RotateCcw } from "lucide-react"
 import { Dialog } from "../shared"
 import { Avatar } from "./Avatar"
@@ -28,16 +28,18 @@ function Foot({ name, close, error, saving }: Pick<Base, "close" | "error" | "sa
 function GoalEditor({ study, save, isNew, ...base }: Base & { isNew: boolean }) {
   const [title, setTitle] = useState(isNew ? "" : study.title)
   const [goal, setGoal] = useState(isNew ? "" : study.goal)
+  const nameInput = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => { nameInput.current?.focus() }, [])
   return <Dialog title={isNew ? "新建课题" : "编辑课题"} close={base.close} className="rs-form">
     <form onSubmit={e => {
       e.preventDefault()
       void save({ type: isNew ? "create" : "goal", title: title.trim(), goal: goal.trim() })
     }}>
-      <label>课题名称<input required maxLength={120} autoFocus value={title} onChange={e => setTitle(e.target.value)}
-        placeholder="例如，跨数据集的模型泛化" /></label>
+      <label>课题名称<input required maxLength={120} ref={nameInput} value={title} onChange={e => setTitle(e.target.value)}
+        placeholder="例如，分子调控网络构建" /></label>
       <label>研究问题<textarea rows={4} maxLength={2000} required value={goal} onChange={e => setGoal(e.target.value)}
         placeholder="这项研究最终要回答什么问题？" /></label>
-      {isNew && <p className="note">创建空白看板和独立讨论，预置五位可调整的智能体。当前仅供本机合成课题使用。</p>}
+      {isNew && <p className="note">创建后可把材料交给团队研究，或先在看板上分工。预置五位可调整的智能体。仅供本机合成课题使用。</p>}
       <Foot {...base} name={isNew ? "创建课题" : "保存课题"} />
     </form>
   </Dialog>
@@ -76,7 +78,7 @@ function AgentEditor({ study, save, original, talk, open, ...base }: Base & {
       <label>职责与回答方式<textarea required maxLength={700} rows={4} value={item.instructions}
         placeholder="说明这个角色擅长什么、回答要有什么依据、哪些结论需要保留。"
         onChange={e => update({ ...item, instructions: e.target.value })} /></label>
-      <p className="note">本机模型 {study.model} · 只读讨论{item.id === "lead" && " · 默认接话与拆解分工"}</p>
+      <p className="note">本机模型 {study.model} · {item.id === "lead" ? "主持讨论，受托研究时分派查询" : "参与讨论和受托研究"}</p>
       {original && <div className="rs-assigned">
         <button type="button" className="link" onClick={() => talk(original.id)}><MessageCircle size={15}/>单独对话</button>
         <span>负责 {assigned.length} 项未完成任务</span></div>}
@@ -126,7 +128,7 @@ function CardEditor({ original, study, save, ...base }: Base & { original: Card 
         </label>
         <label>截止日期<input type="date" value={card.due ?? ""} onChange={e => apply("due", e.target.value || null)} /></label>
       </div>
-      {!!study.reports.length && <label>关联报告<select value={card.taskId ?? ""} disabled={!!source?.taskId}
+      {!!study.reports.length && <label>关联报告<select value={card.taskId ?? ""} disabled={!!source?.taskId || !!card.runId}
         onChange={e => apply("taskId", e.target.value || null)}>
         <option value="">无</option>
         {study.reports.map(r => <option key={r.taskId} value={r.taskId}>{r.covered}/{r.expected} · {r.question} · #{r.reportId.slice(-4)}</option>)}

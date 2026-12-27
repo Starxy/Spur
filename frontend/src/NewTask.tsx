@@ -1,30 +1,19 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import {
-  ArrowRight, BookOpen, Check, ChevronDown, CircleCheckBig, FileSpreadsheet, FileText,
-  Files, FileWarning, ListChecks, Table2, TriangleAlert, Upload, X,
+  ArrowRight, BookOpen, Check, ChevronDown, FileSpreadsheet, FileText,
+  Files, ListChecks, Table2, Upload, X,
 } from "lucide-react"
 import { labels, prepare, slots, type Api, type Materials } from "./api.mts"
+import { exampleFor } from "./examples"
 import { Busy, Dialog, errorText } from "./shared"
 import { FilePreview, SlotTabs, type Selection } from "./Sources"
 import type { Slot } from "../task-reader.mts"
-import expected from "../../docs/examples/r17/inputs/E1.csv?raw"
-import missing from "../../docs/examples/r17/inputs/P1.csv?raw"
-import complete from "../../docs/examples/r17/inputs/P2.csv?raw"
-import repeated from "../../docs/examples/r17/inputs/P3.csv?raw"
-import log1 from "../../docs/examples/r17/inputs/L1.txt?raw"
-import log2 from "../../docs/examples/r17/inputs/L2.txt?raw"
 
-const samples = [
-  { name: "缺少一项", description: "缺 D04，可授权查阅日志", icon: FileWarning, contents: missing },
-  { name: "完整导出", description: "4 项齐全，程序直接出报告", icon: CircleCheckBig, contents: complete },
-  { name: "重复与额外项", description: "共 4 行，实际覆盖 2 项", icon: TriangleAlert, contents: repeated },
-]
 const spec = {
-  expected: { icon: ListChecks, hint: "CSV · 表头为 id", ext: ".csv", example: expected },
-  predictions: { icon: Table2, hint: "CSV · 表头为 id,score", ext: ".csv", example: missing },
-  log: { icon: FileText, hint: "TXT 或 LOG · 按行记录", ext: ".txt,.log", example: log1 },
+  expected: { icon: ListChecks, hint: "CSV · 表头为 id", ext: ".csv" },
+  predictions: { icon: Table2, hint: "CSV · 表头为 id,score", ext: ".csv" },
+  log: { icon: FileText, hint: "TXT 或 LOG · 按行记录", ext: ".txt,.log" },
 }
-const prompt = "方法 B 的预测结果齐了吗？有缺项先查哪里？"
 function readPending(pendingKey: string) {
   try { return sessionStorage.getItem(pendingKey) || undefined }
   catch { return undefined }
@@ -73,7 +62,11 @@ function Material({ slot, file, active, change, select, locked }: {
 export function NewTask({ api, onSubmitted, setBusy }: {
   api: Api; onSubmitted: (id: string) => void; setBusy: (busy: boolean) => void
 }) {
-  const [question, setQuestion] = useState(prompt)
+  const example = exampleFor(api.study)
+  const [selected, setSelected] = useState(0)
+  const current = example.samples[selected]
+  const preview = { expected: current.expected ?? example.expected, predictions: current.csv, log: current.log }
+  const [question, setQuestion] = useState(example.question)
   const [files, setFiles] = useState<Partial<Materials>>({})
   const [{ slot }, select] = useState<Selection>({ slot: "expected" })
   const [show, setShow] = useState(false)
@@ -86,10 +79,13 @@ export function NewTask({ api, onSubmitted, setBusy }: {
   useEffect(() => () => { inFlight.current?.abort(); setBusy(false) }, [setBusy])
 
   function load(index: number) {
+    const sample = example.samples[index]
+    if (question === (current.question ?? example.question)) setQuestion(sample.question ?? example.question)
+    setSelected(index)
     setFiles({
-      expected: new File([expected], "E1.csv"),
-      predictions: new File([samples[index].contents], "P" + (index + 1) + ".csv"),
-      log: new File([index === 1 ? log2 : log1], index === 1 ? "L2.txt" : "L1.txt"),
+      expected: new File([sample.expected ?? example.expected], sample.list ?? example.list),
+      predictions: new File([sample.csv], sample.csvName),
+      log: new File([sample.log], sample.logName),
     })
     select({ slot: "predictions" })
     setError("")
@@ -146,10 +142,11 @@ export function NewTask({ api, onSubmitted, setBusy }: {
   }
 
   const file = files[slot]
+  const format = preview[slot].trimEnd().split("\n")
   const count = slots.filter(name => files[name]).length
   return <>
     <header className="page-title">
-      <div><h1>新建核查</h1><p>对照预期清单与预测导出，找出缺项、重复和额外记录。</p></div>
+      <div><h1>新建核查</h1><p>{example.hint ?? "对照预期清单与结果导出，找出缺项、重复和额外记录。"}</p></div>
       <button className="secondary sample-button" disabled={!!step || locked} onClick={() => setShow(true)}>
         <BookOpen size={16} />载入样例<ChevronDown size={15} /></button>
     </header>
@@ -183,9 +180,9 @@ export function NewTask({ api, onSubmitted, setBusy }: {
         <SlotTabs slot={slot} select={select} />
         {file ? <FilePreview key={slot} file={file} slot={slot} /> :
           <div className="example">
-            <div className="example-heading"><FileSpreadsheet size={17} />{labels[slot]}示例</div>
+            <div className="example-heading"><FileSpreadsheet size={17} />{labels[slot]}示例{format.length > 5 && "（前 5 行）"}</div>
             <div className="example-sheet">
-              {spec[slot].example.trimEnd().split("\n").map((line, index) =>
+              {format.slice(0, 5).map((line, index) =>
                 <div key={index}><span>{index + 1}</span><code>{line}</code></div>)}
             </div>
             <p>{slot === "expected" ? "每行一个 ID，按原字符匹配，不能留空或重复。"
@@ -195,8 +192,9 @@ export function NewTask({ api, onSubmitted, setBusy }: {
       </section>
     </div>
     {show && <Dialog title="载入合成样例" close={() => setShow(false)}>
-      <p className="dialog-note">选择一组 R17 材料替换当前选择，确认提交后才会登记。</p>
-      <div className="samples">{samples.map(({ name, description, icon: Icon }, index) =>
+      <p className="dialog-note">{example.note}
+        选择一组{example.name}材料替换当前选择，确认提交后才会登记。</p>
+      <div className="samples">{example.samples.map(({ name, description, icon: Icon }, index) =>
         <button key={name} onClick={() => load(index)}>
           <Icon size={21} /><span><strong>{name}</strong><small>{description}</small></span>
           <ChevronDown size={16} /></button>)}</div>

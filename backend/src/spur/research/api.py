@@ -1,19 +1,25 @@
 """Private R17 desk routes. Mounted only by the single-user workbench."""
 
 import json
+from typing import Annotated
 
-from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
-from spur.api import AnalysisBody, identify, payloads
+from spur.api import AnalysisBody, body_limit, identify, payloads
 from spur.errors import Failure
 from spur.projects import member_for
 from spur.research import Message, change
 from spur.research.boards import edit
 from spur.research.discussion import invite, post, snapshot
+from spur.research.inquiries import command as inquiry_command, service as inquiries
+from spur.research.inquiries.sources import MaterialError
+from spur.research.runs import command, service
 from spur.validation import identifier
 
 router = APIRouter(prefix="/_local/projects/{project_id}/research")
+InquiryBody = Annotated[bytes, Depends(body_limit(1024 * 1024))]
 
 
 def access(request: Request, session: Session, project: str, study: str, write=False):
@@ -45,6 +51,44 @@ def read_study(request: Request, project_id: str, study: str):
     with request.app.state.sessions.begin() as session:
         member = access(request, session, project_id, study)
         return snapshot(session, member, study)
+
+
+@router.get("/{study}/runs", operation_id="readStudyRun")
+def read_run(request: Request, project_id: str, study: str, run: str | None = None):
+    with request.app.state.sessions.begin() as session:
+        member = access(request, session, project_id, study)
+        return service.read(session, member, study, identifier(run) if run is not None else None)
+
+
+@router.get("/{study}/inquiries", operation_id="readInquiry")
+def read_inquiry(request: Request, project_id: str, study: str, run: str | None = None):
+    with request.app.state.sessions.begin() as session:
+        member = access(request, session, project_id, study)
+        return inquiries.read(session, member, study, identifier(run) if run is not None else None)
+
+
+@router.get("/{study}/inquiries/{run}/sources/{source}", operation_id="readInquiryOriginal")
+def read_original(request: Request, project_id: str, study: str, run: str, source: str):
+    with request.app.state.sessions.begin() as session:
+        member = access(request, session, project_id, study)
+        return inquiries.original(session, member, study, identifier(run), identifier(source))
+
+
+@router.post("/{study}/inquiries", operation_id="actOnInquiry")
+def act_on_inquiry(request: Request, project_id: str, study: str, body: InquiryBody):
+    try:
+        with request.app.state.sessions.begin() as session:
+            member = access(request, session, project_id, study, write=True)
+            return inquiries.execute(session, member, study, parse(request, body, inquiry_command.validate_json))
+    except MaterialError as error:
+        return JSONResponse(error.detail, status_code=422)
+
+
+@router.post("/{study}/runs", operation_id="actOnStudyRun")
+def run_action(request: Request, project_id: str, study: str, body: AnalysisBody):
+    with request.app.state.sessions.begin() as session:
+        member = access(request, session, project_id, study, write=True)
+        return service.execute(session, member, study, parse(request, body, command.validate_json))
 
 
 @router.post("/{study}", operation_id="editStudy")
