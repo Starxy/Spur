@@ -1,0 +1,275 @@
+import { memo, useState } from "react"
+import ReactMarkdown from "react-markdown"
+import remarkGfm from "remark-gfm"
+import {
+  ChevronRight,
+  CircleStop,
+  CornerUpLeft,
+  History,
+  Link2,
+  ListChecks,
+  RotateCcw,
+  SquareTerminal,
+} from "lucide-react"
+import { Avatar } from "./Avatar"
+import {
+  active,
+  api,
+  labels,
+  modes,
+  names,
+  showTime,
+  useAction,
+  type Conversation,
+  type Session,
+  type Turn,
+} from "./api"
+import { ResultFile, MaterialLink } from "./Files"
+import { Busy, Confirm, Copy, ErrorNote, StatusLabel, type Desk } from "./shared"
+
+const Markdown = memo(function Markdown({ text }: { text: string }) {
+  return (
+    <div className="markdown">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        skipHtml
+        components={{
+          a: ({ href, children }) =>
+            /^https?:\/\//.test(href || "") ? (
+              <a href={href} rel="noopener noreferrer" target="_blank">
+                {children}
+              </a>
+            ) : (
+              <>{children}</>
+            ),
+          img: ({ alt }) => (alt ? <span>{alt}</span> : null),
+          table: (props) => (
+            <div className="table-scroll" tabIndex={0}>
+              <table>{props.children}</table>
+            </div>
+          ),
+        }}
+      >
+        {text}
+      </ReactMarkdown>
+    </div>
+  )
+})
+
+function Events({ turn, desk, chat, session }: { turn: Turn; desk: Desk; chat: Conversation; session: Session }) {
+  const ids = chat.access.find((a) => a.revision === turn.revision)?.materials || []
+  const files = desk.data.materials.filter((f) => ids.includes(f.id))
+  const reads = new Set(turn.events.filter((e) => e.kind === "read").map((e) => e.material_id)).size
+  const member = session.member
+  return (
+    <details className="events">
+      <summary>
+        <ChevronRight size={14} />
+        <ListChecks size={15} />
+        工作记录
+        {!!reads && <span>工具读取 {reads} 份</span>}
+      </summary>
+      <div className="events-body">
+        <div className="event-config">
+          <strong>{names[member.runtime]}</strong> {session.actual_model || member.model}
+          {"　"}
+          {modes[member.terminal]}
+          <span className="hint">
+            {member.role}　设置版本 {member.revision}
+          </span>
+        </div>
+        <div className="event-files">
+          本轮授权 {ids.length} 份
+          {files.map((f) => (
+            <MaterialLink key={f.id} file={f} desk={desk} />
+          ))}
+        </div>
+        {turn.events.map((e) => (
+          <div className={"event " + e.kind} key={e.id}>
+            <time dateTime={e.created_at}>{showTime(e.created_at)}</time>
+            <div className="grow">
+              {e.kind === "command" && <SquareTerminal size={14} />}
+              {e.material_id ? (
+                <button className="link" onClick={() => desk.preview(e.material_id!)}>
+                  {e.title}
+                </button>
+              ) : (
+                <strong>{e.title}</strong>
+              )}
+              {e.detail &&
+                (["command", "output", "change"].includes(e.kind) ? (
+                  <pre tabIndex={0}>{e.detail}</pre>
+                ) : (
+                  <p>{e.detail}</p>
+                ))}
+            </div>
+          </div>
+        ))}
+        <div className="hint turn-id">操作号　{turn.id}</div>
+      </div>
+    </details>
+  )
+}
+
+function Controls({
+  turn,
+  desk,
+  current,
+  session,
+}: {
+  turn: Turn
+  desk: Desk
+  current: boolean
+  session: Session
+}) {
+  const action = useAction()
+  const [confirm, setConfirm] = useState(false)
+  const verb = (name: string) => api("/turns/" + turn.id + "/" + name, "POST")
+  const unknown = turn.status === "unknown"
+  const blocked = turn.status === "blocked"
+  const pending = active(turn.status)
+  return (
+    <>
+      <div className="turn-controls">
+        {turn.status !== "done" && <StatusLabel value={turn.status} />}
+        {pending && turn.status !== "stopping" && (
+          <button className="quiet" disabled={action.busy} onClick={() => action.run(() => verb("stop"))}>
+            <CircleStop size={15} />
+            {turn.status === "queued" ? "取消排队" : "中断工作"}
+          </button>
+        )}
+        {current && blocked && (
+          <>
+            <button className="link" onClick={desk.connections}>
+              <Link2 size={14} />
+              检查连接
+            </button>
+            <button className="link" disabled={action.busy} onClick={() => action.run(() => verb("retry"))}>
+              <RotateCcw size={14} />
+              继续投递
+            </button>
+          </>
+        )}
+        {current && unknown && session.member.runtime === "codex" && (
+          <button className="link" disabled={action.busy} onClick={() => action.run(() => verb("check"))}>
+            <History size={14} />
+            核对原回执
+          </button>
+        )}
+        {current && (unknown || blocked) && (
+          <button className="quiet" disabled={action.busy} onClick={() => setConfirm(true)}>
+            {unknown ? "结束跟进" : "取消这条消息"}
+          </button>
+        )}
+        {action.busy && <Busy />}
+      </div>
+      <ErrorNote message={action.error} />
+      {confirm && (
+        <Confirm
+          danger
+          title={unknown ? "结束跟进这轮工作？" : "取消尚未投递的消息？"}
+          label={unknown ? "结束并隔离旧会话" : "确认取消"}
+          close={() => setConfirm(false)}
+          onConfirm={async () => {
+            await verb("close")
+          }}
+        >
+          {unknown
+            ? "原运行时可能已经执行。本操作不会重发，接下来会取消后续排队，在当前授权下重新开始会话。"
+            : "这条消息不会发给模型。后面的消息会按顺序继续投递。"}
+        </Confirm>
+      )}
+    </>
+  )
+}
+
+export function Exchange({
+  turn,
+  desk,
+  chat,
+  session,
+  quote,
+}: {
+  turn: Turn
+  desk: Desk
+  chat: Conversation
+  session: Session
+  quote: (turn: Turn) => void
+}) {
+  const member = session.member
+  const current = turn.session_id === chat.session_id
+  const pending = active(turn.status)
+  const cited = turn.quote_id && chat.turns.find((t) => t.id === turn.quote_id)
+  const last = turn.events.at(-1)
+  const completed = turn.status === "done"
+  return (
+    <article className="exchange" tabIndex={-1} aria-label={"消息 " + turn.seq} id={"turn-" + turn.id}>
+      <div className="me">
+        <div className="me-text">
+          {cited && (
+            <button
+              className="quote"
+              onClick={() => document.getElementById("turn-" + cited.id)?.scrollIntoView({ block: "center" })}
+            >
+              <CornerUpLeft size={13} />
+              <span className="ellipsis">{cited.answer}</span>
+            </button>
+          )}
+          <div className="pre">{turn.body}</div>
+        </div>
+        <time dateTime={turn.created_at}>{showTime(turn.created_at)}</time>
+      </div>
+      <div className="answer">
+        <Avatar color={member.color} working={pending} size={34} />
+        <div className="grow">
+          <div className="answer-head">
+            <strong>{member.name}</strong>
+            <span>{session.actual_model || member.model}</span>
+            <time dateTime={turn.updated_at}>{showTime(turn.updated_at)}</time>
+          </div>
+          {pending && !turn.answer && (
+            <div className="pending" role="status">
+              <Busy />
+              {last?.kind === "progress" ? last.detail : last?.title || labels[turn.status]}
+            </div>
+          )}
+          {turn.error && (
+            <div className={turn.status === "cancelled" || turn.status === "closed" ? "hint" : "warning note"}>
+              {turn.error}
+              {turn.status === "unknown" && " 回执不明，不会自动重发。"}
+              {current && (turn.status === "blocked" || turn.status === "unknown") && " 后续消息将等待处理。"}
+            </div>
+          )}
+          {turn.answer && (
+            <>
+              {!completed && !pending && <div className="hint">以下是中断前收到的部分内容。</div>}
+              <Markdown text={turn.answer} />
+            </>
+          )}
+          {!!turn.artifacts.length && (
+            <div className="returned">
+              {turn.artifacts.map((f) => (
+                <ResultFile key={f.id} file={f} />
+              ))}
+            </div>
+          )}
+          {!completed && <Controls turn={turn} desk={desk} current={current} session={session} />}
+          <div className="answer-actions">
+            <Events turn={turn} chat={chat} desk={desk} session={session} />
+            {completed && !!turn.answer && (
+              <>
+                <Copy value={turn.answer} label="复制" />
+                {current && (
+                  <button className="quiet small" onClick={() => quote(turn)}>
+                    <CornerUpLeft size={14} />
+                    引用追问
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </article>
+  )
+}

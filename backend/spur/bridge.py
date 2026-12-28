@@ -1,0 +1,70 @@
+"""Isolated STDIO MCP server. The runtime supplies a short-lived ticket, never a path argument."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+if __name__ == "__main__":
+    # Invoked as python -I -u <absolute file>, working directory is untrusted.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from spur.db import Problem, encode, transaction
+from spur.materials import read_material, ticket_identity
+
+READER = {
+    "name": "read_material",
+    "description": "读取本轮获准材料的文字。只接受明列的 id。按 nextOffset 继续读取较长文件。",
+    "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
+    "inputSchema": {
+        "type": "object",
+        "required": ["id"],
+        "additionalProperties": False,
+        "properties": {"id": {"type": "string"}, "offset": {"type": "integer", "minimum": 0}},
+    },
+}
+
+
+def handle(path: Path, token: str, method: str, params: dict):
+    if method == "initialize":
+        return {
+            "protocolVersion": params["protocolVersion"],
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "spur", "version": "0.1.0"},
+        }
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        with transaction(path, write=False) as db:
+            ticket_identity(db, token)
+        return {"tools": [READER]}
+    if method == "tools/call" and params.get("name") == READER["name"]:
+        args = params.get("arguments", {})
+        if not isinstance(args, dict):
+            raise ValueError
+        result = read_material(path, token, args)
+        return {"content": [{"type": "text", "text": encode(result)}], "isError": "error" in result}
+    raise NotImplementedError
+
+
+def main():
+    token = os.environ.pop("SPUR_TICKET")
+    path = Path(os.environ.pop("SPUR_DB"))
+    for line in sys.stdin.buffer:
+        message = json.loads(line)
+        if "id" not in message:
+            continue
+        reply = {"jsonrpc": "2.0", "id": message["id"]}
+        try:
+            reply["result"] = handle(path, token, message["method"], message.get("params") or {})
+        except Problem:
+            reply["error"] = {"code": -32001, "message": "本轮访问已结束。"}
+        except NotImplementedError:
+            reply["error"] = {"code": -32601, "message": "Unsupported method"}
+        except (KeyError, TypeError, ValueError):
+            reply["error"] = {"code": -32602, "message": "Invalid parameters"}
+        print(json.dumps(reply), flush=True)
+
+
+if __name__ == "__main__":
+    main()

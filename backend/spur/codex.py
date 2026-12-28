@@ -1,0 +1,358 @@
+"""Codex App Server with a dedicated home and verified Windows permission profiles."""
+
+import json
+import os
+import secrets
+import tempfile
+import tomllib
+from pathlib import Path
+
+from .config import Paths
+from .db import Problem, encode
+from .jobs import TIMEOUT, Job
+from .materials import digest
+from .native import Cancellation, instructions, mcp, prompt, require, version
+from .wire import Connection, environment
+from .workspace import directory, workspace
+
+NO_LOGIN = "未连接 Spur 专用 Codex。请运行 .\\Start-SpurV2.ps1 -Login 完成独立登录。"
+
+
+def profile_env(paths: Paths, *, create=False):
+    home = paths.codex.absolute()
+    personal = (Path.home() / ".codex").resolve()
+    inherited = Path(os.environ.get("CODEX_HOME") or personal).resolve()
+    for base in (personal, inherited):
+        require(
+            not home.resolve().is_relative_to(base) and not base.is_relative_to(home.resolve()),
+            "Spur 不能使用个人 Codex 目录。",
+        )
+    require(home == home.resolve(), "专用 Codex 配置不能经过链接。")
+    if create:
+        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(home.is_dir(), NO_LOGIN)
+    for path in home.iterdir():
+        require(
+            not path.is_symlink()
+            and not path.is_junction()
+            and path.resolve() == path
+            and (not path.is_file() or path.stat().st_nlink == 1),
+            "专用配置不能链接到其他文件。",
+        )
+    config = home / "config.toml"
+    if config.exists():
+        try:
+            settings = tomllib.loads(config.read_text("utf-8"))
+        except ValueError as exc:
+            raise Problem("专用 Codex 配置无法解析。") from exc
+        require(
+            not set(settings).difference(
+                {"model", "model_reasoning_effort", "notice", "cli_auth_credentials_store"}
+            ),
+            "专用 Codex 配置含额外设置，请检查独立目录，避免继承个人工具和记录。",
+        )
+    return {**environment(), "CODEX_HOME": str(home)}
+
+
+def command(paths: Paths, cwd: Path, terminal: str):
+    env = profile_env(paths)
+    flags = dict.fromkeys(
+        (
+            "apps",
+            "hooks",
+            "memories",
+            "multi_agent",
+            "view_image",
+            "image_generation",
+            "chronicle",
+            "plugins",
+            "js_repl",
+        ),
+        False,
+    )
+    flags.update(shell_tool=terminal != "off", prefer_mxc=os.name == "nt")
+    options = {
+        "sqlite_home": paths.codex.as_posix(),
+        "log_dir": (paths.codex / "log").as_posix(),
+        "cli_auth_credentials_store": "file",
+        "notify": [],
+        "web_search": "disabled",
+        "history.persistence": "none",
+        "project_doc_max_bytes": 0,
+        "approval_policy": "never",
+        "default_permissions": "spur",
+        "permissions.spur.network.enabled": False,
+        "memories.generate_memories": False,
+        "memories.use_memories": False,
+        "model_reasoning_effort": "low",
+        "shell_environment_policy.exclude": ["*_PROXY", "CODEX_HOME"],
+        **{"features." + k: v for k, v in flags.items()},
+    }
+    # A legacy sandbox_mode or thread.sandbox overrides this named policy. Never mix them.
+    filesystem = {":root": "deny", ":minimal": "read", ":workspace_roots": "read"}
+    if terminal == "write":
+        filesystem[directory(cwd, "outputs").as_posix()] = "write"
+    policy = ", ".join(
+        f"{json.dumps(k, ensure_ascii=False)}={json.dumps(v)}" for k, v in filesystem.items()
+    )
+    args = ["codex", "app-server", "--stdio", "-c", "permissions.spur.filesystem={ " + policy + " }"]
+    for key, value in options.items():
+        args.extend(["-c", f"{key}={json.dumps(value, ensure_ascii=False)}"])
+    return args, env, flags
+
+
+def initialize(rpc: Connection, paths: Paths):
+    init = rpc.call(
+        "initialize",
+        {
+            "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.1.0"},
+            "capabilities": {"experimentalApi": True},
+        },
+    )
+    require(
+        init.get("codexHome") and Path(init["codexHome"]).resolve() == paths.codex.resolve(),
+        "Codex 返回的记录目录与专用目录不一致，未创建对话。",
+    )
+    rpc.notify("initialized")
+    account = rpc.call("account/read", {"refreshToken": False}).get("account") or {}
+    require(account.get("type") == "chatgpt" and account.get("email"), NO_LOGIN)
+    return digest(
+        encode([str(paths.codex.resolve()), account["email"], account.get("workspaceName")]).encode()
+    )
+
+
+def models(rpc):
+    data = rpc.call("model/list", {"limit": 100})
+    return [
+        {"id": m["id"], "name": m.get("displayName") or m["id"], "default": bool(m.get("isDefault"))}
+        for m in data["data"]
+        if not m.get("hidden")
+    ]
+
+
+def verify_policy(result, folder: Path, terminal: str):
+    policy = result["sandbox"]
+    require(
+        result.get("activePermissionProfile") == {"id": "spur", "extends": None}
+        and result["approvalPolicy"] == "never"
+        and not policy.get("networkAccess")
+        and result["modelProvider"] == "openai"
+        and Path(result["cwd"]).resolve() == folder
+        and not result.get("instructionSources"),
+        "Codex 实际目录、服务或权限与成员设置不符。",
+    )
+    if terminal == "write":
+        require(
+            policy["type"] == "workspaceWrite"
+            and policy.get("excludeTmpdirEnvVar")
+            and policy.get("excludeSlashTmp")
+            and [Path(p).resolve() for p in policy.get("writableRoots", [])] == [folder / "outputs"],
+            "Codex 未将写入限制在本会话的 outputs 目录。",
+        )
+    else:
+        require(policy["type"] == "readOnly", "Codex 未应用只读限制。")
+
+
+def check_windows(rpc, folder: Path, writable: bool):
+    """Exercise only synthetic files, without creating any thread or model turn."""
+    marker = secrets.token_hex(16)
+    (folder / "inside.txt").write_text(marker, "utf-8")
+    (folder.parent / "outside.txt").write_text("synthetic", "utf-8")
+    target = directory(folder, "outputs") / "probe.txt"
+
+    def check(code):
+        script = "try { " + code + "; exit 0 } catch { exit 9 }"
+        response = rpc.call(
+            "command/exec",
+            {
+                "command": ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                "cwd": str(folder),
+                "timeoutMs": 15000,
+                "outputBytesCap": 1024,
+            },
+        )
+        return response["exitCode"], response.get("stdout", "").strip()
+
+    require(
+        check("[IO.File]::ReadAllText((Join-Path $pwd 'inside.txt'))") == (0, marker),
+        "终端无法读取本工作区。请检查 Windows 沙箱。",
+    )
+    require(
+        check("[IO.File]::ReadAllText((Join-Path $pwd '../outside.txt'))")[0] == 9,
+        "终端没有拒绝相邻工作区读取。",
+    )
+    require(
+        check("[IO.File]::WriteAllText((Join-Path $pwd 'root.txt'),'test')")[0] == 9
+        and not (folder / "root.txt").exists(),
+        "终端没有保护工作区根目录。",
+    )
+    write = check("[IO.File]::WriteAllText((Join-Path $pwd 'outputs/probe.txt'),'test')")
+    require(
+        write[0] == (0 if writable else 9) and target.exists() == writable,
+        "终端实际写入权限与设置不符。",
+    )
+    if writable:
+        require(target.read_bytes() == b"test", "终端未能交回测试文件。")
+
+
+def inspect(paths: Paths):
+    env = profile_env(paths)
+    data = {"version": version("codex", paths.root, env), "terminal": [], "models": [], "error": ""}
+    with tempfile.TemporaryDirectory(dir=paths.root, prefix="check-codex-") as base:
+        for mode in ("read", "write"):
+            folder = directory(Path(base), mode)
+            args, env, _ = command(paths, folder, mode)
+            with Connection(args, folder, env=env, timeout=70) as rpc:
+                initialize(rpc, paths)
+                if not data["models"]:
+                    data["models"] = models(rpc)
+                    require(data["models"], "专用 Codex 账号没有可选模型。")
+                try:
+                    require(os.name == "nt", "终端自检当前只支持 Windows。")
+                    check_windows(rpc, folder, mode == "write")
+                except (Problem, OSError, TimeoutError) as exc:
+                    data["terminal_error"] = str(exc) if isinstance(exc, Problem) else "终端自检未完成。"
+                    break
+                data["terminal"].append(mode)
+    return data
+
+
+def open_thread(job: Job, rpc: Connection, folder: Path, flags):
+    identity = initialize(rpc, job.paths)
+    require(not job.identity or job.identity == identity, "专用登录已改变，不能接续原会话。")
+    require(
+        any(m["id"] == job.member["model"] for m in models(rpc)), "配置的模型不可用，请更换成员模型。"
+    )
+    visible = rpc.call("skills/list", {"cwds": [str(folder)], "forceReload": True})["data"][0]["skills"]
+    disabled = [{"path": skill["path"], "enabled": False} for skill in visible]
+    servers = {"spur": {**mcp(job), "required": True, "enabled_tools": ["read_material"]}}
+    params = {
+        "cwd": str(folder),
+        "approvalPolicy": "never",
+        "developerInstructions": instructions(job.member),
+        "model": job.member["model"],
+        "config": {"mcp_servers": servers, "features": flags, "skills": {"config": disabled}},
+    }
+    method = "thread/resume" if job.native else "thread/start"
+    if job.native:
+        params.update(threadId=job.native, excludeTurns=True)
+    result = rpc.call(method, params)
+    sid = result["thread"]["id"]
+    verify_policy(result, folder, job.member["terminal"])
+    require(not job.native or job.native == sid, "恢复的 Codex 会话不符。")
+    listing = rpc.call("mcpServerStatus/list", {"threadId": sid})
+    tools = {entry["name"]: sorted(entry["tools"]) for entry in listing["data"] if entry["tools"]}
+    require(
+        not listing.get("nextCursor") and tools == {"spur": ["read_material"]},
+        "Codex 工作区的工具清单不符，请检查专用连接。",
+    )
+    job.connected(sid, identity, result["model"], method)
+    job.note(
+        "policy",
+        "已核对专用目录、模型和材料工具",
+        {"off": "终端关闭", "read": "终端只读", "write": "仅 outputs 可写"}[job.member["terminal"]],
+    )
+    return sid
+
+
+def run(job: Job, folder: Path, records: list):
+    cancel = Cancellation(job)
+    replies, pending = [], []
+
+    def receive(method, params):
+        if method.endswith("/requestApproval"):
+            job.note("denied", "已拒绝额外权限", method)
+            if method == "item/permissions/requestApproval":
+                return {"permissions": {}, "scope": "turn"}
+            return {"decision": "decline"}
+        if not job.sent or params.get("threadId") != job.native:
+            return
+        if cancel.turn and params.get("turnId") and params["turnId"] != cancel.turn:
+            return
+        if method == "error" and params.get("willRetry"):
+            job.note("warning", "Codex 正在重连模型服务", "由运行时重连，Spur 没有另发消息。")
+        if method == "item/agentMessage/delta":
+            pending.append(params.get("delta", ""))
+            job.progress("".join(pending))
+        if method not in ("item/started", "item/completed"):
+            return
+        item = params["item"]
+        kind, done = item["type"], method == "item/completed"
+        if kind == "agentMessage" and done:
+            pending.clear()
+            if item.get("phase") == "commentary":
+                job.note("progress", "成员进展", item["text"])
+            else:
+                replies.append(item["text"])
+        if kind == "commandExecution":
+            if not done:
+                job.note("command", "运行命令", item.get("command", ""))
+            else:
+                code = item.get("exitCode")
+                status = f"退出码 {code}" if code is not None else item.get("status", "未确认")
+                job.note("output", "命令回执 · " + status, item.get("aggregatedOutput") or "")
+        if kind == "fileChange" and done:
+            job.note(
+                "change",
+                "文件操作 · " + item.get("status", "未确认"),
+                "\n".join(c["path"] + "\n" + (c.get("diff") or "") for c in item.get("changes", [])),
+            )
+        if kind == "mcpToolCall" and done and item.get("status") == "failed":
+            job.note("warning", "材料工具没有完成调用")
+
+    args, env, flags = command(job.paths, folder, job.member["terminal"])
+    with Connection(args, folder, receive, env=env, timeout=TIMEOUT, on_tick=cancel) as rpc:
+        sid = open_thread(job, rpc, folder, flags)
+        request = {"threadId": sid, "input": [{"type": "text", "text": prompt(job, records)}]}
+        job.sending()
+        turn = rpc.call("turn/start", request)["turn"]
+        cancel.turn = turn["id"]
+        job.accepted(cancel.turn)
+        final = rpc.wait_for(
+            lambda m: (
+                m.get("method") == "turn/completed"
+                and m["params"]["threadId"] == sid
+                and m["params"]["turn"]["id"] == cancel.turn
+            )
+        )["params"]["turn"]
+    return outcome(final, "\n\n".join(replies))
+
+
+def outcome(turn, text):
+    if turn["status"] == "interrupted":
+        return {"status": "cancelled", "error": "Codex 已中断本轮工作。"}
+    if turn["status"] == "completed" and text.strip():
+        return {"status": "done", "answer": text.strip()}
+    error = str((turn.get("error") or {}).get("message", "")).lower()
+    if any(s in error for s in ("timeout", "timed out", "stream disconnect", "network")):
+        return {
+            "status": "failed",
+            "error": "Codex 连接模型服务超时。请先核对工作记录，再决定是否重新提问。",
+        }
+    return {"status": "failed", "error": "Codex 未交回完整答复，请展开工作记录核对。"}
+
+
+def receipt(paths: Paths, previous: dict):
+    """Read only the specific persisted turn, never start or resume a thread to reconcile."""
+    folder = workspace(paths, previous["session_id"])
+    args, env, _ = command(paths, folder, "off")
+    with Connection(args, folder, env=env) as rpc:
+        require(initialize(rpc, paths) == previous["identity"], "专用登录已改变，不能读取原会话。")
+        thread = rpc.call("thread/read", {"threadId": previous["native_id"], "includeTurns": True})[
+            "thread"
+        ]
+        require(
+            thread["id"] == previous["native_id"] and Path(thread["cwd"]).resolve() == folder,
+            "原会话与本次工作不符。",
+        )
+        turn = next((item for item in thread["turns"] if item["id"] == previous["native_turn"]), None)
+        require(
+            turn and turn["status"] in ("completed", "failed", "interrupted"),
+            "原会话还没有可确认的回执。",
+        )
+        answer = "\n\n".join(
+            i["text"]
+            for i in turn["items"]
+            if i["type"] == "agentMessage" and i.get("phase") != "commentary"
+        )
+        return outcome(turn, answer)

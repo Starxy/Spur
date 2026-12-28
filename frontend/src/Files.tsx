@@ -1,0 +1,480 @@
+import { useQuery } from "@tanstack/react-query"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import {
+  Check,
+  Download,
+  Eye,
+  FileCode2,
+  FileImage,
+  FileText,
+  FileUp,
+  Files,
+  FolderOpen,
+  ShieldCheck,
+  Table2,
+} from "lucide-react"
+import {
+  api,
+  fileBlob,
+  names,
+  refresh,
+  showTime,
+  size,
+  upload,
+  useAction,
+  type Conversation,
+  type Material,
+  type Member,
+  type StoredFile,
+} from "./api"
+import { SearchBox } from "./Members"
+import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
+
+const accepted = ".pdf,.md,.txt,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.py,.r,.jl,.js,.ts,.tex,.bib,.sql,.toml"
+const limit = "支持可提取文字的 PDF、UTF-8 文本、表格和代码。单份最多 8 MiB。"
+
+export function FileIcon({ name }: { name: string }) {
+  const ext = name.split(".").at(-1)!.toLowerCase()
+  const [Icon, color] = ["csv", "tsv", "xlsx"].includes(ext)
+    ? [Table2, "green"]
+    : ["jpg", "jpeg", "webp", "png", "svg"].includes(ext)
+      ? [FileImage, "violet"]
+      : ["py", "r", "jl", "sql", "ts", "js", "json"].includes(ext)
+        ? [FileCode2, "blue"]
+        : [FileText, ext === "pdf" ? "red" : "blue"]
+  return (
+    <span className={"file-icon " + color}>
+      <Icon size={18} />
+    </span>
+  )
+}
+
+export function DownloadFile({
+  file,
+  original = false,
+  children,
+}: {
+  file: StoredFile
+  original?: boolean
+  children?: ReactNode
+}) {
+  const [error, setError] = useState("")
+  const [loading, setLoading] = useState(false)
+  async function download() {
+    setError("")
+    setLoading(true)
+    try {
+      const blob = await fileBlob(file.id, original ? "materials" : "artifacts")
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = file.name.split("/").at(-1)!
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 10000)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "下载失败，请重试。")
+    } finally {
+      setLoading(false)
+    }
+  }
+  return (
+    <>
+      <button
+        className={children ? "secondary" : "file-link"}
+        disabled={loading}
+        onClick={download}
+        title={"下载 " + file.name}
+      >
+        {!children && (
+          <>
+            <FileIcon name={file.name} />
+            <span className="grow">
+              <strong>{file.name}</strong>
+              <span className="hint">{size(file.size)}</span>
+            </span>
+          </>
+        )}
+        {loading ? <Busy /> : <Download size={15} />}
+        {children}
+      </button>
+      <ErrorNote message={error} />
+    </>
+  )
+}
+
+export function ResultFile({ file }: { file: StoredFile }) {
+  const [open, setOpen] = useState(false)
+  const image = /\.(png|jpe?g|webp)$/i.test(file.name)
+  const canShow = image || (!/\.(pdf|xlsx)$/i.test(file.name) && file.size <= 2 * 1024 * 1024)
+  return (
+    <div className="result-file">
+      <DownloadFile file={file} />
+      {canShow && (
+        <button className="link small" aria-label={"预览 " + file.name} onClick={() => setOpen(true)}>
+          <Eye size={14} />
+          预览
+        </button>
+      )}
+      {open && <OutputPreview file={file} image={image} close={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+function OutputPreview({ file, image, close }: { file: StoredFile; image: boolean; close: () => void }) {
+  const [source, setSource] = useState("")
+  const data = useQuery({
+    queryKey: ["output", file.id],
+    queryFn: async () => {
+      const blob = await fileBlob(file.id, "artifacts")
+      if (image) return blob
+      try {
+        return new TextDecoder("utf-8", { fatal: true }).decode(await blob.arrayBuffer())
+      } catch {
+        throw new Error("无法按 UTF-8 显示。可以下载原文件核对。")
+      }
+    },
+  })
+  useEffect(() => {
+    if (!(data.data instanceof Blob)) return
+    const format = file.name.split(".").at(-1)!.toLowerCase().replace("jpg", "jpeg")
+    const url = URL.createObjectURL(data.data.slice(0, data.data.size, "image/" + format))
+    setSource(url)
+    return () => URL.revokeObjectURL(url)
+  }, [data.data, file.name])
+  return (
+    <Dialog
+      className="preview"
+      title={
+        <>
+          <FileIcon name={file.name} />
+          <span className="ellipsis">{file.name}</span>
+        </>
+      }
+      close={close}
+    >
+      <div className="dialog-body">
+        {data.isPending ? (
+          <Busy>读取文件…</Busy>
+        ) : data.isError ? (
+          <ErrorNote message={data.error.message} />
+        ) : typeof data.data === "string" ? (
+          <pre tabIndex={0}>{data.data}</pre>
+        ) : (
+          source && <img className="output-image" src={source} alt={file.name} />
+        )}
+      </div>
+      <div className="actions">
+        <span className="hint grow">
+          交回版本 {file.sha256.slice(0, 10)}　{size(file.size)}
+        </span>
+        <DownloadFile file={file}>下载文件</DownloadFile>
+      </div>
+    </Dialog>
+  )
+}
+
+export function Preview({ file, close }: { file: Material; close: () => void }) {
+  const data = useQuery({
+    queryKey: ["file", file.id],
+    queryFn: () => api<{ text: string }>("/materials/" + file.id),
+  })
+  return (
+    <Dialog
+      title={
+        <>
+          <FileIcon name={file.name} />
+          <span className="ellipsis" title={file.name}>
+            {file.name}
+          </span>
+        </>
+      }
+      close={close}
+      className="preview"
+    >
+      <div className="dialog-body">
+        {data.isPending ? (
+          <Busy>读取原件…</Busy>
+        ) : data.isError ? (
+          <ErrorNote message={data.error.message}>
+            <button className="link" onClick={() => data.refetch()}>
+              重试
+            </button>
+          </ErrorNote>
+        ) : (
+          <>
+            {file.name.toLowerCase().endsWith(".pdf") && (
+              <p className="hint">仅显示提取到的文字。图表和排版请核对原 PDF。</p>
+            )}
+            <pre tabIndex={0}>{data.data.text}</pre>
+          </>
+        )}
+      </div>
+      <div className="actions">
+        <details className="grow">
+          <summary>文件版本 · {file.sha256.slice(0, 10)}</summary>
+          <div className="hint">
+            {showTime(file.created_at, true)}　{size(file.size)}
+            <br />
+            SHA-256　{file.sha256}
+          </div>
+        </details>
+        <DownloadFile file={file} original>
+          下载原件
+        </DownloadFile>
+      </div>
+    </Dialog>
+  )
+}
+
+function Import({
+  onAdded,
+  label = "上传材料",
+  secondary = false,
+}: {
+  onAdded?: (items: Material[]) => void
+  label?: string
+  secondary?: boolean
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState("")
+  const [error, setError] = useState("")
+  async function add(files: File[]) {
+    if (!files.length || busy) return
+    setNotice("")
+    setError("")
+    setBusy(true)
+    const added: Material[] = []
+    const errors = []
+    for (const file of files) {
+      try {
+        added.push(await upload(file))
+      } catch (e) {
+        errors.push(file.name + "　" + (e instanceof Error ? e.message : "上传失败。"))
+      }
+    }
+    await refresh()
+    if (added.length) {
+      setNotice(added.length + " 份已存入材料库。" + (onAdded ? "确认授权后才可读取。" : "尚未新增授权。"))
+      onAdded?.(added)
+    }
+    setError(errors.join("　"))
+    setBusy(false)
+  }
+  return (
+    <div className="import">
+      <input
+        hidden
+        ref={input}
+        type="file"
+        aria-label="选择本地材料"
+        multiple
+        accept={accepted}
+        onChange={(e) => {
+          void add(Array.from(e.target.files || []))
+          e.target.value = ""
+        }}
+      />
+      <button
+        type="button"
+        className={secondary ? "secondary" : "primary"}
+        disabled={busy}
+        onClick={() => input.current?.click()}
+      >
+        {busy ? <Busy /> : <FileUp size={16} />}
+        {label}
+      </button>
+      {notice && (
+        <p className="hint" role="status">
+          {notice}
+        </p>
+      )}
+      <ErrorNote message={error} />
+    </div>
+  )
+}
+
+export function MaterialLink({ file, desk }: { file: Material; desk: Desk }) {
+  return (
+    <button type="button" className="file-link" onClick={() => desk.preview(file.id)} title={file.name}>
+      <FileIcon name={file.name} />
+      <span className="grow">
+        <strong>{file.name}</strong>
+        <span className="hint">
+          {size(file.size)}　{file.sha256.slice(0, 8)}
+        </span>
+      </span>
+    </button>
+  )
+}
+
+export function Library({ desk }: { desk: Desk }) {
+  const [keyword, setKeyword] = useState("")
+  const files = desk.data.materials.filter((m) => m.name.toLowerCase().includes(keyword.toLowerCase().trim()))
+  return (
+    <div className="page-scroll">
+      <div className="page">
+        <div className="heading">
+          <div>
+            <h2>材料库</h2>
+            <p>文件保存在本机。打开单聊，单独选择要授权的版本。</p>
+          </div>
+          <Import />
+        </div>
+        {!desk.data.materials.length ? (
+          <div className="empty-view">
+            <FolderOpen size={36} strokeWidth={1.5} />
+            <h3>还没有材料</h3>
+            <p>{limit}</p>
+          </div>
+        ) : (
+          <>
+            <SearchBox hint="按文件名查找" value={keyword} set={setKeyword} />
+            <div className="list">
+              {files.map((f) => (
+                <div className="library-row" key={f.id}>
+                  <MaterialLink file={f} desk={desk} />
+                  <span className="hint">{showTime(f.created_at, true)}</span>
+                  <button className="link" onClick={() => desk.preview(f.id)}>
+                    预览
+                  </button>
+                </div>
+              ))}
+            </div>
+            {!files.length && <p className="empty">没有匹配的材料。</p>}
+            <p className="hint footnote">{limit} 同名文件按版本分别保存。</p>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function AccessEditor({
+  desk,
+  chat,
+  member,
+  close,
+}: {
+  desk: Desk
+  chat: Conversation
+  member: Member
+  close: () => void
+}) {
+  const [initial] = useState(chat)
+  const [selected, setSelected] = useState<string[]>(initial.materials)
+  const [keyword, setKeyword] = useState("")
+  const save = useAction()
+  const added = selected.filter((id) => !initial.materials.includes(id))
+  const removed = initial.materials.filter((id) => !selected.includes(id))
+  const stale = initial.revision !== chat.revision
+  const files = desk.data.materials.filter((m) => m.name.toLowerCase().includes(keyword.trim().toLowerCase()))
+  function toggle(id: string) {
+    setSelected((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]))
+  }
+  return (
+    <Dialog title="单聊材料授权" close={close} busy={save.busy} className="access">
+      <div className="dialog-body">
+        <div className="recipient">
+          <ShieldCheck size={19} />
+          <div>
+            <strong>
+              {member.name}　{names[member.runtime]} · {member.model}
+            </strong>
+            <p>
+              仅限这段单聊。发送后，获准内容可交给对应的模型服务。
+              {member.terminal !== "off" && "工作区会收到只读副本。"}
+            </p>
+          </div>
+        </div>
+        <div className="filter-bar">
+          <SearchBox value={keyword} set={setKeyword} hint="查找材料" />
+          <Import
+            secondary
+            label="上传文件"
+            onAdded={(items) => {
+              setSelected((s) => [...new Set([...s, ...items.map((i) => i.id)])])
+              setKeyword("")
+            }}
+          />
+        </div>
+        <div className="access-files">
+          {files.map((f) => (
+            <div className="access-file" key={f.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={selected.includes(f.id)}
+                  onChange={() => toggle(f.id)}
+                  aria-label={"授权 " + f.name + " " + f.sha256.slice(0, 8)}
+                />
+                <FileIcon name={f.name} />
+                <span className="grow">
+                  <strong>{f.name}</strong>
+                  <span className="hint">
+                    {size(f.size)}　{f.sha256.slice(0, 8)}　{showTime(f.created_at)}
+                  </span>
+                </span>
+              </label>
+              <button className="link" onClick={() => desk.preview(f.id)}>
+                预览
+              </button>
+            </div>
+          ))}
+          {!files.length && (
+            <div className="empty-view compact">
+              <Files size={26} />
+              <p>{keyword ? "没有匹配的材料。" : "上传文件，再勾选需要授权的材料。"}</p>
+            </div>
+          )}
+        </div>
+        <p className="hint footnote">{limit}</p>
+        {removed.length > 0 && (
+          <div className="warning note">
+            将收回 {removed.length} 份材料，并取消排队、请求中断本轮工作。
+            新会话不带入历史内容。你仍可回看旧记录，无法撤回此前已交给模型的副本。
+          </div>
+        )}
+        {!removed.length && added.length > 0 && (
+          <p className="hint footnote">授权会从下一条新消息开始生效，当前会话可以接着用。</p>
+        )}
+        <ErrorNote
+          message={
+            stale
+              ? "授权或成员设置已变化。请关闭并重新打开。"
+              : selected.length > 12
+                ? "每段单聊最多授权 12 份。"
+                : save.error
+          }
+        />
+      </div>
+      <div className="actions">
+        <span className="grow hint">
+          已选 {selected.length} / 12
+          {!!selected.length && (
+            <button className="link small" onClick={() => setSelected([])}>
+              清空
+            </button>
+          )}
+        </span>
+        <button className="secondary" disabled={save.busy} onClick={close}>
+          取消
+        </button>
+        <button
+          className={removed.length ? "danger" : "primary"}
+          disabled={save.busy || stale || selected.length > 12 || (!added.length && !removed.length)}
+          onClick={() =>
+            save.run(
+              () =>
+                api("/chats/" + chat.id + "/access", "PUT", { revision: initial.revision, materials: selected }),
+              close
+            )
+          }
+        >
+          {save.busy ? <Busy /> : <Check size={15} />}
+          {removed.length ? (added.length ? "确认更改授权" : "确认收回") : "确认授权"}
+        </button>
+      </div>
+    </Dialog>
+  )
+}

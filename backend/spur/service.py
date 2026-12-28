@@ -1,0 +1,292 @@
+"""Member, chat and access changes are committed together with their work queue."""
+
+import json
+import unicodedata
+from pathlib import Path
+
+from .db import Problem, encode, event, new_id, now, one, rows, transaction
+from .models import Access, Chat, EditMember, Member, Message
+
+ACTIVE = ("queued", "preparing", "sending", "running", "stopping")
+UNRESOLVED = ("blocked", "unknown")
+PUBLIC_MEMBER = (
+    "id,revision,name,role,instructions,runtime,model,terminal,color,disabled,created_at,updated_at"
+)
+
+
+def member(db, key: str):
+    return one(db, f"SELECT {PUBLIC_MEMBER} FROM members WHERE id=?", (key,))
+
+
+def chat(db, key: str):
+    return one(db, "SELECT * FROM chats WHERE id=?", (key,))
+
+
+def grants(db, key: str):
+    return [
+        r[0] for r in db.execute("SELECT material_id FROM grants WHERE chat_id=? ORDER BY 1", (key,))
+    ]
+
+
+def check_revision(row, revision):
+    if revision != row["revision"]:
+        raise Problem("设置或材料授权已更改。请重新核对接收方和授权，再继续操作。")
+
+
+def check_enabled(person):
+    if person["disabled"]:
+        raise Problem("成员已停用，请先恢复成员。")
+
+
+def log_access(db, item, reason):
+    db.execute(
+        "INSERT INTO access_log(chat_id,revision,session_id,materials_json,reason,created_at) "
+        "VALUES (?,?,?,?,?,?)",
+        (
+            item["id"],
+            item["revision"],
+            item["session_id"],
+            encode(grants(db, item["id"])),
+            reason,
+            now(),
+        ),
+    )
+
+
+def new_session(db, item, reason):
+    db.execute(
+        "INSERT INTO sessions(id,chat_id,member_json,reason,created_at) VALUES (?,?,?,?,?)",
+        (item["session_id"], item["id"], encode(member(db, item["member_id"])), reason, now()),
+    )
+
+
+def request_stop(db, turn, reason):
+    # Invalidate access immediately. Only the worker can confirm an in-flight interruption.
+    state = turn["status"]
+    if state not in ACTIVE:
+        return
+    target = "cancelled" if state == "queued" else "stopping"
+    db.execute(
+        "UPDATE turns SET status=?,ticket_hash=NULL,expires=NULL,error=?,updated_at=? WHERE id=?",
+        (target, reason, now(), turn["id"]),
+    )
+    if state != "stopping":
+        event(db, turn["id"], "stop", "已取消排队" if target == "cancelled" else "已请求中断", reason)
+
+
+def advance(db, item, reason: str, *, isolate: bool):
+    if isolate:
+        for turn in rows(db, "SELECT id,status FROM turns WHERE session_id=?", (item["session_id"],)):
+            request_stop(db, turn, reason)
+        item["session_id"] = new_id()
+        new_session(db, item, reason)
+    item["revision"] += 1
+    item["updated_at"] = now()
+    db.execute(
+        "UPDATE chats SET revision=:revision,session_id=:session_id,updated_at=:updated_at WHERE id=:id",
+        item,
+    )
+    log_access(db, item, reason)
+
+
+def save_member(path: Path, form: Member, key: str | None = None):
+    with transaction(path) as db:
+        previous = member(db, key) if key else None
+        data = form.model_dump()
+        data.update(
+            id=key or new_id(), name_key=unicodedata.normalize("NFKC", form.name).casefold(), at=now()
+        )
+        if db.execute("SELECT 1 FROM members WHERE name_key=:name_key AND id<>:id", data).fetchone():
+            raise Problem("已有同名成员，包括已停用的成员。请换个名字。")
+        if not previous:
+            db.execute(
+                "INSERT INTO members VALUES "
+                "(:id,1,:name,:name_key,:role,:instructions,:runtime,:model,:terminal,:color,0,:at,:at)",
+                data,
+            )
+        else:
+            assert isinstance(form, EditMember)
+            check_revision(previous, form.revision)
+            changes = {k for k in form.model_dump() if data[k] != previous[k]}
+            if not changes:
+                return previous
+            db.execute(
+                "UPDATE members SET name=:name,name_key=:name_key,role=:role,instructions=:instructions,"
+                "runtime=:runtime,model=:model,terminal=:terminal,color=:color,disabled=:disabled,"
+                "revision=revision+1,updated_at=:at WHERE id=:id",
+                data,
+            )
+            # A purely visual change is safe to apply without discarding the native conversation.
+            if changes != {"color"}:
+                reason = "成员设置已更改"
+                if "disabled" in changes:
+                    reason = "成员已停用" if form.disabled else "成员已恢复"
+                for item in rows(db, "SELECT * FROM chats WHERE member_id=?", (key,)):
+                    db.execute("DELETE FROM grants WHERE chat_id=?", (item["id"],))
+                    advance(db, item, reason, isolate=True)
+        return member(db, data["id"])
+
+
+def create_chat(path: Path, form: Chat):
+    with transaction(path) as db:
+        check_enabled(member(db, form.member_id))
+        key = new_id()
+        at = now()
+        db.execute(
+            "INSERT INTO chats VALUES (?,?,?,1,?,?,?)",
+            (key, form.member_id, form.title, new_id(), at, at),
+        )
+        item = chat(db, key)
+        new_session(db, item, "新建单聊")
+        log_access(db, item, "新建单聊")
+        return item
+
+
+def rename_chat(path: Path, key: str, title: str):
+    with transaction(path) as db:
+        db.execute("UPDATE chats SET title=? WHERE id=?", (title, key))
+        return chat(db, key)
+
+
+def set_access(path: Path, key: str, form: Access):
+    with transaction(path) as db:
+        item = chat(db, key)
+        check_revision(item, form.revision)
+        check_enabled(member(db, item["member_id"]))
+        before, after = set(grants(db, key)), set(form.materials)
+        if len(after) != len(form.materials):
+            raise Problem("同一份材料只能选择一次。", 422)
+        if before == after:
+            return item
+        for value in after - before:
+            one(db, "SELECT id FROM materials WHERE id=?", (value,))
+            db.execute("INSERT INTO grants VALUES (?,?)", (key, value))
+        for value in before - after:
+            db.execute("DELETE FROM grants WHERE chat_id=? AND material_id=?", (key, value))
+        revoked = bool(before - after)
+        advance(db, item, "已收回材料授权" if revoked else "已增加材料授权", isolate=revoked)
+        return item
+
+
+def reset_session(path: Path, key: str, revision: int):
+    with transaction(path) as db:
+        item = chat(db, key)
+        check_revision(item, revision)
+        check_enabled(member(db, item["member_id"]))
+        advance(db, item, "研究者重新开始会话", isolate=True)
+        return item
+
+
+def send(path: Path, key: str, form: Message):
+    with transaction(path) as db:
+        known = db.execute("SELECT * FROM turns WHERE id=?", (form.id,)).fetchone()
+        if known:
+            if key != known["chat_id"] or any(known[k] != v for k, v in form.model_dump().items()):
+                raise Problem("这条消息的操作号已用于其他内容，请核对原消息。")
+            return {"id": form.id, "status": known["status"]}
+        item = chat(db, key)
+        check_revision(item, form.revision)
+        check_enabled(member(db, item["member_id"]))
+        if form.quote_id:
+            one(
+                db,
+                "SELECT id FROM turns WHERE id=? AND session_id=? AND status='done' AND answer<>''",
+                (form.quote_id, item["session_id"]),
+            )
+        at = now()
+        db.execute(
+            "INSERT INTO turns(id,chat_id,session_id,revision,body,quote_id,status,created_at,updated_at) "
+            "VALUES (?,?,?,?,?,?,'queued',?,?)",
+            (form.id, key, item["session_id"], form.revision, form.body, form.quote_id, at, at),
+        )
+        title = item["title"] or " ".join(form.body.split())[:42]
+        db.execute("UPDATE chats SET updated_at=?,title=? WHERE id=?", (at, title, key))
+        return {"id": form.id, "status": "queued"}
+
+
+def action(path: Path, key: str, verb: str):
+    with transaction(path) as db:
+        turn = one(db, "SELECT * FROM turns WHERE id=?", (key,))
+        item = chat(db, turn["chat_id"])
+        state = turn["status"]
+        if verb == "stop" and state in ACTIVE:
+            request_stop(db, turn, "研究者要求停止")
+        elif verb == "retry" and state == "blocked" and turn["session_id"] == item["session_id"]:
+            check_enabled(member(db, item["member_id"]))
+            db.execute("UPDATE turns SET status='queued',error='',updated_at=? WHERE id=?", (now(), key))
+            event(db, key, "queue", "已重新排队", "上次未投递到模型。")
+        elif verb == "close" and state in UNRESOLVED:
+            db.execute("UPDATE turns SET status='closed',updated_at=? WHERE id=?", (now(), key))
+            event(db, key, "stop", "已结束跟进", "不会自动重发。")
+            if state == "unknown" and turn["session_id"] == item["session_id"]:
+                advance(db, item, "上轮回执未确认，已隔离旧会话", isolate=True)
+        else:
+            raise Problem("这轮工作的状态已变化，请刷新后查看。")
+        return dict(db.execute("SELECT id,status FROM turns WHERE id=?", (key,)).fetchone())
+
+
+def overview(path: Path):
+    with transaction(path, write=False) as db:
+        members = rows(db, f"SELECT {PUBLIC_MEMBER} FROM members ORDER BY disabled,created_at")
+        chats = rows(
+            db,
+            """
+            SELECT c.*, (SELECT count(*) FROM grants WHERE chat_id=c.id) AS material_count,
+                (SELECT status FROM turns WHERE chat_id=c.id AND (session_id=c.session_id OR status='stopping')
+                    ORDER BY CASE WHEN status IN ('preparing','running','stopping','sending','blocked','unknown')
+                    THEN 0 WHEN status='queued' THEN 1 ELSE 2 END,seq DESC LIMIT 1) AS status,
+                (SELECT count(*) FROM turns WHERE chat_id=c.id AND status='queued') AS queued
+            FROM chats c ORDER BY updated_at DESC,c.rowid DESC""",
+        )
+        materials = rows(db, "SELECT id,name,size,sha256,created_at FROM materials ORDER BY rowid DESC")
+        return {"members": members, "chats": chats, "materials": materials}
+
+
+def conversation(path: Path, key: str):
+    with transaction(path, write=False) as db:
+        result = chat(db, key)
+        result["materials"] = grants(db, key)
+        result["sessions"] = rows(
+            db,
+            """
+            SELECT id,member_json,reason,actual_model,created_at,native_id IS NOT NULL AS connected
+            FROM sessions WHERE chat_id=? ORDER BY rowid""",
+            (key,),
+        )
+        for s in result["sessions"]:
+            s["member"] = json.loads(s.pop("member_json"))
+        result["access"] = rows(
+            db,
+            """
+            SELECT revision,session_id,materials_json,reason,created_at FROM access_log
+            WHERE chat_id=? ORDER BY revision""",
+            (key,),
+        )
+        for a in result["access"]:
+            a["materials"] = json.loads(a.pop("materials_json"))
+        turns = rows(
+            db,
+            """
+            SELECT id,seq,session_id,revision,body,quote_id,status,sent_at,answer,error,created_at,updated_at
+            FROM turns WHERE chat_id=? ORDER BY seq""",
+            (key,),
+        )
+        by_id = {t["id"]: t for t in turns}
+        for turn in turns:
+            turn.update(events=[], artifacts=[])
+        for entry in rows(
+            db,
+            """
+            SELECT e.* FROM events e JOIN turns t ON t.id=e.turn_id WHERE chat_id=? ORDER BY e.id""",
+            (key,),
+        ):
+            by_id[entry["turn_id"]]["events"].append(entry)
+        for artifact in rows(
+            db,
+            """
+            SELECT a.id,turn_id,name,size,sha256 FROM artifacts a JOIN turns t ON t.id=a.turn_id
+            WHERE chat_id=? ORDER BY a.rowid""",
+            (key,),
+        ):
+            by_id[artifact["turn_id"]]["artifacts"].append(artifact)
+        return {**result, "turns": turns}

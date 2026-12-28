@@ -1,0 +1,193 @@
+"""Durable, per-conversation delivery. The send boundary is persisted before RPC."""
+
+import json
+import secrets
+import time
+from dataclasses import dataclass, field
+
+from .config import Paths
+from .db import Problem, event, now, one, transaction
+from .materials import digest
+from .workspace import collect
+
+TIMEOUT = 15 * 60
+
+
+@dataclass
+class Job:
+    paths: Paths
+    id: str
+    session: str
+    member: dict
+    native: str | None
+    identity: str | None
+    materials: list[str]
+    body: str
+    quote: str | None
+    ticket: str = field(repr=False)
+    sent: bool = False
+    last_update: float = 0
+
+    @property
+    def path(self):
+        return self.paths.database
+
+    def note(self, kind, title, detail=""):
+        with transaction(self.path) as db:
+            event(db, self.id, kind, title, detail)
+
+    def stopping(self):
+        with transaction(self.path, write=False) as db:
+            return one(db, "SELECT status FROM turns WHERE id=?", (self.id,))["status"] == "stopping"
+
+    def connected(self, native: str, identity: str, model: str, method: str):
+        if (
+            not native
+            or (self.native and self.native != native)
+            or (self.identity and self.identity != identity)
+        ):
+            raise Problem("接续时运行环境或原生会话不符。请检查连接或重新开始会话。")
+        if self.member["model"] != model:
+            raise Problem("实际模型与成员设置不符，请检查连接和成员设置。")
+        with transaction(self.path) as db:
+            db.execute(
+                "UPDATE sessions SET native_id=?,identity=?,actual_model=? WHERE id=?",
+                (native, identity, model, self.session),
+            )
+            event(
+                db,
+                self.id,
+                "session",
+                "已接续原会话" if self.native else "已建立新会话",
+                f"{model} · {method}",
+            )
+        self.native, self.identity = native, identity
+
+    def sending(self):
+        # No automatic retry past this commit, even if the provider response is lost.
+        with transaction(self.path) as db:
+            at = now()
+            count = db.execute(
+                """
+                UPDATE turns SET status='sending',sent_at=?,updated_at=?
+                WHERE id=? AND status='preparing' AND ticket_hash=? AND expires>?
+                AND session_id=(SELECT session_id FROM chats WHERE id=turns.chat_id)
+                """,
+                (at, at, self.id, digest(self.ticket.encode()), int(time.time())),
+            ).rowcount
+            if not count:
+                raise InterruptedError
+            event(db, self.id, "send", "开始投递消息")
+        self.sent = True
+
+    def accepted(self, key: str):
+        with transaction(self.path) as db:
+            db.execute(
+                """
+                UPDATE turns SET status=CASE WHEN status='sending' THEN 'running' ELSE status END,
+                native_turn=?,updated_at=? WHERE id=?""",
+                (key, now(), self.id),
+            )
+            event(
+                db,
+                self.id,
+                "run",
+                "运行时已接收" if self.member["runtime"] == "codex" else "已发出 ACP 请求",
+            )
+
+    def progress(self, text: str):
+        at = time.monotonic()
+        if at - self.last_update < 0.4 or not text:
+            return
+        with transaction(self.path) as db:
+            db.execute(
+                "UPDATE turns SET answer=?,updated_at=? WHERE id=? AND status='running'",
+                (text, now(), self.id),
+            )
+        self.last_update = at
+
+    def finish(self, status: str, *, answer: str | None = None, error: str = ""):
+        if self.sent and self.member["terminal"] == "write" and status != "unknown":
+            try:
+                collect(self.paths, self.session, self.id)
+            except (Problem, OSError):
+                self.note("warning", "未能核对输出目录", "请检查工作区。")
+        with transaction(self.path) as db:
+            current = one(db, "SELECT status,error,chat_id FROM turns WHERE id=?", (self.id,))
+            if current["status"] == "stopping":
+                if not self.sent:
+                    status = "cancelled"
+                if status == "cancelled":
+                    error = current["error"]
+                if status == "done":
+                    event(db, self.id, "stop", "中断前本轮已完成")
+            db.execute(
+                """
+                UPDATE turns SET status=?,answer=coalesce(?,answer),error=?,updated_at=?,
+                    ticket_hash=NULL,expires=NULL WHERE id=?""",
+                (status, answer, error, now(), self.id),
+            )
+            db.execute("UPDATE chats SET updated_at=? WHERE id=?", (now(), current["chat_id"]))
+            if status == "cancelled":
+                event(db, self.id, "stop", "已确认中断" if self.sent else "投递前已取消")
+            elif status == "unknown":
+                event(db, self.id, "warning", "回执待核实，未自动重发", error)
+
+
+def claim(paths: Paths) -> Job | None:
+    with transaction(paths.database) as db:
+        row = db.execute("""
+            SELECT t.*,s.member_json,s.native_id,s.identity,a.materials_json,q.answer AS quote
+            FROM turns t JOIN chats c ON c.id=t.chat_id AND c.session_id=t.session_id
+            JOIN members m ON m.id=c.member_id AND m.disabled=0
+            JOIN sessions s ON s.id=t.session_id
+            JOIN access_log a ON a.chat_id=c.id AND a.revision=t.revision AND a.session_id=t.session_id
+            LEFT JOIN turns q ON q.id=t.quote_id AND q.session_id=t.session_id
+            WHERE t.status='queued' AND NOT EXISTS (
+                SELECT 1 FROM turns p WHERE p.chat_id=t.chat_id AND p.seq<t.seq
+                AND (p.status IN ('preparing','sending','running','stopping')
+                    OR (p.session_id=t.session_id AND p.status IN ('queued','blocked','unknown')))
+            ) ORDER BY t.seq LIMIT 1""").fetchone()
+        if not row:
+            return None
+        token = secrets.token_urlsafe(32)
+        db.execute(
+            """
+            UPDATE turns SET status='preparing',ticket_hash=?,expires=?,updated_at=? WHERE id=?
+            """,
+            (digest(token.encode()), int(time.time()) + TIMEOUT + 120, now(), row["id"]),
+        )
+        event(db, row["id"], "connect", "正在核对运行环境")
+        return Job(
+            paths,
+            row["id"],
+            row["session_id"],
+            json.loads(row["member_json"]),
+            row["native_id"],
+            row["identity"],
+            json.loads(row["materials_json"]),
+            row["body"],
+            row["quote"],
+            token,
+        )
+
+
+def recover(paths: Paths):
+    """Called once with the application lock held. Never replay a possibly delivered turn."""
+    with transaction(paths.database) as db:
+        db.execute("UPDATE turns SET ticket_hash=NULL,expires=NULL WHERE ticket_hash IS NOT NULL")
+        db.execute("UPDATE turns SET status='queued',updated_at=? WHERE status='preparing'", (now(),))
+        db.execute(
+            "UPDATE turns SET status='cancelled',updated_at=? WHERE status='stopping' AND sent_at IS NULL",
+            (now(),),
+        )
+        for row in db.execute(
+            "SELECT id FROM turns WHERE status IN ('sending','running','stopping')"
+        ).fetchall():
+            db.execute(
+                """
+                UPDATE turns SET status='unknown',updated_at=?,error='后台曾在投递后断开，尚未取得完整回执。'
+                WHERE id=?""",
+                (now(), row["id"]),
+            )
+            event(db, row["id"], "warning", "后台已恢复，未自动重发")

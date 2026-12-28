@@ -1,0 +1,169 @@
+"""Loopback-only HTTP interface. The browser owns no runtime process or credential."""
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Literal
+from urllib.parse import quote, unquote
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from filelock import FileLock
+from starlette.concurrency import run_in_threadpool
+
+from . import materials, service
+from .config import FRONTEND, PORT, Paths
+from .db import Problem, init, one, transaction
+from .models import Access, Chat, EditMember, Id, Member, Message, Revision, Runtime, Title
+from .worker import Worker, reconcile
+
+
+def error(message: str, code: int):
+    return JSONResponse({"message": message}, status_code=code)
+
+
+def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker: Worker | None = None):
+    runner = worker or Worker(paths)
+    db = paths.database
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        paths.prepare()
+        with FileLock(paths.root / "workbench.lock", timeout=0):
+            init(db)
+            runner.start()
+            try:
+                yield
+            finally:
+                await run_in_threadpool(runner.close)
+
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.middleware("http")
+    async def local(request: Request, call_next):
+        host = request.headers.get("host")
+        headers = request.headers
+        api = request.url.path.startswith("/api/")
+        if host not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            return error("仅允许本机工作台访问。", 403)
+        if api:
+            if (
+                headers.get("x-spur-client") != "v2"
+                or headers.get("origin", f"http://{host}") != f"http://{host}"
+                or headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none")
+            ):
+                return error("请从本机 V2 页面访问。", 403)
+            if request.method != "GET":
+                limit = materials.MAX_BYTES if request.url.path == "/api/materials" else 256 * 1024
+                size = headers.get("content-length", "")
+                if (
+                    not size.isdigit()
+                    or len(size) > 10
+                    or int(size) > limit
+                    or "transfer-encoding" in headers
+                ):
+                    return error("请求过大。每份材料最多 8 MiB，请检查内容。", 413)
+        response = await call_next(request)
+        response.headers.update(
+            {
+                "cache-control": "no-store",
+                "x-content-type-options": "nosniff",
+                "referrer-policy": "no-referrer",
+                "content-security-policy": "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; "
+                "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+            }
+        )
+        return response
+
+    @app.exception_handler(Problem)
+    async def problem(_req: Request, exc: Problem):
+        return error(str(exc), exc.status)
+
+    @app.exception_handler(RequestValidationError)
+    async def bad_input(_req: Request, _exc: RequestValidationError):
+        return error("请检查必填项、文字长度和可用的运行时设置。", 422)
+
+    @app.get("/api/state")
+    def overview():
+        return {**service.overview(db), "runtimes": runner.connections.snapshot()}
+
+    @app.post("/api/runtimes/{name}/check")
+    def recheck(name: Runtime):
+        runner.connections.refresh(name)
+        return {"checking": True}
+
+    @app.post("/api/members")
+    def create(form: Member):
+        return service.save_member(db, form)
+
+    @app.put("/api/members/{key}")
+    def update(key: Id, form: EditMember):
+        return service.save_member(db, form, key)
+
+    @app.post("/api/chats")
+    def create_chat(form: Chat):
+        return service.create_chat(db, form)
+
+    @app.get("/api/chats/{key}")
+    def conversation(key: Id):
+        return service.conversation(db, key)
+
+    @app.patch("/api/chats/{key}")
+    def rename(key: Id, form: Title):
+        return service.rename_chat(db, key, form.title)
+
+    @app.put("/api/chats/{key}/access")
+    def access(key: Id, form: Access):
+        return service.set_access(db, key, form)
+
+    @app.post("/api/chats/{key}/reset")
+    def reset(key: Id, form: Revision):
+        return service.reset_session(db, key, form.revision)
+
+    @app.post("/api/chats/{key}/messages", status_code=202)
+    def post(key: Id, form: Message):
+        reply = service.send(db, key, form)
+        runner.wake.set()
+        return reply
+
+    @app.post("/api/turns/{key}/{verb}")
+    def change(key: Id, verb: Literal["retry", "stop", "close", "check"]):
+        reply = reconcile(paths, key) if verb == "check" else service.action(db, key, verb)
+        runner.wake.set()
+        return reply
+
+    @app.post("/api/materials")
+    async def upload(request: Request):
+        name = unquote(request.headers.get("x-spur-filename", ""))
+        return await run_in_threadpool(materials.upload, db, name, await request.body())
+
+    @app.get("/api/materials/{key}")
+    def preview(key: Id):
+        with transaction(db, write=False) as conn:
+            record = materials.original(conn, key)
+            return {"text": record["extracted"], "sha256": record["sha256"]}
+
+    @app.get("/api/{kind}/{key}/file")
+    def file(kind: Literal["materials", "artifacts"], key: Id):
+        with transaction(db, write=False) as conn:
+            record = one(conn, f"SELECT data,name,sha256 FROM {kind} WHERE id=?", (key,))
+            if materials.digest(record["data"]) != record["sha256"]:
+                raise Problem("文件版本不符，已停止下载。")
+            safe = quote(Path(record["name"]).name, safe="")
+            return Response(
+                record["data"],
+                media_type="application/octet-stream",
+                headers={"Content-Disposition": f"attachment; filename*=UTF-8''{safe}"},
+            )
+
+    if (frontend / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=frontend / "assets"))
+
+    @app.get("/")
+    def index():
+        if not (frontend / "index.html").is_file():
+            return error("尚未构建界面，请重新运行 V2 启动脚本。", 503)
+        return FileResponse(frontend / "index.html")
+
+    return app

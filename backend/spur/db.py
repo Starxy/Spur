@@ -1,0 +1,75 @@
+"""Short, explicit SQLite transactions shared by the web service, workers and MCP."""
+
+import json
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from uuid import uuid4
+
+
+class Problem(Exception):
+    """An actionable message suitable for the local UI."""
+
+    def __init__(self, message: str, status: int = 409):
+        super().__init__(message)
+        self.status = status
+
+
+def now() -> str:
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+
+def new_id() -> str:
+    return uuid4().hex
+
+
+def encode(value) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def init(path: Path):
+    with transaction(path, write=False) as db:
+        db.commit()
+        db.execute("PRAGMA journal_mode = WAL")
+        if db.execute("PRAGMA user_version").fetchone()[0] not in (0, 1):
+            raise RuntimeError("此数据目录由另一个版本创建，已停止启动。")
+        db.executescript(Path(__file__).with_name("schema.sql").read_text("utf-8"))
+
+
+@contextmanager
+def transaction(path: Path, *, write: bool = True) -> Iterator[sqlite3.Connection]:
+    db = sqlite3.connect(path, timeout=10, isolation_level=None)
+    try:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys = ON")
+        db.execute("PRAGMA busy_timeout = 10000")
+        db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        yield db
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def one(db, sql, args=()):
+    value = db.execute(sql, args).fetchone()
+    if value is None:
+        raise Problem("找不到这条记录，请刷新工作台。", 404)
+    return dict(value)
+
+
+def rows(db, sql, args=()):
+    return [dict(row) for row in db.execute(sql, args)]
+
+
+def event(db, turn_id: str, kind: str, title: str, detail: str = "", material_id: str | None = None):
+    if len(detail) > 4000:
+        detail = detail[:4000] + "\n…仅展示前 4000 字"
+    db.execute(
+        "INSERT INTO events (turn_id,kind,title,detail,material_id,created_at) VALUES (?,?,?,?,?,?)",
+        (turn_id, kind, title[:180], detail, material_id, now()),
+    )

@@ -1,0 +1,177 @@
+"""Antigravity ACP. No browser filesystem capability or blanket permission replies."""
+
+import tempfile
+from pathlib import Path
+
+from .config import Paths
+from .jobs import TIMEOUT, Job
+from .materials import digest
+from .native import Cancellation, instructions, mcp, prompt, require
+from .wire import Connection
+from .workspace import directory
+
+AGENT = "spur-researcher"
+
+
+def command(profile: Path):
+    return [
+        "agy",
+        "acp",
+        "--process-per-session",
+        "--disable-telemetry",
+        "--include-default-customizations=false",
+        "--gemini-dir",
+        str(profile),
+    ]
+
+
+def initialize(rpc):
+    info = rpc.call(
+        "initialize",
+        {
+            "protocolVersion": 1,
+            "clientCapabilities": {},
+            "clientInfo": {"name": "spur", "version": "0.1.0"},
+        },
+    )
+    require(info["protocolVersion"] == 1, "此 Antigravity 版本不支持 ACP 1。")
+    return info
+
+
+def config(result):
+    options = {x["id"]: x for x in result.get("configOptions", [])}
+    require(options.get("mode", {}).get("currentValue") == "default", "Antigravity 实际权限模式不符。")
+    require("model" in options, "无法核对实际模型，请检查 Antigravity 版本。")
+    return options["model"]
+
+
+def inspect(paths: Paths):
+    # ACP only advertises the model options on a session. The probe has its own
+    # temporary profile, no sources, no MCP service and never receives a prompt.
+    with tempfile.TemporaryDirectory(dir=paths.root, prefix="check-agy-") as tmp:
+        folder = directory(Path(tmp), "workspace")
+        with Connection(command(Path(tmp) / "profile"), folder) as rpc:
+            info = initialize(rpc)
+            result = rpc.call("session/new", {"cwd": str(folder), "mcpServers": []})
+            model = config(result)
+            models = [
+                {"id": o["value"], "name": o["name"], "default": o["value"] == model["currentValue"]}
+                for o in model["options"]
+            ]
+            require(models, "Antigravity 未返回可用模型。")
+            return {
+                "version": info.get("agentInfo", {}).get("version", "ACP 1"),
+                "models": models,
+                "terminal": [],
+                "error": "",
+            }
+
+
+def permission(params, sid):
+    call = params.get("toolCall", {})
+    raw = call.get("rawInput")
+    allowed = (
+        bool(sid)
+        and params.get("sessionId") == sid
+        and call.get("name") == "call_mcp_tool"
+        and isinstance(raw, dict)
+        and raw == call.get("args")
+        and raw.get("ServerName") == "spur"
+        and raw.get("ToolName") == "read_material"
+    )
+    choice = "allow_once" if allowed else "reject_once"
+    option = next((o for o in params.get("options", []) if o.get("kind") == choice), None)
+    if not option:
+        return False, {"outcome": {"outcome": "cancelled"}}
+    return allowed, {"outcome": {"outcome": "selected", "optionId": option["optionId"]}}
+
+
+def run(job: Job, folder: Path, records: list):
+    require(job.member["terminal"] == "off", "Antigravity 当前仅支持受控材料工具。")
+    role_file = directory(folder, ".agents", "agents") / (AGENT + ".md")
+    role = (
+        f"---\nname: {AGENT}\ndescription: Spur research member\nmainAgent: true\n"
+        "subagent: false\nexcludeDefaultComponents: false\ntools: [read_file]\n"
+        f"commandExecutionPolicy: off\n---\n{instructions(job.member)}\n"
+    )
+    if role_file.exists():
+        require(role_file.read_text("utf-8") == role, "角色文件已变化，请重新开始会话。")
+    else:
+        with role_file.open("x", encoding="utf-8", newline="\n") as stream:
+            stream.write(role)
+    profile = directory(folder.parent, "agy-profile")
+    identity = digest(str(profile).encode())
+    require(not job.identity or job.identity == identity, "Antigravity 配置目录已变化。")
+    chunks = []
+    accepting = False
+
+    def receive(method, params):
+        if method == "session/request_permission":
+            allowed, result = permission(
+                params, job.native if accepting and not job.stopping() else None
+            )
+            if not allowed:
+                job.note("denied", "已拒绝额外权限")
+            return result
+        if not accepting or method != "session/update" or params.get("sessionId") != job.native:
+            return
+        update = params["update"]
+        if update["sessionUpdate"] == "agent_message_chunk":
+            chunks.append(update["content"].get("text", ""))
+            job.progress("".join(chunks))
+        if update["sessionUpdate"] == "tool_call":
+            job.note("tool", "成员正在使用工具", str(update.get("title") or "")[:240])
+
+    args = [*command(profile), "--agent", AGENT]
+    with Connection(args, folder, receive, timeout=TIMEOUT, on_tick=Cancellation(job)) as rpc:
+        caps = initialize(rpc)["agentCapabilities"]
+        server = mcp(job)
+        env = [{"name": k, "value": v} for k, v in server.pop("env").items()]
+        params = {"cwd": str(folder), "mcpServers": [{**server, "name": "spur", "env": env}]}
+        method = "session/new"
+        if job.native:
+            if "resume" in caps.get("sessionCapabilities", {}):
+                method = "session/resume"
+            else:
+                require(caps.get("loadSession"), "Antigravity 不支持接续此会话。")
+                method = "session/load"
+            params["sessionId"] = job.native
+        result = rpc.call(method, params)
+        sid = result.get("sessionId", job.native)
+        require(sid and (not job.native or job.native == sid), "Antigravity 恢复了不同的会话。")
+        model = config(result)
+        chosen = job.member["model"]
+        require(
+            any(o["value"] == chosen for o in model["options"]), "成员模型不在可选清单，请调整设置。"
+        )
+        if model["currentValue"] != chosen:
+            model = config(
+                rpc.call(
+                    "session/set_config_option",
+                    {
+                        "sessionId": sid,
+                        "configId": "model",
+                        "value": chosen,
+                    },
+                )
+            )
+        job.connected(sid, identity, model["currentValue"], method)
+        job.note("policy", "已核对 ACP 模型与默认权限模式", "只允许 Spur 的材料读取请求。")
+        request = {"sessionId": sid, "prompt": [{"type": "text", "text": prompt(job, records)}]}
+        job.sending()
+        job.accepted(str(rpc.number + 1))
+        accepting = True
+        final = rpc.call("session/prompt", request)
+        accepting = False
+    if final.get("stopReason") == "cancelled":
+        return {"status": "cancelled", "error": "Antigravity 已中断本轮工作。"}
+    answer = "".join(chunks).strip()
+    if answer.startswith("⚠ failed to construct executor"):
+        return {
+            "status": "failed",
+            "error": "Antigravity 无法加载本成员的工具，请检查软件版本。",
+            "answer": "",
+        }
+    if final.get("stopReason") == "end_turn" and answer:
+        return {"status": "done", "answer": answer}
+    return {"status": "failed", "error": "Antigravity 未交回完整答复，请展开工作记录核对。"}

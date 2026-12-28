@@ -1,0 +1,172 @@
+"""Immutable uploads and the only runtime-facing material reader."""
+
+import hashlib
+import io
+import json
+import re
+import time
+from pathlib import Path
+
+from .db import Problem, event, new_id, now, one, transaction
+
+MAX_BYTES = 8 * 1024 * 1024
+MAX_TEXT = 2 * 1024 * 1024
+TEXT_FORMATS = {
+    ".txt",
+    ".md",
+    ".csv",
+    ".tsv",
+    ".json",
+    ".jsonl",
+    ".yaml",
+    ".yml",
+    ".tex",
+    ".log",
+    ".py",
+    ".r",
+    ".jl",
+    ".sql",
+    ".js",
+    ".ts",
+    ".toml",
+    ".bib",
+}
+OUTPUT_FORMATS = TEXT_FORMATS | {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".xlsx"}
+CHUNK = 16000
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def safe_name(name: str):
+    # Check Windows filenames on every platform, including alternate streams and devices.
+    return bool(
+        0 < len(name) <= 110
+        and name == name.strip(" .")
+        and not re.search(r'[\\/:*?"<>|\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]', name)
+        and not re.fullmatch(
+            r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[0-9¹²³]|LPT[0-9¹²³])",
+            name.split(".")[0].strip(),
+            re.I,
+        )
+    )
+
+
+def pdf_text(data: bytes) -> str:
+    from pypdf import PdfReader
+
+    try:
+        reader = PdfReader(io.BytesIO(data))
+        if reader.is_encrypted:
+            raise Problem("请使用未加密的合成 PDF。", 422)
+        if len(reader.pages) > 150:
+            raise Problem("PDF 最多 150 页，请拆分后导入。", 413)
+        parts, count = [], 0
+        for i, page in enumerate(reader.pages, 1):
+            text = page.extract_text().strip()
+            count += len(text)
+            if count > MAX_TEXT:
+                raise Problem("PDF 文本过长，请拆分后导入。", 413)
+            if text:
+                parts.append(f"〔第 {i} 页〕\n{text}")
+    except Problem:
+        raise
+    except Exception as exc:
+        raise Problem("无法解析这份 PDF，请检查文件或改用 UTF-8 文本。", 422) from exc
+    if not parts:
+        raise Problem("没有提取到文字。扫描件请先转为可搜索的 PDF 或文本。", 422)
+    return "\n\n".join(parts)
+
+
+def upload(path: Path, name: str, data: bytes):
+    if not safe_name(name):
+        raise Problem("请使用有效文件名，不含路径，最多 110 个字符。", 422)
+    if len(data) > MAX_BYTES:
+        raise Problem("每份材料最多 8 MiB。", 413)
+    ext = Path(name).suffix.lower()
+    if ext == ".pdf":
+        text = pdf_text(data)
+    elif ext in TEXT_FORMATS:
+        try:
+            text = data.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise Problem("文本需使用 UTF-8 编码。", 422) from exc
+        if "\x00" in text or not text.strip():
+            raise Problem("请添加包含有效文字的文件。", 422)
+        if len(text) > MAX_TEXT:
+            raise Problem("文本最多 2097152 个字符，请拆分后导入。", 413)
+    else:
+        raise Problem("支持可提取文字的 PDF、UTF-8 文本、表格和代码文件。", 415)
+    checksum = digest(data)
+    with transaction(path) as db:
+        db.execute(
+            "INSERT INTO materials VALUES (?,?,?,?,?,?,?) ON CONFLICT(name,sha256) DO NOTHING",
+            (new_id(), name, checksum, len(data), data, text, now()),
+        )
+        return one(
+            db,
+            "SELECT id,name,size,sha256,created_at FROM materials WHERE name=? AND sha256=?",
+            (name, checksum),
+        )
+
+
+def original(db, key: str):
+    item = one(db, "SELECT * FROM materials WHERE id=?", (key,))
+    if digest(item["data"]) != item["sha256"]:
+        raise Problem("材料校验失败，已停止读取。请核对原件。")
+    return item
+
+
+def ticket_identity(db, ticket: str):
+    row = db.execute(
+        """
+        SELECT t.id,t.chat_id,t.status,a.materials_json FROM turns t
+        JOIN chats c ON c.id=t.chat_id AND c.session_id=t.session_id
+        JOIN members m ON c.member_id=m.id AND m.disabled=0
+        JOIN access_log a ON a.chat_id=c.id AND a.revision=t.revision AND a.session_id=t.session_id
+        WHERE t.ticket_hash=? AND t.expires>? AND t.status IN ('preparing','sending','running')
+        """,
+        (digest(ticket.encode()), int(time.time())),
+    ).fetchone()
+    if not row:
+        raise Problem("本轮访问已结束。", 403)
+    return row
+
+
+def read_material(path: Path, ticket: str, args: dict):
+    with transaction(path) as db:
+        actor = ticket_identity(db, ticket)
+        key = args.get("id")
+        offset = args.get("offset", 0)
+        if (
+            actor["status"] == "preparing"
+            or set(args) - {"id", "offset"}
+            or type(offset) is not int
+            or not 0 <= offset <= MAX_TEXT + 10000
+            or not isinstance(key, str)
+            or key not in json.loads(actor["materials_json"])
+            or not db.execute(
+                "SELECT 1 FROM grants WHERE chat_id=? AND material_id=?", (actor["chat_id"], key)
+            ).fetchone()
+        ):
+            event(db, actor["id"], "denied", "已拒绝读取", "材料未获本轮授权或参数无效。")
+            return {"error": "只能按当前授权的材料编号和字符偏移读取。"}
+        try:
+            item = original(db, key)
+        except Problem:
+            event(db, actor["id"], "denied", "材料校验失败", material_id=key)
+            return {"error": "原件已无法核对。"}
+        text = item["extracted"]
+        chunk = text[offset : offset + CHUNK]
+        end = offset + len(chunk)
+        detail = f"第 {offset + 1}–{end} 个字符，共 {len(text)} 个字符" if chunk else "已到文末"
+        event(db, actor["id"], "read", "读取 " + item["name"], detail, key)
+        return {
+            "id": key,
+            "name": item["name"],
+            "sha256": item["sha256"],
+            "text": chunk,
+            "offset": offset,
+            "nextOffset": end if end < len(text) else None,
+        }

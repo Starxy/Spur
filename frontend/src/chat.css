@@ -1,0 +1,182 @@
+/* Private conversations */
+
+.in-chat .top { display:none }
+.collapsed .in-chat .top { display:flex; position:absolute; left:12px; top:13px; min-height:42px; padding:0; border:0 }
+.in-chat .top>h1,.in-chat .top .top-connection { display:none }
+.collapsed .chat-head { padding-left:62px }
+.thread,.chat { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column }
+.chat-head { min-height:70px; display:flex; align-items:center; gap:12px; padding:9px 24px; border-bottom:1px solid var(--border) }
+.chat-head h1 { font-size:17px; max-width:calc(100% - 67px) }
+.chat-head .line { flex-wrap:nowrap }
+.privacy { font-size:12px; display:inline-flex; align-items:center; gap:4px; color:var(--quiet) }
+.chat-title { color:var(--quiet); font-size:12px; max-width:100%; margin:2px 0 0 -4px; padding:3px 5px }
+.chat-title svg { opacity:.76 }
+.head-new { font-size:13px; min-height:34px; padding:6px 11px }
+.thread-body { flex:1; display:flex; min-height:0 }
+.chat { position:relative }
+.transcript { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scroll-padding-block:14px }
+.transcript:focus-visible { outline-offset:-3px }
+.transcript-width,.compose-width { width:min(100%,814px); margin:auto; padding:0 clamp(22px,2.6vw,40px) }
+.transcript-width { padding-block:25px 18px; min-height:100%; display:flex; flex-direction:column; gap:30px }
+.chat-welcome { margin:auto; text-align:center; max-width:455px; padding:20px }
+.chat-welcome h2 { font-size:23px; margin:14px 0 6px; overflow-wrap:anywhere }
+.chat-welcome p { color:var(--quiet); overflow-wrap:anywhere }
+.chat-welcome .intro { max-width:375px; margin:16px auto 0; font-size:14px; line-height:1.8; color:var(--muted);
+  display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden }
+.chat-welcome .secondary { margin-top:22px; font-size:13px }
+.separator { font-size:12px; color:var(--quiet); display:flex; align-items:center; gap:14px; text-align:center }
+.separator::before,.separator::after { content:""; flex:1; height:1px; background:var(--border) }
+.restart-note { background:var(--wash); padding:15px 18px; border-radius:10px; color:var(--teal); display:flex; gap:10px; font-size:14px }
+.restart-note svg { margin-top:3px }
+.restart-note p { margin-top:4px; color:var(--muted); font-size:13px }
+.me { display:flex; flex-direction:column; align-items:flex-end; gap:5px; margin-bottom:20px }
+.me-text { max-width:84%; font-size:15px; line-height:1.8; background:#e5f4ee; color:#173d39; padding:12px 17px; border-radius:15px 15px 4px 15px }
+.me .quote { margin:0 0 8px; padding:4px 9px; background:#d5ebe3; max-width:100%; width:100% }
+.me time { padding-right:2px; font-size:11px }
+.answer { display:flex; gap:13px; align-items:flex-start }
+.answer-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin:4px 0 10px; line-height:1.6; overflow-wrap:anywhere }
+.answer-head>span,.answer-head time { color:var(--quiet); font-size:12px }
+.answer-head strong { font-size:15px }
+.pending { color:var(--muted); font-size:14px; display:flex; gap:9px; align-items:center; padding:4px 0; overflow-wrap:anywhere }
+.pending .busy { color:var(--teal) }
+.turn-controls,.answer-actions { display:flex; flex-wrap:wrap; gap:5px 8px; align-items:center; margin-top:8px }
+.turn-controls .status { margin-right:6px }
+.answer-actions { color:var(--quiet); font-size:12px }
+.answered .answer-actions { margin-top:13px }
+.markdown { font-size:15px; line-height:1.82; overflow-wrap:anywhere; color:#203a48 }
+.markdown h1,.markdown h2,.markdown h3,.markdown h4,.markdown h5,.markdown h6 { font-size:16px; margin:18px 0 8px; line-height:1.55 }
+.markdown h1,.markdown h2 { font-size:18px }
+.markdown p,.markdown ul,.markdown ol,.markdown blockquote,.markdown pre,.markdown .table-scroll { margin:10px 0 }
+.markdown ul,.markdown ol { padding-left:1.55em }
+.markdown li+li { margin-top:4px }
+.markdown li::marker { color:#476f75 }
+.markdown code { padding:2px 5px; background:#eff4f5; border-radius:4px; font:13px/1.6 var(--mono) }
+.markdown pre,.event pre { padding:13px; border-radius:7px; background:#f3f6f7; color:var(--ink); font:13px/1.7 var(--mono); overflow:auto; tab-size:4 }
+.markdown pre code { padding:0; background:transparent }
+.markdown blockquote { border-left:3px solid #aacbc5; padding:1px 14px; color:var(--muted) }
+.markdown .table-scroll { max-width:100%; overflow:auto }
+.markdown table { width:100%; border-collapse:collapse; font-size:14px; text-align:left }
+.markdown th,.markdown td { border:1px solid var(--border); min-width:72px; padding:7px 10px }
+.markdown th { background:var(--wash) }
+.markdown>:first-child { margin-top:0 }
+.markdown>:last-child { margin-bottom:0 }
+.returned { margin-top:14px; display:flex; flex-wrap:wrap; gap:7px }
+.returned .file-link { max-width:340px; padding:10px 13px; border:1px solid var(--border) }
+.events { max-width:100% }
+.events summary,.access-log summary { display:flex; gap:6px; align-items:center; list-style:none; min-height:31px; padding:3px 6px; margin-left:-6px; border-radius:6px; flex-wrap:wrap }
+.events summary::-webkit-details-marker,.access-log summary::-webkit-details-marker { display:none }
+.events summary:hover,.access-log summary:hover { color:var(--teal); background:var(--wash) }
+.events[open] { width:100% }
+.events[open] summary>svg:first-child { transform:rotate(90deg) }
+.events summary span { color:var(--teal); padding-left:6px; border-left:1px solid var(--border) }
+.events-body { padding:15px; border-left:2px solid #aecdc6; background:#f9fbfb; margin:6px 0 }
+.event-config { font-size:13px; line-height:1.7; overflow-wrap:anywhere }
+.event-files { margin:10px 0; padding-bottom:12px; border-bottom:1px solid var(--border) }
+.event-files .file-link { margin-top:5px; background:white }
+.event { display:flex; font-size:13px; gap:12px; margin:11px 0 }
+.event time { font-variant-numeric:tabular-nums; padding-top:2px; flex:none; max-width:69px }
+.event strong { color:var(--ink); font-weight:560 }
+.event.denied strong,.event.warning strong { color:var(--amber) }
+.event p { margin-top:2px; font-size:12px; white-space:pre-wrap }
+.event .link { min-height:0; padding:2px; text-align:left; overflow-wrap:anywhere }
+.event svg { vertical-align:middle; margin-right:5px }
+.event pre { margin:6px 0; max-height:210px; white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px }
+.turn-id { overflow-wrap:anywhere; border-top:1px solid var(--border); margin-top:12px; padding-top:10px }
+
+/* The grants control and recipient stay next to the send action. */
+.compose-zone { padding:12px 0 max(13px,env(safe-area-inset-bottom)); flex:none; position:relative; background:white }
+.compose-zone .note { margin-bottom:8px }
+.composer { border:1px solid #b9cbcf; border-radius:16px; background:white; box-shadow:0 3px 12px #16343d0b;
+  display:flex; flex-direction:column; gap:10px; padding:14px 14px 10px }
+.composer:focus-within { border-color:#298879; box-shadow:0 0 0 2px #dcefe9 }
+.composer textarea { resize:none; border:0; margin:0; padding:0 3px; line-height:1.7; min-height:42px; max-height:min(160px,25dvh); outline:0; font-size:15px }
+.to-bottom { position:absolute; right:18px; bottom:178px; background:white; border-radius:50%; border:1px solid var(--border); box-shadow:0 3px 9px #233e4320 }
+.quote { display:flex; align-items:center; gap:8px; padding:2px 5px 2px 11px; background:var(--wash); border-left:2px solid #7ea9a4; border-radius:5px; color:var(--muted); font-size:13px }
+.quote>span { flex:1 }
+.compose-bar,.caption { display:flex; align-items:center; flex-wrap:nowrap; gap:7px }
+.compose-bar .attach { font-size:13px; min-height:34px; padding:5px 9px; background:#ecf6f3; color:var(--teal); font-weight:560; flex:none }
+.compose-bar .model-line { display:flex; gap:6px; justify-content:flex-start; font-size:12px; color:var(--quiet); padding:5px 7px; min-height:34px }
+.send { border-radius:11px; width:36px; min-height:36px; padding:0; flex:none }
+.send:disabled { background:#e0ebe9; color:#536f6b }
+.caption { padding:9px 3px 0; color:var(--quiet); font-size:12px; justify-content:space-between }
+.caption span:last-child { flex:none }
+.context { width:286px; background:#fbfcfc; border-left:1px solid var(--border); overflow:auto; flex:none }
+.details { padding:24px 20px; font-size:13px }
+.drawer .details { min-height:0; overflow:auto }
+.details section { border-top:1px solid var(--border); padding-block:18px }
+.details h3 { display:flex; align-items:center; gap:7px; font-size:14px }
+.details h3 span { color:var(--quiet); font-size:13px; font-weight:400 }
+.details .line { margin:-4px 0 7px }
+.details .line .link { margin-right:-6px }
+.person-link { display:flex; text-align:left; padding:7px; margin:-7px 0 0 -7px; width:calc(100% + 14px); gap:11px }
+.person-link strong { font-size:16px }
+.person-link>svg { color:var(--quiet) }
+.details .facts { font-size:13px; grid-template-columns:4.5em minmax(0,1fr); gap:7px; margin:12px 0 18px }
+.details .file-link { width:calc(100% + 12px); margin:4px 0 0 -6px; padding:7px 6px }
+.details .file-link strong { display:block; overflow-wrap:anywhere }
+.details h3+.hint { margin-top:12px }
+.access-log { margin-top:11px; color:var(--muted); font-size:12px }
+.access-log[open] summary>svg:last-child { transform:rotate(180deg) }
+.access-log>div { padding:8px 0 8px 13px; border-left:1px solid var(--border) }
+.access-log .link { max-width:100%; margin-top:4px; padding:0; justify-content:flex-start; min-height:25px; font-size:12px; overflow-wrap:anywhere; text-align:left }
+.options button { display:flex; justify-content:flex-start; min-height:38px; width:100%; gap:9px; color:var(--muted); padding:6px }
+@media (max-width:1260px) {
+  .caption span:last-child { display:none }
+}
+@media (max-width:900px) {
+  .in-chat .top,.collapsed .in-chat .top { display:flex; position:absolute; left:9px; top:12px; min-height:40px; padding:0; border:0 }
+  .chat-head,.collapsed .chat-head { padding:7px 15px 7px 59px; min-height:65px; gap:10px }
+  .answer-actions .quiet,.events summary { min-height:37px }
+}
+@media (max-width:620px) {
+  .chat-head,.collapsed .chat-head { padding:6px 9px 6px 51px; min-height:62px; gap:8px }
+  .in-chat .top,.collapsed .in-chat .top { left:5px; top:11px }
+  .chat-head h1 { font-size:16px }
+  .head-new { display:none }
+  .transcript-width { padding:20px 16px; gap:24px }
+  .chat-welcome { padding:15px 7px }
+  .chat-welcome h2 { font-size:20px }
+  .chat-welcome .intro { font-size:13px }
+  .me { margin-bottom:15px }
+  .me-text { max-width:90%; font-size:14px; padding:10px 13px }
+  .answer { display:grid; grid-template-columns:minmax(0,1fr); gap:0; position:relative }
+  .answer>.rs-avatar { width:29px !important; height:29px !important; position:absolute }
+  .answer-head { margin:3px 0 12px 38px; gap:7px; min-height:25px }
+  .answer-head strong { font-size:14px }
+  .answer-head span { max-width:46%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  .answer-head time { margin-left:auto; font-size:11px }
+  .markdown { font-size:14px; line-height:1.78 }
+  .markdown h1,.markdown h2 { font-size:17px }
+  .answer-actions { gap:1px }
+  .events summary { gap:4px }
+  .events-body { padding:11px }
+  .event { gap:7px }
+  .turn-controls { gap:5px 8px }
+  .compose-zone { padding-top:6px }
+  .compose-width { padding:0 12px }
+  .composer { border-radius:14px; padding:11px 10px 8px; gap:6px }
+  .composer textarea { min-height:35px; font-size:16px; max-height:19dvh; padding:0 4px }
+  .send { width:39px; min-height:39px }
+  .caption { font-size:11px; padding:7px 0 0 1px; line-height:1.55 }
+  .compose-bar { gap:4px }
+  .compose-bar .attach { padding:6px; font-size:12px; min-height:37px }
+  .compose-bar .model-line { padding:5px; white-space:nowrap }
+  .to-bottom { bottom:161px }
+}
+@media (max-width:400px) {
+  .compose-bar .model-line span,.events:not([open]) summary span { display:none }
+  .answer-actions .quiet { padding-inline:5px }
+  .compose-bar:has(.quiet) .model-line { display:none }
+}
+@media (max-height:510px) {
+  .caption { display:none }
+  .compose-zone { padding-bottom:6px }
+  .composer { padding:7px; gap:1px }
+  .composer textarea { min-height:30px; max-height:58px }
+}
+
+.result-file { display:flex; align-items:center; width:min(100%,376px); gap:6px }
+.result-file .file-link { flex:1 }
+.result-file>.link { flex:none }
+.output-image { display:block; max-width:100%; height:auto; margin:auto }
+.details .file-origin { font-size:12px; font-weight:400; margin:-4px 0 3px 36px }
