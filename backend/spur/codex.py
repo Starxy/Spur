@@ -7,6 +7,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from . import python_env, resources
 from .config import Paths
 from .db import Problem, encode
 from .jobs import TIMEOUT, Job
@@ -54,7 +55,7 @@ def profile_env(paths: Paths, *, create=False):
     return {**environment(), "CODEX_HOME": str(home)}
 
 
-def command(paths: Paths, cwd: Path, terminal: str):
+def command(paths: Paths, cwd: Path, terminal: str, python: Path | None = None):
     env = profile_env(paths)
     flags = dict.fromkeys(
         (
@@ -90,6 +91,8 @@ def command(paths: Paths, cwd: Path, terminal: str):
     }
     # A legacy sandbox_mode or thread.sandbox overrides this named policy. Never mix them.
     filesystem = {":root": "deny", ":minimal": "read", ":workspace_roots": "read"}
+    if python:
+        filesystem[python.parent.as_posix()] = "read"
     if terminal == "write":
         filesystem[directory(cwd, "outputs").as_posix()] = "write"
     policy = ", ".join(
@@ -214,6 +217,21 @@ def inspect(paths: Paths):
                     data["terminal_error"] = str(exc) if isinstance(exc, Problem) else "终端自检未完成。"
                     break
                 data["terminal"].append(mode)
+        data["python"] = False
+        if "write" in data["terminal"]:
+            try:
+                exe = python_env.prepare(paths)
+                folder = directory(Path(base), "python")
+                args, env, _ = command(paths, folder, "write", exe)
+                with Connection(args, folder, env=env, timeout=70) as rpc:
+                    initialize(rpc, paths)
+                    check_windows(rpc, folder, True)
+                    python_env.probe(rpc, folder, exe)
+                data["python"] = True
+            except (Problem, OSError, TimeoutError) as exc:
+                data["python_error"] = (
+                    str(exc) if isinstance(exc, Problem) else "Python 实验环境自检失败。"
+                )
     return data
 
 
@@ -224,8 +242,22 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags):
         any(m["id"] == job.member["model"] for m in models(rpc)), "配置的模型不可用，请更换成员模型。"
     )
     visible = rpc.call("skills/list", {"cwds": [str(folder)], "forceReload": True})["data"][0]["skills"]
-    disabled = [{"path": skill["path"], "enabled": False} for skill in visible]
-    servers = {"spur": {**mcp(job), "required": True, "enabled_tools": job.tools}}
+    enabled = resources.skill_files(folder, job.member)
+    discovered = {Path(skill["path"]) for skill in visible if skill["enabled"]}
+    require(set(enabled) <= discovered, "Codex 未发现全部获准技能，已停止投递。")
+    disabled = [
+        {"path": skill["path"], "enabled": False}
+        for skill in visible
+        if Path(skill["path"]) not in enabled
+    ]
+    # Only these explicitly granted tools can change private experiment files.
+    # Never expand the terminal policy or approve a server-wide category.
+    grants = {
+        key: {"approval_mode": "approve"}
+        for key in ("write_output", "run_python", "replay_python")
+        if key in job.tools
+    }
+    servers = {"spur": {**mcp(job), "required": True, "enabled_tools": job.tools, "tools": grants}}
     params = {
         "cwd": str(folder),
         "approvalPolicy": "never",
@@ -298,9 +330,18 @@ def run(job: Job, folder: Path, records: list):
                 "\n".join(c["path"] + "\n" + (c.get("diff") or "") for c in item.get("changes", [])),
             )
         if kind == "mcpToolCall" and done and item.get("status") == "failed":
-            job.note("warning", "Spur 工具没有完成调用")
+            job.note(
+                "warning",
+                "Spur 工具没有完成调用",
+                item.get("tool", "") if item.get("tool") in job.tools else "",
+            )
 
-    args, env, flags = command(job.paths, folder, job.member["terminal"])
+    args, env, flags = command(
+        job.paths,
+        folder,
+        job.member["terminal"],
+        Path(job.python) if job.python and job.member["terminal"] == "write" else None,
+    )
     with Connection(args, folder, receive, env=env, timeout=TIMEOUT, on_tick=cancel) as rpc:
         sid = open_thread(job, rpc, folder, flags)
         request = {"threadId": sid, "input": [{"type": "text", "text": prompt(job, records)}]}

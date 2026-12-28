@@ -6,7 +6,7 @@ import threading
 import time
 from contextlib import suppress
 
-from . import antigravity, codex
+from . import antigravity, codex, python_env, resources
 from .config import Paths
 from .db import Problem, event, now, one, rows, transaction
 from .jobs import Job, claim, recover
@@ -56,15 +56,18 @@ class Connections:
         with self.lock:
             return self.checks.copy()
 
-    def validate(self, job: Job):
-        name = job.member["runtime"]
+    def wait_for_check(self, name: str, job: Job):
         deadline = time.monotonic() + 90
         while not self.ready[name].wait(0.25):
             if job.stopping():
                 raise InterruptedError
             if time.monotonic() >= deadline:
                 raise Problem("连接自检未完成，请在连接设置中重新检查。")
-        check = self.snapshot()[name]
+        return self.snapshot()[name]
+
+    def validate(self, job: Job):
+        name = job.member["runtime"]
+        check = self.wait_for_check(name, job)
         if check.get("error"):
             raise Problem(check["error"])
         if not any(m["id"] == job.member["model"] for m in check["models"]):
@@ -73,13 +76,27 @@ class Connections:
         if mode != "off" and mode not in check["terminal"]:
             raise Problem(check.get("terminal_error") or "终端权限未通过自检，请检查连接。")
 
+        if job.member.get("environment") == "python" or "replay_python" in job.tools:
+            experiment = check if name == "codex" else self.wait_for_check("codex", job)
+            if not experiment.get("python"):
+                raise Problem(
+                    experiment.get("python_error") or "实验需要已通过自检的 Spur 专用 Codex 沙箱。"
+                )
+
     def execute(self, job: Job):
         self.validate(job)
         if job.stopping():
             raise InterruptedError
         folder, records = prepare_files(
-            self.paths, job.session, job.materials, job.member["terminal"] != "off"
+            self.paths,
+            job.session,
+            job.materials,
+            job.member["terminal"] != "off" or job.member["environment"] == "python",
         )
+        resources.prepare_skills(job, folder)
+        if job.member["environment"] == "python":
+            job.python = str(python_env.prepare(job.paths))
+        job.note("policy", "本轮开放的 MCP 工具", "、".join(job.tools))
         return RUNTIMES[job.member["runtime"]].run(job, folder, records)
 
 
@@ -118,7 +135,7 @@ def reconcile(paths: Paths, key: str):
         if not updated:
             raise Problem("该轮已处理或会话已变更。")
         event(db, key, "recovery", "已核对原轮次回执", "仅从 Codex 读取记录，未重复投递。")
-    if person["terminal"] == "write":
+    if resources.can_write(person):
         with suppress(OSError, Problem):
             collect(paths, previous["session_id"], key)
     return {"id": key, "status": result["status"]}

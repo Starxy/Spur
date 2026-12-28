@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from filelock import FileLock
 from starlette.concurrency import run_in_threadpool
 
-from . import materials, rooms, service
+from . import external, materials, resources, rooms, service
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, init, one, transaction
 from .models import (
@@ -21,12 +21,15 @@ from .models import (
     EditMember,
     EditRoom,
     Id,
+    MCPServer,
+    MCPTool,
     Member,
     Message,
     Post,
     Revision,
     Room,
     Runtime,
+    Skill,
     Stage,
     Title,
 )
@@ -106,6 +109,23 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
     def recheck(name: Runtime):
         runner.connections.refresh(name)
         return {"checking": True}
+
+    @app.post("/api/skills")
+    def create_skill(form: Skill):
+        return resources.create_skill(db, form)
+
+    @app.get("/api/skills/{key}")
+    def read_skill(key: Id):
+        with transaction(db, write=False) as conn:
+            return resources.skill_record(conn, key)
+
+    @app.post("/api/mcp/inspect")
+    def inspect_mcp(form: MCPServer):
+        return {"tools": external.inspect(form.port)}
+
+    @app.post("/api/mcp")
+    def register_mcp(form: MCPTool):
+        return external.register(db, form)
 
     @app.post("/api/members")
     def create(form: Member):

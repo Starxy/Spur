@@ -1,22 +1,29 @@
 import { defineConfig } from "@playwright/test"
 
-const port = "18967"
-const baseURL = "http://127.0.0.1:" + port
+// Each suite owns a separate service and temporary database. A newly added
+// fixture must never populate the workbench used for the first-run checks.
+const suites = [
+  { name: "workbench", port: "18967", testMatch: /workbench\.spec\.ts$/ },
+  { name: "workflows", port: "18968", testIgnore: /(?:workbench|resources)\.spec\.ts$/ },
+  { name: "resources", port: "18969", testMatch: /resources\.spec\.ts$/ },
+]
+const address = (port: string) => "http://127.0.0.1:" + port
 
 export default defineConfig({
   testDir: "./e2e",
   outputDir: "test-results",
   workers: 1,
   timeout: 45000,
-  use: { baseURL, browserName: "chromium", viewport: { width: 1440, height: 900 }, locale: "zh-CN" },
-  webServer: {
+  use: { browserName: "chromium", viewport: { width: 1440, height: 900 }, locale: "zh-CN" },
+  projects: suites.map(({ port, ...suite }) => ({ ...suite, use: { baseURL: address(port) } })),
+  webServer: suites.map(({ port }) => ({
     cwd: "../backend",
     command:
       process.platform === "win32"
         ? ".venv\\Scripts\\python.exe -X utf8 -m tests.simulator"
-        : ".venv/bin/python -m tests.simulator",
+        : ".venv/bin/python -X utf8 -m tests.simulator",
     env: { SPUR_TEST_PORT: port },
-    url: baseURL,
+    url: address(port),
     reuseExistingServer: false,
-  },
+  })),
 })

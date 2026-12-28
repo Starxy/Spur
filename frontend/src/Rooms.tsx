@@ -1,10 +1,24 @@
 import { useState } from "react"
 import { Check, Eye, FileStack, FolderPlus, MessagesSquare, ShieldCheck, UserPlus } from "lucide-react"
+import { ProjectAccess, scopeText } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import { FileIcon, Import } from "./Files"
 import { SearchBox } from "./Members"
 import { RoomList } from "./RoomList"
-import { api, goRoom, names, size, useAction, type Kind, type Member, type Participant, type Room } from "./api"
+import {
+  api,
+  emptyPlan,
+  plan,
+  type WorkPlan,
+  goRoom,
+  names,
+  size,
+  useAction,
+  type Kind,
+  type Member,
+  type Participant,
+  type Room,
+} from "./api"
 import { Busy, Confirm, Dialog, ErrorNote, Icon, type Desk } from "./shared"
 
 export function RoomsPage({ desk }: { desk: Desk }) {
@@ -102,13 +116,13 @@ export function RoomsPage({ desk }: { desk: Desk }) {
   )
 }
 
-type Choice = Pick<Participant, "member_id" | "revision" | "duty" | "can_ask" | "materials">
+type Choice = WorkPlan & Pick<Participant, "member_id" | "revision" | "duty" | "can_ask" | "materials">
 function choose(person: Member): Choice {
-  return { member_id: person.id, revision: person.revision, duty: "", can_ask: false, materials: [] }
+  return { member_id: person.id, revision: person.revision, duty: "", can_ask: false, materials: [], ...emptyPlan }
 }
 function original(p: Participant): Choice {
   const { member_id, revision, duty, can_ask, materials } = p
-  return { member_id, revision, duty, can_ask, materials }
+  return { member_id, revision, duty, can_ask, materials, ...plan(p) }
 }
 
 function MaterialPicker({
@@ -205,6 +219,7 @@ export function RoomEditor({
   const [lead, appoint] = useState(initial?.lead_id || "")
   const [choices, set] = useState<Choice[]>(() => initial?.members.filter((p) => !p.disabled).map(original) || [])
   const [picking, pick] = useState<Member>()
+  const [working, permissions] = useState<Member>()
   const [confirm, ask] = useState(false)
   const action = useAction()
   const people = desk.data.members.filter((m) => !m.disabled)
@@ -216,7 +231,12 @@ export function RoomEditor({
     title: title.trim(),
     goal: goal.trim(),
     lead_id: lead || null,
-    members: choices.map((p) => ({ ...p, can_ask: !!lead && p.can_ask, duty: p.duty.trim() })),
+    members: choices.map((p) => ({
+      ...p,
+      can_ask: !!lead && p.can_ask,
+      duty: p.duty.trim(),
+      tools: p.tools.filter((t) => t !== (p.member_id === lead ? "replay_python" : "request_review")),
+    })),
   }
   const invalid = !data.title || (project ? !data.goal : choices.length < 2) || choices.length > 16 || stale
   const scopeChanged =
@@ -406,6 +426,26 @@ export function RoomEditor({
                             可咨询同伴
                           </label>
                         )}
+                        {project && (
+                          <div className="member-work line">
+                            <button
+                              type="button"
+                              className="link small"
+                              aria-label={m.name + "的委托权限"}
+                              onClick={() => permissions(m)}
+                            >
+                              <ShieldCheck size={14} />
+                              委托权限
+                            </button>
+                            <span className="hint grow">
+                              {scopeText(data.members.find((p) => p.member_id === m.id)!)}
+                              {selected.skills.length ? " · " + selected.skills.length + " 项技能" : ""}
+                              {selected.tools.length
+                                ? " · " + data.members.find((p) => p.member_id === m.id)!.tools.length + " 项工具"
+                                : ""}
+                            </span>
+                          </div>
+                        )}
                         {!!selected.materials.length && (
                           <div className="hint">
                             {desk.data.materials
@@ -424,7 +464,7 @@ export function RoomEditor({
           <div className="recipient">
             <ShieldCheck size={16} />
             <div>
-              每人使用独立会话，终端关闭。
+              {project ? "群聊关闭终端。每份委托按成员权限分配独立工作区。" : "每人使用独立会话，终端关闭。"}
               <p>名称、目标和分工对成员可见。材料按人授权，回答中引用的内容可能随消息传给同伴。只用合成材料。</p>
             </div>
           </div>
@@ -441,6 +481,19 @@ export function RoomEditor({
           </button>
         </div>
       </form>
+      {working && (
+        <ProjectAccess
+          desk={desk}
+          person={working}
+          lead={lead === working.id}
+          initial={data.members.find((p) => p.member_id === working.id)!}
+          close={() => permissions(undefined)}
+          save={(work) => {
+            update(working.id, work)
+            permissions(undefined)
+          }}
+        />
+      )}
       {picking && (
         <MaterialPicker
           desk={desk}

@@ -196,4 +196,91 @@ CREATE TABLE IF NOT EXISTS room_deliveries (
     UNIQUE (post_id,member_id)
 ) STRICT;
 
-PRAGMA user_version = 2;
+-- Existing members and projects start with no additional capabilities. Settings on
+-- a project can only narrow the corresponding member's approved capabilities.
+CREATE TABLE IF NOT EXISTS member_work (
+    member_id TEXT PRIMARY KEY REFERENCES members,
+    settings_json TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS room_work (
+    room_id TEXT NOT NULL,
+    member_id TEXT NOT NULL,
+    settings_json TEXT NOT NULL,
+    PRIMARY KEY (room_id,member_id),
+    FOREIGN KEY (room_id,member_id) REFERENCES room_members ON DELETE CASCADE
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS skills (
+    id TEXT PRIMARY KEY,
+    family TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    body TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (family,version)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS mcp_tools (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    port INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL,
+    schema_json TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (port,name,sha256)
+) STRICT;
+
+-- A formal handoff freezes the submitted bytes before the return is enqueued.
+-- A review assignment links to the same immutable bytes, never a writable folder.
+CREATE TABLE IF NOT EXISTS post_files (
+    post_id TEXT NOT NULL REFERENCES room_posts(id),
+    artifact_id TEXT NOT NULL REFERENCES artifacts,
+    PRIMARY KEY (post_id,artifact_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS artifact_reads (
+    id INTEGER PRIMARY KEY,
+    turn_id TEXT NOT NULL REFERENCES turns(id),
+    post_id TEXT NOT NULL,
+    artifact_id TEXT NOT NULL,
+    start INTEGER NOT NULL,
+    end INTEGER NOT NULL,
+    length INTEGER NOT NULL,
+    FOREIGN KEY (post_id,artifact_id) REFERENCES post_files
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS reads_by_assignment ON artifact_reads(post_id,artifact_id,start);
+
+CREATE TABLE IF NOT EXISTS review_results (
+    post_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    verdict TEXT NOT NULL CHECK (verdict IN ('verified','changes','uncertain')),
+    fully_read INTEGER NOT NULL CHECK (fully_read IN (0,1))
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS experiments (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions,
+    turn_id TEXT NOT NULL REFERENCES turns(id),
+    request_id TEXT NOT NULL,
+    script TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    result_json TEXT,
+    UNIQUE (session_id,request_id)
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS experiments_by_turn ON experiments(turn_id);
+
+CREATE TABLE IF NOT EXISTS experiment_replays (
+    experiment_id TEXT PRIMARY KEY REFERENCES experiments(id),
+    task_id TEXT NOT NULL,
+    artifact_id TEXT NOT NULL,
+    FOREIGN KEY (task_id,artifact_id) REFERENCES post_files
+) STRICT;
+
+PRAGMA user_version = 3;

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .config import Paths
 from .db import Problem, event, new_id, transaction
-from .materials import MAX_BYTES, OUTPUT_FORMATS, digest, original, safe_name
+from .materials import MAX_BYTES, OUTPUT_FORMATS, TEXT_FORMATS, digest, original, safe_name
 
 
 def directory(root: Path, *parts: str) -> Path:
@@ -32,31 +32,93 @@ def workspace(paths: Paths, session_id: str):
 
 def prepare_files(paths: Paths, session_id: str, keys: list[str], with_files: bool):
     folder = workspace(paths, session_id)
+    with transaction(paths.database, write=False) as db:
+        return folder, stage_inputs(db, folder, keys, with_files)
+
+
+def stage_inputs(db, folder: Path, keys: list[str], with_files: bool):
     directory(folder, "outputs")
     inputs = directory(folder, "inputs")
     records = []
-    with transaction(paths.database, write=False) as db:
-        for key in keys:
-            item = original(db, key)
-            entry = {"id": key, "name": item["name"], "sha256": item["sha256"]}
-            if with_files:
-                # The opaque prefix also neutralizes reserved configuration filenames.
-                if not safe_name(item["name"]):
-                    raise Problem("材料名称异常，已停止投递。")
-                dest = inputs / f"{key}_{item['name']}"
-                if dest.exists():
-                    if (
-                        not regular(dest)
-                        or dest.stat().st_size != item["size"]
-                        or digest(dest.read_bytes()) != item["sha256"]
-                    ):
-                        raise Problem("工作区材料已变更，请重新开始会话。")
-                else:
-                    with dest.open("xb") as fh:
-                        fh.write(item["data"])
-                entry["path"] = dest.relative_to(folder).as_posix()
-            records.append(entry)
-    return folder, records
+    for key in keys:
+        item = original(db, key)
+        entry = {"id": key, "name": item["name"], "sha256": item["sha256"]}
+        if with_files:
+            # The opaque prefix also neutralizes reserved configuration filenames.
+            if not safe_name(item["name"]):
+                raise Problem("材料名称异常，已停止投递。")
+            dest = inputs / f"{key}_{item['name']}"
+            if dest.exists():
+                if (
+                    not regular(dest)
+                    or dest.stat().st_size != item["size"]
+                    or digest(dest.read_bytes()) != item["sha256"]
+                ):
+                    raise Problem("工作区材料已变更，请重新开始会话。")
+            else:
+                with dest.open("xb") as fh:
+                    fh.write(item["data"])
+            entry["path"] = dest.relative_to(folder).as_posix()
+        records.append(entry)
+    return records
+
+
+def output_file(folder: Path, name: str):
+    # Validate the original spelling before passing anything to Windows path handling.
+    if not isinstance(name, str) or len(name) > 400:
+        raise Problem("请使用 outputs 内的相对文件名。")
+    parts = name.split("/")
+    if not 1 <= len(parts) <= 5 or not all(safe_name(p) for p in parts):
+        raise Problem("文件名无效，请勿传入绝对路径或目录跳转。")
+    dest = directory(folder, "outputs").joinpath(*parts)
+    if dest.suffix.lower() not in OUTPUT_FORMATS or dest.absolute() != dest.resolve():
+        raise Problem("不支持该输出文件格式或路径。")
+    return dest
+
+
+def file_bytes(folder: Path, name: str):
+    path = output_file(folder, name)
+    if not regular(path) or path.stat().st_size > MAX_BYTES:
+        raise Problem("找不到独立文件或超出 8 MiB。请检查 outputs 中的文件名和大小。")
+    with path.open("rb") as stream:
+        data = stream.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES or not regular(path):
+        raise Problem("文件发生变化或过大，未收录。")
+    return data
+
+
+def write_text(folder: Path, name: str, data: bytes):
+    # The MCP writer never follows a destination link or overwrites a shared inode.
+    from tempfile import NamedTemporaryFile
+
+    path = output_file(folder, name)
+    if not safe_name(name) or path.suffix.lower() not in TEXT_FORMATS:
+        raise Problem("只允许 outputs 下的单个文本文件名，如 experiment.py。")
+    if path.exists() and not regular(path):
+        raise Problem("目标文件异常，不能替换。")
+    with NamedTemporaryFile(dir=path.parent, delete=False) as fp:
+        temp = Path(fp.name)
+        fp.write(data)
+    try:
+        os.replace(temp, path)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def snapshot(db, turn_id, name, checksum, data):
+    saved = db.execute(
+        "SELECT id,sha256 FROM artifacts WHERE turn_id=? AND name=?", (turn_id, name)
+    ).fetchone()
+    if saved:
+        if saved["sha256"] != checksum:
+            raise Problem("本轮已经交回过这个文件名的其他版本，请另存新文件。")
+        return saved["id"]
+    key = new_id()
+    db.execute(
+        "INSERT INTO artifacts VALUES (?,?,?,?,?,?)", (key, turn_id, name, checksum, len(data), data)
+    )
+    event(db, turn_id, "file", "已保存 " + name, f"{len(data)} 字节 · SHA-256 {checksum}")
+    return key
 
 
 def outputs(folder: Path):
@@ -92,8 +154,9 @@ def outputs(folder: Path):
                 ):
                     skipped += 1
                     continue
-                data = path.read_bytes()
-                if len(data) > min(MAX_BYTES, budget):
+                with path.open("rb") as stream:
+                    data = stream.read(min(MAX_BYTES, budget) + 1)
+                if len(data) > min(MAX_BYTES, budget) or not regular(path):
                     skipped += 1
                     continue
                 budget -= len(data)
@@ -113,10 +176,9 @@ def collect(paths: Paths, session_id: str, turn_id: str):
             ).fetchone()
             if last and last[0] == checksum:
                 continue
-            db.execute(
-                "INSERT INTO artifacts VALUES (?,?,?,?,?,?)",
-                (new_id(), turn_id, name, checksum, len(data), data),
-            )
-            event(db, turn_id, "file", "已保存 " + name, f"{len(data)} 字节 · SHA-256 {checksum}")
+            try:
+                snapshot(db, turn_id, name, checksum, data)
+            except Problem:
+                event(db, turn_id, "warning", "交回后文件又有变化，保留交回时的版本", name)
         if skipped:
             event(db, turn_id, "warning", "部分输出未收录", "仅收录常用格式、大小合规的独立文件。")

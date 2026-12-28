@@ -8,9 +8,10 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import rooms
+from . import handoffs, rooms
 from .db import Problem, encode, event, new_id, one, transaction
 from .materials import ticket_identity
+from .workspace import directory
 
 FIELDS = {
     "member_id": "从 list_members 取得的接收人 id。",
@@ -24,6 +25,10 @@ TOOLS = {
     "list_members": ("查询课题可联系的同伴、职责和可用状态。", ()),
     "list_tasks": ("查询本次委托与自己直接相关的待处理工作和剩余额度。", ()),
     "assign_task": ("负责人委派工作。登记后等待同伴异步提交。", ("member_id", "body", "request_id")),
+    "request_review": (
+        "负责人将收到的文件交给另一位有 read_artifact 权限的成员复核。只分享选中的版本。",
+        ("member_id", "body", "request_id", "artifact_ids"),
+    ),
     "send_message": (
         "咨询同伴一个需要回复的问题，不能借此要求派工。",
         ("member_id", "body", "request_id"),
@@ -40,6 +45,7 @@ TITLES = {
     "list_members": "查询课题名册",
     "list_tasks": "核对待处理工作",
     "assign_task": "发出委派",
+    "request_review": "请同伴复核文件",
     "send_message": "咨询同伴",
     "reply_message": "答复问题",
     "submit_result": "交回结果",
@@ -50,7 +56,7 @@ TITLES = {
 
 def describe(tool):
     description, keys = TOOLS[tool]
-    return {
+    schema = {
         "name": tool,
         "description": description,
         "annotations": {"readOnlyHint": not keys, "destructiveHint": False, "openWorldHint": False},
@@ -66,9 +72,26 @@ def describe(tool):
                     "description": FIELDS[key],
                 }
                 for key in keys
+                if key != "artifact_ids"
             },
         },
     }
+    props = schema["inputSchema"]["properties"]
+    files = {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string"}}
+    if tool == "request_review":
+        props["artifact_ids"] = {**files, "description": "交回件 files 中选定的完整 id 列表。"}
+    if tool in ("submit_result", "submit_report"):
+        props["files"] = {
+            **files,
+            "description": '可选。本人交回的输出文件名列表，相对于 outputs，例如 ["run.py","result.csv"]。只写实际存在的文件。',
+        }
+    if tool == "submit_result":
+        props["verdict"] = {
+            "type": "string",
+            "enum": list(handoffs.VERDICTS),
+            "description": "仅文件复核必填。完整读取后选 verified（通过）或 changes（需修改），有未核实处选 uncertain。",
+        }
+    return schema
 
 
 @dataclass
@@ -152,6 +175,7 @@ def context(db, turn_id):
         "from": sender["name"] if sender else "研究者",
         "id": post["id"],
     }
+    data.update(handoffs.attach_context(db, post))
     if post["quote_turn"]:
         cited = one(
             db,
@@ -199,6 +223,21 @@ def contacts(db, who):
                 "model": p["model"],
                 "can_ask": p["can_ask"],
                 "busy": bool(busy),
+                "environment": p["environment"],
+                "terminal": p["terminal"],
+                "tools": [
+                    name
+                    for name in p["tools"]
+                    if name != "request_review" or who.group["lead_id"] == mid
+                ],
+                "local_tools": [
+                    one(db, "SELECT label,name FROM mcp_tools WHERE id=?", (key,))
+                    for key in p["tools"]
+                    if key.startswith("ext_")
+                ],
+                "skills": [
+                    one(db, "SELECT name,version FROM skills WHERE id=?", (key,)) for key in p["skills"]
+                ],
                 "lead": who.group["lead_id"] == mid,
             }
         )
@@ -206,13 +245,24 @@ def contacts(db, who):
 
 
 def validate(who, tool, args):
-    if not who or tool not in who.tools:
+    if not who or not (
+        tool in who.tools
+        or (
+            tool == "request_review"
+            and "assign_task" in who.tools
+            and "request_review" in who.people[who.member_id]["tools"]
+        )
+    ):
         raise Problem("本轮未授权这项协作操作。")
-    if not isinstance(args, dict) or set(args) != set(TOOLS[tool][1]):
+    optional = {"submit_result": {"files", "verdict"}, "submit_report": {"files"}}.get(tool, set())
+    if not isinstance(args, dict) or set(args) - optional != set(TOOLS[tool][1]):
         raise Problem(
             f"{tool} 只接受这些必填字段：{', '.join(TOOLS[tool][1]) or '无参数'}。发送人由后台核对。"
         )
     for name, value in args.items():
+        if name in ("files", "artifact_ids"):
+            handoffs.validate_list(value)
+            continue
         if (
             not isinstance(value, str)
             or not value.strip()
@@ -236,8 +286,11 @@ def cycle(open_items, sender, target):
     return False
 
 
-def route(db, who, tool, args):
+def route(db, who, tool, args, base=None):
     validate(who, tool, args)
+    is_review = tool == "request_review"
+    if is_review:
+        tool = "assign_task"
     if tool == "list_members":
         return contacts(db, who)
     if tool == "list_tasks":
@@ -263,6 +316,12 @@ def route(db, who, tool, args):
         (root, sender, args["request_id"]),
     ).fetchone()
     if known:
+        files = handoffs.attached(db, known["id"])
+        verdict = handoffs.verdict(db, known["id"])
+        if [f["id" if is_review else "name"] for f in files] != args.get(
+            "artifact_ids" if is_review else "files", []
+        ) or (verdict and verdict["verdict"]) != args.get("verdict"):
+            raise Problem("该操作号已用于不同的交回件或结论。")
         if (known["kind"], known["body"], known["reply_to"], known["recipients_json"]) != (
             tool,
             args["body"],
@@ -270,7 +329,7 @@ def route(db, who, tool, args):
             encode(recipients),
         ):
             raise Problem("该操作号已用于不同内容。")
-        return {"id": known["id"], "duplicate": True}
+        return {"id": known["id"], "duplicate": True, **({"files": files} if files else {})}
     if rooms.terminal(db, root):
         raise Problem("本次委托已经结束。")
     if ref and rooms.answered(db, ref):
@@ -307,6 +366,15 @@ def route(db, who, tool, args):
             raise Problem("有新的答复或补充要求正在排队。请结束本轮，等后台投递后再提交。")
     if recipients and rooms.usage(db, root) >= rooms.MAX_DELIVERIES:
         raise Problem("已达到本次委托的投递上限，请研究者处理。")
+    review_result = (
+        handoffs.review(db, who, ref, args.get("verdict")) if tool == "submit_result" else None
+    )
+    files = []
+    if is_review:
+        files = handoffs.forward(db, who, target, args["artifact_ids"])
+    if "files" in args:
+        sid = one(db, "SELECT session_id FROM turns WHERE id=?", (who.turn,))["session_id"]
+        files = handoffs.save_files(db, who, directory(base, "work", sid, "workspace"), args["files"])
     saved = rooms.enqueue(
         db,
         who.group,
@@ -320,18 +388,28 @@ def route(db, who, tool, args):
         request=args["request_id"],
         reply_to=ref,
     )
-    return {"id": saved["id"], "state": "queued" if recipients else "submitted"}
+    handoffs.link(db, saved["id"], files, review_result)
+    return {
+        "id": saved["id"],
+        "state": "queued" if recipients else "submitted",
+        **({"files": handoffs.attached(db, saved["id"])} if files else {}),
+    }
 
 
 def invoke(path: Path, ticket, tool, args):
     with transaction(path) as db:
         identity = ticket_identity(db, ticket)
         who = actor(db, identity["id"])
+        db.execute("SAVEPOINT handoff")
         try:
             if identity["status"] == "preparing":
                 raise Problem("本轮尚未发送。")
-            result = route(db, who, tool, args)
-        except Problem as exc:
+            result = route(db, who, tool, args, path.parent)
+        except (Problem, OSError) as error:
+            db.execute("ROLLBACK TO handoff")
+            exc = (
+                error if isinstance(error, Problem) else Problem("无法打开交回件，请检查文件和工作区。")
+            )
             event(
                 db,
                 identity["id"],

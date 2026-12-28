@@ -13,6 +13,7 @@ import {
   UserRoundMinus,
   X,
 } from "lucide-react"
+import { WorkFields, skillLabels, toolLabels, environmentTitle } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import { Research } from "./Research"
 import { RoomList } from "./RoomList"
@@ -20,6 +21,7 @@ import {
   active,
   api,
   colors,
+  emptyPlan,
   goChat,
   memberWorking,
   modes,
@@ -30,7 +32,6 @@ import {
   unavailable,
   useAction,
   type Member,
-  type Mode,
   type Runtime,
   type Setup,
   type Summary,
@@ -272,7 +273,7 @@ export function Members({ desk }: { desk: Desk }) {
         <div className="list">
           {members.map((m) => {
             const chats = data.chats.filter((c) => c.member_id === m.id)
-            const ready = !unavailable(m, data.runtimes[m.runtime])
+            const ready = !unavailable(m, data.runtimes[m.runtime], data.runtimes.codex)
             return (
               <div className="member-row" key={m.id}>
                 <button className="list-row" onClick={() => navigate("person", m.id)}>
@@ -324,7 +325,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
   const { data } = desk
   const chats = data.chats.filter((c) => c.member_id === m.id)
   const check = data.runtimes[m.runtime]
-  const warning = unavailable(m, check)
+  const warning = unavailable(m, check, data.runtimes.codex)
   return (
     <div className="page-scroll">
       <div className="page">
@@ -357,7 +358,13 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
               {names[m.runtime]}　{m.model}
             </dd>
             <dt>工作环境</dt>
-            <dd>每段单聊独立　{modes[m.terminal]}</dd>
+            <dd>
+              {environmentTitle(m)}　{modes[m.terminal]}
+            </dd>
+            <dt>技能</dt>
+            <dd>{skillLabels(m, data).join("、") || "未分配"}</dd>
+            <dt>MCP 工具</dt>
+            <dd>{toolLabels(m, data).join("、") || "仅随任务提供的基础工具"}</dd>
             <dt>角色指令</dt>
             <dd className="pre">{m.instructions || "未填写"}</dd>
           </dl>
@@ -378,7 +385,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
         <div className="profile-actions">
           <button
             className="quiet"
-            onClick={() => desk.edit({ template: { ...settings(m), name: "", terminal: "off" } })}
+            onClick={() => desk.edit({ template: { ...settings(m), name: "", ...emptyPlan } })}
           >
             <Copy size={15} />
             复制成员
@@ -438,7 +445,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           runtime: "codex",
           model: "",
           color: "jade",
-          terminal: "read",
+          ...emptyPlan,
           ...editor.template,
         }
   )
@@ -455,12 +462,14 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
     role: draft.role.trim(),
     instructions: draft.instructions.trim(),
   }
-  const warning = unavailable(actual, check)
+  const warning = unavailable(actual, check, data.runtimes.codex)
   const affects =
     current &&
     (data.chats.some((c) => c.member_id === current.id) ||
       data.rooms.some((r) => r.member_ids.includes(current.id))) &&
-    (Object.keys(actual) as (keyof Setup)[]).some((k) => k !== "color" && actual[k] !== current[k])
+    (Object.keys(actual) as (keyof Setup)[]).some(
+      (k) => k !== "color" && JSON.stringify(actual[k]) !== JSON.stringify(current[k])
+    )
   const update = (values: Partial<Setup>) => {
     setDraft({ ...draft, ...values })
     action.setError("")
@@ -491,124 +500,104 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           else void action.run(submit, saved)
         }}
       >
-        <div className="dialog-body form-body">
-          <fieldset className="faces">
-            <legend>成员头像</legend>
-            {colors.map((c, i) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={colorNames[i]}
-                title={colorNames[i]}
-                aria-pressed={draft.color === c}
-                onClick={() => update({ color: c })}
-              >
-                <Avatar color={c} size={38} />
-              </button>
-            ))}
-          </fieldset>
-          <div className="form-grid">
+        <div className="dialog-body member-columns">
+          <div className="form-body member-identity">
+            <fieldset className="faces">
+              <legend>成员头像</legend>
+              {colors.map((c, i) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={colorNames[i]}
+                  title={colorNames[i]}
+                  aria-pressed={draft.color === c}
+                  onClick={() => update({ color: c })}
+                >
+                  <Avatar color={c} size={38} />
+                </button>
+              ))}
+            </fieldset>
+            <div className="form-grid">
+              <label>
+                名字
+                <input
+                  data-focus
+                  required
+                  maxLength={32}
+                  placeholder="例如，方差"
+                  value={draft.name}
+                  onChange={(e) => update({ name: e.target.value })}
+                />
+              </label>
+              <label>
+                职责
+                <input
+                  required
+                  maxLength={80}
+                  placeholder="例如，统计方法审查"
+                  value={draft.role}
+                  onChange={(e) => update({ role: e.target.value })}
+                />
+              </label>
+            </div>
             <label>
-              名字
-              <input
-                data-focus
-                required
-                maxLength={32}
-                placeholder="例如，方差"
-                value={draft.name}
-                onChange={(e) => update({ name: e.target.value })}
+              角色指令 <span className="hint">可选</span>
+              <textarea
+                rows={3}
+                value={draft.instructions}
+                maxLength={8000}
+                placeholder="希望成员如何分析、引用材料和说明不确定性？"
+                onChange={(e) => update({ instructions: e.target.value })}
               />
             </label>
-            <label>
-              职责
-              <input
-                required
-                maxLength={80}
-                placeholder="例如，统计方法审查"
-                value={draft.role}
-                onChange={(e) => update({ role: e.target.value })}
-              />
-            </label>
-          </div>
-          <label>
-            角色指令 <span className="hint">可选</span>
-            <textarea
-              rows={3}
-              value={draft.instructions}
-              maxLength={8000}
-              placeholder="希望成员如何分析、引用材料和说明不确定性？"
-              onChange={(e) => update({ instructions: e.target.value })}
-            />
-          </label>
-          <div className="form-grid">
-            <label>
-              运行时
-              <select
-                value={draft.runtime}
-                onChange={(e) => {
-                  const runtime = e.target.value as Runtime
-                  update({ runtime, model: "", terminal: runtime === "codex" ? "read" : "off" })
-                }}
-              >
-                <option value="codex">Codex</option>
-                <option value="agy">Antigravity</option>
-              </select>
-            </label>
-            <label>
-              模型
-              <select value={model} onChange={(e) => update({ model: e.target.value })} required>
-                {!model && <option value="">{check.checking ? "正在读取模型…" : "暂时没有可用模型"}</option>}
-                {model && !check.models.some((o) => o.id === model) && (
-                  <option value={model}>{model}（未核实）</option>
-                )}
-                {check.models.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.id}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          {draft.runtime === "codex" ? (
-            <label>
-              本机终端
-              <select value={draft.terminal} onChange={(e) => update({ terminal: e.target.value as Mode })}>
-                <option value="off">关闭，仅通过材料工具读取</option>
-                <option value="read" disabled={!check.terminal.includes("read")}>
-                  只读工作区
-                </option>
-                <option value="write" disabled={!check.terminal.includes("write")}>
-                  允许写入输出目录 outputs
-                </option>
-              </select>
-            </label>
-          ) : (
-            <div className="hint">Antigravity 使用独立会话目录，支持授权材料和协作工具，不开放终端。</div>
-          )}
-          {draft.terminal !== "off" && (
-            <p className="hint">
-              单聊才使用终端。每段单聊单独分配工作区，只有获准材料的副本会放入 inputs。
-              {draft.terminal === "write"
-                ? "成员可运行命令，写入 outputs 中的文件会随答复保存。"
-                : "不能修改文件。"}
-              终端禁止联网。
-            </p>
-          )}
-          {warning ? (
-            <div className="warning note">
-              {warning}{" "}
-              <button type="button" className="link" onClick={desk.connections}>
-                运行连接
-              </button>
+            <div className="form-grid">
+              <label>
+                运行时
+                <select
+                  value={draft.runtime}
+                  onChange={(e) => {
+                    const runtime = e.target.value as Runtime
+                    update({ runtime, model: "", ...emptyPlan })
+                  }}
+                >
+                  <option value="codex">Codex</option>
+                  <option value="agy">Antigravity</option>
+                </select>
+              </label>
+              <label>
+                模型
+                <select value={model} onChange={(e) => update({ model: e.target.value })} required>
+                  {!model && <option value="">{check.checking ? "正在读取模型…" : "暂时没有可用模型"}</option>}
+                  {model && !check.models.some((o) => o.id === model) && (
+                    <option value={model}>{model}（未核实）</option>
+                  )}
+                  {check.models.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.id}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
-          ) : (
-            <div className="success line">
-              <CheckCircle2 size={15} />
-              模型可用{draft.terminal !== "off" && "，终端自检通过"}
-            </div>
-          )}
-          <ErrorNote message={action.error} />
+          </div>
+          <div className="form-body member-permissions">
+            <WorkFields desk={desk} value={draft} update={update} runtime={draft.runtime} />
+            {warning ? (
+              <div className="warning note">
+                {warning}{" "}
+                <button type="button" className="link" onClick={desk.connections}>
+                  运行连接
+                </button>
+              </div>
+            ) : (
+              <div className="success line">
+                <CheckCircle2 size={15} />
+                模型可用{draft.terminal !== "off" && "，终端自检通过"}
+              </div>
+            )}
+          </div>
         </div>
+        <ErrorNote message={action.error} />
         <div className="actions">
           <button type="button" className="secondary" disabled={action.busy} onClick={close}>
             取消
@@ -637,7 +626,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
             close()
           }}
         >
-          <p>将收回该成员现有的全部材料授权，取消排队并请求中断正在进行的工作。旧会话保留给你回看。</p>
+          <p>将收回该成员已有的材料与课题工作权限，取消排队并请求中断正在进行的工作。旧会话保留给你回看。</p>
           <p>之后从独立的新会话开始，需要重新选择可分享的材料。</p>
           {data.rooms.some((r) => r.member_ids.includes(current?.id || "")) && (
             <p>

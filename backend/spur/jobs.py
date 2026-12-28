@@ -5,7 +5,7 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
-from . import collaboration, rooms
+from . import collaboration, resources, rooms
 from .config import Paths
 from .db import Problem, event, now, one, transaction
 from .materials import digest
@@ -29,10 +29,16 @@ class Job:
     sent: bool = False
     last_update: float = 0
     team: dict | None = None
+    skills: list[dict] = field(default_factory=list)
+    python: str | None = None
 
     @property
     def tools(self):
-        return ["read_material", *(self.team["tools"] if self.team else [])]
+        return [
+            "read_material",
+            *(self.team["tools"] if self.team else []),
+            *resources.optional_tools(self.member, self.team),
+        ]
 
     @property
     def path(self):
@@ -114,7 +120,7 @@ class Job:
         self.last_update = at
 
     def finish(self, status: str, *, answer: str | None = None, error: str = ""):
-        if self.sent and self.member["terminal"] == "write" and status != "unknown":
+        if self.sent and resources.can_write(self.member) and status != "unknown":
             try:
                 collect(self.paths, self.session, self.id)
             except (Problem, OSError):
@@ -173,7 +179,7 @@ def claim(paths: Paths) -> Job | None:
             paths,
             row["id"],
             row["session_id"],
-            json.loads(row["member_json"]),
+            resources.with_work(json.loads(row["member_json"])),
             row["native_id"],
             row["identity"],
             json.loads(row["materials_json"]),

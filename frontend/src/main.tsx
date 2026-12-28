@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client"
 import { QueryClientProvider, useQuery } from "@tanstack/react-query"
 import {
   Activity,
+  Blocks,
   BookOpen,
   Cable,
   CheckCircle2,
@@ -19,6 +20,7 @@ import {
   UsersRound,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
+import { Resources } from "./Resources"
 import { RoomsPage } from "./Rooms"
 import { Library, Preview } from "./Files"
 import { MemberEditor, Members, Person, Work } from "./Members"
@@ -46,6 +48,7 @@ import { Busy, Dialog, ErrorNote, Icon, type Desk, type Editor } from "./shared"
 import "./style.css"
 import "./chat.css"
 import "./rooms.css"
+import "./resources.css"
 
 // Keep the conversation viewer and Markdown parser out of the first load.
 function ReloadPage() {
@@ -118,6 +121,13 @@ function Connections({ desk, close }: { desk: Desk; close: () => void }) {
                           只读{check.terminal.includes("write") && "、仅 outputs 可写"}及相邻目录访问限制已通过检查
                         </p>
                       )}
+                      {check.python && (
+                        <p className="line success">
+                          <CheckCircle2 size={15} />
+                          Python 3.12 已通过运行、目录隔离和本机连接限制检查
+                        </p>
+                      )}
+                      {check.python_error && <p className="warning note">{check.python_error}</p>}
                       {check.terminal_error && <p className="warning note">{check.terminal_error}</p>}
                       {check.error && (
                         <p>
@@ -126,7 +136,10 @@ function Connections({ desk, close }: { desk: Desk; close: () => void }) {
                       )}
                     </>
                   ) : (
-                    <p>按会话分配独立目录，使用本机 Antigravity 登录。仅允许获准的材料与协作工具，终端关闭。</p>
+                    <p>
+                      按会话分配独立目录，使用本机 Antigravity 登录。原生终端关闭。运行 Python 需要另行授权，并使用
+                      Spur 专用 Codex 沙箱。
+                    </p>
                   )}
                   {check.checked_at && <span className="hint">检查于 {showTime(check.checked_at, true)}</span>}
                 </>
@@ -232,6 +245,13 @@ function Navigation({ desk, route, collapse }: { desk: Desk; route: Route; colla
         >
           <FileStack />
           材料库
+        </button>
+        <button
+          aria-current={route.page === "resources" ? "page" : undefined}
+          onClick={() => navigate("resources")}
+        >
+          <Blocks />
+          技能与工具
         </button>
         <button aria-current={route.page === "work" ? "page" : undefined} onClick={() => navigate("work")}>
           <Activity />
@@ -421,6 +441,7 @@ function App() {
   const file = data.materials.find((f) => f.id === preview)
   const title = {
     members: "成员管理",
+    resources: "工作环境",
     materials: "材料库",
     work: "后台工作",
     person: "成员资料",
@@ -482,6 +503,8 @@ function App() {
             <RoomPage key={route.id} id={route.id} route={route} desk={desk} drafts={roomDrafts.current} />
           ) : route.page === "person" && chosen ? (
             <Person key={chosen.id} desk={desk} m={chosen} />
+          ) : route.page === "resources" ? (
+            <Resources desk={desk} />
           ) : route.page === "materials" ? (
             <Library desk={desk} />
           ) : route.page === "work" ? (

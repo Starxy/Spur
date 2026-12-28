@@ -17,12 +17,12 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react"
+import { WorkSummary } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import {
   active,
   api,
   ApiError,
-  modes,
   names,
   navigate,
   refresh,
@@ -69,8 +69,10 @@ function Details({
           <dd>{names[member.runtime]}</dd>
           <dt>{session.connected ? "实际模型" : "计划模型"}</dt>
           <dd>{session.actual_model || member.model}</dd>
-          <dt>终端</dt>
-          <dd>{modes[member.terminal]}</dd>
+          <dt>工作环境</dt>
+          <dd>
+            <WorkSummary data={desk.data} work={session.member} />
+          </dd>
         </dl>
       </div>
       <section>
@@ -185,7 +187,8 @@ function Composer({
   const waiting = chat.turns.some((t) => t.session_id === session && ["blocked", "unknown"].includes(t.status))
   const canSend = draft.body.trim() && !action.busy
   const check = desk.data.runtimes[member.runtime]
-  const issue = unavailable(member, check)
+  const sessionMember = chat.sessions.find((s) => s.id === session)?.member || member
+  const issue = unavailable(sessionMember, check, desk.data.runtimes.codex)
 
   function update(value: Draft) {
     drafts.set(session, value)

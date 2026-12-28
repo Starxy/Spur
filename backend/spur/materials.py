@@ -121,7 +121,8 @@ def original(db, key: str):
 def ticket_identity(db, ticket: str):
     row = db.execute(
         """
-        SELECT t.id,t.chat_id,t.status,a.materials_json FROM turns t
+        SELECT t.id,t.chat_id,t.session_id,t.status,a.materials_json,s.member_json FROM turns t
+        JOIN sessions s ON s.id=t.session_id
         JOIN chats c ON c.id=t.chat_id AND c.session_id=t.session_id
         JOIN members m ON c.member_id=m.id AND m.disabled=0
         JOIN access_log a ON a.chat_id=c.id AND a.revision=t.revision AND a.session_id=t.session_id

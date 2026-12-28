@@ -1,0 +1,474 @@
+"""File handoffs go through the same authenticated MCP surface as native turns."""
+
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+from spur import bridge, materials, resources, rooms, service
+from spur.db import new_id, transaction
+from spur.jobs import claim, recover
+from spur.models import Member, Participant, Post, Room, Skill
+from spur.workspace import prepare_files, workspace
+
+from .test_teams import invoke, submit
+
+
+def skill(path, name="误差复核", previous=None, body="核对随机种子与绝对误差。"):
+    return resources.create_skill(
+        path, Skill(name=name, description="误差对照", body=body, previous=previous)
+    )
+
+
+@pytest.fixture
+def lab(paths, request):
+    replay = getattr(request, "param", False)
+    path = paths.database
+    method = skill(path)
+    source = materials.upload(path, "data.csv", b"value\n10\n20\n")
+    workers = [
+        Member(name="负责人", role="计划", runtime="codex", model="model", tools=["request_review"]),
+        Member(
+            name="计算",
+            role="写程序",
+            runtime="codex",
+            model="model",
+            terminal="write",
+            environment="python",
+            tools=["write_output", "run_python", "search_material"],
+            skills=[method["id"]],
+        ),
+        Member(
+            name="复核",
+            role="检查",
+            runtime="agy",
+            model="model",
+            tools=["read_artifact", "replay_python"] if replay else ["read_artifact"],
+            skills=[method["id"]],
+        ),
+        Member(name="讨论", role="咨询", runtime="agy", model="model"),
+    ]
+    people = [service.save_member(path, w) for w in workers]
+    ids = [p["id"] for p in people]
+    form = Room(
+        kind="project",
+        title="方法比较",
+        goal="复核实验结果",
+        lead_id=ids[0],
+        members=[
+            Participant(
+                member_id=p["id"],
+                revision=1,
+                materials=[source["id"]] if idx == 1 or (replay and idx == 2) else [],
+                **resources.policy(p),
+            )
+            for idx, p in enumerate(people)
+        ],
+    )
+    room = rooms.save(path, form)
+    return room["id"], form, *ids
+
+
+def start(paths, member):
+    job = claim(paths)
+    assert job and job.member["id"] == member
+    toolset = bridge.handle(job.path, job.ticket, "tools/list", {})["tools"]
+    assert sorted(i["name"] for i in toolset) == sorted(job.tools)
+    prepare_files(paths, job.session, job.materials, job.member["terminal"] != "off")
+    resources.prepare_skills(job, workspace(paths, job.session))
+    job.connected(job.native or new_id(), "test", "model", "start")
+    job.sending()
+    job.accepted(new_id())
+    return job
+
+
+def begin(paths, lab):
+    key, form, lead, writer, _, _ = lab
+    rooms.send(
+        paths.database, key, Post(id=new_id(), revision=1, kind="brief", body="复核", recipients=[lead])
+    )
+    first = start(paths, lead)
+    roster = invoke(first, "list_members")["members"]
+    assert roster[0]["environment"] == "python" and roster[0]["skills"] == [
+        {"name": "误差复核", "version": 1}
+    ]
+    assert roster[1]["tools"] == form.members[2].tools
+    assert "read_artifact" not in first.tools
+    task = submit(first, "assign_task", member_id=writer)["id"]
+    first.finish("done")
+    return task, start(paths, writer)
+
+
+def handoff(paths, lab):
+    _, _, lead, writer, reviewer, other = lab
+    task, work = begin(paths, lab)
+    script = "print(10+20)"
+    assert invoke(work, "write_output", name="run.py", text=script)["size"] == len(script)
+    assert invoke(work, "write_output", name="sum.csv", text="sum\n30\n")["size"] == 7
+    for name in [
+        "..",
+        "../sum.csv",
+        "/secret.py",
+        "C:/test.py",
+        "run.py:ads",
+        "CON.py",
+        "t\\t.txt",
+        "t.txt.",
+        "tool.exe",
+    ]:
+        assert invoke(work, "write_output", name=name, text="x").get("error")
+    assert invoke(work, "read_skill", id=work.skills[0]["id"])["body"].startswith("核对")
+    assert invoke(work, "search_material", id=work.materials[0], query="10")["matches"]
+    assert invoke(work, "search_material", id=new_id(), query="10").get("error")
+    assert submit(work, "submit_result", task_id=task, files=["run.py", "missing.csv"]).get("error")
+    with transaction(paths.database, write=False) as db:
+        assert not db.execute("SELECT 1 FROM artifacts").fetchone()
+    files = ["run.py", "sum.csv"]
+
+    def send(_):
+        return submit(work, "submit_result", task_id=task, request_id="same", files=files)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(send, range(4)))
+    assert len({r["id"] for r in results}) == 1 and sum(bool(r.get("duplicate")) for r in results) == 3
+    assert submit(work, "submit_result", task_id=task, request_id="same", files=["run.py"]).get("error")
+    # A changed draft must not silently replace the submission, even when
+    # the next worker starts before the original turn finishes.
+    (workspace(paths, work.session) / "outputs" / "run.py").write_text("print(0)", "utf-8")
+    back = start(paths, lead)
+    assert [f["name"] for f in back.team["data"]["files"]] == files
+    ids = [f["id"] for f in back.team["data"]["files"]]
+    assert invoke(back, "read_artifact", id=ids[0]).get("error")
+    for target in [other, writer, lead]:
+        assert submit(back, "request_review", member_id=target, artifact_ids=ids).get("error")
+    assert submit(back, "request_review", member_id=reviewer, artifact_ids=[new_id()]).get("error")
+    work.finish("done")
+    return back, ids, script
+
+
+def test_review_reads_only_frozen_version_and_responds_once(paths, lab):
+    key, _, lead, _, reviewer, _ = lab
+    back, ids, script = handoff(paths, lab)
+    req = submit(back, "request_review", member_id=reviewer, artifact_ids=[ids[0]], request_id="check")
+    assert submit(back, "request_review", member_id=reviewer, artifact_ids=[ids[0]], request_id="check")[
+        "duplicate"
+    ]
+    assert submit(back, "request_review", member_id=reviewer, artifact_ids=ids, request_id="check").get(
+        "error"
+    )
+    assert submit(back, "submit_report").get("error")
+    back.finish("done")
+    recover(paths)
+    verify = start(paths, reviewer)
+    data = verify.team["data"]
+    assert data["review_required"] and len(data["files"]) == 1 and ids[1] not in str(data)
+    assert verify.member["terminal"] == "off" and not verify.materials
+    assert invoke(verify, "read_artifact", id=ids[1]).get("error")
+    assert invoke(verify, "write_output", name="new.py", text="test").get("error")
+    assert submit(verify, "submit_result", task_id=req["id"], verdict="verified").get("error")
+    assert invoke(verify, "read_artifact", id=ids[0], offset=2)["text"] == script[2:]
+    assert submit(verify, "submit_result", task_id=req["id"], verdict="verified").get("error")
+    assert invoke(verify, "read_artifact", id=ids[0])["text"] == script
+    assert "replay_python" not in verify.tools
+    assert invoke(verify, "replay_python", task_id=req["id"], artifact_id=ids[0], request_id="test").get(
+        "error"
+    )
+    assert submit(verify, "submit_result", task_id=req["id"]).get("error")
+    result = submit(verify, "submit_result", task_id=req["id"], verdict="verified")
+    assert result["state"] == "queued"
+    verify.finish("done")
+    last = start(paths, lead)
+    assert last.native == back.native
+    assert last.team["data"]["review"]["fully_read"]
+    assert submit(last, "submit_report")["state"] == "submitted"
+    last.finish("done")
+    detail = rooms.detail(paths.database, key)
+    assert detail["posts"][-2]["review"] == {"verdict": "verified", "fully_read": 1}
+    assert detail["posts"][2]["files"][0] == detail["posts"][3]["files"][0]
+    assert not claim(paths)
+
+
+def test_mcp_discovery_authorization_and_pin(paths):
+    from spur import external
+    from spur.models import Chat, MCPTool, Message
+
+    from .mcp_fixture import local_mcp
+
+    path = paths.database
+    with local_mcp() as (port, state):
+        inspected = external.inspect(port)
+        assert [t["name"] for t in inspected] == ["trial_rule"]
+        state["stream"] = True
+        form = MCPTool(port=port, label="本地规则", name="trial_rule", sha256=inspected[0]["sha256"])
+        record = external.register(path, form)
+        tool = record["id"]
+        assert external.register(path, form)["id"] == tool
+        m = service.save_member(
+            path, Member(name="只读", role="测试", runtime="agy", model="model", tools=[tool])
+        )
+        chat = service.create_chat(path, Chat(member_id=m["id"]))
+        service.send(path, chat["id"], Message(id=new_id(), revision=1, body="读取已登记规则"))
+        job = start(paths, m["id"])
+        assert invoke(job, "trial_rule").get("error")
+        assert invoke(job, tool, random="invalid").get("error")
+        assert state["marker"] in invoke(job, tool)["text"]
+        state["version"] = "2"
+        assert invoke(job, tool).get("error")
+        assert state["calls"] == [{"name": "trial_rule", "arguments": {}}]
+        job.finish("done")
+
+
+def test_legacy_member_capabilities_and_policy_narrowing(paths, lab):
+    from pydantic import ValidationError
+
+    from spur.db import Problem, init
+    from spur.models import EditRoom, Work
+
+    key, form, lead, writer, reviewer, other = lab
+    with transaction(paths.database) as db:
+        db.execute("DELETE FROM member_work WHERE member_id=?", (other,))
+        db.execute("DELETE FROM room_work WHERE member_id=?", (other,))
+        db.execute("PRAGMA user_version=2")
+    init(paths.database)
+    init(paths.database)
+    assert resources.policy(rooms.detail(paths.database, key)["members"][-1]) == Work().model_dump()
+    edit = EditRoom(**form.model_dump(), revision=1)
+    for grant in (
+        {"terminal": "write"},
+        {"tools": ["write_output"]},
+        {"skills": form.members[1].skills},
+    ):
+        edit.members[-1] = Participant(member_id=other, revision=1, **grant)
+        with pytest.raises(Problem):
+            rooms.save(paths.database, edit, key)
+    for invalid in (
+        {"tools": ["run_python"]},
+        {"environment": "python"},
+        {"tools": ["write_output"], "terminal": "read"},
+    ):
+        with pytest.raises(ValidationError):
+            Work(**invalid)
+    with pytest.raises(ValidationError):
+        Room(title="群聊", kind="group", members=form.members)
+    rooms.send(
+        paths.database,
+        key,
+        Post(id=new_id(), kind="message", body="群消息", revision=1, recipients=[writer]),
+    )
+    job = start(paths, writer)
+    assert job.tools == ["read_material"] and job.member["terminal"] == "off" and not job.skills
+    assert invoke(job, "read_skill", id=form.members[1].skills[0]).get("error")
+    job.finish("done")
+
+
+def test_experiment_replays_receipt_and_never_reexecutes(paths, lab, monkeypatch):
+    from spur import experiments
+
+    attempts = []
+    monkeypatch.setenv("SPUR_EXEC_HOME", str(paths.codex))
+
+    def execute(paths, folder, script, tick):
+        tick(None)
+        attempts.append(script.read_bytes())
+        return {"exit_code": 0, "stdout": "5", "stderr": ""}
+
+    monkeypatch.setattr(experiments, "execute", execute)
+    _, work = begin(paths, lab)
+    assert invoke(work, "write_output", name="main.py", text="print(5)")["size"] == 8
+    run = {"request_id": "same", "name": "main.py"}
+    assert invoke(work, "run_python", **run)["exit_code"] == 0
+    assert invoke(work, "run_python", **run)["duplicate"]
+    invoke(work, "write_output", name="main.py", text="print(4)")
+    assert invoke(work, "run_python", **run).get("error")
+    assert invoke(work, "run_python", **run, args=["-c", "test"]).get("error")
+    assert attempts == [b"print(5)"]
+    work.finish("done")
+
+
+@pytest.mark.parametrize("lab", [True], indirect=True)
+@pytest.mark.parametrize("output", [b"sum\n30\n", b"sum\n31\n", None])
+def test_replay_checks_original_bytes_in_fresh_directory(paths, lab, output, monkeypatch):
+    from spur import experiments
+
+    key, _, lead, _, reviewer, _ = lab
+    back, ids, script = handoff(paths, lab)
+    task = submit(back, "request_review", member_id=reviewer, artifact_ids=ids)["id"]
+    back.finish("done")
+    peer = start(paths, reviewer)
+    assert "replay_python" in peer.tools and "run_python" not in peer.tools
+    assert "write_output" not in peer.tools and peer.member["terminal"] == "off"
+    monkeypatch.setenv("SPUR_EXEC_HOME", str(paths.codex))
+    seen = []
+
+    def execute(paths, folder, frozen, tick):
+        tick(None)
+        assert folder.parent.name == "replays" and folder not in seen
+        assert not list((folder / "outputs").iterdir())
+        assert [f.read_bytes() for f in (folder / "inputs").iterdir()] == [b"value\n10\n20\n"]
+        assert frozen.read_bytes() == script.encode()
+        if output:
+            (folder / "outputs" / "sum.csv").write_bytes(output)
+        seen.append(folder)
+        return {"exit_code": 0, "stdout": "30", "stderr": ""}
+
+    monkeypatch.setattr(experiments, "execute", execute)
+    args = {"task_id": task, "artifact_id": ids[0], "request_id": "try"}
+    assert invoke(peer, "read_artifact", id=ids[0])["text"] == script
+    assert invoke(peer, "replay_python", **args).get("error")
+    assert invoke(peer, "read_artifact", id=ids[1])["text"] == "sum\n30\n"
+    for replacement in [{"task_id": new_id()}, {"artifact_id": ids[1]}, {"name": "run.py"}]:
+        assert invoke(peer, "replay_python", **(args | replacement)).get("error")
+    assert seen == []
+    result = invoke(peer, "replay_python", **args)
+    assert invoke(peer, "replay_python", **args)["duplicate"]
+    assert len(seen) == 1
+    assert result["comparisons"] == [
+        {
+            "id": ids[1],
+            "name": "sum.csv",
+            "expected": materials.digest(b"sum\n30\n"),
+            "actual": materials.digest(output) if output else None,
+        }
+    ]
+    decision = "verified" if output == b"sum\n30\n" else "changes"
+    submit(peer, "submit_result", task_id=task, verdict=decision)
+    assert invoke(peer, "replay_python", **(args | {"request_id": "late"})).get("error")
+    assert len(seen) == 1
+    peer.finish("done")
+    detail = rooms.detail(paths.database, key)["posts"]
+    replay = detail[-2]["deliveries"][0]["experiments"][0]
+    assert replay["artifact_id"] == ids[0] and replay["task_id"] == task
+    assert replay["comparisons"] == result["comparisons"]
+    assert not detail[-2]["deliveries"][0]["artifacts"]
+    final = start(paths, lead)
+    assert final.team["data"]["review"]["verdict"] == decision
+    submit(final, "submit_report")
+    final.finish("done")
+
+
+def test_project_revocation_cancels_runner_and_expires_tool_ticket(paths, lab, monkeypatch):
+    from spur import experiments
+    from spur.db import Problem
+    from spur.models import EditRoom, Work
+
+    key, form, lead, writer, _, _ = lab
+    _, work = begin(paths, lab)
+    monkeypatch.setenv("SPUR_EXEC_HOME", str(paths.codex))
+    invoke(work, "write_output", name="main.py", text="print('original')")
+
+    def execute(paths, folder, script, tick):
+        tick(None)
+        updated = EditRoom(**form.model_dump(), revision=1)
+        updated.members[1] = Participant(member_id=writer, revision=1)
+        rooms.save(paths.database, updated, key)
+        tick(None)
+        raise AssertionError("the outstanding run was not interrupted")
+
+    monkeypatch.setattr(experiments, "execute", execute)
+    with pytest.raises(Problem):
+        invoke(work, "run_python", request_id="attempt", name="main.py")
+    assert work.stopping()
+    for op in ("write_output", "run_python", "search_material", "read_skill"):
+        with pytest.raises(Problem):
+            invoke(work, op)
+    work.finish("cancelled")
+    room = rooms.detail(paths.database, key)
+    assert room["epoch"] == 2
+    assert resources.policy(room["members"][1]) == Work().model_dump()
+    assert room["versions"][0]["settings"]["members"][1]["environment"] == "python"
+    assert room["posts"][1]["deliveries"][0]["experiments"][0]["exit_code"] is None
+    rooms.send(
+        paths.database,
+        key,
+        Post(id=new_id(), revision=2, kind="brief", body="新任务", recipients=[lead]),
+    )
+    second = start(paths, lead)
+    submit(second, "assign_task", member_id=writer)
+    second.finish("done")
+    fresh = start(paths, writer)
+    assert not fresh.materials and not fresh.skills and "run_python" not in fresh.tools
+    assert fresh.session != work.session
+    assert not list((workspace(paths, fresh.session) / "outputs").iterdir())
+    fresh.finish("done")
+
+
+def test_new_skill_version_does_not_change_live_grants_or_overwrite_a_method(paths, lab):
+    from spur.db import Problem
+    from spur.models import EditMember
+
+    key, form, _, writer, *_ = lab
+    first = form.members[1].skills[0]
+    second = skill(paths.database, previous=first, body="另一种方法")
+    assert second["version"] == 2 and second["id"] != first
+    with pytest.raises(Problem):
+        skill(paths.database, previous=first, body="过期修改")
+    _, work = begin(paths, lab)
+    assert [s["version"] for s in work.skills] == [1]
+    assert invoke(work, "read_skill", id=second["id"]).get("error")
+    assert invoke(work, "read_skill", id=first)["version"] == 1
+    with transaction(paths.database, write=False) as db:
+        profile = service.member(db, writer)
+    change = {k: profile[k] for k in EditMember.model_fields}
+    change.update(disabled=False, skills=[first, second["id"]])
+    with pytest.raises(Problem):
+        service.save_member(paths.database, EditMember(**change), writer)
+    change.update(skills=[second["id"]])
+    service.save_member(paths.database, EditMember(**change), writer)
+    assert work.stopping()
+    with pytest.raises(Problem):
+        invoke(work, "read_skill", id=first)
+    room = rooms.detail(paths.database, key)
+    assert not room["members"][1]["skills"] and room["members"][1]["terminal"] == "off"
+    work.finish("cancelled")
+
+
+def test_missing_review_evidence_stays_uncertain(paths, lab):
+    key, _, lead, _, reviewer, _ = lab
+    back, ids, _ = handoff(paths, lab)
+    task = submit(back, "request_review", member_id=reviewer, artifact_ids=ids)["id"]
+    back.finish("done")
+    peer = start(paths, reviewer)
+    invoke(peer, "read_artifact", id=ids[0])
+    assert submit(peer, "submit_result", task_id=task, verdict="changes").get("error")
+    assert submit(peer, "submit_result", task_id=task, verdict="uncertain")["state"] == "queued"
+    peer.finish("done")
+    final = start(paths, lead)
+    assert not final.team["data"]["review"]["fully_read"]
+    submit(final, "submit_report")
+    final.finish("done")
+    assert rooms.detail(paths.database, key)["posts"][-2]["review"] == {
+        "verdict": "uncertain",
+        "fully_read": 0,
+    }
+
+
+@pytest.mark.parametrize("lab", [True], indirect=True)
+def test_second_review_of_same_submission_requires_fresh_evidence(paths, lab, monkeypatch):
+    _, _, lead, _, reviewer, _ = lab
+    back, ids, _ = handoff(paths, lab)
+    first = submit(back, "request_review", member_id=reviewer, artifact_ids=ids)["id"]
+    back.finish("done")
+    peer = start(paths, reviewer)
+    for key in ids:
+        invoke(peer, "read_artifact", id=key)
+    assert submit(peer, "submit_result", task_id=first, verdict="verified")["state"] == "queued"
+    peer.finish("done")
+
+    follow = start(paths, lead)
+    second = submit(
+        follow, "request_review", body="按修订标准再核对一次", member_id=reviewer, artifact_ids=ids
+    )["id"]
+    follow.finish("done")
+    again = start(paths, reviewer)
+    assert again.session == peer.session
+    assert submit(again, "submit_result", task_id=second, verdict="verified").get("error")
+    monkeypatch.setenv("SPUR_EXEC_HOME", str(paths.codex))
+    monkeypatch.setattr(
+        "spur.experiments.execute", lambda *_: pytest.fail("stale review must not execute")
+    )
+    assert invoke(again, "replay_python", task_id=second, artifact_id=ids[0], request_id="no").get(
+        "error"
+    )
+    for key in ids:
+        invoke(again, "read_artifact", id=key)
+    assert submit(again, "submit_result", task_id=second, verdict="verified")["state"] == "queued"
+    again.finish("done")

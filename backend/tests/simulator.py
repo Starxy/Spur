@@ -1,5 +1,6 @@
 """Exercise the actual HTTP/SQLite/worker path with synthetic instead of paid model turns."""
 
+import json
 import os
 import tempfile
 import time
@@ -8,7 +9,7 @@ from pathlib import Path
 import uvicorn
 
 from spur.api import create_app
-from spur.collaboration import invoke
+from spur.bridge import handle
 from spur.config import Paths
 from spur.db import Problem, new_id, now
 from spur.materials import read_material
@@ -20,6 +21,7 @@ class SimulatedConnections(Connections):
     def refresh(self, name):
         self.checks[name] = {
             "version": "UI test",
+            "python": name == "codex",
             "models": [
                 {"id": key, "name": key, "default": i == 0}
                 for i, key in enumerate(
@@ -80,7 +82,8 @@ class SimulatedConnections(Connections):
     def respond(self, job):
         # Deterministic test-only counterpart. The real Connections calls the selected runtime.
         def use(tool, **args):
-            result = invoke(job.path, job.ticket, tool, args)
+            response = handle(job.path, job.ticket, "tools/call", {"name": tool, "arguments": args})
+            result = json.loads(response["content"][0]["text"])
             if "error" in result:
                 raise AssertionError(result)
             return result
@@ -90,6 +93,43 @@ class SimulatedConnections(Connections):
 
         data = job.team["data"]
         kind = data["kind"]
+        if kind == "brief" and job.body == "合成实验与复核":
+            operator = next(p for p in use("list_members")["members"] if p["environment"] == "python")
+            deliver("assign_task", "核对合成计算", member_id=operator["id"])
+            return "请已授权成员计算。"
+        if kind == "assign_task" and job.body == "核对合成计算":
+            method = use("read_skill", id=job.member["skills"][0])
+            use("write_output", name="trial.py", text="print(sum([1,2,3]))")
+            use("write_output", name="scores.csv", text="total\\n6\\n")
+            deliver(
+                "submit_result",
+                method["name"] + " v" + str(method["version"]),
+                task_id=data["task_id"],
+                files=["trial.py", "scores.csv"],
+            )
+            return "合成程序与表格已交回。"
+        if kind == "submit_result" and data.get("files") and "request_review" in job.tools:
+            peer = next(p for p in use("list_members")["members"] if "read_artifact" in p["tools"])
+            deliver(
+                "request_review",
+                "核对指定的两个文件",
+                member_id=peer["id"],
+                artifact_ids=[f["id"] for f in data["files"]],
+            )
+            return "请另一位成员独立复核。"
+        if kind == "assign_task" and data.get("review_required"):
+            files = [use("read_artifact", id=f["id"]) for f in data["files"]]
+            assert len(files) == 2 and "print" in files[0]["text"] and "6" in files[1]["text"]
+            deliver(
+                "submit_result",
+                "已核对两个版本，合计为 6。",
+                task_id=data["task_id"],
+                verdict="verified",
+            )
+            return "已提交复核意见。"
+        if kind == "submit_result" and data.get("review"):
+            deliver("submit_report", "合成计算结果为 6，交回的两个文件均已复核。")
+            return "已汇报。"
         if job.body == "模拟请示":
             deliver("request_decision", "当前台账还缺一条记录，可以只汇报缺口吗？")
             return "等待研究者决定。"

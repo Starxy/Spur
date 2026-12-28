@@ -1,0 +1,182 @@
+"""Additional MCP operations, authorized against the same scope at discovery and use."""
+
+import json
+
+from . import collaboration, handoffs, resources
+from .db import Problem, event, one, transaction
+from .materials import digest, original, ticket_identity
+from .workspace import directory, write_text
+
+INPUTS = {
+    "read_skill": ("查看本次装入的某一版技能正文。", {"id": "本轮技能清单中的 id。"}),
+    "search_material": (
+        "在本轮获准材料中查找原文，最多 10 处。",
+        {"id": "已授权材料编号。", "query": "查找的原文。"},
+    ),
+    "write_output": (
+        "保存 UTF-8 文本到 outputs，覆盖本人同名草稿，最多 64000 个字符。",
+        {"name": "单个文件名，如 run.py。", "text": "完整文件正文。"},
+    ),
+    "run_python": (
+        "在本会话的独立 Windows 沙箱运行一个 outputs 中的 Python 程序。工作目录是工作区根目录，结果存到 outputs，限 30 秒。",
+        {"name": "已保存的程序文件名，如 run.py。", "request_id": "每次实验自定唯一编号，重试须复用。"},
+    ),
+    "replay_python": (
+        "仅限本次复核。读完并核查全部指定文件后，在独立沙箱复跑收到的 .py，比较生成文件与其他交回件的原始字节。限 30 秒。",
+        {
+            "task_id": "收到的文件复核任务 id。",
+            "artifact_id": "该任务交回件中 .py 脚本的 id。",
+            "request_id": "每次复跑自定唯一编号，重试须复用。",
+        },
+    ),
+    "read_artifact": (
+        "读取本人收到的交回件。看到 nextOffset 时继续读取。",
+        {"id": "交回件 files 中的完整 id。"},
+    ),
+}
+
+
+def describe(db, tool):
+    if tool in collaboration.TOOLS:
+        return collaboration.describe(tool)
+    if tool not in INPUTS:
+        from .external import describe as external_tool
+
+        return external_tool(db, tool)
+    description, fields = INPUTS[tool]
+    props = {
+        key: {
+            "type": "string",
+            "description": text,
+            "minLength": 1,
+            "maxLength": 64000 if key == "text" else 128,
+        }
+        for key, text in fields.items()
+    }
+    if tool == "read_artifact":
+        props["offset"] = {"type": "integer", "minimum": 0}
+        props["task_id"] = {
+            "type": "string",
+            "description": "同一文件收到多次时，指定本人正在复核的任务 id。默认最近一次。",
+        }
+    return {
+        "name": tool,
+        "description": description,
+        "annotations": {
+            "readOnlyHint": tool not in ("write_output", "run_python", "replay_python"),
+            "destructiveHint": tool in ("write_output", "run_python", "replay_python"),
+            "openWorldHint": False,
+        },
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": list(fields),
+            "properties": props,
+        },
+    }
+
+
+def names(identity, who):
+    person = json.loads(identity["member_json"])
+    team = {"tools": who.tools} if who else None
+    return [*(who.tools if who else []), *resources.optional_tools(person, team)]
+
+
+def authorize(db, ticket, tool):
+    identity = ticket_identity(db, ticket)
+    who = collaboration.actor(db, identity["id"])
+    if identity["status"] == "preparing" or tool not in names(identity, who):
+        raise Problem("本轮未授权这项工具或尚未发送。")
+    return identity, who
+
+
+def validate(tool, args):
+    fields = INPUTS[tool][1]
+    optional = {"offset", "task_id"} if tool == "read_artifact" else set()
+    if set(args) - optional != set(fields) or any(
+        not isinstance(args[k], str)
+        or not args[k].strip()
+        or "\0" in args[k]
+        or len(args[k]) > (64000 if k == "text" else 128)
+        for k in fields
+    ):
+        raise Problem("工具参数无效，请核对字段和内容长度。")
+
+
+def use(db, identity, who, tool, args, base):
+    tid = identity["id"]
+    key = args.get("id")
+    if tool == "read_artifact":
+        return handoffs.read_file(db, who, args)
+    if tool == "read_skill":
+        if key not in json.loads(identity["member_json"]).get("skills", []):
+            raise Problem("这项技能不在本轮授权中。")
+        item = resources.skill_record(db, key)
+        event(
+            db,
+            tid,
+            "skill",
+            "读取技能 " + item["name"],
+            f"v{item['version']} · SHA-256 {item['sha256']}",
+        )
+        return item
+    if tool == "search_material":
+        if key not in json.loads(identity["materials_json"]):
+            raise Problem("只能检索本轮获准材料。")
+        one(db, "SELECT 1 FROM grants WHERE chat_id=? AND material_id=?", (identity["chat_id"], key))
+        item = original(db, key)
+        text = item["extracted"]
+        matches = []
+        start = 0
+        while len(matches) < 10:
+            i = text.find(args["query"], start)
+            if i == -1:
+                break
+            first = max(0, i - 100)
+            matches.append({"offset": first, "text": text[first : i + len(args["query"]) + 100]})
+            start = i + len(args["query"])
+        event(
+            db,
+            tid,
+            "read",
+            "检索 " + item["name"],
+            "已返回 "
+            + str(len(matches))
+            + " 处。"
+            + " ".join(f"{m['offset'] + 1}–{m['offset'] + len(m['text'])}" for m in matches),
+            key,
+        )
+        return {"name": item["name"], "sha256": item["sha256"], "matches": matches}
+    if tool == "write_output":
+        folder = directory(base, "work", identity["session_id"], "workspace")
+        data = args["text"].encode()
+        write_text(folder, args["name"], data)
+        checksum = digest(data)
+        event(
+            db, tid, "change", "保存输出草稿 " + args["name"], f"{len(data)} 字节 · SHA-256 {checksum}"
+        )
+        return {"name": args["name"], "sha256": checksum, "size": len(data)}
+    raise Problem("未识别的工具。")
+
+
+def invoke(path, ticket, tool, args):
+    try:
+        with transaction(path) as db:
+            identity, who = authorize(db, ticket, tool)
+            if tool in INPUTS:
+                validate(tool, args)
+                if tool not in ("run_python", "replay_python"):
+                    return use(db, identity, who, tool, args, path.parent)
+        if tool in ("run_python", "replay_python"):
+            from .experiments import run
+
+            return run(path, ticket, args, tool=tool)
+        from .external import call
+
+        return call(path, ticket, tool, args)
+    except (Problem, OSError, UnicodeError) as exc:
+        message = str(exc) if isinstance(exc, Problem) else "工具无法处理当前文件，请检查工作区。"
+        with transaction(path) as db:
+            identity = ticket_identity(db, ticket)
+            event(db, identity["id"], "denied", "工具未执行或未完成", message)
+        return {"error": message}

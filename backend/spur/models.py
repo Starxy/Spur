@@ -12,19 +12,62 @@ class Input(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
 
-class Member(Input):
+class Work(Input):
+    terminal: Literal["off", "read", "write"] = "off"
+    environment: Literal["standard", "python"] = "standard"
+    skills: list[Id] = Field(default_factory=list, max_length=8)
+    tools: list[Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,48}$")]] = Field(
+        default_factory=list, max_length=16
+    )
+
+    @model_validator(mode="after")
+    def consistent(self) -> Self:
+        if len(set(self.tools)) != len(self.tools) or len(set(self.skills)) != len(self.skills):
+            raise ValueError("技能或工具重复。")
+        if "run_python" in self.tools and (
+            self.environment != "python" or "write_output" not in self.tools
+        ):
+            raise ValueError("运行实验需要 Python 环境和保存脚本权限。")
+        if self.environment == "python" and self.terminal != "write" and "run_python" not in self.tools:
+            raise ValueError("请选择 Python 实验工具或可写终端。")
+        if "replay_python" in self.tools and "read_artifact" not in self.tools:
+            raise ValueError("复跑程序需要先获准读取交回件。")
+        if self.terminal == "read" and {"write_output", "replay_python"}.intersection(self.tools):
+            raise ValueError("只读工作区不能写文件。")
+        self.tools.sort()
+        self.skills.sort()
+        return self
+
+
+class Skill(Input):
+    name: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f\x7f]+$")
+    description: str = Field(min_length=1, max_length=240, pattern=r"^[^\x00-\x1f\x7f]+$")
+    body: str = Field(min_length=1, max_length=24000, pattern=r"^[^\x00]+$")
+    previous: Id | None = None
+
+
+class MCPServer(Input):
+    port: int = Field(ge=1024, le=65535)
+
+
+class MCPTool(MCPServer):
+    label: str = Field(min_length=1, max_length=48, pattern=r"^[^\x00-\x1f\x7f]+$")
+    name: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class Member(Work):
     name: str = Field(min_length=1, max_length=32, pattern=r"^[^\x00-\x1f\x7f]+$")
     role: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f\x7f]+$")
     instructions: str = Field(default="", max_length=8000, pattern=r"^[^\x00]*$")
     runtime: Runtime
     model: str = Field(min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9:._/-]*$")
-    terminal: Literal["off", "read", "write"] = "off"
     color: Color = "jade"
 
     @model_validator(mode="after")
     def supported(self) -> Self:
         if self.runtime == "agy" and self.terminal != "off":
-            raise ValueError("Antigravity 当前仅开放材料工具。")
+            raise ValueError("Antigravity 不开放原生终端。")
         return self
 
 
@@ -56,7 +99,7 @@ class Message(Revision):
     quote_id: Id | None = None
 
 
-class Participant(Input):
+class Participant(Work):
     member_id: Id
     revision: Positive
     duty: str = Field(default="", max_length=160, pattern=r"^[^\x00-\x1f\x7f]*$")
@@ -80,6 +123,11 @@ class Room(Input):
             raise ValueError("成员或授权重复")
         if self.kind == "group" and (self.lead_id or len(ids) < 2):
             raise ValueError("临时群聊至少需要两位成员。")
+        if self.kind == "group" and any(
+            p.terminal != "off" or p.environment != "standard" or p.tools or p.skills
+            for p in self.members
+        ):
+            raise ValueError("群聊不能开放委托工作区。")
         if self.kind == "project" and not self.goal:
             raise ValueError("请填写课题目标。")
         if self.lead_id and self.lead_id not in ids:

@@ -12,19 +12,9 @@ import {
   RotateCcw,
   SquareTerminal,
 } from "lucide-react"
+import { WorkSummary } from "./WorkFields"
 import { Avatar } from "./Avatar"
-import {
-  active,
-  api,
-  labels,
-  modes,
-  names,
-  showTime,
-  useAction,
-  type Conversation,
-  type Session,
-  type Turn,
-} from "./api"
+import { active, api, labels, names, showTime, useAction, type Conversation, type Session, type Turn } from "./api"
 import { ResultFile, MaterialLink } from "./Files"
 import { Busy, Confirm, Copy, ErrorNote, StatusLabel, type Desk } from "./shared"
 
@@ -73,7 +63,7 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
         <div className="event-config">
           <strong>{names[member.runtime]}</strong> {session.actual_model || member.model}
           {"　"}
-          {modes[member.terminal]}
+          <WorkSummary data={desk.data} work={member} />
           <span className="hint">
             {member.role}　设置版本 {member.revision}
           </span>
@@ -108,6 +98,51 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
         <div className="hint turn-id">操作号　{turn.id}</div>
       </div>
     </details>
+  )
+}
+
+export function RunHistory({ turn }: { turn: Turn }) {
+  if (!turn.experiments.length) return null
+  return (
+    <div className="run-history">
+      {turn.experiments.map((x) => (
+        <div key={x.id}>
+          <strong className={x.exit_code === 0 ? "success" : "warn-text"}>
+            {x.artifact_id ? "复跑 " : ""}
+            {x.script} · {x.sha256.slice(0, 10)} ·{" "}
+            {x.exit_code === null
+              ? active(turn.status) && x.duration_ms === null
+                ? "等待执行回执"
+                : "未确认执行结果"
+              : "Python 退出码 " + x.exit_code}
+          </strong>
+          {x.duration_ms !== null && (
+            <span className="hint">含启动及核对，用时 {(x.duration_ms / 1000).toFixed(2)} 秒</span>
+          )}
+          {x.comparisons.map((c) => (
+            <div className={c.actual === c.expected ? "success" : "warn-text"} key={c.id}>
+              {c.name} ·{" "}
+              {c.actual === c.expected ? "与交回版本字节一致" : c.actual ? "内容有差异" : "未生成或未收录"}
+              <span className="hint">
+                原件 {c.expected.slice(0, 10)}
+                {c.actual && c.actual !== c.expected ? " · 复跑 " + c.actual.slice(0, 10) : ""}
+              </span>
+            </div>
+          ))}
+          {!x.artifact_id && x.outputs.length > 0 && (
+            <details>
+              <summary>运行后新增或变化的文件　{x.outputs.length} 份</summary>
+              {x.outputs.map((f) => (
+                <p key={f.name}>
+                  {f.name} · {f.sha256.slice(0, 10)}
+                </p>
+              ))}
+            </details>
+          )}
+          {x.skipped && <span className="hint">部分文件未能核对，请查看工作记录。</span>}
+        </div>
+      ))}
+    </div>
   )
 }
 
@@ -276,6 +311,7 @@ export function Answer({
             <Markdown text={turn.answer} />
           </>
         )}
+        <RunHistory turn={turn} />
         {!!turn.artifacts.length && (
           <div className="returned">
             {turn.artifacts.map((f) => (

@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import service
+from . import handoffs, resources, service
 from .db import Problem, encode, event, new_id, now, one, rows, transaction
 from .models import EditRoom, Post, Room, Stage
 
@@ -21,15 +21,16 @@ def roster(db, key):
         db,
         """
         SELECT rm.member_id,m.name,m.role,m.revision,m.runtime,m.model,m.color,m.disabled,
-            rm.duty,rm.can_ask,rm.materials_json
+            rm.duty,rm.can_ask,rm.materials_json,w.settings_json
         FROM room_members rm JOIN members m ON m.id=rm.member_id
-        WHERE room_id=? ORDER BY rm.rowid""",
+        LEFT JOIN room_work w ON rm.room_id=w.room_id AND rm.member_id=w.member_id
+        WHERE rm.room_id=? ORDER BY rm.rowid""",
         (key,),
     )
     for p in people:
         p["materials"] = json.loads(p.pop("materials_json"))
         p["can_ask"] = bool(p["can_ask"])
-    return people
+    return [resources.with_work(p) for p in people]
 
 
 def snapshot(db, key, reason):
@@ -106,6 +107,7 @@ def member_changed(db, member_id, reason):
                 "UPDATE room_members SET materials_json='[]',can_ask=0 WHERE room_id=? AND member_id=?",
                 (key, member_id),
             )
+        db.execute("DELETE FROM room_work WHERE room_id=? AND member_id=?", (key, member_id))
         if group["lead_id"] == member_id:
             db.execute("UPDATE rooms SET lead_id=NULL WHERE id=?", (key,))
             db.execute("UPDATE room_members SET can_ask=0 WHERE room_id=?", (key,))
@@ -129,6 +131,11 @@ def save(path: Path, form: Room, key=None):
             person = service.member(db, p.member_id)
             service.check_enabled(person)
             service.check_revision(person, p.revision)
+            resources.validate(db, p, person)
+            if "request_review" in p.tools and p.member_id != form.lead_id:
+                raise Problem("只有当前负责人可以获得安排文件复核的权限。")
+            if "replay_python" in p.tools and p.member_id == form.lead_id:
+                raise Problem("请将复跑权限授予负责复核的同伴。")
             for mid in p.materials:
                 one(db, "SELECT id FROM materials WHERE id=?", (mid,))
         fields = (form.kind, form.title, form.goal, form.lead_id)
@@ -149,9 +156,13 @@ def save(path: Path, form: Room, key=None):
             if old["lead_id"] != form.lead_id:
                 changed.append("负责人")
             settings = {
-                p["member_id"]: (p["duty"], p["can_ask"], sorted(p["materials"])) for p in before
+                p["member_id"]: (p["duty"], p["can_ask"], sorted(p["materials"]), resources.policy(p))
+                for p in before
             }
-            if settings != {p.member_id: (p.duty, p.can_ask, sorted(p.materials)) for p in form.members}:
+            if settings != {
+                p.member_id: (p.duty, p.can_ask, sorted(p.materials), resources.policy(p.model_dump()))
+                for p in form.members
+            }:
                 changed.append("参与者或权限")
             if not changed:
                 return {**old, "members": before}
@@ -168,6 +179,10 @@ def save(path: Path, form: Room, key=None):
         db.executemany(
             "INSERT INTO room_members VALUES (?,?,?,?,?)",
             [(key, p.member_id, p.duty, p.can_ask, encode(sorted(p.materials))) for p in form.members],
+        )
+        db.executemany(
+            "INSERT INTO room_work VALUES (?,?,?)",
+            [(key, p.member_id, encode(resources.policy(p.model_dump()))) for p in form.members],
         )
         return snapshot(db, key, reason)
 
@@ -477,6 +492,7 @@ def detail(path, key):
         )
         for v in versions:
             v["settings"] = json.loads(v.pop("settings_json"))
+            v["settings"]["members"] = [resources.with_work(p) for p in v["settings"]["members"]]
         posts = rows(
             db,
             """SELECT id,seq,kind,body,revision,epoch,root_id,sender_id,source_turn,reply_to,
@@ -486,8 +502,11 @@ def detail(path, key):
         )
         by_post = {}
         for p in posts:
-            p.update(deliveries=[], recipients=json.loads(p.pop("recipients_json")))
+            p.update(
+                deliveries=[], files=[], review=None, recipients=json.loads(p.pop("recipients_json"))
+            )
             by_post[p["id"]] = p
+        handoffs.detail(db, key, by_post)
         deliveries = rows(
             db,
             """
@@ -504,11 +523,12 @@ def detail(path, key):
         )
         by_turn = {}
         for t in deliveries:
-            member = json.loads(t.pop("member_json"))
+            member = resources.with_work(json.loads(t.pop("member_json")))
             member.pop("instructions", None)
             t.update(
                 events=[],
                 artifacts=[],
+                experiments=[],
                 materials=json.loads(t.pop("materials_json")),
                 session={
                     "id": t["session_id"],
@@ -528,6 +548,7 @@ def detail(path, key):
             (key,),
         ):
             by_turn[e["turn_id"]]["events"].append(e)
+        service.attach_runs(db, by_turn)
         for a in rows(
             db,
             """SELECT a.id,a.turn_id,a.name,a.size,a.sha256 FROM artifacts a

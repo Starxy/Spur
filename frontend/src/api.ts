@@ -5,14 +5,40 @@ export const colors = ["jade", "gold", "sky", "indigo", "rose", "plum", "clay", 
 export type Color = (typeof colors)[number]
 export type Runtime = "codex" | "agy"
 export type Mode = "off" | "read" | "write"
-export type Setup = {
+export type WorkPlan = {
+  terminal: Mode
+  environment: "standard" | "python"
+  skills: string[]
+  tools: string[]
+}
+export const emptyPlan: WorkPlan = { terminal: "off", environment: "standard", skills: [], tools: [] }
+export function plan({ terminal, environment, skills, tools }: WorkPlan): WorkPlan {
+  return { terminal, environment, skills, tools }
+}
+export type Skill = {
+  id: string
+  name: string
+  family: string
+  version: number
+  description: string
+  sha256: string
+  created_at: string
+}
+export type Tool = {
+  id: string
+  label: string
+  description: string
+  port?: number
+  name?: string
+  sha256?: string
+}
+export type Setup = WorkPlan & {
   name: string
   role: string
   color: Color
   runtime: Runtime
   model: string
   instructions: string
-  terminal: Mode
 }
 export type Member = Setup & {
   id: string
@@ -25,6 +51,8 @@ export type Check = {
   models: { id: string; name: string; default: boolean }[]
   terminal: Mode[]
   terminal_error?: string
+  python?: boolean
+  python_error?: string
   checking: boolean
   version?: string
   error: string
@@ -59,6 +87,8 @@ export type Chat = {
 }
 export type Summary = Chat & { status: Status | null; material_count: number; queued: number }
 export type Workbench = {
+  skills: Skill[]
+  tools: Tool[]
   members: Member[]
   chats: Summary[]
   rooms: RoomSummary[]
@@ -102,21 +132,34 @@ export type Turn = {
     created_at: string
   }[]
   artifacts: StoredFile[]
+  experiments: {
+    id: string
+    turn_id: string
+    script: string
+    sha256: string
+    duration_ms: number | null
+    finished_at: string | null
+    task_id: string | null
+    artifact_id: string | null
+    comparisons: { id: string; name: string; expected: string; actual: string | null }[]
+    outputs: { name: string; sha256: string }[]
+    skipped: boolean
+    exit_code: number | null
+    created_at: string
+  }[]
 }
 export type Conversation = Chat & { sessions: Session[]; turns: Turn[]; access: Access[]; materials: string[] }
 export type Post = { id: string; revision: number; body: string; quote_id?: string }
 export type Draft = { body: string; quote?: string; unsure?: Post }
 export type Kind = "project" | "group"
 export type Stage = "active" | "paused" | "archived"
-export type Participant = Pick<
-  Member,
-  "name" | "revision" | "role" | "runtime" | "color" | "model" | "disabled"
-> & {
-  member_id: string
-  duty: string
-  materials: string[]
-  can_ask: boolean
-}
+export type Participant = WorkPlan &
+  Pick<Member, "name" | "revision" | "role" | "runtime" | "color" | "model" | "disabled"> & {
+    member_id: string
+    duty: string
+    materials: string[]
+    can_ask: boolean
+  }
 export type RoomConfig = {
   title: string
   kind: Kind
@@ -172,6 +215,8 @@ export type RoomPost = {
   stopped_at: string | null
   created_at: string
   deliveries: Delivery[]
+  files: StoredFile[]
+  review: { verdict: "verified" | "changes" | "uncertain"; fully_read: number } | null
 }
 export type Room = RoomInfo & {
   members: Participant[]
@@ -203,7 +248,7 @@ export type RoomDraft = {
   unsure?: NewPost
 }
 export type RoomTab = "tasks" | "reports"
-export type Page = "members" | "materials" | "work" | "person" | "chat" | "rooms" | "room"
+export type Page = "resources" | "members" | "materials" | "work" | "person" | "chat" | "rooms" | "room"
 export type Route = { page: Page; id?: string; tab?: RoomTab; task?: string; post?: string }
 
 export const running = (status?: Status | null) =>
@@ -306,7 +351,7 @@ export function readRoute(): Route {
       post: tab === "post" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
     }
   if ((page === "person" || page === "chat") && /^[a-f0-9]{32}$/.test(id)) return { page, id }
-  if (page === "materials" || page === "work" || page === "rooms") return { page }
+  if (page === "resources" || page === "materials" || page === "work" || page === "rooms") return { page }
   return { page: "members" }
 }
 
@@ -323,10 +368,12 @@ export function newChat(id: string) {
 }
 
 export function settings(m: Setup): Setup {
-  const { name, role, runtime, model, color, terminal, instructions } = m
-  return { name, role, runtime, model, color, terminal, instructions }
+  const { name, role, runtime, model, color, instructions } = m
+  return { name, role, runtime, model, color, instructions, ...plan(m) }
 }
-export function unavailable(member: Setup, check: Check) {
+export function unavailable(member: Setup, check: Check, sandbox?: Check) {
+  if ((member.environment === "python" || member.tools.includes("replay_python")) && sandbox && !sandbox.python)
+    return sandbox.checking ? "正在检查 Python 环境" : sandbox.python_error || "请检查专用 Codex 的 Python 环境。"
   if (check.checking) return "正在检查连接"
   if (check.error) return check.error
   if (!check.models.some((m) => m.id === member.model)) return "模型不可用，请调整成员设置。"

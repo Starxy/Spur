@@ -79,7 +79,7 @@ def start(paths, mid):
     return job
 
 
-def invoke(job, name, **args):
+def invoke(job, name, /, **args):
     answer = bridge.handle(job.path, job.ticket, "tools/call", {"name": name, "arguments": args})
     result = json.loads(answer["content"][0]["text"])
     assert answer["isError"] == ("error" in result)
@@ -424,7 +424,7 @@ def test_schema_upgrade_does_not_replace_data(paths, person, chat_id):
     assert claim(paths).body == "原有消息"
     assert service.overview(path)["rooms"] == []
     with transaction(path, write=False) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 

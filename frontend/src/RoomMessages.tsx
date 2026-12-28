@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowUp, AtSign, ChevronDown, FileStack, RotateCcw, Send, X } from "lucide-react"
+import { WorkSummary, scopeText } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import {
   api,
@@ -373,7 +374,15 @@ export function AssignDialog({
   const brief = kind === "brief"
   const direct = kind === "assign_task"
   const newWork = brief || direct
-  const recipient = people.find((p) => p.member_id === (brief ? initial.lead_id : member))
+  const target = people.find((p) => p.member_id === (brief ? initial.lead_id : member))
+  const solo = direct || initial.posts.some((p) => p.id === plan.ref?.root_id && p.kind === "assign_task")
+  const recipient =
+    target && solo
+      ? {
+          ...target,
+          tools: target.tools.filter((t) => !["request_review", "read_artifact", "replay_python"].includes(t)),
+        }
+      : target
   const scope = brief ? people : recipient ? [recipient] : []
   const quoteFrom = plan.quote?.turn
     ? initial.posts.find((p) => p.id === plan.quote!.post)?.deliveries.find((t) => t.id === plan.quote?.turn)
@@ -440,8 +449,9 @@ export function AssignDialog({
               <span className="grow">
                 <strong>{recipient.name}</strong>　{names[recipient.runtime]} · {recipient.model}
                 <span className="hint">
-                  {recipient.duty || recipient.role}　{recipient.materials.length} 份材料 · 终端关闭
+                  {recipient.duty || recipient.role}　{recipient.materials.length} 份材料
                 </span>
+                <WorkSummary data={desk.data} work={recipient} />
               </span>
             </div>
           )}
@@ -458,6 +468,7 @@ export function AssignDialog({
                     {brief && p.member_id === initial.lead_id ? " · 负责人" : ""}
                     {brief && p.can_ask ? " · 可咨询同伴" : ""}
                   </span>
+                  <WorkSummary data={desk.data} work={p} />
                   {desk.data.materials
                     .filter((f) => p.materials.includes(f.id))
                     .map((f) => (
@@ -468,6 +479,29 @@ export function AssignDialog({
                 </div>
               ))}
             </details>
+          )}
+          {brief && people.some((p) => p.terminal !== "off" || p.tools.length > 0) && (
+            <div className="work-brief">
+              {people
+                .filter((p) => p.terminal !== "off" || p.tools.length > 0)
+                .map((p) => (
+                  <div key={p.member_id}>
+                    <strong>{p.name}</strong>　{scopeText(p)}
+                    {p.tools.some((t) => t.startsWith("ext_")) ? " · 本机服务" : ""}
+                  </div>
+                ))}
+              {recipient?.tools.includes("request_review") && (
+                <p>
+                  {people.some((p) => p.member_id !== initial.lead_id && p.tools.includes("read_artifact"))
+                    ? "负责人可将本次交回的代码、数据或文本交给获准同伴复核。"
+                    : "尚无同伴获准读取交回件。要安排复核，请先在课题设置中授权。"}
+                </p>
+              )}
+              {recipient?.tools.includes("request_review") &&
+                people.some((p) => p.tools.includes("replay_python")) && (
+                  <p>复跑会在独立沙箱执行收到的程序，可读取复核人获准的材料。</p>
+                )}
+            </div>
           )}
           {plan.ref && <p className="pre source-text">{plan.ref.body}</p>}
           {plan.quote && (

@@ -83,6 +83,11 @@ def main():
                 if r.get("terminal_error"):
                     print(r["terminal_error"])
                     ok = False
+                if r.get("python"):
+                    print("Python 3.12 实验与复跑环境自检通过。")
+                elif r.get("python_error"):
+                    print(r["python_error"])
+                    ok = False
             except Exception as exc:
                 print(name, failure(exc))
                 ok = False

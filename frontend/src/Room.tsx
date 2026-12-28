@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react"
+import { WorkSummary, scopeText } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import { MaterialLink } from "./Files"
 import { RoomEditor } from "./Rooms"
@@ -62,12 +63,15 @@ function Details({ room, desk, edit, stage }: DetailProps) {
               <span className="hint">
                 {names[m.runtime]} · {m.materials.length} 份材料{m.can_ask ? " · 可咨询" : ""}
               </span>
+              {project && (m.terminal !== "off" || m.tools.length > 0) && (
+                <span className="hint">{scopeText(m)}</span>
+              )}
             </span>
             <ChevronRight size={14} />
           </button>
         ))}
         {!members.length && <p className="hint">还没有成员。</p>}
-        <p className="hint">群聊与委托各用独立会话，终端关闭。</p>
+        <p className="hint">群聊关闭终端。{project && "委托使用独立工作区。"}</p>
       </section>
       <section>
         <div className="line">
@@ -141,6 +145,7 @@ function Details({ room, desk, edit, stage }: DetailProps) {
                     {names[m.runtime]} {m.model}
                     {m.can_ask ? " · 可咨询" : ""}
                   </p>
+                  <WorkSummary work={m} data={desk.data} />
                   {desk.data.materials
                     .filter((f) => m.materials.includes(f.id))
                     .map((f) => (

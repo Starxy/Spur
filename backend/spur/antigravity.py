@@ -5,6 +5,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from . import resources
 from .config import Paths
 from .jobs import TIMEOUT, Job
 from .materials import digest
@@ -136,15 +137,22 @@ def permission(params, sid, tools=("read_material",)):
 
 
 def run(job: Job, folder: Path, records: list):
-    require(job.member["terminal"] == "off", "Antigravity 当前仅支持受控材料工具。")
+    require(job.member["terminal"] == "off", "Antigravity 不开放原生终端。")
     role_file = directory(folder, ".agents", "agents") / (AGENT + ".md")
+    skills = "".join(
+        f"  - ../skills/{resources.skill_name(key)}\n" for key in job.member.get("skills", [])
+    )
+    skill_section = "skills:\n" + skills if skills else ""
     role = (
         f"---\nname: {AGENT}\ndescription: Spur research member\nmainAgent: true\n"
         "subagent: false\nexcludeDefaultComponents: false\ntools: [read_file]\n"
-        f"commandExecutionPolicy: off\n---\n{instructions(job.member, job.team)}\n"
+        f"commandExecutionPolicy: off\n{skill_section}---\n{instructions(job.member, job.team)}\n"
     )
     if role_file.exists():
-        require(role_file.read_text("utf-8") == role, "角色文件已变化，请重新开始会话。")
+        require(
+            regular(role_file) and role_file.read_text("utf-8") == role,
+            "角色文件已变化，请重新开始会话。",
+        )
     else:
         with role_file.open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(role)

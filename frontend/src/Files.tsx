@@ -383,7 +383,7 @@ export function AccessEditor({
             </strong>
             <p>
               仅限这段单聊。发送后，获准内容可交给对应的模型服务。
-              {member.terminal !== "off" && "工作区会收到只读副本。"}
+              {(member.terminal !== "off" || member.environment === "python") && "工作区会收到只读副本。"}
             </p>
           </div>
         </div>

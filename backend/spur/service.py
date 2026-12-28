@@ -4,6 +4,7 @@ import json
 import unicodedata
 from pathlib import Path
 
+from . import resources
 from .db import Problem, encode, event, new_id, now, one, rows, transaction
 from .models import Access, Chat, EditMember, Member, Message
 
@@ -15,7 +16,13 @@ PUBLIC_MEMBER = (
 
 
 def member(db, key: str):
-    return one(db, f"SELECT {PUBLIC_MEMBER} FROM members WHERE id=?", (key,))
+    return resources.with_work(
+        one(
+            db,
+            f"SELECT {PUBLIC_MEMBER},settings_json FROM members LEFT JOIN member_work ON id=member_id WHERE id=?",
+            (key,),
+        )
+    )
 
 
 def chat(db, key: str):
@@ -60,9 +67,30 @@ def log_access(db, item, reason):
 
 def new_session(db, item, reason):
     person = member(db, item["member_id"])
-    if db.execute("SELECT 1 FROM room_channels WHERE chat_id=?", (item["id"],)).fetchone():
-        # Being invited never grants a group access to a member's terminal.
-        person["terminal"] = "off"
+    channel = db.execute(
+        """SELECT c.scope,w.settings_json FROM room_channels c LEFT JOIN room_work w
+        ON c.room_id=w.room_id AND c.member_id=w.member_id WHERE c.chat_id=?""",
+        (item["id"],),
+    ).fetchone()
+    if channel:
+        # Group messages never inherit the capabilities of a project commission.
+        person.update(
+            resources.with_work(
+                {"settings_json": channel["settings_json"] if channel["scope"] else None}
+            )
+        )
+    if not channel:
+        person["tools"] = [
+            t for t in person["tools"] if t not in ("request_review", "read_artifact", "replay_python")
+        ]
+    elif channel["scope"]:
+        scope = one(db, "SELECT kind FROM room_posts WHERE id=?", (channel["scope"],))
+        if scope["kind"] != "brief":
+            person["tools"] = [
+                t
+                for t in person["tools"]
+                if t not in ("request_review", "replay_python", "read_artifact")
+            ]
     db.execute(
         "INSERT INTO sessions(id,chat_id,member_json,reason,created_at) VALUES (?,?,?,?,?)",
         (item["session_id"], item["id"], encode(person), reason, now()),
@@ -101,12 +129,15 @@ def advance(db, item, reason: str, *, isolate: bool):
 def save_member(path: Path, form: Member, key: str | None = None):
     with transaction(path) as db:
         previous = member(db, key) if key else None
+        resources.validate(db, form)
         data = form.model_dump()
         data.update(
             id=key or new_id(), name_key=unicodedata.normalize("NFKC", form.name).casefold(), at=now()
         )
         if db.execute("SELECT 1 FROM members WHERE name_key=:name_key AND id<>:id", data).fetchone():
             raise Problem("已有同名成员，包括已停用的成员。请换个名字。")
+        settings = resources.policy(data)
+        settings.pop("terminal")
         if not previous:
             db.execute(
                 "INSERT INTO members VALUES "
@@ -125,6 +156,7 @@ def save_member(path: Path, form: Member, key: str | None = None):
                 "revision=revision+1,updated_at=:at WHERE id=:id",
                 data,
             )
+            db.execute("INSERT OR REPLACE INTO member_work VALUES (?,?)", (key, encode(settings)))
             # A purely visual change is safe to apply without discarding the native conversation.
             if changes != {"color"}:
                 reason = "成员设置已更改"
@@ -141,6 +173,8 @@ def save_member(path: Path, form: Member, key: str | None = None):
                 ):
                     db.execute("DELETE FROM grants WHERE chat_id=?", (item["id"],))
                     advance(db, item, reason, isolate=True)
+        if not previous:
+            db.execute("INSERT INTO member_work VALUES (?,?)", (data["id"], encode(settings)))
         return member(db, data["id"])
 
 
@@ -256,7 +290,13 @@ def action(path: Path, key: str, verb: str):
 
 def overview(path: Path):
     with transaction(path, write=False) as db:
-        members = rows(db, f"SELECT {PUBLIC_MEMBER} FROM members ORDER BY disabled,created_at")
+        members = [
+            resources.with_work(m)
+            for m in rows(
+                db,
+                f"SELECT {PUBLIC_MEMBER},settings_json FROM members LEFT JOIN member_work ON id=member_id ORDER BY disabled,created_at",
+            )
+        ]
         chats = rows(
             db,
             """
@@ -271,7 +311,13 @@ def overview(path: Path):
         materials = rows(db, "SELECT id,name,size,sha256,created_at FROM materials ORDER BY rowid DESC")
         from .rooms import summaries
 
-        return {"members": members, "chats": chats, "materials": materials, "rooms": summaries(db)}
+        return {
+            "members": members,
+            "chats": chats,
+            "materials": materials,
+            "rooms": summaries(db),
+            **resources.catalog(db),
+        }
 
 
 def conversation(path: Path, key: str):
@@ -286,7 +332,7 @@ def conversation(path: Path, key: str):
             (key,),
         )
         for s in result["sessions"]:
-            s["member"] = json.loads(s.pop("member_json"))
+            s["member"] = resources.with_work(json.loads(s.pop("member_json")))
         result["access"] = rows(
             db,
             """
@@ -305,7 +351,7 @@ def conversation(path: Path, key: str):
         )
         by_id = {t["id"]: t for t in turns}
         for turn in turns:
-            turn.update(events=[], artifacts=[])
+            turn.update(events=[], artifacts=[], experiments=[])
         for entry in rows(
             db,
             """
@@ -321,4 +367,28 @@ def conversation(path: Path, key: str):
             (key,),
         ):
             by_id[artifact["turn_id"]]["artifacts"].append(artifact)
+        attach_runs(db, by_id)
         return {**result, "turns": turns}
+
+
+def attach_runs(db, turns):
+    if not turns:
+        return
+    # Pass the turn IDs as one parameter even in a long-running project.
+    for row in db.execute(
+        """SELECT x.id,x.turn_id,x.script,x.sha256,x.created_at,x.result_json,r.task_id,r.artifact_id
+        FROM experiments x LEFT JOIN experiment_replays r ON r.experiment_id=x.id
+        WHERE x.turn_id IN (SELECT value FROM json_each(?)) ORDER BY x.rowid""",
+        (encode(list(turns)),),
+    ):
+        entry = dict(row)
+        result = json.loads(entry.pop("result_json") or "{}")
+        entry.update(
+            exit_code=result.get("exit_code"),
+            duration_ms=result.get("duration_ms"),
+            finished_at=result.get("finished_at"),
+            outputs=result.get("outputs", []),
+            comparisons=result.get("comparisons", []),
+            skipped=result.get("skipped", False),
+        )
+        turns[entry["turn_id"]]["experiments"].append(entry)

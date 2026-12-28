@@ -12,8 +12,9 @@ import {
   MessageSquareText,
   Send,
 } from "lucide-react"
+import { ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
-import { Answer, Controls, Events, Markdown } from "./Turn"
+import { Answer, Controls, Events, Markdown, RunHistory } from "./Turn"
 import {
   active,
   api,
@@ -27,7 +28,7 @@ import {
   type RoomDraft,
   type RoomPost,
 } from "./api"
-import { Back, Confirm, Copy, Icon, StatusLabel, type Desk } from "./shared"
+import { Back, Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
 import { GroupComposer, isTask, publicPost, source, type Assignment, type GroupDrafts } from "./RoomMessages"
 
 export type View = { room: Room; desk: Desk; assign: (p: Assignment) => void }
@@ -313,7 +314,7 @@ export function TaskList({ room, assign }: View) {
                       {person.name} · {kinds[root.kind]}　{thread.flatMap((p) => p.deliveries).length} 轮投递
                     </span>
                     <span className="hint">
-                      {showTime(last.created_at, true)}　{kinds[last.kind]}
+                      {showTime(last.created_at, true)}　{stepTitle(last)}
                     </span>
                   </span>
                   <Status room={room} root={root} />
@@ -328,7 +329,186 @@ export function TaskList({ room, assign }: View) {
   )
 }
 
-function Receipt({ t, desk }: { t: Delivery; desk: Desk }) {
+const verdict = { verified: "复核通过", changes: "建议修改", uncertain: "尚未核实" }
+function stepTitle(post: RoomPost) {
+  if (post.review) return "复核意见"
+  if (post.kind === "assign_task" && post.files.length) return "请同伴复核"
+  return kinds[post.kind]
+}
+
+function ReviewLink({ room, review, desk }: { room: Room; review: RoomPost; desk: Desk }) {
+  const [open, setOpen] = useState(false)
+  const task = room.posts.find((p) => p.id === review.reply_to)
+  const author = historical(room, review, review.sender_id)
+  if (!task || !author || !review.review) return null
+  const deliveries = room.posts
+    .filter((p) => p.root_id === task.root_id)
+    .flatMap((p) => p.deliveries)
+    .filter(
+      (t) =>
+        t.member_id === review.sender_id &&
+        (task.deliveries.some((a) => a.id === t.id) ||
+          t.id === review.source_turn ||
+          t.experiments.some((x) => x.task_id === task.id))
+    )
+  return (
+    <>
+      <button type="button" className="link small review-details" onClick={() => setOpen(true)}>
+        <ListChecks size={15} />
+        查看{author.name}的复核记录
+      </button>
+      {open && (
+        <Dialog className="review-dialog" title={author.name + "的复核记录"} close={() => setOpen(false)}>
+          <div className="dialog-body">
+            <div className="review-receipt">
+              <strong className={review.review.verdict === "verified" ? "success" : "warn-text"}>
+                {verdict[review.review.verdict]}
+              </strong>
+              <span className="hint">
+                {names[author.runtime]} · {author.model} ·{" "}
+                {review.review.fully_read ? "已完整读取指定文件" : "未完整读取指定文件"}
+              </span>
+              {task.files.map((f) => (
+                <span key={f.id} className="hint">
+                  {f.name} · {f.sha256.slice(0, 10)}
+                </span>
+              ))}
+            </div>
+            <Markdown text={review.body} />
+            {deliveries.map((t) => (
+              <div className="receipt" key={t.id}>
+                <RunHistory turn={t} />
+                <Events desk={desk} session={t.session} turn={t} ids={t.materials} />
+              </div>
+            ))}
+          </div>
+          <div className="actions">
+            <button className="secondary" onClick={() => setOpen(false)}>
+              返回报告
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk }) {
+  const thread = room.posts.filter((p) => p.root_id === post.root_id)
+  const sources =
+    post.kind === "submit_report"
+      ? thread.filter((p) => p.kind === "submit_result" || p.kind === "submit_report")
+      : [post]
+  const runs = thread
+    .flatMap((p) => p.deliveries)
+    .flatMap((t) => t.experiments.map((x) => ({ ...x, member_id: t.member_id, seq: t.seq })))
+    .sort((a, b) => a.seq - b.seq)
+  if (post.kind === "assign_task" && post.files.length)
+    return (
+      <div className="review-target">
+        <strong>指定复核 {post.files.length} 份</strong>
+        {post.files.map((f) => {
+          const source = thread.find((p) => p.kind === "submit_result" && p.files.some((a) => a.id === f.id))
+          return (
+            <button className="link small" key={f.id} onClick={() => source && jump(source.id)}>
+              {f.name} · {f.sha256.slice(0, 10)}
+              <CornerUpLeft size={13} />
+            </button>
+          )
+        })}
+      </div>
+    )
+  const files = sources.flatMap((p) =>
+    p.files.map((file) => ({ file, author: historical(room, p, p.sender_id), submitted: p.created_at }))
+  )
+  if (!files.length) return null
+  return (
+    <div className="file-evidence">
+      <strong>
+        {post.kind === "submit_report" ? "本次委托的交回件" : "正式交回"}　{files.length} 份
+      </strong>
+      {files.map(({ file, author, submitted }) => {
+        const checks = thread.filter((p) => p.kind === "assign_task" && p.files.some((a) => a.id === file.id))
+        const run = runs.findLast(
+          (x) =>
+            !x.artifact_id &&
+            x.member_id === author?.member_id &&
+            (x.finished_at || x.created_at) <= submitted &&
+            x.sha256 === file.sha256 &&
+            x.script === file.name
+        )
+        const output = runs.findLast(
+          (x) =>
+            !x.artifact_id &&
+            x.member_id === author?.member_id &&
+            (x.finished_at || x.created_at) <= submitted &&
+            x.outputs.some((o) => o.name === file.name && o.sha256 === file.sha256)
+        )
+        return (
+          <div className="file-record" key={file.id}>
+            <ResultFile file={file} />
+            <span className="hint">
+              {author?.name} · 版本 {file.sha256.slice(0, 10)}
+              {run && (run.exit_code === null ? " · Python 回执未确认" : " · Python 退出码 " + run.exit_code)}
+            </span>
+            {output && (
+              <span className="hint">
+                {output.script} 运行后留存 ·{" "}
+                {output.exit_code === null ? "回执未确认" : "退出码 " + output.exit_code}
+              </span>
+            )}
+            {checks.map((c) => {
+              const peer = historical(room, c, c.recipients[0])
+              const response = thread.find((r) => r.reply_to === c.id && r.review)
+              const replay = runs.findLast(
+                (x) =>
+                  x.task_id === c.id && (x.artifact_id === file.id || x.comparisons.some((y) => y.id === file.id))
+              )
+              const comparison = replay?.comparisons.find((y) => y.id === file.id)
+              return (
+                <span
+                  key={c.id}
+                  className={"review-label " + (response?.review?.verdict === "verified" ? "success" : "warn-text")}
+                >
+                  {peer?.name} · {response?.review ? verdict[response.review.verdict] : "未收到复核结论"}
+                  {peer?.model === author?.model ? " · 与作者同模型" : ""}
+                  {replay && (
+                    <span
+                      className={
+                        replay.exit_code !== 0 || (comparison && comparison.actual !== comparison.expected)
+                          ? "warn-text"
+                          : ""
+                      }
+                    >
+                      {" · "}
+                      {replay.exit_code === null
+                        ? "复跑结果未确认"
+                        : replay.exit_code !== 0
+                          ? "复跑退出码 " + replay.exit_code
+                          : !comparison
+                            ? "原版复跑退出码 0"
+                            : comparison.actual === comparison.expected
+                              ? "复跑字节一致"
+                              : comparison.actual
+                                ? "复跑有差异"
+                                : "复跑未生成或未收录"}
+                    </span>
+                  )}
+                </span>
+              )
+            })}
+            {!checks.length && <span className="hint">没有文件复核记录</span>}
+          </div>
+        )
+      })}
+      {post.kind === "submit_report" &&
+        thread.filter((p) => p.review).map((p) => <ReviewLink key={p.id} review={p} room={room} desk={desk} />)}
+    </div>
+  )
+}
+
+function Receipt({ t, desk, room }: { t: Delivery; desk: Desk; room: Room }) {
+  const drafts = t.artifacts.filter((f) => !room.posts.some((p) => p.files.some((a) => a.id === f.id)))
   const who = t.session.member
   const last = t.events.at(-1)
   const busy = active(t.status)
@@ -341,6 +521,15 @@ function Receipt({ t, desk }: { t: Delivery; desk: Desk }) {
         {t.status === "done" ? <span className="hint">本轮结束</span> : <StatusLabel value={t.status} />}
       </div>
       {busy && last && <p className="hint">{last.kind === "progress" ? last.detail : last.title}</p>}
+      <RunHistory turn={t} />
+      {drafts.length > 0 && (
+        <details className="workspace-drafts">
+          <summary>工作区留存 {drafts.length} 份，未正式交回</summary>
+          {drafts.map((f) => (
+            <ResultFile file={f} key={f.id} />
+          ))}
+        </details>
+      )}
       {t.error && (
         <div className={problem(t.status) ? "warning note" : "hint"}>
           {t.error}
@@ -396,7 +585,7 @@ function Record({
             )}
             <span className="handoff-kind">
               {isReport && <FileCheck2 size={14} />}
-              {kinds[post.kind]}
+              {stepTitle(post)}
             </span>
           </div>
           <time dateTime={post.created_at}>{showTime(post.created_at, true)}</time>
@@ -416,9 +605,21 @@ function Record({
             <span className="ellipsis">{reference.body}</span>
           </button>
         )}
+        {post.review && (
+          <div className="review-receipt">
+            <strong className={post.review.verdict === "verified" ? "success" : "warn-text"}>
+              {verdict[post.review.verdict]}
+            </strong>
+            <span className="hint">
+              {post.review.fully_read ? "已返回全部指定文件的完整正文" : "没有完整读取记录"} ·{" "}
+              {names[sender!.runtime]} · {sender!.model}
+            </span>
+          </div>
+        )}
         {sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
+        <Evidence post={post} room={room} desk={desk} />
         {post.deliveries.map((t) => (
-          <Receipt t={t} desk={desk} key={t.id} />
+          <Receipt t={t} desk={desk} room={room} key={t.id} />
         ))}
         <div className="line record-actions">
           {canAct && need && (
