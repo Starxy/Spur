@@ -113,6 +113,7 @@ def prompt(job: Job, records: list):
                 "派工可用 expected_files 约定相对 outputs 的文件名。require_review 为真时须安排独立文件复核。"
                 "汇报前查 list_tasks，核对缺件、未复核、建议修改和不确定项。未能补齐时如实说明。"
                 "missing_requirements 按任务核对。replay_issues 是待解释的复跑差异，即使复核人通过也须汇报。"
+                "负责人仅可用 close_task 结束本人不再等待且 can_close 为真的请求，之后按需改派或说明限制。"
                 "isolated_review 为真时复核使用独立会话，送审只写方法、范围和要求，不透露预期结论。"
                 "delivery_failure 是工作台的失败通知，不能作为同伴交回。"
                 "重派用新操作号，复核须重新用 request_review 指定文件。"

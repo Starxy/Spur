@@ -46,6 +46,7 @@ const kinds = {
   decision: "研究决定",
   follow_up: "补充要求",
   delivery_failure: "未交回通知",
+  task_closed: "结束等待",
 }
 
 const current = (r: Room, p: RoomPost) => p.epoch === r.epoch && r.stage === "active"
@@ -665,12 +666,14 @@ function Record({
   const reference = room.posts.find((p) => p.id === post.reply_to)
   const isReport = post.kind === "submit_report" || (post.kind === "submit_result" && post.reply_to === root.id)
   const notice = post.kind === "delivery_failure"
+  const closedByMember = post.kind === "task_closed"
+  const [closing, close] = useState<{ revision: number; instruction: string }>()
   const noticeId = post.failure?.notice_id
   const check = post.delivery_check
   const need = needsDecision(room, post)
   const canAct = current(room, root) && !finished(room, root)
   const canFollow =
-    canAct && target && !post.failure && ["brief", "assign_task", "send_message"].includes(post.kind) &&
+    canAct && target && !post.failure && root.can_follow_up !== false && ["brief", "assign_task", "send_message"].includes(post.kind) &&
     !answered(room, post) && (!sender || post.deliveries.some((t) =>
       t.current && t.sent_at && !["unknown", "stopping"].includes(t.status)
     ))
@@ -686,7 +689,7 @@ function Record({
         <div className="grow">
           <div className="line">
             <strong>{notice ? "Spur" : sender?.name || "我"}</strong>
-            {(target || sender) && (
+            {!closedByMember && (target || sender) && (
               <>
                 <ArrowRight size={13} />
                 <span>{target?.name || "我"}</span>
@@ -729,9 +732,9 @@ function Record({
         )}
         <DeliverySummary post={post} room={room} summary={summary} />
         {sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
-        {post.failure && !notice && (
+        {post.failure && !notice && !closedByMember && (
           <p className="hint warn-text">
-            {post.deliveries[0]?.sent_at ? labels[post.failure.status] : "投递前已取消"}，未正式交回。
+            {post.failure.status === "done" ? "已结束等待" : post.deliveries[0]?.sent_at ? labels[post.failure.status] : "投递前已取消"}，未正式交回。
             {noticeId && (
               <button className="link small" onClick={() => jump(noticeId)}>
                 查看未交回通知
@@ -745,6 +748,11 @@ function Record({
         {post.deliveries.map((t) => (
           <Receipt t={t} desk={desk} room={room} key={t.id} />
         ))}
+        {post.can_close && (
+          <p className="hint warn-text">
+            未正式交回。{root.can_follow_up === false && "剩余投递次数已预留给答复。"}结束等待后可请{sender?.name}重新安排。
+          </p>
+        )}
         <div className="line record-actions">
           {canAct && need && (
             <button
@@ -764,7 +772,13 @@ function Record({
               onClick={() => assign({ kind: "follow_up", ref: post, target: target.member_id })}
             >
               <Send size={13} />
-              补充要求
+              {post.can_close ? "催交" : "补充要求"}
+            </button>
+          )}
+          {canAct && post.can_close && (
+            <button className="quiet small" onClick={() => close({ revision: room.revision, instruction: "" })}>
+              <CircleStop size={14} />
+              结束等待
             </button>
           )}
           {sender && <Copy value={post.body} label="复制" />}
@@ -778,6 +792,28 @@ function Record({
             </button>
           )}
         </div>
+        {closing && (
+          <Confirm
+            title={"结束等待" + target?.name + "的交回？"}
+            label="结束等待并通知"
+            close={() => close(undefined)}
+            onConfirm={async () => {
+              await api("/rooms/" + room.id + "/posts/" + post.id + "/stop", "POST", closing)
+            }}
+          >
+            <p>只结束这项请求，保留未交回记录。后台会唤起{sender?.name}继续处理本次委托。</p>
+            <label>
+              给{sender?.name}的要求（可选）
+              <textarea
+                rows={3}
+                maxLength={1000}
+                placeholder="可指定改派给谁，或要求说明限制后交回。"
+                value={closing.instruction}
+                onChange={(e) => close({ ...closing, instruction: e.target.value })}
+              />
+            </label>
+          </Confirm>
+        )}
       </div>
     </article>
   )
@@ -856,7 +892,7 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
           {posts.map((p) => (
             <Record key={p.id} {...view} root={root} post={p} />
           ))}
-          {stuck && (
+          {stuck && (issue || !posts.some((p) => p.can_close)) && (
             <p className="warning note">
               {issue
                 ? "有投递需要处理，请检查对应成员的工作记录。"

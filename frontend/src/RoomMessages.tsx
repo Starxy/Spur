@@ -370,7 +370,7 @@ export function AssignDialog({
   const people = initial.members.filter((p) => !p.disabled)
   const [kind, switchTo] = useState(plan.kind)
   const [member, select] = useState(plan.target || "")
-  const [body, write] = useState("")
+  const [body, write] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" : "")
   const [files, setFiles] = useState("")
   const [review, requireReview] = useState(false)
   const [isolated, isolate] = useState(false)
@@ -415,7 +415,7 @@ export function AssignDialog({
   const locked = !!unsure || action.busy
   const stale = room.revision !== initial.revision
   const blocked = action.busy || !body.trim() || !recipient || (!unsure && (stale || !!fileIssue || !!reviewIssue))
-  const label = brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : "补充要求"
+  const label = brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : plan.ref?.can_close ? "发送催交" : "补充要求"
   return (
     <Dialog title={newWork ? "发起委托" : label} close={close} busy={action.busy} className="assign">
       <form

@@ -156,6 +156,10 @@ class Stage(Revision):
     stage: Literal["paused", "active", "archived"]
 
 
+class StopWork(Revision):
+    instruction: str = Field(default="", max_length=1000, pattern=r"^[^\x00]*$")
+
+
 def valid_expected_files(names):
     return (
         isinstance(names, list)

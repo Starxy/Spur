@@ -220,12 +220,17 @@ def terminal(db, root_id):
     ).fetchone()
 
 
-def stop_commission(path, key, ref, revision):
+def stop_commission(path, key, ref, revision, instruction=""):
     with transaction(path) as db:
         group = room(db, key)
         service.check_revision(group, revision)
         root = post_record(db, group, ref)
-        if root["id"] != root["root_id"] or root["kind"] not in TEAM_KINDS or terminal(db, ref):
+        if root["id"] != root["root_id"]:
+            # Reuse the reserved return so the original requester can reassign.
+            return close_stalled(db, group, root, reason=instruction)
+        if instruction:
+            raise Problem("只有结束等待同伴请求时，才可向请求人补充要求。")
+        if root["kind"] not in TEAM_KINDS or terminal(db, ref):
             raise Problem("这项委托已经结束或无法停止。")
         stop_work(db, group, "研究者结束委托", root=ref)
         db.execute("UPDATE room_posts SET stopped_at=? WHERE id=?", (now(), ref))
@@ -381,6 +386,57 @@ def pending(db, root):
             AND a.kind IN ('reply_message','submit_result','decision'))
         ORDER BY p.seq""",
         (root,),
+    )
+
+
+def stalled(db, root):
+    """Only a delivered, unanswered peer request that has exhausted its work."""
+    return {
+        row["id"]: dict(row)
+        for row in db.execute(
+            """
+        SELECT p.id,p.sender_id,t.id AS turn_id FROM room_posts p
+        JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id
+        WHERE p.root_id=? AND p.kind IN ('assign_task','send_message')
+        AND p.sender_id IS NOT NULL AND t.sent_at IS NOT NULL
+        AND t.status IN ('done','failed','closed','cancelled')
+        AND NOT EXISTS(SELECT 1 FROM task_failures f WHERE f.task_id=p.id)
+        AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.reply_to=p.id AND a.kind IN ('reply_message','submit_result'))
+        AND NOT EXISTS(SELECT 1 FROM turns x WHERE x.chat_id=t.chat_id
+             AND x.status IN ('queued','preparing','sending','running','stopping','blocked','unknown'))
+        AND NOT EXISTS(SELECT 1 FROM room_posts q JOIN turns src ON src.id=q.source_turn
+            WHERE q.root_id=p.root_id AND src.chat_id=t.chat_id AND q.kind IN ('request_decision','send_message')
+            AND NOT EXISTS (SELECT 1 FROM task_failures f WHERE f.task_id=q.id)
+            AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.reply_to=q.id AND a.kind IN ('reply_message','decision')))
+        """,
+            (root,),
+        )
+    }
+
+
+def close_stalled(db, group, post, *, actor=None, request=None, reason=""):
+    active(group)
+    root = post["root_id"]
+    task = stalled(db, root).get(post["id"])
+    if not task or terminal(db, root) or (actor and task["sender_id"] != actor.member_id):
+        raise Problem("请核对请求状态。只有同伴已停止执行、没有待办且未正式交回时，才能结束等待。")
+    message = reason
+    if not actor:
+        message = "研究者已结束等待。同伴本轮已结束，未正式交回。"
+        message += ("\n研究者补充要求：" + reason) if reason else "请考虑改派或说明限制。"
+    return enqueue(
+        db,
+        group,
+        key=new_id(),
+        kind="follow_up",
+        root=root,
+        sender=actor.member_id if actor else None,
+        source=actor.turn if actor else None,
+        request=request,
+        recipients=[] if actor else [task["sender_id"]],
+        reply_to=post["id"],
+        failure=task["turn_id"],
+        body=message,
     )
 
 
@@ -670,6 +726,19 @@ def detail(path, key):
             by_post[p["id"]] = p
         handoffs.detail(db, by_post)
         deliverables.detail(db, by_post)
+        if group["stage"] == "active":
+            for p in posts:
+                if (
+                    p["id"] == p["root_id"]
+                    and p["kind"] == "brief"
+                    and p["epoch"] == group["epoch"]
+                    and not terminal(db, p["id"])
+                ):
+                    closable = stalled(db, p["id"])
+                    if closable:
+                        p["can_follow_up"] = available(db, p["id"], pending(db, p["id"])) > 0
+                    for ref in closable:
+                        by_post[ref]["can_close"] = True
         for failure in rows(
             db,
             """SELECT f.task_id,f.notice_id,t.status FROM task_failures f
@@ -678,7 +747,10 @@ def detail(path, key):
         ):
             by_post[failure["task_id"]]["failure"] = failure
             if failure["notice_id"]:
-                by_post[failure["notice_id"]].update(kind="delivery_failure", failure=failure)
+                record = by_post[failure["notice_id"]]
+                record.update(
+                    kind="task_closed" if record["sender_id"] else "delivery_failure", failure=failure
+                )
         deliveries = rows(
             db,
             """

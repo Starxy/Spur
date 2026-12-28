@@ -3,9 +3,9 @@
 import pytest
 
 from spur import rooms, service
-from spur.db import Problem, new_id
+from spur.db import Problem, init, new_id, transaction
 from spur.jobs import claim
-from spur.models import Member, Participant, Post, Room
+from spur.models import Member, Participant, Post, Room, Stage
 
 from .test_work import invoke, start, submit
 from .test_work import lab as lab
@@ -180,6 +180,89 @@ def test_review_needs_distinct_writer_and_reviewer(paths, lab):
     assert rooms.detail(db, key)["review_issue"]
 
 
+@pytest.mark.parametrize("manual", [True, False])
+def test_close_only_stalled_child(paths, lab, manual):
+    key, _, lead, writer, *_ = lab
+    db = paths.database
+    root, j = brief(paths, lab)
+    task = submit(j, "assign_task", "算均值", member_id=writer)["id"]
+    j.finish("done")
+    with pytest.raises(Problem):
+        rooms.stop_commission(db, key, task, 1)
+    w = start(paths, writer)
+    w.finish("done", answer="口头完成")
+    assert rooms.detail(db, key)["posts"][1]["can_close"]
+    if manual:
+        rooms.stop_commission(db, key, task, 1)
+        with pytest.raises(Problem):
+            rooms.stop_commission(db, key, task, 1)
+        back = start(paths, lead)
+        assert back.team["data"]["kind"] == "delivery_failure"
+    else:
+        rooms.send(
+            db,
+            key,
+            Post(
+                id=new_id(),
+                kind="follow_up",
+                revision=1,
+                body="未交回可先结束等待",
+                recipients=[lead],
+                reply_to=root.id,
+            ),
+        )
+        back = start(paths, lead)
+        assert invoke(back, "list_tasks")["pending"][0]["can_close"]
+        args = dict(task_id=task, request_id="finish")
+        assert submit(back, "close_task", "不再等待", **args)["id"]
+        assert submit(back, "close_task", "不再等待", **args)["duplicate"]
+    assert not invoke(back, "list_tasks")["pending"]
+    if manual:
+        replacement = submit(back, "assign_task", "改派给另一位同伴", member_id=lab[-1])["id"]
+        assert submit(back, "submit_report").get("error")
+        back.finish("done")
+        other = start(paths, lab[-1])
+        assert submit(other, "submit_result", "补交", task_id=replacement)["id"]
+        other.finish("done")
+        back = start(paths, lead)
+    assert submit(back, "submit_report", "说明限制")["state"] == "submitted"
+    back.finish("done")
+    assert not claim(paths)
+    posts = rooms.detail(db, key)["posts"]
+    assert posts[2 if manual else 3]["kind"] == ("delivery_failure" if manual else "task_closed")
+    assert not any(p["reply_to"] == task and p["kind"] == "submit_result" for p in posts)
+
+
+def test_upgrade_v4_preserves_commission_policy_and_rechecks_reports(paths, lab):
+    key, _, lead, writer, *_ = lab
+    db = paths.database
+    _, job = brief(paths, lab, require_review=True, expected_files=["result.csv"])
+    submit(job, "submit_report", "旧版未交回文件")
+    job.finish("done")
+    root, job = brief(paths, lab, require_review=True)
+    submit(job, "assign_task", "等待交回", member_id=writer)
+    job.finish("done")
+    start(paths, writer).finish("done")
+    with transaction(db) as conn:
+        conn.execute("DROP TABLE isolated_reviews")
+        conn.execute("PRAGMA user_version=4")
+    init(db)
+    init(db)
+    assert claim(paths) is None
+    assert rooms.send(db, key, root)["id"] == root.id
+    posts = rooms.detail(db, key)["posts"]
+    assert len(posts) == 4 and posts[-1]["can_close"]
+    assert not posts[2].get("isolated_review")
+    row = service.overview(db)["rooms"][0]
+    assert (row["review_needed"], row["issues"], row["pending"]) == (1, 2, 1)
+    rooms.change_stage(db, key, Stage(stage="archived", revision=1))
+    assert service.overview(db)["rooms"][0]["review_needed"] == 0
+    rooms.change_stage(db, key, Stage(stage="active", revision=2))
+    row = service.overview(db)["rooms"][0]
+    assert (row["review_needed"], row["issues"], row["pending"]) == (1, 1, 0)
+    assert not claim(paths)
+
+
 def test_direct_incomplete_return_does_not_count_unsubmitted_drafts(paths, lab):
     key, _, _, writer, *_ = lab
     db = paths.database
@@ -199,6 +282,36 @@ def test_direct_incomplete_return_does_not_count_unsubmitted_drafts(paths, lab):
     row = service.overview(db)["rooms"][0]
     assert row["issues"] == row["results"] == row["review_needed"] == 1
     assert row["reports"] == row["pending"] == 0
+
+
+def test_awaiting_decision_cannot_be_closed_but_unreturned_continuation_can(paths, lab):
+    db = paths.database
+    key, _, lead, writer, *_ = lab
+    _, j = brief(paths, lab)
+    task = submit(j, "assign_task", member_id=writer)["id"]
+    j.finish("done")
+    w = start(paths, writer)
+    ask = submit(w, "request_decision", "如何处理缺样？")["id"]
+    w.finish("failed")
+    with pytest.raises(Problem):
+        rooms.stop_commission(db, key, task, 1)
+    rooms.send(
+        db,
+        key,
+        Post(
+            id=new_id(), revision=1, body="说明缺口", kind="decision", recipients=[writer], reply_to=ask
+        ),
+    )
+    w = start(paths, writer)
+    with pytest.raises(Problem):
+        rooms.stop_commission(db, key, task, 1)
+    w.finish("done", answer="只提供口头说明")
+    assert rooms.detail(db, key)["posts"][1]["can_close"]
+    rooms.stop_commission(db, key, task, 1)
+    back = start(paths, lead)
+    assert submit(back, "submit_report", "材料不足")["state"] == "submitted"
+    back.finish("done")
+    assert claim(paths) is None
 
 
 def test_isolated_reviews_do_not_block_or_cancel_sibling_tasks(paths, lab):
@@ -266,6 +379,33 @@ def test_isolated_reviews_do_not_block_or_cancel_sibling_tasks(paths, lab):
     final = start(paths, lead)
     assert submit(final, "submit_report")["state"] == "submitted"
     final.finish("done")
+    assert not claim(paths)
+
+
+def test_reserved_return_closes_a_stalled_task_once(paths, lab, monkeypatch):
+    key, _, lead, writer, *_ = lab
+    db = paths.database
+    monkeypatch.setattr(rooms, "MAX_DELIVERIES", 3)
+    _, j = brief(paths, lab)
+    task = submit(j, "assign_task", member_id=writer, expected_files=["run.py"])["id"]
+    j.finish("done")
+    start(paths, writer).finish("done")
+    posts = rooms.detail(db, key)["posts"]
+    assert posts[1]["can_close"] and not posts[0]["can_follow_up"]
+    reminder = Post(
+        id=new_id(), revision=1, kind="follow_up", body="补交", recipients=[writer], reply_to=task
+    )
+    with pytest.raises(Problem, match="保留"):
+        rooms.send(db, key, reminder)
+    rooms.stop_commission(db, key, task, 1, "按现有证据汇报")
+    with pytest.raises(Problem):
+        rooms.send(db, key, reminder)
+    back = start(paths, lead)
+    assert "按现有证据汇报" in back.body
+    assert not back.team["data"]["remaining"]
+    assert not back.team["data"]["pending"]
+    assert submit(back, "submit_report", "仅有口头答复")["delivery_check"]["missing_files"] == ["run.py"]
+    back.finish("done")
     assert not claim(paths)
 
 

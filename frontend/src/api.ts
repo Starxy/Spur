@@ -222,6 +222,7 @@ export type PostKind =
   | "decision"
   | "follow_up"
   | "delivery_failure"
+  | "task_closed"
 export type DeliveryCheck = {
   expected_files: string[]
   require_review: boolean
@@ -263,6 +264,8 @@ export type RoomPost = {
   expected_files?: string[]
   require_review?: boolean
   isolated_review?: boolean
+  can_close?: boolean
+  can_follow_up?: boolean
   delivery_check?: DeliveryCheck
 }
 export type Room = RoomInfo & {

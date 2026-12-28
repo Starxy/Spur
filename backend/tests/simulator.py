@@ -97,6 +97,15 @@ class SimulatedConnections(Connections):
 
         data = job.team["data"]
         kind = data["kind"]
+        if kind == "brief" and job.body == "模拟口头答复":
+            peer = use("list_members")["members"][0]
+            deliver("assign_task", "仅口头答复", member_id=peer["id"])
+            return "已派工。"
+        if kind == "assign_task" and job.body == "仅口头答复":
+            return "本轮完成，尚未提交。"
+        if kind == "follow_up" and job.body == "请正式交回":
+            deliver("submit_result", "现正式交回。", task_id=data["in_reply_to"]["id"])
+            return "已补交。"
         if kind == "brief" and job.body == "同名分批交付":
             writer = use("list_members")["members"][0]
             deliver("assign_task", "第一批", member_id=writer["id"], expected_files=["scores.csv"])

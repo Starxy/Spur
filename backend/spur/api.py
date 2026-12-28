@@ -31,6 +31,7 @@ from .models import (
     Runtime,
     Skill,
     Stage,
+    StopWork,
     Title,
 )
 from .worker import Worker, reconcile
@@ -166,8 +167,10 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
         return result
 
     @app.post("/api/rooms/{key}/posts/{ref}/stop")
-    def stop_room_work(key: Id, ref: Id, form: Revision):
-        return rooms.stop_commission(db, key, ref, form.revision)
+    def stop_room_work(key: Id, ref: Id, form: StopWork):
+        result = rooms.stop_commission(db, key, ref, form.revision, form.instruction)
+        runner.wake.set()
+        return result
 
     @app.post("/api/chats")
     def create_chat(form: Chat):

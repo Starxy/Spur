@@ -26,6 +26,10 @@ TOOLS = {
     "list_members": ("查询课题可联系的同伴、职责和可用状态。", ()),
     "list_tasks": ("查询本次委托与自己直接相关的待处理工作和剩余额度。", ()),
     "assign_task": ("负责人委派工作。登记后等待同伴异步提交。", ("member_id", "body", "request_id")),
+    "close_task": (
+        "结束等待本人发出的未交回请求。仅限 list_tasks 标明 can_close 的工作。写明原因，之后可用新操作号改派或说明限制。",
+        ("task_id", "body", "request_id"),
+    ),
     "request_review": (
         "负责人将收到的文件交给另一位有 read_artifact 权限的成员复核。只分享选中的版本。",
         ("member_id", "body", "request_id", "artifact_ids"),
@@ -46,6 +50,7 @@ TITLES = {
     "list_members": "查询课题名册",
     "list_tasks": "核对待处理工作",
     "assign_task": "发出委派",
+    "close_task": "结束等待未交回的请求",
     "request_review": "请同伴复核文件",
     "send_message": "咨询同伴",
     "reply_message": "答复问题",
@@ -85,6 +90,8 @@ def describe(tool):
             "minItems": 1,
             "description": "交回件 files 中选定的完整 id 列表。",
         }
+    if tool == "close_task":
+        props["task_id"]["description"] = "本人发出、已停止执行并且 can_close 为真的请求 id。"
     if tool == "assign_task":
         props["expected_files"] = {
             **files,
@@ -126,7 +133,7 @@ class Actor:
             if self.people[self.member_id]["can_ask"]:
                 names.append("send_message")
             if self.member_id == self.group["lead_id"]:
-                return [*names, "assign_task", "submit_report"]
+                return [*names, "assign_task", "close_task", "submit_report"]
         return [*names, "submit_result"]
 
 
@@ -173,7 +180,10 @@ def tasks(db, who):
         for p in waiting
         if p["origin_chat"] == who.post["chat_id"] or p["id"] in received
     ]
+    closable = rooms.stalled(db, root) if "close_task" in who.tools else {}
     for p in visible:
+        if p["id"] in closable and p["sender_id"] == who.member_id:
+            p["can_close"] = True
         if p["kind"] == "assign_task":
             p["expected_files"] = deliverables.requirements(db, p["id"])["expected_files"]
     result = {
@@ -349,6 +359,19 @@ def route(db, who, tool, args, base=None):
         "SELECT * FROM room_posts WHERE root_id=? AND sender_id=? AND request_id=?",
         (root, sender, request),
     ).fetchone()
+    if tool == "close_task":
+        post = rooms.post_record(db, who.group, args["task_id"])
+        if post["root_id"] != root or post["sender_id"] != sender:
+            raise Problem("只能结束本人在本次委托中发出的请求。")
+        if known:
+            if (
+                known["kind"] != "follow_up"
+                or known["reply_to"] != post["id"]
+                or known["body"] != args["body"]
+            ):
+                raise Problem("该操作号已用于不同内容。")
+            return {"id": known["id"], "duplicate": True}
+        return rooms.close_stalled(db, who.group, post, actor=who, request=request, reason=args["body"])
     ref = args.get("task_id") or args.get("message_id")
     target = args.get("member_id")
     if target and (target == sender or target not in who.people):
