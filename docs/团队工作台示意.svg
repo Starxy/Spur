@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="604" viewBox="0 0 1000 604" role="img" aria-labelledby="heading desc">
+<title id="heading">Spur 团队工作台概念示意</title>
+<desc id="desc">示例课题中的一段讨论。知远收到方差的方法意见后，请小数查找已有的随访结果。侧栏可以从成员、课题或待处理的工作进入。这是设计示意，内容为假设。</desc>
+<rect x="0" y="0" width="1000" height="604" rx="0" fill="#FFFFFF" stroke="none" stroke-width="1"/>
+<rect x="1" y="1" width="998" height="602" rx="14" fill="#FFFFFF" stroke="#CDDDE1" stroke-width="2"/>
+<rect x="2" y="2" width="236" height="600" rx="12" fill="#F4F7F8" stroke="none" stroke-width="1"/>
+<rect x="218" y="2" width="21" height="600" rx="0" fill="#F4F7F8" stroke="none" stroke-width="1"/>
+<path d="M239 2 L239 602" stroke="#CDDDE1" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+<rect x="25" y="40" width="6" height="12" rx="3" fill="#00685D" stroke="none" stroke-width="1"/>
+<rect x="34" y="32" width="6" height="20" rx="3" fill="#00685D" stroke="none" stroke-width="1"/>
+<rect x="43" y="23" width="6" height="29" rx="3" fill="#00685D" stroke="none" stroke-width="1"/>
+<text x="61" y="51" fill="#173447" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="31" font-weight="680">Spur</text>
+<text x="213" y="48" fill="#4C6470" text-anchor="end" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="16" font-weight="410">概念示意</text>
+<path d="M22 74 L216 74" stroke="#CDDDE1" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+<rect x="26" y="98" width="9" height="9" rx="2" fill="#00685D" stroke="none" stroke-width="1"/>
+<rect x="38" y="98" width="9" height="9" rx="2" fill="#00685D" stroke="none" stroke-width="1"/>
+<rect x="26" y="110" width="9" height="9" rx="2" fill="#00685D" stroke="none" stroke-width="1"/>
+<rect x="38" y="110" width="9" height="9" rx="2" fill="#00685D" stroke="none" stroke-width="1"/>
+<text x="62" y="117" fill="#173447" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="21" font-weight="680">工作台</text>
+<text x="213" y="117" fill="#4C6470" text-anchor="end" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="16" font-weight="410">待处理</text>
+<text x="24" y="169" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="18" font-weight="680">我的成员</text>
+<text x="214" y="169" fill="#00685D" text-anchor="end" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="17" font-weight="680">新建</text>
+<rect x="21" y="193" width="40" height="40" rx="20.0" fill="#DDF2EC" stroke="none" stroke-width="1"/>
+<text x="41.0" y="220.0" fill="#00685D" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">知</text>
+<text x="72" y="221" fill="#173447" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">知远</text>
+<text x="214" y="220" fill="#4C6470" text-anchor="end" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="17" font-weight="410">负责人</text>
+<rect x="21" y="255" width="40" height="40" rx="20.0" fill="#EEE9F9" stroke="none" stroke-width="1"/>
+<text x="41.0" y="282.0" fill="#604E95" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">方</text>
+<text x="72" y="283" fill="#173447" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">方差</text>
+<text x="214" y="282" fill="#4C6470" text-anchor="end" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="17" font-weight="410">方法审查</text>
+<rect x="21" y="317" width="40" height="40" rx="20.0" fill="#E4EDF9" stroke="none" stroke-width="1"/>
+<text x="41.0" y="344.0" fill="#2B558A" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">小</text>
+<text x="72" y="345" fill="#173447" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">小数</text>
+<text x="214" y="344" fill="#4C6470" text-anchor="end" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="17" font-weight="410">数据分析</text>
+<path d="M22 392 L216 392" stroke="#CDDDE1" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+<text x="24" y="432" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="18" font-weight="680">我的课题</text>
+<rect x="12" y="450" width="215" height="51" rx="8" fill="#DDF2EC" stroke="none" stroke-width="1"/>
+<rect x="12" y="459" width="4" height="33" rx="2" fill="#00685D" stroke="none" stroke-width="1"/>
+<text x="27" y="483" fill="#00685D" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">多组学衰老时钟</text>
+<text x="27" y="543" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="19" font-weight="410">新想法与笔记</text>
+<text x="272" y="51" fill="#173447" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="26" font-weight="680">多组学衰老时钟研究</text>
+<text x="966" y="49" fill="#4C6470" text-anchor="end" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="18" font-weight="410">负责人  知远</text>
+<text x="272" y="102" fill="#00685D" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="19" font-weight="680">讨论</text>
+<text x="362" y="102" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="19" font-weight="410">任务</text>
+<text x="452" y="102" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="19" font-weight="410">资料与成果</text>
+<text x="601" y="102" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="19" font-weight="410">研究记录</text>
+<path d="M240 120 L998 120" stroke="#CDDDE1" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+<rect x="271" y="117" width="42" height="4" rx="2" fill="#00685D" stroke="none" stroke-width="1"/>
+<rect x="271" y="145" width="42" height="42" rx="21.0" fill="#FAEEE1" stroke="none" stroke-width="1"/>
+<text x="292.0" y="173.0" fill="#8F491E" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">我</text>
+<text x="330" y="166" fill="#173447" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">你</text>
+<text x="369" y="166" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="16" font-weight="410">09:10</text>
+<text x="330" y="201" fill="#2D4654" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="21" font-weight="410" data-width="626">估年龄最准，就可以只留这一种时钟吗？</text>
+<text x="330" y="233" fill="#2D4654" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="21" font-weight="410" data-width="626">请知远组织大家查一下。先看已有结果，别重新训练。</text>
+<rect x="271" y="264" width="42" height="42" rx="21.0" fill="#EEE9F9" stroke="none" stroke-width="1"/>
+<text x="292.0" y="292.0" fill="#604E95" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">方</text>
+<text x="330" y="285" fill="#173447" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">方差</text>
+<text x="390" y="285" fill="#604E95" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="17" font-weight="680">Antigravity</text>
+<text x="526" y="285" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="16" font-weight="410">10:25</text>
+<text x="330" y="320" fill="#2D4654" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="21" font-weight="410" data-width="638">只看年龄估得准不准，还判断不了哪种时钟更适合研究疾病。</text>
+<rect x="330" y="338" width="346" height="48" rx="7" fill="#F7F9FB" stroke="#CDDDE1" stroke-width="1.2"/>
+<rect x="346" y="350" width="18" height="23" rx="2" fill="#FFFFFF" stroke="#00685D" stroke-width="1.8"/>
+<path d="M350 357 L360 357" stroke="#00685D" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+<path d="M350 363 L358 363" stroke="#00685D" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+<text x="377" y="369" fill="#00685D" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="19" font-weight="680">方法意见与验证说明</text>
+<text x="658" y="369" fill="#00685D" text-anchor="end" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="17" font-weight="410">打开</text>
+<rect x="271" y="410" width="42" height="42" rx="21.0" fill="#DDF2EC" stroke="none" stroke-width="1"/>
+<text x="292.0" y="438.0" fill="#00685D" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">知</text>
+<text x="330" y="431" fill="#173447" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="680">知远</text>
+<text x="390" y="431" fill="#00685D" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="17" font-weight="680">Codex</text>
+<text x="471" y="431" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="16" font-weight="410">10:28</text>
+<text x="330" y="466" fill="#2D4654" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="21" font-weight="410" data-width="638">我已请小数查找旧的随访分析，看看哪些结果可以沿用。</text>
+<rect x="270" y="504" width="697" height="70" rx="10" fill="#FFFFFF" stroke="#B4C9CE" stroke-width="1.6"/>
+<text x="292" y="547" fill="#4C6470" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="19" font-weight="410">回复课题组，或 @ 一位成员</text>
+<rect x="867" y="518" width="84" height="42" rx="7" fill="#00685D" stroke="none" stroke-width="1"/>
+<text x="909" y="546" fill="#FFFFFF" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="18" font-weight="680">发送</text>
+</svg>
