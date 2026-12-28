@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+from . import handoffs
 from .db import encode, rows
 from .materials import TEXT_FORMATS
 from .resources import can_write
@@ -59,23 +60,36 @@ def evaluate(posts, task):
     files = {}
     reviews = {}
     expected = {}
+    obligations = []
+    submitted_by_task = {}
+    replay_issues = []
     count = 0
     for post in posts.values():
         if post["id"] == task or (brief and post["kind"] == "assign_task"):
             for name in post.get("expected_files", []):
                 expected.setdefault(name.casefold(), name)
+                obligations.append((post["id"], name))
         if not brief and post.get("reply_to") != task:
             continue
+        replay_issues.extend(post.get("replay_issues", []))
         if post["kind"] not in ("submit_result", "submit_report"):
             continue
         for file in post["files"]:
             files[file["id"]] = file["name"]
+            submitted_by_task.setdefault(post.get("reply_to"), set()).add(file["name"].casefold())
         if brief and post.get("review"):
             count += 1
             for file in posts[post["reply_to"]]["files"]:
                 reviews.setdefault(file["id"], set()).add(post["review"]["verdict"])
     actual = {name.casefold() for name in files.values()}
-    missing = [name for key, name in expected.items() if key not in actual]
+    # A researcher's overall requirement can be fulfilled by any formal return.
+    # A task's own requirement can only be fulfilled by that task's reply.
+    gaps = [
+        {"task_id": ref, "name": name}
+        for ref, name in obligations
+        if name.casefold() not in (actual if ref == task else submitted_by_task.get(ref, set()))
+    ]
+    missing = list(dict.fromkeys(g["name"] for g in gaps))
     required = request.get("require_review", False)
     unreviewed = [
         name
@@ -90,10 +104,14 @@ def evaluate(posts, task):
         "submitted": len(files),
         "review_count": count,
         "missing_files": missing,
+        "missing_requirements": gaps,
+        "replay_issues": replay_issues,
         "unreviewed_files": unreviewed,
         "uncertain_files": uncertain,
         "changes_requested": changes,
-        "incomplete": bool(missing or unreviewed or (required and not count) or uncertain or changes),
+        "incomplete": bool(
+            missing or unreviewed or (required and not count) or uncertain or changes or replay_issues
+        ),
     }
 
 
@@ -125,8 +143,6 @@ def detail(db, posts):
 def check(db, root, task, turn):
     # A running lead cannot peek at files in an undelivered return. For an
     # assignee, evaluate only their own task; never expose the root's brief.
-    from . import handoffs
-
     entries = rows(
         db,
         """
@@ -143,3 +159,30 @@ def check(db, root, task, turn):
     attach(db, posts)
     handoffs.detail(db, posts)
     return evaluate(posts, task)
+
+
+def outstanding(db):
+    """Use the same checks as the report, with no bodies, events or file contents."""
+    records = rows(
+        db,
+        """
+        SELECT p.id,p.root_id,p.room_id,p.kind,p.reply_to FROM room_posts a
+        JOIN rooms r ON r.id=a.room_id AND r.stage!='archived'
+        JOIN room_posts p ON p.root_id=a.root_id
+        WHERE (a.kind='submit_report' OR (a.kind='submit_result' AND a.reply_to=a.root_id))
+        AND p.kind IN ('brief','assign_task','submit_result','submit_report')
+        ORDER BY p.seq""",
+    )
+    if not records:
+        return {}
+    posts = {p["id"]: {**p, "files": [], "review": None} for p in records}
+    handoffs.detail(db, posts)
+    detail(db, posts)
+    pending = {}
+    for p in posts.values():
+        if (
+            p["kind"] == "submit_report"
+            or (p["kind"] == "submit_result" and p["reply_to"] == p["root_id"])
+        ) and p["delivery_check"]["incomplete"]:
+            pending.setdefault(p["room_id"], set()).add(p["root_id"])
+    return pending

@@ -249,6 +249,12 @@ test("派工失败通知和未交付的报告均能回查，不误报文件已�
   for (const width of [320, 390, 1280, 1440]) await fit(p, width)
   await click(p, "查看原委托")
   await expect(notice).toBeVisible()
+  await p.getByRole("button", { name: /^后台工作/ }).click()
+  const row = p.locator(".room-list button").filter({ hasText: "缺件组会" })
+  await expect(row).toContainText("1 份提交待核对")
+  await row.press("Enter")
+  await expect(p).toHaveURL(/\/reports$/)
+  await expect(check).toContainText("缺少约定的独立复核意见")
 })
 
 test("只有作者能读取时，独立复核在发送前拦截", async ({ page: p }) => {
@@ -270,6 +276,34 @@ test("只有作者能读取时，独立复核在发送前拦截", async ({ page:
   await expect(button(p, "交给负责人")).toBeEnabled()
   await p.keyboard.press("Escape")
   await expect(button(p, "发起委托")).toBeFocused()
+})
+
+test("同名文件按任务核对，复核通过仍提示复跑差异并定位原任务", async ({ page: p }) => {
+  const { room } = await createProject(p, "分批", [["request_review"], ["write_output"], ["read_artifact", "replay_python"]])
+  await click(p, "发起委托")
+  const d = dialog(p)
+  await d.getByLabel("委托内容").fill("同名分批交付")
+  await d.locator(".expected summary").click()
+  await d.getByLabel("需要独立文件复核").check()
+  await d.getByLabel("每次送审新开独立会话").check()
+  await click(p, "交给负责人")
+  await expect(p.locator(".official")).toBeVisible({ timeout: 20000 })
+  const { posts } = await detail(p, room.id)
+  expect(posts[0].isolated_review).toBe(true)
+  const second = posts.find((post) => post.kind === "assign_task" && post.body === "第二批")!
+  await p.locator(".room-tabs button").last().click()
+  const report = p.locator(".report-list .official")
+  const check = report.locator(".delivery-check.incomplete")
+  await expect(check).toContainText("复跑有差异　scores.csv")
+  await expect(check).toContainText("缺少文件　scores.csv")
+  await expect(report).toContainText("复核通过 · 独立会话")
+  for (const width of [320, 390, 1280, 1440]) await fit(p, width)
+  await check.getByRole("button", { name: /第二批/ }).press("Enter")
+  await expect(p.locator("#post-" + second.id)).toBeFocused()
+  await p.goBack()
+  await expect(check).toBeVisible()
+  await check.getByRole("button", { name: /核对指定的两个文件/ }).click()
+  await expect(p.locator(".handoff:focus .review-target")).toContainText("指定复核 2 份 · 独立会话")
 })
 
 test("请示、研究者决定、暂停、结束与收回权限", async ({ page: p }) => {

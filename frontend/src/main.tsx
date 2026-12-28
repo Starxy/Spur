@@ -280,7 +280,7 @@ function Navigation({ desk, route, collapse }: { desk: Desk; route: Route; colla
               <button
                 className="recent"
                 key={r.id}
-                onClick={() => goRoom(r.id)}
+                onClick={() => goRoom(r.id, r.review_needed ? "reports" : undefined)}
                 aria-current={route.page === "room" && route.id === r.id ? "page" : undefined}
               >
                 <span className="ellipsis">{r.title}</span>
@@ -291,7 +291,7 @@ function Navigation({ desk, route, collapse }: { desk: Desk; route: Route; colla
                   {r.stage === "paused" ? (
                     "已暂停"
                   ) : r.decisions || r.issues ? (
-                    <span className="warn-text">{r.decisions ? "等你决定" : "待处理"}</span>
+                    <span className="warn-text">{r.decisions ? "等你决定" : r.review_needed ? "待核对" : "待处理"}</span>
                   ) : r.active ? (
                     <span className="success">进行中</span>
                   ) : r.pending ? (

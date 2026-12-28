@@ -5,6 +5,7 @@ import os
 import tempfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 import uvicorn
 
@@ -96,6 +97,44 @@ class SimulatedConnections(Connections):
 
         data = job.team["data"]
         kind = data["kind"]
+        if kind == "brief" and job.body == "同名分批交付":
+            writer = use("list_members")["members"][0]
+            deliver("assign_task", "第一批", member_id=writer["id"], expected_files=["scores.csv"])
+            return "已分派第一批。"
+        if kind == "assign_task" and job.body == "第一批":
+            use("write_output", name="trial.py", text="print(7)")
+            use("write_output", name="scores.csv", text="total\n6\n")
+            deliver(
+                "submit_result", "第一批采样", task_id=data["task_id"], files=["trial.py", "scores.csv"]
+            )
+            return "第一批已交回。"
+        if kind == "assign_task" and job.body == "第二批":
+            deliver("submit_result", "第二批缺件", task_id=data["task_id"])
+            return "第二批仅交回说明。"
+        if kind == "assign_task" and data.get("review_required") and "replay_python" in job.tools:
+            for f in data["files"]:
+                use("read_artifact", id=f["id"])
+
+            def different(paths, folder, script, tick):
+                (folder / "outputs" / "scores.csv").write_bytes(b"total\n7\n")
+                return {"exit_code": 0, "stdout": "", "stderr": ""}
+
+            with (
+                patch.dict(os.environ, SPUR_EXEC_HOME=str(job.paths.codex)),
+                patch("spur.experiments.execute", different),
+            ):
+                use(
+                    "replay_python",
+                    task_id=data["task_id"],
+                    artifact_id=data["files"][0]["id"],
+                    request_id="run",
+                )
+            deliver("submit_result", "复核人判断通过", task_id=data["task_id"], verdict="verified")
+            return "已提交意见。"
+        if kind == "submit_result" and job.body == "复核人判断通过":
+            writer = use("list_members")["members"][0]
+            deliver("assign_task", "第二批", member_id=writer["id"], expected_files=["scores.csv"])
+            return "已分派第二批。"
         if kind == "brief" and job.body == "模拟委派失败":
             peer = use("list_members")["members"][0]
             deliver("assign_task", "本轮模拟成员失败", member_id=peer["id"])

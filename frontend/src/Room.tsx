@@ -182,6 +182,8 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
   const reports = room.posts.filter(
     (p) => p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === p.root_id)
   )
+  const incomplete = reports.filter((p) => p.delivery_check?.incomplete)
+  const alerts = decisions + incomplete.length
   const task = tasks.find((p) => p.id === route.task)
   const tab = project ? route.tab : undefined
   const view = { room, desk, assign }
@@ -209,8 +211,8 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
       p.deliveries.some((t) => t.current && ["blocked", "unknown"].includes(t.status))
     )
   })
-  const recent = requests.at(-1) || attention.at(-1) || running.at(-1) || reports.at(-1) || tasks.at(-1)
-  const showReport = !pending.length && !!reports.length
+  const recent = requests.at(-1) || attention.at(-1) || incomplete.at(-1) || running.at(-1) || reports.at(-1) || tasks.at(-1)
+  const showReport = !attention.length && (!!incomplete.length || (!pending.length && !!reports.length))
   return (
     <div className="thread room">
       <div className="chat-head">
@@ -256,8 +258,8 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
                 onClick={() => goRoom(room.id, "reports")}
               >
                 报告与决定
-                {decisions ? (
-                  <span className="attention">{decisions}</span>
+                {alerts ? (
+                  <span className="attention" title={decisions + " 项等你决定，" + incomplete.length + " 份待核对"}>{alerts}</span>
                 ) : (
                   !!reports.length && <span>{reports.length}</span>
                 )}
@@ -286,6 +288,8 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
                   ? decisions + " 项等你决定"
                   : attention.length
                     ? attention.length + " 项待处理"
+                    : incomplete.length
+                      ? incomplete.length + " 份待核对"
                     : running.length
                       ? running.length + " 项进行中"
                       : showReport
@@ -298,7 +302,7 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
           )}
           {tab === "tasks" ? (
             task ? (
-              <TaskDetail key={task.id} root={task} {...view} />
+              <TaskDetail key={task.id} root={task} anchor={route.post} {...view} />
             ) : (
               <TaskList {...view} />
             )

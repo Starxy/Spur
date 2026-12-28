@@ -161,7 +161,9 @@ export function RunHistory({ turn }: { turn: Turn }) {
               : "Python 退出码 " + x.exit_code}
           </strong>
           {x.duration_ms !== null && (
-            <span className="hint">含启动及核对，用时 {(x.duration_ms / 1000).toFixed(2)} 秒</span>
+            <span className="hint">
+              {x.artifact_id && "运行 " + x.id.slice(0, 8) + " · "}含启动及核对，用时 {(x.duration_ms / 1000).toFixed(2)} 秒
+            </span>
           )}
           {x.comparisons.map((c) => (
             <div className={c.actual === c.expected ? "success" : "warn-text"} key={c.id}>

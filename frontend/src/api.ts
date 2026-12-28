@@ -201,6 +201,7 @@ export type RoomSummary = RoomInfo & {
   active: number
   pending: number
   issues: number
+  review_needed: number
   decisions: number
   reports: number
   results: number
@@ -227,6 +228,13 @@ export type DeliveryCheck = {
   submitted: number
   review_count: number
   missing_files: string[]
+  missing_requirements: { task_id: string; name: string }[]
+  replay_issues: {
+    task_id: string
+    run_id: string
+    name: string
+    reason: "different" | "missing" | "failed" | "unknown"
+  }[]
   unreviewed_files: string[]
   uncertain_files: string[]
   changes_requested: string[]
@@ -385,22 +393,23 @@ export function goChat(id: string) {
   navigate("chat", id)
 }
 export function readRoute(): Route {
-  const [page, id, tab, task] = location.hash.slice(1).split("/")
+  const [page, id, tab, task, anchor] = location.hash.slice(1).split("/")
   if (page === "room" && /^[a-f0-9]{32}$/.test(id))
     return {
       page,
       id,
       tab: tab === "tasks" || tab === "reports" ? tab : undefined,
       task: tab === "tasks" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
-      post: tab === "post" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
+      post: tab === "post" && /^[a-f0-9]{32}$/.test(task) ? task
+        : tab === "tasks" && /^[a-f0-9]{32}$/.test(anchor) ? anchor : undefined,
     }
   if ((page === "person" || page === "chat") && /^[a-f0-9]{32}$/.test(id)) return { page, id }
   if (page === "resources" || page === "materials" || page === "work" || page === "rooms") return { page }
   return { page: "members" }
 }
 
-export function goRoom(id: string, tab?: RoomTab, task?: string) {
-  location.hash = "room/" + id + (tab ? "/" + tab : "") + (task ? "/" + task : "")
+export function goRoom(id: string, tab?: RoomTab, task?: string, anchor?: string) {
+  location.hash = "room/" + id + (tab ? "/" + tab : "") + (task ? "/" + task : "") + (anchor ? "/" + anchor : "")
 }
 
 export function goPost(room: string, id: string) {

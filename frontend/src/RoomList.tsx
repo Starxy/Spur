@@ -18,8 +18,10 @@ export function RoomList({ desk, rooms }: { desk: Desk; rooms: RoomSummary[] }) 
               ? "已暂停"
               : r.decisions
                 ? r.decisions + " 项等你决定"
-                : r.issues
-                  ? r.issues + " 项待处理"
+                : r.issues > r.review_needed
+                  ? (r.issues - r.review_needed) + " 项待处理"
+                  : r.review_needed
+                    ? ""
                   : r.active
                     ? r.active + " 轮进行中"
                     : r.pending
@@ -30,7 +32,7 @@ export function RoomList({ desk, rooms }: { desk: Desk; rooms: RoomSummary[] }) 
                           ? r.reports + " 份报告"
                           : ""
         return (
-          <button key={r.id} className="list-row" onClick={() => goRoom(r.id)}>
+          <button key={r.id} className="list-row" onClick={() => goRoom(r.id, r.review_needed ? "reports" : undefined)}>
             <span className={"room-icon " + r.kind}>
               <Icon size={20} />
             </span>
@@ -47,7 +49,8 @@ export function RoomList({ desk, rooms }: { desk: Desk; rooms: RoomSummary[] }) 
               ))}
             </span>
             <span className="room-update">
-              <span className={attention ? "warn-text" : r.active ? "success" : ""}>{status}</span>
+              {status && <span className={attention ? "warn-text" : r.active ? "success" : ""}>{status}</span>}
+              {!!r.review_needed && <span className="warn-text">{r.review_needed} 份提交待核对</span>}
               <time dateTime={r.latest}>{showTime(r.latest)}</time>
             </span>
             <ChevronRight size={16} />

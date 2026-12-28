@@ -18,6 +18,131 @@ def brief(paths, lab, **kwargs):
     return post, start(paths, lead)
 
 
+@pytest.mark.parametrize("missing", [0, 1, None])
+def test_same_filename_in_two_assignments(paths, lab, missing):
+    key, _, lead, writer, *_ = lab
+    _, job = brief(paths, lab, expected_files=["summary.csv"])
+    tasks = [
+        submit(job, "assign_task", batch, member_id=writer, expected_files=["summary.csv"])["id"]
+        for batch in ("A", "B")
+    ]
+    job.finish("done")
+    for i, task in enumerate(tasks):
+        j = start(paths, writer)
+        if i != missing:
+            invoke(j, "write_output", name="summary.csv", text=f"group,mean\n{i},15")
+        submit(j, "submit_result", task_id=task, files=[] if i == missing else ["summary.csv"])
+        j.finish("done")
+    start(paths, lead).finish("done")
+    j = start(paths, lead)
+    check = invoke(j, "list_tasks")["delivery_check"]
+    assert check["incomplete"] == (missing is not None)
+    assert check["missing_files"] == ([] if missing is None else ["summary.csv"])
+    assert check["missing_requirements"] == (
+        [] if missing is None else [{"task_id": tasks[missing], "name": "summary.csv"}]
+    )
+    assert submit(j, "submit_report", "按批次列出交付情况")["delivery_check"] == check
+    j.finish("done")
+    assert rooms.detail(paths.database, key)["posts"][-1]["delivery_check"] == check
+    row = service.overview(paths.database)["rooms"][0]
+    assert row["issues"] == row["review_needed"] == int(missing is not None) and row["pending"] == 0
+
+
+def test_delivery_outstanding_is_not_unfinished_work(paths, lab):
+    _, j = brief(paths, lab, expected_files=["run.py"], require_review=True)
+    submit(j, "submit_report", "材料不足")
+    # The model sent its formal report before the connection was lost.
+    j.finish("unknown")
+    _, j = brief(paths, lab)
+    submit(j, "submit_report", "普通文字")
+    j.finish("done")
+    row = service.overview(paths.database)["rooms"][0]
+    assert row["issues"] == row["review_needed"] == 1 and row["reports"] == 2 and row["pending"] == 0
+
+
+@pytest.mark.parametrize(
+    "output,code,expected",
+    [
+        (b"31", 0, "different"),
+        (None, 0, "missing"),
+        (b"30", 1, "failed"),
+        (None, None, "unknown"),
+        (b"30", 0, None),
+    ],
+)
+@pytest.mark.parametrize("lab", [True], indirect=True)
+def test_objective_replay_is_visible_even_when_reviewer_passes(
+    paths, lab, monkeypatch, output, code, expected
+):
+    key, _, lead, writer, peer, _ = lab
+    root, j = brief(paths, lab, require_review=True, isolated_review=True)
+    earlier = submit(j, "assign_task", "先前咨询", member_id=peer)["id"]
+    task = submit(j, "assign_task", "计算", member_id=writer)["id"]
+    j.finish("done")
+    old = start(paths, peer)
+    submit(old, "submit_result", "先前结论", task_id=earlier, request_id="return")
+    old.finish("done")
+    w = start(paths, writer)
+    for name, text in [("run.py", "print(30)"), ("sum.csv", "30")]:
+        invoke(w, "write_output", name=name, text=text)
+    files = submit(w, "submit_result", task_id=task, files=["run.py", "sum.csv"])["files"]
+    ids = [f["id"] for f in files]
+    w.finish("done")
+    start(paths, lead).finish("done")
+    j = start(paths, lead)
+    review = submit(j, "request_review", member_id=peer, artifact_ids=ids)["id"]
+    j.finish("done")
+    p = start(paths, peer)
+    assert p.session != old.session and p.native != old.native and p.team["data"]["isolated_review"]
+    assert "先前" not in str(p.team) and "send_message" not in p.tools
+    assert submit(p, "submit_result", task_id=earlier).get("error")
+    ask = submit(p, "request_decision", "确认范围")["id"]
+    p.finish("done")
+    rooms.send(
+        paths.database,
+        key,
+        Post(id=new_id(), kind="decision", body="确认", recipients=[peer], revision=1, reply_to=ask),
+    )
+    again = start(paths, peer)
+    assert again.session == p.session and again.native == p.native
+    for i in ids:
+        invoke(again, "read_artifact", id=i, task_id=review)
+
+    def run(paths, folder, script, tick):
+        if code is None:
+            raise TimeoutError()
+        if output:
+            (folder / "outputs" / "sum.csv").write_bytes(output)
+        return {"exit_code": code, "stdout": "复核人私有输出", "stderr": ""}
+
+    monkeypatch.setenv("SPUR_EXEC_HOME", str(paths.codex))
+    monkeypatch.setattr("spur.experiments.execute", run)
+    receipt = invoke(again, "replay_python", task_id=review, artifact_id=ids[0], request_id="run")
+    if expected == "different":
+        # A later successful rerun cannot erase an earlier discrepancy.
+        output = b"30"
+        invoke(again, "replay_python", task_id=review, artifact_id=ids[0], request_id="retry")
+    assert submit(
+        again, "submit_result", "复核通过", verdict="verified", task_id=review, request_id="return"
+    )["id"]
+    again.finish("done")
+    last = start(paths, lead)
+    check = invoke(last, "list_tasks")["delivery_check"]
+    assert "复核人私有输出" not in str(last.team)
+    assert check["incomplete"] == bool(expected)
+    assert [x["reason"] for x in check["replay_issues"]] == ([expected] if expected else [])
+    if expected:
+        assert check["replay_issues"][0]["task_id"] == review
+        assert check["replay_issues"][0]["run_id"] == receipt["id"]
+    assert submit(last, "submit_report")["delivery_check"] == check
+    last.finish("done")
+    assert rooms.detail(paths.database, key)["posts"][-1]["delivery_check"] == check
+    assert service.overview(paths.database)["rooms"][0]["review_needed"] == int(bool(expected))
+    assert rooms.send(paths.database, key, root)["id"] == root.id
+    with pytest.raises(Problem):
+        rooms.send(paths.database, key, root.model_copy(update={"isolated_review": False}))
+
+
 def test_review_needs_distinct_writer_and_reviewer(paths, lab):
     _, form, lead, *_ = lab
     db = paths.database
@@ -53,6 +178,27 @@ def test_review_needs_distinct_writer_and_reviewer(paths, lab):
         brief(paths, lab, require_review=True, expected_files=["figure.png"])
     assert claim(paths) is None
     assert rooms.detail(db, key)["review_issue"]
+
+
+def test_direct_incomplete_return_does_not_count_unsubmitted_drafts(paths, lab):
+    key, _, _, writer, *_ = lab
+    db = paths.database
+    root = Post(
+        id=new_id(),
+        kind="assign_task",
+        revision=1,
+        recipients=[writer],
+        body="写程序",
+        expected_files=["run.py"],
+    )
+    rooms.send(db, key, root)
+    j = start(paths, writer)
+    assert invoke(j, "write_output", name="run.py", text="print(1)")["size"]
+    assert submit(j, "submit_result", task_id=root.id)["delivery_check"]["incomplete"]
+    j.finish("done")
+    row = service.overview(db)["rooms"][0]
+    assert row["issues"] == row["results"] == row["review_needed"] == 1
+    assert row["reports"] == row["pending"] == 0
 
 
 def test_isolated_reviews_do_not_block_or_cancel_sibling_tasks(paths, lab):
@@ -121,3 +267,33 @@ def test_isolated_reviews_do_not_block_or_cancel_sibling_tasks(paths, lab):
     assert submit(final, "submit_report")["state"] == "submitted"
     final.finish("done")
     assert not claim(paths)
+
+
+@pytest.mark.parametrize("lab", [True], indirect=True)
+def test_interrupted_review_retains_replay_evidence_without_a_verdict(paths, lab, monkeypatch):
+    from .test_work import handoff
+
+    key, _, lead, _, peer, _ = lab
+    j, ids, _ = handoff(paths, lab)
+    task = submit(j, "request_review", member_id=peer, artifact_ids=ids)["id"]
+    j.finish("done")
+    p = start(paths, peer)
+    for file in ids:
+        invoke(p, "read_artifact", id=file, task_id=task)
+
+    def run(paths, folder, script, tick):
+        return {"exit_code": 0, "stdout": "不转发", "stderr": ""}
+
+    monkeypatch.setenv("SPUR_EXEC_HOME", str(paths.codex))
+    monkeypatch.setattr("spur.experiments.execute", run)
+    invoke(p, "replay_python", task_id=task, artifact_id=ids[0], request_id="replay")
+    p.finish("failed")
+    back = start(paths, lead)
+    check = back.team["data"]["delivery_check"]
+    assert check["incomplete"] and check["review_count"] == 0
+    assert check["replay_issues"][0]["reason"] == "missing"
+    assert "不转发" not in str(back.team)
+    assert submit(back, "submit_report")["delivery_check"] == check
+    back.finish("done")
+    assert rooms.detail(paths.database, key)["posts"][-1]["delivery_check"] == check
+    assert service.overview(paths.database)["rooms"][0]["review_needed"] == 1

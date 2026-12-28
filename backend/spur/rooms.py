@@ -614,7 +614,8 @@ def summaries(db):
             FROM room_posts p
             JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id GROUP BY p.room_id
         )
-        SELECT r.*,coalesce(w.active,0) AS active,(SELECT count(*) FROM attention WHERE room_id=r.id) AS issues,
+        SELECT r.*,coalesce(w.active,0) AS active,
+            (SELECT json_group_array(root_id) FROM attention WHERE room_id=r.id) AS unresolved,
             max(r.updated_at,coalesce(w.latest,r.updated_at)) AS latest,coalesce(w.working,'[]') AS working,
             (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id AND p.kind='submit_report') AS reports,
             (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id
@@ -628,10 +629,14 @@ def summaries(db):
                 (a.kind='submit_report' OR (a.kind='submit_result' AND a.reply_to=p.id)))) AS pending
         FROM rooms r LEFT JOIN work w ON w.room_id=r.id ORDER BY latest DESC,r.rowid DESC""",
     )
+    outstanding = deliverables.outstanding(db)
     members = {}
     for key, mid in db.execute("SELECT room_id,member_id FROM room_members ORDER BY rowid"):
         members.setdefault(key, []).append(mid)
     for item in result:
+        needing = outstanding.get(item["id"], set())
+        item["review_needed"] = len(needing)
+        item["issues"] = len(needing.union(json.loads(item.pop("unresolved"))))
         item["member_ids"] = members.get(item["id"], [])
         item["working"] = json.loads(item["working"])
     return result

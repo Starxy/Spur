@@ -252,3 +252,39 @@ def detail(db, posts):
         (keys,),
     ):
         posts[item.pop("post_id")]["review"] = item
+    # Keep every attempt, including failed reviews that never produced a verdict.
+    # A queued verdict stays hidden from a lead until its delivery is visible.
+    for row in db.execute(
+        """
+        WITH visible AS (SELECT value FROM json_each(?))
+        SELECT coalesce(p.id,f.task_id) AS id,e.task_id,x.id AS run,a.name,
+            json_extract(x.result_json,'$.exit_code') AS code,
+            json_extract(x.result_json,'$.skipped') AS skipped,
+            json_extract(x.result_json,'$.comparisons') AS comparisons
+        FROM experiment_replays e
+        JOIN experiments x ON x.id=e.experiment_id JOIN artifacts a ON a.id=e.artifact_id
+        LEFT JOIN room_posts p ON p.reply_to=e.task_id AND p.kind='submit_result'
+        LEFT JOIN task_failures f ON f.task_id=e.task_id
+        WHERE e.task_id IN visible AND (p.id IN visible OR f.task_id IS NOT NULL)
+        ORDER BY x.rowid""",
+        (keys,),
+    ):
+        issues = posts[row["id"]].setdefault("replay_issues", [])
+        base = {"task_id": row["task_id"], "run_id": row["run"]}
+        code = row["code"]
+        if code != 0:
+            issues.append(
+                {**base, "name": row["name"], "reason": "unknown" if code is None else "failed"}
+            )
+        comparisons = json.loads(row["comparisons"] or "[]")
+        if code == 0 and not comparisons and row["skipped"]:
+            issues.append({**base, "name": row["name"], "reason": "unknown"})
+        for item in comparisons:
+            if item["actual"] != item["expected"]:
+                issues.append(
+                    {
+                        **base,
+                        "name": item["name"],
+                        "reason": "different" if item["actual"] else "missing",
+                    }
+                )

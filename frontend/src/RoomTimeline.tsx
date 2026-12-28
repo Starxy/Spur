@@ -74,6 +74,14 @@ function jump(id: string) {
   }
 }
 
+function usePostAnchor(anchor?: string) {
+  useLayoutEffect(() => {
+    if (!anchor) return
+    const frame = requestAnimationFrame(() => jump(anchor))
+    return () => cancelAnimationFrame(frame)
+  }, [anchor])
+}
+
 function Quotation({ room, post }: { room: Room; post: RoomPost }) {
   const ref = room.posts.find((p) => p.id === post.quote_post || p.deliveries.some((t) => t.id === post.quote_turn))
   if (!ref) return null
@@ -126,11 +134,7 @@ export function GroupFeed({
   useLayoutEffect(() => {
     if (stick.current) latest()
   }, [tail?.id, lastChange, room.epoch])
-  useLayoutEffect(() => {
-    if (!anchor) return
-    const frame = requestAnimationFrame(() => jump(anchor))
-    return () => cancelAnimationFrame(frame)
-  }, [anchor])
+  usePostAnchor(anchor)
   return (
     <div className="chat">
       <div
@@ -401,7 +405,14 @@ function ReviewLink({ room, review, desk }: { room: Room; review: RoomPost; desk
   )
 }
 
-function DeliverySummary({ post }: { post: RoomPost }) {
+const replayProblem = {
+  different: "复跑有差异",
+  missing: "复跑未生成或未收录",
+  failed: "复跑失败",
+  unknown: "复跑结果未确认",
+}
+
+function DeliverySummary({ post, room, summary }: { post: RoomPost; room: Room; summary: boolean }) {
   const check = post.delivery_check
   if (!check) {
     if (!post.expected_files?.length && !post.require_review) return null
@@ -412,19 +423,46 @@ function DeliverySummary({ post }: { post: RoomPost }) {
       </div>
     )
   }
-  if (post.review) return null
+  if (post.review && !check.replay_issues.length) return null
+  function taskLink(id: string) {
+    const task = room.posts.find((p) => p.id === id)
+    if (!task || task.id === task.root_id) return null
+    return (
+      <button
+        className="link small"
+        title={task.body}
+        onClick={() => summary ? goRoom(room.id, "tasks", post.root_id, id) : jump(id)}
+      >
+        <CornerUpLeft size={13} />
+        <span className="ellipsis">任务 #{task.seq} · {historical(room, task, task.recipients[0])?.name} · {task.body}</span>
+      </button>
+    )
+  }
+  const gaps = new Map<string, string[]>()
+  for (const gap of check.missing_requirements) {
+    gaps.set(gap.task_id, [...(gaps.get(gap.task_id) || []), gap.name])
+  }
   return (
     <div className={"delivery-check" + (check.incomplete ? " incomplete" : "")}>
-      <strong>{check.submitted ? "正式交回 " + check.submitted + " 份文件" : "仅收到文字，未收到正式文件"}</strong>
+      {!post.review && (
+        <strong>{check.submitted ? "正式交回 " + check.submitted + " 份文件" : "仅收到文字，未收到正式文件"}</strong>
+      )}
       {post.kind === "submit_report" && (!check.require_review || !!check.review_count) && (
         <span> · {check.review_count ? check.review_count + " 份复核意见" : "没有文件复核记录"}</span>
       )}
       {check.expected_files.length > check.missing_files.length && <p>约定交回　{check.expected_files.join("、")}</p>}
-      {!!check.missing_files.length && <p>缺少文件　{check.missing_files.join("、")}</p>}
+      {Array.from(gaps, ([task, names]) => (
+        <p key={task}>缺少文件　{names.join("、")} {taskLink(task)}</p>
+      ))}
       {check.require_review && !check.review_count && <p>缺少约定的独立复核意见</p>}
       {!!check.unreviewed_files.length && <p>尚无复核意见　{check.unreviewed_files.join("、")}</p>}
       {!!check.uncertain_files.length && <p>未能核实　{check.uncertain_files.join("、")}</p>}
       {!!check.changes_requested.length && <p>建议修改　{check.changes_requested.join("、")}</p>}
+      {check.replay_issues.map((issue) => (
+        <p key={issue.run_id + issue.name}>
+          {replayProblem[issue.reason]}　{issue.name} · 运行 {issue.run_id.slice(0, 8)} {taskLink(issue.task_id)}
+        </p>
+      ))}
     </div>
   )
 }
@@ -473,7 +511,7 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
       </div>
     )
   const files = sources.flatMap((p) =>
-    p.files.map((file) => ({ file, author: historical(room, p, p.sender_id), submitted: p.created_at }))
+    p.files.map((file) => ({ file, task: thread.find((t) => t.id === p.reply_to), author: historical(room, p, p.sender_id), submitted: p.created_at }))
   )
   if (!files.length) return null
   return (
@@ -481,7 +519,7 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
       <strong>
         {post.kind === "submit_report" ? "本次委托的交回件" : "正式交回"}　{files.length} 份
       </strong>
-      {files.map(({ file, author, submitted }) => {
+      {files.map(({ file, task, author, submitted }) => {
         const checks = thread.filter((p) => p.kind === "assign_task" && p.files.some((a) => a.id === file.id))
         const run = runs.findLast(
           (x) =>
@@ -503,6 +541,7 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
             <ResultFile file={file} />
             <span className="hint">
               {author?.name} · 版本 {file.sha256.slice(0, 10)}
+              {task?.sender_id && " · 任务 #" + task.seq}
               {run && (run.exit_code === null ? " · Python 回执未确认" : " · Python 退出码 " + run.exit_code)}
             </span>
             {output && (
@@ -656,6 +695,7 @@ function Record({
             <span className="handoff-kind">
               {isReport && <FileCheck2 size={14} />}
               {stepTitle(post)}
+              {sender && ["assign_task", "send_message"].includes(post.kind) && " #" + post.seq}
             </span>
           </div>
           <time dateTime={post.created_at}>{showTime(post.created_at, true)}</time>
@@ -687,7 +727,7 @@ function Record({
             </span>
           </div>
         )}
-        <DeliverySummary post={post} />
+        <DeliverySummary post={post} room={room} summary={summary} />
         {sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
         {post.failure && !notice && (
           <p className="hint warn-text">
@@ -743,7 +783,7 @@ function Record({
   )
 }
 
-export function TaskDetail({ root, ...view }: View & { root: RoomPost }) {
+export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; anchor?: string }) {
   const { room } = view
   const [stopping, stop] = useState<number>()
   const posts = room.posts.filter((p) => p.root_id === root.id)
@@ -774,6 +814,7 @@ export function TaskDetail({ root, ...view }: View & { root: RoomPost }) {
       stick.current = false
     } else bottom()
   }, [last.id, closed, turns.map((t) => t.status).join()])
+  usePostAnchor(anchor)
   return (
     <div className="chat">
       <div className="task-head">
@@ -850,6 +891,7 @@ export function TaskDetail({ root, ...view }: View & { root: RoomPost }) {
 
 export function Reports(view: View) {
   const { room } = view
+  const priority = (p: RoomPost) => needsDecision(room, p) ? 2 : p.delivery_check?.incomplete ? 1 : 0
   const posts = room.posts
     .filter(
       (p) =>
@@ -857,7 +899,7 @@ export function Reports(view: View) {
         (p.kind === "submit_result" && p.reply_to === p.root_id)
     )
     .reverse()
-    .sort((a, b) => Number(!!needsDecision(room, b)) - Number(!!needsDecision(room, a)))
+    .sort((a, b) => priority(b) - priority(a))
   return (
     <div className="page-scroll">
       <div className="work-width report-list">
