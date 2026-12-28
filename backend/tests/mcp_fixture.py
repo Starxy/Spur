@@ -63,7 +63,9 @@ def local_mcp():
                     "content": [
                         {
                             "type": "text",
-                            "text": f"规则编号 MX-{marker}。以均方误差较小者为优，两者相等则并列。",
+                            "text": state.get(
+                                "text", f"规则编号 MX-{marker}。以均方误差较小者为优，两者相等则并列。"
+                            ),
                         }
                     ]
                 }

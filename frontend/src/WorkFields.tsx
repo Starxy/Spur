@@ -20,7 +20,8 @@ export function skillLabels(work: WorkPlan, data: Workbench) {
 export function toolLabels(work: WorkPlan, data: Workbench) {
   return data.tools
     .filter((t) => work.tools.includes(t.id))
-    .map((t) => t.label + (t.port ? "（" + t.name + " · " + t.port + "）" : ""))
+    .map((t) => t.label + (t.port ? "（" + t.name + " · " + t.port +
+      (work.save_responses.includes(t.id) ? " · 保存正文" : " · 仅摘要") + "）" : ""))
 }
 export function environmentTitle(work: WorkPlan) {
   return work.environment === "python" ? "Python 3.12" : "独立工作区"
@@ -85,7 +86,12 @@ export function WorkFields({
   const tooMany = (ids: string[]) => new Set([...value.tools, ...ids]).size > 16
   function set(change: Partial<WorkPlan>) {
     const next = { ...plan(value), ...change }
-    update({ ...next, skills: [...next.skills].sort(), tools: [...new Set(next.tools)].sort() })
+    update({
+      ...next,
+      skills: [...next.skills].sort(),
+      tools: [...new Set(next.tools)].sort(),
+      save_responses: next.save_responses.filter((id) => next.tools.includes(id)).sort(),
+    })
   }
   function environment(on: boolean) {
     if (on)
@@ -280,7 +286,7 @@ export function WorkFields({
                 (!has("read_artifact") || !check.python || value.terminal === "read")) ||
               (t.id === "write_output" && value.terminal === "read")
             return (
-              <div key={t.id} className="permission-row">
+              <div key={t.id} className={"permission-row" + (t.port ? " external" : "")}>
                 <label className="grow">
                   <input
                     type="checkbox"
@@ -313,6 +319,29 @@ export function WorkFields({
                     {t.port && has(t.id) && <span className="hint warn-text">此服务会收到成员提供的参数。</span>}
                   </span>
                 </label>
+                {!!t.port && has(t.id) && (
+                  <label className="grow retention">
+                    <input
+                      type="checkbox"
+                      aria-label={"保存" + t.label + "的返回正文"}
+                      disabled={!!limit && !limit.save_responses.includes(t.id)}
+                      checked={value.save_responses.includes(t.id)}
+                      onChange={(e) => set({
+                        save_responses: e.target.checked
+                          ? [...value.save_responses, t.id]
+                          : value.save_responses.filter((id) => id !== t.id),
+                      })}
+                    />
+                    <span>
+                      在本机保存返回正文
+                      <span className="hint">
+                        {limit && !limit.save_responses.includes(t.id)
+                          ? "成员设置只允许保留摘要。"
+                          : "可在工作记录中核对原文。未勾选时仅保留来源和摘要。"}
+                      </span>
+                    </span>
+                  </label>
+                )}
               </div>
             )
           })}

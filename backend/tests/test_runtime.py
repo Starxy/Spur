@@ -170,3 +170,89 @@ def test_team_permissions_never_generalize_to_personal_tools():
     assert not antigravity.permission(params, "other", ["submit_result"])[0]
     raw["ServerName"] = "other"
     assert not antigravity.permission(params, "mine", ["submit_result"])[0]
+
+
+def test_spur_models_and_effort_override_provider_defaults_only_in_child(paths):
+    paths.codex.mkdir()
+    args, env, _ = codex.command(paths, paths.root, "off")
+    assert 'model_reasoning_effort="high"' in args and env["CODEX_HOME"] == str(paths.codex)
+    rpc = Mock()
+    rpc.call.return_value = {
+        "data": [
+            {"id": "former", "isDefault": True},
+            {"id": "gpt-6.2-sol", "supportedReasoningEfforts": [{"reasoningEffort": "high"}]},
+        ]
+    }
+    candidates = codex.models(rpc)
+    assert [m["id"] for m in candidates if m["default"]] == ["gpt-6.2-sol"]
+    assert candidates[1]["effort"] == "high"
+    assert not (paths.codex / "config.toml").exists()
+    rpc.call.return_value["data"][1]["supportedReasoningEfforts"] = [{"reasoningEffort": "low"}]
+    assert codex.models(rpc) == [{"id": "former", "name": "former", "default": False, "effort": None}]
+
+
+def test_antigravity_requires_actual_model_and_thought_level_on_resume():
+    def config(model="gemini-4-hydrogen", effort="high"):
+        return {
+            "configOptions": [
+                {"id": "mode", "currentValue": "default"},
+                {
+                    "id": "model",
+                    "currentValue": model,
+                    "options": [{"value": "gemini-4-hydrogen"}, {"value": "old"}],
+                },
+                {
+                    "id": "thought_level",
+                    "currentValue": effort,
+                    "options": [{"value": "low"}, {"value": "high"}],
+                },
+            ]
+        }
+
+    rpc = Mock()
+    rpc.call.side_effect = [config(effort="low"), config()]
+    assert antigravity.select_model(rpc, "mine", config("old"), "gemini-4-hydrogen") == (
+        "gemini-4-hydrogen",
+        "high",
+    )
+    assert [(c.args[1]["configId"], c.args[1]["value"]) for c in rpc.call.call_args_list] == [
+        ("model", "gemini-4-hydrogen"),
+        ("thought_level", "high"),
+    ]
+    for mismatch in [
+        config(effort="low"),
+        config("old"),
+        {"configOptions": config()["configOptions"][:2]},
+    ]:
+        rpc.call.side_effect = [mismatch]
+        with pytest.raises(Problem):
+            antigravity.select_model(rpc, "mine", config(effort="low"), "gemini-4-hydrogen")
+
+
+@pytest.mark.parametrize("runtime,model", [("codex", "gpt-6.2-sol"), ("agy", "gemini-4-hydrogen")])
+def test_defaults_cannot_send_with_unconfirmed_effort(paths, runtime, model):
+    from spur import service
+    from spur.db import new_id
+    from spur.jobs import claim
+    from spur.models import Chat, Member, Message
+
+    path = paths.database
+    person = service.save_member(
+        path, Member(name="合成成员", role="核对", runtime=runtime, model=model)
+    )
+    chat = service.create_chat(path, Chat(member_id=person["id"]))["id"]
+    native = new_id()
+    for step in ("start", "resume"):
+        service.send(path, chat, Message(id=new_id(), body="确认设置", revision=1))
+        job = claim(paths)
+        for effort in [None, "low", "medium"]:
+            with pytest.raises(Problem, match="high"):
+                job.connected(native, "isolated", model, step, effort)
+        assert not service.conversation(path, chat)["turns"][-1]["sent_at"]
+        job.connected(native, "isolated", model, step, "high")
+        job.sending()
+        job.finish("done")
+        session = next(
+            e for e in service.conversation(path, chat)["turns"][-1]["events"] if e["kind"] == "session"
+        )
+        assert session["detail"] == f"{model} · high · {step}"

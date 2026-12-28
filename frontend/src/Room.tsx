@@ -203,7 +203,13 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
   const running = pending.filter((t) =>
     room.posts.some((p) => p.root_id === t.id && p.deliveries.some((d) => active(d.status)))
   )
-  const recent = requests.at(-1) || running.at(-1) || pending.at(-1) || reports.at(-1) || tasks.at(-1)
+  const attention = pending.filter((task) => {
+    const thread = room.posts.filter((p) => p.root_id === task.id)
+    return !running.includes(task) || thread.some((p) =>
+      p.deliveries.some((t) => t.current && ["blocked", "unknown"].includes(t.status))
+    )
+  })
+  const recent = requests.at(-1) || attention.at(-1) || running.at(-1) || reports.at(-1) || tasks.at(-1)
   const showReport = !pending.length && !!reports.length
   return (
     <div className="thread room">
@@ -278,10 +284,10 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
               <span>
                 {decisions
                   ? decisions + " 项等你决定"
-                  : running.length
-                    ? running.length + " 项进行中"
-                    : pending.length
-                      ? pending.length + " 项待交回"
+                  : attention.length
+                    ? attention.length + " 项待处理"
+                    : running.length
+                      ? running.length + " 项进行中"
                       : showReport
                         ? "最新提交"
                         : "最近委托"}

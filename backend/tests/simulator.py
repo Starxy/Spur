@@ -10,7 +10,7 @@ import uvicorn
 
 from spur.api import create_app
 from spur.bridge import handle
-from spur.config import Paths
+from spur.config import Paths, model_option
 from spur.db import Problem, new_id, now
 from spur.materials import read_material
 from spur.worker import Connections, Worker
@@ -23,11 +23,11 @@ class SimulatedConnections(Connections):
             "version": "UI test",
             "python": name == "codex",
             "models": [
-                {"id": key, "name": key, "default": i == 0}
-                for i, key in enumerate(
+                model_option(name, key, key)
+                for key in (
                     ["gpt-6.3-astra", "gpt-6.2-sol"]
                     if name == "codex"
-                    else ["gemini-4-neon", "gemini-4-carbon"]
+                    else ["gemini-4-neon", "gemini-4-hydrogen", "gemini-4-carbon"]
                 )
             ],
             "terminal": ["read", "write"] if name == "codex" else [],
@@ -50,11 +50,14 @@ class SimulatedConnections(Connections):
             job.member["runtime"],
             job.member["model"],
             "thread/resume" if job.native else "thread/start",
+            "high",
         )
         job.sending()
         job.accepted(new_id())
         if job.body == "模拟回执丢失":
             raise TimeoutError
+        if job.body == "本轮模拟成员失败":
+            return {"status": "failed", "error": "合成成员执行失败。"}
         job.note("progress", "成员进展", "逐项核对授权材料。")
         for _ in range(120 if "慢速" in job.body else 5):
             if job.stopping():
@@ -93,12 +96,22 @@ class SimulatedConnections(Connections):
 
         data = job.team["data"]
         kind = data["kind"]
+        if kind == "brief" and job.body == "模拟委派失败":
+            peer = use("list_members")["members"][0]
+            deliver("assign_task", "本轮模拟成员失败", member_id=peer["id"])
+            return "已派工。"
+        if kind == "delivery_failure":
+            deliver("submit_report", "成员未交回，暂不能作出判断。")
+            return "已说明限制。"
         if kind == "brief" and job.body == "合成实验与复核":
             operator = next(p for p in use("list_members")["members"] if p["environment"] == "python")
             deliver("assign_task", "核对合成计算", member_id=operator["id"])
             return "请已授权成员计算。"
         if kind == "assign_task" and job.body == "核对合成计算":
             method = use("read_skill", id=job.member["skills"][0])
+            for name in job.tools:
+                if name.startswith("ext_"):
+                    use(name)
             use("write_output", name="trial.py", text="print(sum([1,2,3]))")
             use("write_output", name="scores.csv", text="total\\n6\\n")
             deliver(
@@ -155,9 +168,16 @@ class SimulatedConnections(Connections):
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory(prefix="spur-v2-ui-") as base:
+    from .mcp_fixture import local_mcp
+
+    with tempfile.TemporaryDirectory(prefix="spur-v2-ui-") as base, local_mcp() as (mcp_port, fixture):
         paths = Paths(Path(base), Path(base) / "disabled")
         port = int(os.environ.get("SPUR_TEST_PORT", "18965"))
         ui = Path(__file__).resolve().parents[2] / "frontend" / "build" / "test"
         app = create_app(paths, port, ui, Worker(paths, SimulatedConnections(paths)))
+
+        @app.get("/api/test/mcp")
+        def fixture_info():
+            return {"port": mcp_port, "marker": fixture["marker"]}
+
         uvicorn.run(app, host="127.0.0.1", port=port, access_log=False)

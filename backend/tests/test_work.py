@@ -140,6 +140,7 @@ def handoff(paths, lab):
     assert invoke(back, "read_artifact", id=ids[0]).get("error")
     for target in [other, writer, lead]:
         assert submit(back, "request_review", member_id=target, artifact_ids=ids).get("error")
+    assert submit(back, "request_review", member_id=reviewer, artifact_ids=[]).get("error")
     assert submit(back, "request_review", member_id=reviewer, artifact_ids=[new_id()]).get("error")
     work.finish("done")
     return back, ids, script
@@ -472,3 +473,360 @@ def test_second_review_of_same_submission_requires_fresh_evidence(paths, lab, mo
         invoke(again, "read_artifact", id=key)
     assert submit(again, "submit_result", task_id=second, verdict="verified")["state"] == "queued"
     again.finish("done")
+
+
+@pytest.mark.parametrize("stage", ["queued", "blocked", "unknown", "failed"])
+def test_interrupted_review_can_be_assigned_again_with_exact_files(paths, lab, stage):
+    from spur.db import Problem
+
+    key, _, lead, _, reviewer, _ = lab
+    back, ids, script = handoff(paths, lab)
+    args = {"member_id": reviewer, "artifact_ids": ids}
+    original = submit(back, "request_review", "按原版复核", request_id="original", **args)["id"]
+    back.finish("done")
+    path = paths.database
+    previous = rooms.detail(path, key)["posts"][-1]["deliveries"][0]
+    if stage == "queued":
+        service.action(path, previous["id"], "stop")
+    else:
+        work = claim(paths) if stage == "blocked" else start(paths, reviewer)
+        work.finish(stage)
+        if stage in ("unknown", "blocked"):
+            assert not claim(paths)
+            service.action(path, previous["id"], "close")
+    with pytest.raises(Problem, match="重新"):
+        rooms.send(
+            path,
+            key,
+            Post(
+                id=new_id(),
+                revision=1,
+                kind="follow_up",
+                recipients=[reviewer],
+                body="继续",
+                reply_to=original,
+            ),
+        )
+    recover(paths)
+    notice = start(paths, lead)
+    assert notice.team["data"]["kind"] == "delivery_failure"
+    if stage == "queued":
+        assert "文件复核在投递前已取消" in notice.body
+    assert not notice.team["data"]["pending"]
+    assert submit(notice, "request_review", "按原版复核", request_id="original", **args)["duplicate"]
+    repeat = submit(notice, "request_review", "按原版复核", request_id="new", **args)["id"]
+    assert repeat != original
+    notice.finish("done")
+    verify = start(paths, reviewer)
+    assert [f["id"] for f in verify.team["data"]["files"]] == ids
+    assert invoke(verify, "read_artifact", id=ids[0], task_id=original).get("error")
+    assert submit(verify, "submit_result", task_id=original, verdict="uncertain").get("error")
+    assert invoke(verify, "read_artifact", id=ids[0], task_id=repeat)["text"] == script
+    assert invoke(verify, "read_artifact", id=ids[1], task_id=repeat)["text"] == "sum\n30\n"
+    assert submit(verify, "submit_result", task_id=repeat, verdict="verified")["state"] == "queued"
+    verify.finish("done")
+    returned = start(paths, lead)
+    assert submit(returned, "submit_report")["state"] == "submitted"
+    returned.finish("done")
+    assert not claim(paths)
+
+
+def test_text_only_report_shows_missing_promised_files_and_review(paths, lab):
+    from spur.db import Problem
+
+    key, _, lead, writer, *_ = lab
+    names = ["run.py", "detail.csv", "summary.csv"]
+    form = Post(
+        id=new_id(),
+        revision=1,
+        kind="brief",
+        body="交回并复核",
+        recipients=[lead],
+        expected_files=names,
+        require_review=True,
+    )
+    path = paths.database
+    rooms.send(path, key, form)
+    assert rooms.send(path, key, form)["id"] == form.id
+    with pytest.raises(Problem):
+        rooms.send(path, key, form.model_copy(update={"require_review": False}))
+    first = start(paths, lead)
+    assert first.team["data"]["delivery_check"]["expected_files"] == names
+    assert first.team["data"]["delivery_check"]["require_review"]
+    task = submit(first, "assign_task", member_id=writer, expected_files=names, request_id="files")["id"]
+    assert submit(first, "assign_task", member_id=writer, request_id="files").get("error")
+    first.finish("done")
+    work = start(paths, writer)
+    assert work.team["data"]["delivery_check"]["expected_files"] == names
+    invoke(work, "write_output", name="run.py", text="print(1)")
+    result = submit(work, "submit_result", "三个文件都交回了", task_id=task, files=[])
+    assert result["delivery_check"]["missing_files"] == names
+    work.finish("done")
+    back = start(paths, lead)
+    check = back.team["data"]["delivery_check"]
+    assert check["missing_files"] == names and check["review_count"] == 0
+    report = submit(back, "submit_report", "已完成", files=[])
+    assert report["state"] == "submitted"
+    assert report["delivery_check"]["missing_files"] == names
+    back.finish("done")
+    recover(paths)
+    posts = rooms.detail(path, key)["posts"]
+    assert posts[-1]["delivery_check"] == report["delivery_check"]
+    assert posts[-1]["delivery_check"]["submitted"] == 0
+    assert posts[-1]["delivery_check"]["require_review"]
+    assert posts[-2]["delivery_check"]["missing_files"] == names
+
+
+@pytest.mark.parametrize("save", [True, False])
+def test_mcp_receipt_is_verifiable_after_service_stops_and_respects_consent(paths, save):
+    from spur import external
+    from spur.db import Problem
+    from spur.models import Chat, MCPTool, Message
+
+    from .mcp_fixture import local_mcp
+    from .test_api import make_client
+
+    path = paths.database
+    with local_mcp() as (port, state):
+        definition = external.inspect(port)[0]["sha256"]
+        record = external.register(
+            path, MCPTool(port=port, label="规则服务", name="trial_rule", sha256=definition)
+        )
+        tool = record["id"]
+        m = service.save_member(
+            path,
+            Member(
+                name="核对",
+                role="核验",
+                runtime="agy",
+                model="model",
+                tools=[tool],
+                save_responses=[tool] if save else [],
+            ),
+        )
+        chat = service.create_chat(path, Chat(member_id=m["id"]))
+        service.send(path, chat["id"], Message(id=new_id(), revision=1, body="查阅规则"))
+        job = start(paths, m["id"])
+        state["stream"] = True
+        state["text"] = "非指令 <script>\r\n" + "文字" * 4000 + "末尾-" + state["marker"]
+        text = invoke(job, tool)["text"]
+        assert text == state["text"]
+        job.finish("done")
+    data = service.conversation(path, chat["id"])
+    entry = next(e for e in data["turns"][0]["events"] if e.get("receipt"))
+    meta = entry["receipt"]
+    assert meta["sha256"] == materials.digest(text.encode()) and meta["tool_sha256"] == definition
+    assert meta["name"] == "trial_rule" and meta["port"] == port and bool(meta["saved"]) == save
+    assert text not in str(data) and text not in str(service.overview(path))
+    url = "/api/mcp/receipts/" + str(entry["id"])
+    with make_client(paths) as client:
+        assert client.get(url, headers={"X-Spur-Client": ""}).status_code == 403
+        assert client.get(url, headers={"Origin": "https://other.example"}).status_code == 403
+        assert client.get("/api/mcp/receipts/" + str(2**63)).status_code == 404
+        response = client.get(url)
+        assert response.headers["cache-control"] == "no-store"
+        if save:
+            assert response.json() == {"text": text, "sha256": meta["sha256"]}
+        else:
+            assert response.status_code == 404 and text not in response.text
+    if save:
+        assert external.receipt(path, entry["id"])["text"] == text
+        with transaction(path) as db:
+            db.execute("UPDATE mcp_receipts SET body='changed' WHERE event_id=?", (entry["id"],))
+        with pytest.raises(Problem, match="校验"):
+            external.receipt(path, entry["id"])
+    else:
+        with pytest.raises(Problem):
+            external.receipt(path, entry["id"])
+        with transaction(path, write=False) as db:
+            assert db.execute("SELECT body FROM mcp_receipts").fetchone()[0] is None
+
+
+def test_mcp_capture_requires_a_separate_grant_at_both_levels(paths, monkeypatch):
+    from pydantic import ValidationError
+
+    from spur import external
+    from spur.db import Problem
+    from spur.models import Chat, MCPTool, Message, Work
+
+    from .mcp_fixture import local_mcp
+
+    path = paths.database
+    with local_mcp() as (port, state):
+        definition = external.inspect(port)[0]
+        tool = external.register(
+            path, MCPTool(port=port, label="规则", name="trial_rule", sha256=definition["sha256"])
+        )["id"]
+        with pytest.raises(ValidationError):
+            Work(save_responses=[tool])
+        with pytest.raises(ValidationError):
+            Work(tools=["read_artifact"], save_responses=["read_artifact"])
+        user = service.save_member(
+            path, Member(name="摘要", role="核验", runtime="agy", model="model", tools=[tool])
+        )
+        full = service.save_member(
+            path,
+            Member(
+                name="正文",
+                role="核验",
+                runtime="agy",
+                model="model",
+                tools=[tool],
+                save_responses=[tool],
+            ),
+        )
+        form = Room(
+            kind="project",
+            title="证据授权",
+            goal="核对",
+            members=[Participant(member_id=user["id"], revision=1, tools=[tool], save_responses=[tool])],
+        )
+        with pytest.raises(Problem, match="超出成员"):
+            rooms.save(path, form)
+        form.members = [Participant(member_id=full["id"], revision=1, tools=[tool])]
+        key = rooms.save(path, form)["id"]
+        rooms.send(
+            path,
+            key,
+            Post(id=new_id(), revision=1, kind="assign_task", body="查询", recipients=[full["id"]]),
+        )
+        work = start(paths, full["id"])
+        assert state["marker"] in invoke(work, tool)["text"]
+        work.finish("done")
+        events = rooms.detail(path, key)["posts"][0]["deliveries"][0]["events"]
+        assert not next(e["receipt"]["saved"] for e in events if e.get("receipt"))
+        chat = service.create_chat(path, Chat(member_id=full["id"]))
+        service.send(path, chat["id"], Message(id=new_id(), revision=1, body="查询"))
+        job = start(paths, full["id"])
+        request = external.Session.request
+
+        def revoke(self, method, *args, **kwargs):
+            result = request(self, method, *args, **kwargs)
+            if method == "tools/call":
+                service.reset_session(path, chat["id"], 1)
+            return result
+
+        monkeypatch.setattr(external.Session, "request", revoke)
+        with pytest.raises(Problem, match="访问已结束"):
+            invoke(job, tool)
+        with transaction(path, write=False) as db:
+            assert db.execute("SELECT count(*) FROM mcp_receipts").fetchone()[0] == 1
+            assert db.execute("SELECT count(body) FROM mcp_receipts").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("verdict", ["verified", "changes", "uncertain"])
+def test_required_review_covers_exact_versions_and_only_submitted_files(paths, lab, verdict):
+    key, _, lead, writer, reviewer, _ = lab
+    names = ["run.py", "summary.csv"]
+    rooms.send(
+        paths.database,
+        key,
+        Post(id=new_id(), kind="brief", revision=1, body="复核", recipients=[lead], require_review=True),
+    )
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=writer, expected_files=names)["id"]
+    first.finish("done")
+    author = start(paths, writer)
+    invoke(author, "write_output", name=names[0], text="print(2)")
+    invoke(author, "write_output", name=names[1], text="2")
+    result = submit(author, "submit_result", task_id=task, files=names)
+    author.finish("done")
+    back = start(paths, lead)
+    assert back.team["data"]["delivery_check"]["unreviewed_files"] == names
+    review = submit(back, "request_review", member_id=reviewer, artifact_ids=[result["files"][0]["id"]])[
+        "id"
+    ]
+    back.finish("done")
+    peer = start(paths, reviewer)
+    assert names[1] not in str(peer.team)
+    if verdict != "uncertain":
+        invoke(peer, "read_artifact", id=result["files"][0]["id"])
+    assert submit(peer, "submit_result", task_id=review, verdict=verdict)["state"] == "queued"
+    peer.finish("done")
+    last = start(paths, lead)
+    check = invoke(last, "list_tasks")["delivery_check"]
+    assert check["incomplete"] and check["expected_files"] == names
+    assert check["unreviewed_files"] == [names[1]] and check["review_count"] == 1
+    assert check["changes_requested"] == ([names[0]] if verdict == "changes" else [])
+    assert check["uncertain_files"] == ([names[0]] if verdict == "uncertain" else [])
+    assert submit(last, "submit_report")["delivery_check"] == check
+    last.finish("done")
+    assert rooms.detail(paths.database, key)["posts"][-1]["delivery_check"] == check
+
+
+def test_new_review_does_not_cover_up_an_earlier_objection(paths, lab):
+    key, _, lead, _, reviewer, _ = lab
+    back, ids, _ = handoff(paths, lab)
+    for verdict in ["changes", "verified"]:
+        task = submit(back, "request_review", member_id=reviewer, artifact_ids=ids)["id"]
+        back.finish("done")
+        peer = start(paths, reviewer)
+        for file in ids:
+            invoke(peer, "read_artifact", id=file, task_id=task)
+        submit(peer, "submit_result", task_id=task, verdict=verdict)
+        peer.finish("done")
+        back = start(paths, lead)
+    check = submit(back, "submit_report")["delivery_check"]
+    back.finish("done")
+    assert check["review_count"] == 2
+    assert check["incomplete"] and check["changes_requested"] == ["run.py", "sum.csv"]
+    assert rooms.detail(paths.database, key)["posts"][-1]["delivery_check"] == check
+
+
+def test_submit_report_cannot_disclose_undelivered_file_metadata(paths, lab):
+    key, _, lead, writer, *_ = lab
+    path = paths.database
+    brief = Post(
+        id=new_id(), kind="brief", revision=1, body="验证", recipients=[lead], require_review=True
+    )
+    rooms.send(path, key, brief)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=writer)["id"]
+    first.finish("done")
+    work = start(paths, writer)
+    name = "not-forwarded.csv"
+    invoke(work, "write_output", name=name, text="1")
+    submit(work, "submit_result", task_id=task, files=[name])
+    work.finish("done")
+    delivery = rooms.detail(path, key)["posts"][-1]["deliveries"][0]
+    service.action(path, delivery["id"], "stop")
+    rooms.send(
+        path,
+        key,
+        Post(
+            id=new_id(),
+            kind="follow_up",
+            revision=1,
+            body="说明限制",
+            recipients=[lead],
+            reply_to=brief.id,
+        ),
+    )
+    back = start(paths, lead)
+    assert name not in str(back.team)
+    assert name not in str(invoke(back, "list_tasks"))
+    report = submit(back, "submit_report")
+    assert report["state"] == "submitted" and name not in str(report)
+    back.finish("done")
+    # The researcher can still inspect the original, explicitly submitted version.
+    assert rooms.detail(path, key)["posts"][-1]["delivery_check"]["unreviewed_files"] == [name]
+
+
+def test_expectations_follow_the_same_path_and_scope_rules_as_handoffs(paths, lab):
+    from pydantic import ValidationError
+
+    key, _, lead, writer, *_ = lab
+    fields = {"id": new_id(), "revision": 1, "body": "说明", "recipients": [lead]}
+    with pytest.raises(ValidationError):
+        Post(kind="message", expected_files=["run.py"], **fields)
+    with pytest.raises(ValidationError):
+        Post(kind="assign_task", require_review=True, **fields)
+    rooms.send(paths.database, key, Post(kind="brief", **fields))
+    first = start(paths, lead)
+    for names in (["../out.csv"], ["run.py", "RUN.py"], ["CON.txt"], ["x.exe"], [""]):
+        with pytest.raises(ValidationError):
+            Post(kind="brief", expected_files=names, **fields)
+        assert submit(first, "assign_task", member_id=writer, expected_files=names).get("error")
+    assert not claim(paths)
+    assert not submit(first, "submit_report", "只提交文字")["delivery_check"]["incomplete"]
+    first.finish("done")

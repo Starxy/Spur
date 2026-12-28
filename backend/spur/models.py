@@ -1,6 +1,9 @@
+from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from .materials import OUTPUT_FORMATS, safe_name
 
 Id = Annotated[str, StringConstraints(pattern="^[a-f0-9]{32}$")]
 Runtime = Literal["codex", "agy"]
@@ -19,11 +22,19 @@ class Work(Input):
     tools: list[Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,48}$")]] = Field(
         default_factory=list, max_length=16
     )
+    save_responses: list[Annotated[str, StringConstraints(pattern=r"^ext_[a-f0-9]{16}$")]] = Field(
+        default_factory=list, max_length=16
+    )
 
     @model_validator(mode="after")
     def consistent(self) -> Self:
         if len(set(self.tools)) != len(self.tools) or len(set(self.skills)) != len(self.skills):
             raise ValueError("技能或工具重复。")
+        if len(set(self.save_responses)) != len(self.save_responses) or set(self.save_responses) - set(
+            self.tools
+        ):
+            raise ValueError("仅可保留已授权本机 MCP 工具的返回正文。")
+        self.save_responses.sort()
         if "run_python" in self.tools and (
             self.environment != "python" or "write_output" not in self.tools
         ):
@@ -145,6 +156,22 @@ class Stage(Revision):
     stage: Literal["paused", "active", "archived"]
 
 
+def valid_expected_files(names):
+    return (
+        isinstance(names, list)
+        and len(names) <= 12
+        and all(
+            isinstance(name, str)
+            and len(name) <= 400
+            and len(name.split("/")) <= 5
+            and all(safe_name(part) for part in name.split("/"))
+            and Path(name).suffix.lower() in OUTPUT_FORMATS
+            for name in names
+        )
+        and len({name.casefold() for name in names}) == len(names)
+    )
+
+
 class Post(Revision):
     id: Id
     kind: Literal["message", "note", "brief", "assign_task", "decision", "follow_up"]
@@ -153,9 +180,17 @@ class Post(Revision):
     quote_turn: Id | None = None
     quote_post: Id | None = None
     reply_to: Id | None = None
+    expected_files: list[str] = Field(default_factory=list, max_length=12)
+    require_review: bool = False
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.expected_files and (
+            self.kind not in ("assign_task", "brief") or not valid_expected_files(self.expected_files)
+        ):
+            raise ValueError("请为委托填写有效的输出文件名。")
+        if self.require_review and self.kind != "brief":
+            raise ValueError("只有负责人自主协作可安排独立文件复核。")
         if len(set(self.recipients)) != len(self.recipients):
             raise ValueError("接收人重复")
         if sum(bool(x) for x in (self.quote_turn, self.quote_post, self.reply_to)) > 1:

@@ -127,6 +127,12 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
     def register_mcp(form: MCPTool):
         return external.register(db, form)
 
+    @app.get("/api/mcp/receipts/{event_id}")
+    def mcp_receipt(event_id: int):
+        if not 0 < event_id < 2**63:
+            raise Problem("无效的工作记录编号。", 404)
+        return external.receipt(db, event_id)
+
     @app.post("/api/members")
     def create(form: Member):
         return service.save_member(db, form)

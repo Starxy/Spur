@@ -8,7 +8,7 @@ import tomllib
 from pathlib import Path
 
 from . import python_env, resources
-from .config import Paths
+from .config import DEFAULT_MODELS, EFFORT, Paths, model_option
 from .db import Problem, encode
 from .jobs import TIMEOUT, Job
 from .materials import digest
@@ -55,7 +55,7 @@ def profile_env(paths: Paths, *, create=False):
     return {**environment(), "CODEX_HOME": str(home)}
 
 
-def command(paths: Paths, cwd: Path, terminal: str, python: Path | None = None):
+def command(paths: Paths, cwd: Path, terminal: str, python: Path | None = None, *, effort=EFFORT):
     env = profile_env(paths)
     flags = dict.fromkeys(
         (
@@ -85,7 +85,7 @@ def command(paths: Paths, cwd: Path, terminal: str, python: Path | None = None):
         "permissions.spur.network.enabled": False,
         "memories.generate_memories": False,
         "memories.use_memories": False,
-        "model_reasoning_effort": "low",
+        "model_reasoning_effort": effort,
         "shell_environment_policy.exclude": ["*_PROXY", "CODEX_HOME"],
         **{"features." + k: v for k, v in flags.items()},
     }
@@ -127,9 +127,13 @@ def initialize(rpc: Connection, paths: Paths):
 def models(rpc):
     data = rpc.call("model/list", {"limit": 100})
     return [
-        {"id": m["id"], "name": m.get("displayName") or m["id"], "default": bool(m.get("isDefault"))}
+        model_option("codex", m["id"], m.get("displayName") or m["id"])
         for m in data["data"]
         if not m.get("hidden")
+        and (
+            m["id"] != DEFAULT_MODELS["codex"]
+            or any(e["reasoningEffort"] == EFFORT for e in m.get("supportedReasoningEfforts", []))
+        )
     ]
 
 
@@ -235,7 +239,7 @@ def inspect(paths: Paths):
     return data
 
 
-def open_thread(job: Job, rpc: Connection, folder: Path, flags):
+def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
     identity = initialize(rpc, job.paths)
     require(not job.identity or job.identity == identity, "专用登录已改变，不能接续原会话。")
     require(
@@ -263,7 +267,12 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags):
         "approvalPolicy": "never",
         "developerInstructions": instructions(job.member, job.team),
         "model": job.member["model"],
-        "config": {"mcp_servers": servers, "features": flags, "skills": {"config": disabled}},
+        "config": {
+            "mcp_servers": servers,
+            "features": flags,
+            "skills": {"config": disabled},
+            "model_reasoning_effort": effort,
+        },
     }
     method = "thread/resume" if job.native else "thread/start"
     if job.native:
@@ -278,7 +287,7 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags):
         not listing.get("nextCursor") and tools == {"spur": sorted(job.tools)},
         "Codex 工作区的工具清单不符，请检查专用连接。",
     )
-    job.connected(sid, identity, result["model"], method)
+    job.connected(sid, identity, result["model"], method, result.get("reasoningEffort"))
     job.note(
         "policy",
         "已核对专用目录、模型和获准工具",
@@ -336,15 +345,21 @@ def run(job: Job, folder: Path, records: list):
                 item.get("tool", "") if item.get("tool") in job.tools else "",
             )
 
+    effort = EFFORT if job.member["model"] == DEFAULT_MODELS["codex"] else "low"
     args, env, flags = command(
         job.paths,
         folder,
         job.member["terminal"],
         Path(job.python) if job.python and job.member["terminal"] == "write" else None,
+        effort=effort,
     )
     with Connection(args, folder, receive, env=env, timeout=TIMEOUT, on_tick=cancel) as rpc:
-        sid = open_thread(job, rpc, folder, flags)
-        request = {"threadId": sid, "input": [{"type": "text", "text": prompt(job, records)}]}
+        sid = open_thread(job, rpc, folder, flags, effort)
+        request = {
+            "threadId": sid,
+            "effort": effort,
+            "input": [{"type": "text", "text": prompt(job, records)}],
+        }
         job.sending()
         turn = rpc.call("turn/start", request)["turn"]
         cancel.turn = turn["id"]

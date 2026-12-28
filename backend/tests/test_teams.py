@@ -424,7 +424,7 @@ def test_schema_upgrade_does_not_replace_data(paths, person, chat_id):
     assert claim(paths).body == "原有消息"
     assert service.overview(path)["rooms"] == []
     with transaction(path, write=False) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 
@@ -547,3 +547,252 @@ def test_undelivered_text_is_never_forwarded_in_recent_group_excerpts(paths, tea
     assert "公开意见" in str(next_job.team) and "独立提问" in str(next_job.team)
     assert "未投递的草稿" not in str(next_job.team)
     next_job.finish("done")
+
+
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("resume_early", [False, True])
+def test_pause_after_claim_preserves_exact_unsent_return(paths, team, restart, resume_early):
+    path, key, _, lead, peer, _ = team
+    post(team)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=peer)["id"]
+    first.finish("done")
+    work = start(paths, peer)
+    result = submit(work, "submit_result", "原始交回", task_id=task)["id"]
+    work.finish("done")
+    taken = claim(paths)
+    assert taken.team["data"]["id"] == result
+    rooms.change_stage(path, key, Stage(stage="paused", revision=1))
+    assert taken.stopping() and not claim(paths)
+    if resume_early:
+        rooms.change_stage(path, key, Stage(stage="active", revision=2))
+        assert not claim(paths)
+    if restart:
+        recover(paths)
+    else:
+        taken.finish("cancelled")
+    recover(paths)
+    if not resume_early:
+        assert not claim(paths)
+        rooms.change_stage(path, key, Stage(stage="active", revision=2))
+    back = start(paths, lead)
+    assert back.id == taken.id and back.native == first.native and back.ticket != taken.ticket
+    assert back.body == "原始交回" and back.team["data"]["id"] == result
+    with pytest.raises((InterruptedError, Problem)):
+        taken.sending()
+    assert submit(back, "submit_report")["state"] == "submitted"
+    back.finish("done")
+    assert not claim(paths)
+
+
+@pytest.mark.parametrize("action", ["stop", "end", "revoke", "sent"])
+def test_pause_does_not_reopen_cancelled_revoked_or_sent_work(paths, team, action):
+    path, key, form, lead, *_ = team
+    brief = post(team)
+    job = start(paths, lead) if action == "sent" else claim(paths)
+    rooms.change_stage(path, key, Stage(stage="paused", revision=1))
+    if action == "stop":
+        service.action(path, job.id, "stop")
+    if action == "end":
+        rooms.stop_commission(path, key, brief.id, 2)
+    if action == "revoke":
+        form.members[1].materials = []
+        rooms.save(path, EditRoom(**form.model_dump(), revision=2), key)
+    recover(paths)
+    rooms.change_stage(path, key, Stage(stage="active", revision=3 if action == "revoke" else 2))
+    assert not claim(paths)
+    turn = rooms.detail(path, key)["posts"][0]["deliveries"][0]
+    assert turn["status"] == ("unknown" if action == "sent" else "cancelled")
+
+
+@pytest.mark.parametrize("consult", [True, False])
+def test_failed_delegation_notifies_requester_once_and_releases_budget(paths, team, consult):
+    path, key, _, lead, peer, keeper = team
+    post(team)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=peer)["id"]
+    first.finish("done")
+    work = start(paths, peer)
+    failed = task
+    if consult:
+        failed = submit(work, "send_message", member_id=keeper)["id"]
+        work.finish("done")
+        work = start(paths, keeper)
+    work.finish("failed", error="未完成 · 仅研究者可见的诊断")
+    recover(paths)
+    recover(paths)
+    summary = service.overview(path)["rooms"][0]
+    assert summary["issues"] == 1 and summary["active"] == 1
+    again = start(paths, peer if consult else lead)
+    data = again.team["data"]
+    assert data["kind"] == "delivery_failure" and data["from"] == "Spur"
+    assert data["in_reply_to"]["id"] == failed and data["failure"]["status"] == "failed"
+    assert "仅研究者可见" not in str(data) + again.body
+    tasks = invoke(again, "list_tasks")
+    assert all(item["id"] != failed for item in tasks["pending"])
+    assert tasks["failures"][0]["task_id"] == failed
+    if consult:
+        assert submit(again, "submit_result", task_id=task)["state"] == "queued"
+        again.finish("done")
+        again = start(paths, lead)
+    assert submit(again, "submit_report", "说明本次限制")["state"] == "submitted"
+    again.finish("done")
+    assert not claim(paths)
+    summary = service.overview(path)["rooms"][0]
+    assert not summary["issues"] and not summary["pending"]
+    assert len([p for p in rooms.detail(path, key)["posts"] if p["kind"] == "delivery_failure"]) == 1
+
+
+def test_failure_after_formal_submission_keeps_the_real_return(paths, team):
+    path, key, _, lead, peer, _ = team
+    post(team)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=peer)["id"]
+    first.finish("done")
+    work = start(paths, peer)
+    submit(work, "submit_result", task_id=task)
+    work.finish("failed")
+    assert service.overview(path)["rooms"][0]["issues"] == 0
+    back = start(paths, lead)
+    assert back.team["data"]["kind"] == "submit_result"
+    assert submit(back, "submit_report")["state"] == "submitted"
+    back.finish("done")
+    assert not claim(paths)
+    assert len(rooms.detail(path, key)["posts"]) == 4
+
+
+def test_direct_failure_and_unsubmitted_answer_need_human_attention(paths, team):
+    path, _, _, _, peer, _ = team
+    direct = post(team, "assign_task", [peer])
+    start(paths, peer).finish("failed")
+    assert not claim(paths) and service.overview(path)["rooms"][0]["issues"] == 1
+    post(team, "follow_up", [peer], reply_to=direct.id)
+    back = start(paths, peer)
+    assert back.team["data"]["pending"][0]["status"] == "failed"
+    back.finish("done", answer="只有口头答复")
+    assert not claim(paths) and service.overview(path)["rooms"][0]["issues"] == 1
+    post(team, "follow_up", [peer], reply_to=direct.id)
+    back = start(paths, peer)
+    assert submit(back, "submit_result", task_id=direct.id)["state"] == "submitted"
+    back.finish("done")
+    assert service.overview(path)["rooms"][0]["issues"] == 0
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_never_resume_a_new_thread_before_its_first_send(paths, team, restart):
+    path, key, _, lead, *_ = team
+    goal = post(team)
+    first = claim(paths)
+    first.connected(new_id(), "isolated", "synthetic", "thread/start")
+    if restart:
+        recover(paths)
+    else:
+        rooms.change_stage(path, key, Stage(stage="paused", revision=1))
+        first.finish("cancelled")
+        rooms.change_stage(path, key, Stage(stage="active", revision=2))
+    second = claim(paths)
+    assert second.id == first.id and second.team["data"]["id"] == goal.id
+    assert second.native is None and second.identity is None
+    second.connected(new_id(), "isolated", "synthetic", "thread/start")
+    second.sending()
+    second.finish("done")
+    post(team, "follow_up", [lead], reply_to=goal.id, revision=1 if restart else 3)
+    back = start(paths, lead)
+    assert back.native == second.native
+    assert submit(back, "submit_report")["state"] == "submitted"
+    back.finish("done")
+
+
+def test_cancelling_an_unsent_follow_up_preserves_live_assignment(paths, team):
+    path, key, _, lead, peer, _ = team
+    post(team)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=peer)["id"]
+    first.finish("done")
+    work = start(paths, peer)
+    post(team, "follow_up", [peer], reply_to=task)
+    extra = rooms.detail(path, key)["posts"][-1]["deliveries"][0]["id"]
+    service.action(path, extra, "stop")
+    assert not claim(paths)
+    assert submit(work, "submit_result", task_id=task)["state"] == "queued"
+    work.finish("done")
+    back = start(paths, lead)
+    assert not back.team["data"]["failures"]
+    assert submit(back, "submit_report")["state"] == "submitted"
+    back.finish("done")
+
+
+@pytest.mark.parametrize("stage", ["cancelled", "failed", "closed"])
+def test_upgrade_unblocks_old_peer_failures_without_sending_new_work(paths, team, stage):
+    path, key, _, lead, peer, _ = team
+    brief = post(team)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=peer)["id"]
+    first.finish("done")
+    # v3 had no failure notice and no way to release this return reservation.
+    with transaction(path) as db:
+        db.execute("DROP TABLE task_failures")
+        db.execute("PRAGMA user_version=3")
+        db.execute(
+            "UPDATE turns SET status=? WHERE id=(SELECT turn_id FROM room_deliveries WHERE post_id=?)",
+            (stage, task),
+        )
+    init(path)
+    init(path)
+    recover(paths)
+    assert not claim(paths)
+    assert service.overview(path)["rooms"][0]["issues"] == 1
+    failure = rooms.detail(path, key)["posts"][-1]["failure"]
+    assert failure == {"task_id": task, "notice_id": None, "status": stage}
+    post(team, "follow_up", [lead], reply_to=brief.id)
+    back = start(paths, lead)
+    assert not back.team["data"]["pending"]
+    assert back.team["data"]["failures"][0]["task_id"] == task
+    assert submit(back, "submit_report")["state"] == "submitted"
+    back.finish("done")
+
+
+def test_failure_during_consultation_return_releases_original_task(paths, team):
+    _, _, _, lead, peer, keeper = team
+    post(team)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=peer)["id"]
+    first.finish("done")
+    work = start(paths, peer)
+    question = submit(work, "send_message", member_id=keeper)["id"]
+    work.finish("failed")
+    other = start(paths, keeper)
+    assert not claim(paths)
+    assert submit(other, "reply_message", message_id=question)["state"] == "queued"
+    other.finish("done")
+    answer = start(paths, peer)
+    answer.finish("failed")
+    back = start(paths, lead)
+    assert back.team["data"]["failure"]["task_id"] == task
+    assert submit(back, "submit_report")["state"] == "submitted"
+    back.finish("done")
+    assert not claim(paths)
+
+
+def test_upgrade_preserves_a_live_consultation_and_its_parent(paths, team):
+    path, key, _, lead, peer, keeper = team
+    post(team)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=peer)["id"]
+    first.finish("done")
+    work = start(paths, peer)
+    question = submit(work, "send_message", member_id=keeper)["id"]
+    work.finish("failed")
+    with transaction(path) as db:
+        db.execute("PRAGMA user_version=3")
+    init(path)
+    assert not any(p.get("failure") for p in rooms.detail(path, key)["posts"])
+    other = start(paths, keeper)
+    assert submit(other, "reply_message", message_id=question)["state"] == "queued"
+    other.finish("done")
+    back = start(paths, peer)
+    assert submit(back, "submit_result", task_id=task)["state"] == "queued"
+    back.finish("done")
+    final = start(paths, lead)
+    assert submit(final, "submit_report")["state"] == "submitted"
+    final.finish("done")

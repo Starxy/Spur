@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, field
 
 from . import collaboration, resources, rooms
-from .config import Paths
+from .config import DEFAULT_MODELS, EFFORT, Paths
 from .db import Problem, event, now, one, transaction
 from .materials import digest
 from .workspace import collect
@@ -52,7 +52,7 @@ class Job:
         with transaction(self.path, write=False) as db:
             return one(db, "SELECT status FROM turns WHERE id=?", (self.id,))["status"] == "stopping"
 
-    def connected(self, native: str, identity: str, model: str, method: str):
+    def connected(self, native: str, identity: str, model: str, method: str, effort: str | None = None):
         if (
             not native
             or (self.native and self.native != native)
@@ -61,17 +61,20 @@ class Job:
             raise Problem("接续时运行环境或原生会话不符。请检查连接或重新开始会话。")
         if self.member["model"] != model:
             raise Problem("实际模型与成员设置不符，请检查连接和成员设置。")
+        if model == DEFAULT_MODELS[self.member["runtime"]] and effort != EFFORT:
+            raise Problem("运行时未确认 high 推理强度，已停止投递。请重新检查连接。")
         with transaction(self.path) as db:
-            db.execute(
-                "UPDATE sessions SET native_id=?,identity=?,actual_model=? WHERE id=?",
-                (native, identity, model, self.session),
-            )
+            if not db.execute(
+                "SELECT 1 FROM turns WHERE id=? AND status='preparing' AND ticket_hash=?",
+                (self.id, digest(self.ticket.encode())),
+            ).fetchone():
+                raise InterruptedError
             event(
                 db,
                 self.id,
                 "session",
                 "已接续原会话" if self.native else "已建立新会话",
-                f"{model} · {method}",
+                " · ".join(value for value in (model, effort, method) if value),
             )
         self.native, self.identity = native, identity
 
@@ -90,6 +93,13 @@ class Job:
             ).rowcount
             if not count:
                 raise InterruptedError
+            # A fresh Codex thread has no resumable record until its first
+            # turn. A pause after connection must not pin that empty thread.
+            if self.native:
+                db.execute(
+                    "UPDATE sessions SET native_id=?,identity=?,actual_model=? WHERE id=?",
+                    (self.native, self.identity, self.member["model"], self.session),
+                )
             event(db, self.id, "send", "开始投递消息")
         self.sent = True
 
@@ -126,8 +136,16 @@ class Job:
             except (Problem, OSError):
                 self.note("warning", "未能核对输出目录", "请检查工作区。")
         with transaction(self.path) as db:
-            current = one(db, "SELECT status,error,chat_id FROM turns WHERE id=?", (self.id,))
+            current = one(
+                db, "SELECT status,error,chat_id,ticket_hash FROM turns WHERE id=?", (self.id,)
+            )
+            if current["status"] != "stopping" and current["ticket_hash"] != digest(
+                self.ticket.encode()
+            ):
+                return
             if current["status"] == "stopping":
+                if restore_unsent(db, self.id):
+                    return
                 if not self.sent:
                     status = "cancelled"
                 if status == "cancelled":
@@ -145,6 +163,23 @@ class Job:
                 event(db, self.id, "stop", "已确认中断" if self.sent else "投递前已取消")
             elif status == "unknown":
                 event(db, self.id, "warning", "回执待核实，未自动重发", error)
+            if status in ("failed", "cancelled"):
+                rooms.delivery_ended(db, self.id)
+
+
+def restore_unsent(db, key):
+    """Only a pause/shutdown before the durable send boundary can release this claim."""
+    if not db.execute("DELETE FROM deferred_turns WHERE turn_id=?", (key,)).rowcount:
+        return False
+    if not db.execute(
+        """UPDATE turns SET status='queued',ticket_hash=NULL,expires=NULL,error='',updated_at=?
+           WHERE id=? AND status='stopping' AND sent_at IS NULL
+           AND session_id=(SELECT session_id FROM chats WHERE id=turns.chat_id)""",
+        (now(), key),
+    ).rowcount:
+        return False
+    event(db, key, "queue", "投递前暂停，已保留原队列", "恢复后沿用原操作号。")
+    return True
 
 
 def claim(paths: Paths) -> Job | None:
@@ -194,13 +229,20 @@ def recover(paths: Paths):
     """Called once with the application lock held. Never replay a possibly delivered turn."""
     with transaction(paths.database) as db:
         db.execute("UPDATE turns SET ticket_hash=NULL,expires=NULL WHERE ticket_hash IS NOT NULL")
-        db.execute("UPDATE turns SET status='queued',updated_at=? WHERE status='preparing'", (now(),))
         db.execute(
-            "UPDATE turns SET status='cancelled',updated_at=? WHERE status='stopping' AND sent_at IS NULL",
+            "UPDATE turns SET status='queued',updated_at=? WHERE status='preparing' AND sent_at IS NULL",
             (now(),),
         )
         for row in db.execute(
-            "SELECT id FROM turns WHERE status IN ('sending','running','stopping')"
+            "SELECT id FROM turns WHERE status='stopping' AND sent_at IS NULL"
+        ).fetchall():
+            if not restore_unsent(db, row["id"]):
+                db.execute(
+                    "UPDATE turns SET status='cancelled',updated_at=? WHERE id=?", (now(), row["id"])
+                )
+                rooms.delivery_ended(db, row["id"])
+        for row in db.execute(
+            "SELECT id FROM turns WHERE status IN ('preparing','sending','running','stopping')"
         ).fetchall():
             db.execute(
                 """

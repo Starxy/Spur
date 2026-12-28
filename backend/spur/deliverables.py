@@ -1,0 +1,109 @@
+"""Compare explicit expectations with formal file versions and signed reviews."""
+
+import json
+
+from .db import encode, rows
+
+
+def save(db, post, expected_files, require_review):
+    if expected_files or require_review:
+        db.execute(
+            "INSERT INTO delivery_requirements VALUES (?,?,?)",
+            (post, encode(expected_files), require_review),
+        )
+
+
+def requirements(db, post):
+    row = db.execute("SELECT * FROM delivery_requirements WHERE post_id=?", (post,)).fetchone()
+    return {
+        "expected_files": json.loads(row["expected_files"]) if row else [],
+        "require_review": bool(row and row["require_review"]),
+    }
+
+
+def evaluate(posts, task):
+    """Only submissions count. A review covers those exact artifact IDs, never a filename."""
+    request = posts[task]
+    brief = request["kind"] == "brief"
+    files = {}
+    reviews = {}
+    expected = {}
+    count = 0
+    for post in posts.values():
+        if post["id"] == task or (brief and post["kind"] == "assign_task"):
+            for name in post.get("expected_files", []):
+                expected.setdefault(name.casefold(), name)
+        if not brief and post.get("reply_to") != task:
+            continue
+        if post["kind"] not in ("submit_result", "submit_report"):
+            continue
+        for file in post["files"]:
+            files[file["id"]] = file["name"]
+        if brief and post.get("review"):
+            count += 1
+            for file in posts[post["reply_to"]]["files"]:
+                reviews.setdefault(file["id"], set()).add(post["review"]["verdict"])
+    actual = {name.casefold() for name in files.values()}
+    missing = [name for key, name in expected.items() if key not in actual]
+    required = request.get("require_review", False)
+    unreviewed = [
+        name
+        for key, name in files.items()
+        if required and (not expected or name.casefold() in expected) and key not in reviews
+    ]
+    uncertain = [name for key, name in files.items() if "uncertain" in reviews.get(key, ())]
+    changes = [name for key, name in files.items() if "changes" in reviews.get(key, ())]
+    return {
+        "expected_files": list(expected.values()),
+        "require_review": required,
+        "submitted": len(files),
+        "review_count": count,
+        "missing_files": missing,
+        "unreviewed_files": unreviewed,
+        "uncertain_files": uncertain,
+        "changes_requested": changes,
+        "incomplete": bool(missing or unreviewed or (required and not count) or uncertain or changes),
+    }
+
+
+def attach(db, posts):
+    for row in db.execute(
+        "SELECT * FROM delivery_requirements WHERE post_id IN (SELECT value FROM json_each(?))",
+        (encode(list(posts)),),
+    ):
+        posts[row["post_id"]].update(
+            expected_files=json.loads(row["expected_files"]), require_review=bool(row["require_review"])
+        )
+
+
+def detail(db, posts):
+    attach(db, posts)
+    threads = {}
+    for post in posts.values():
+        thread = threads.setdefault(post["root_id"], {})
+        thread[post["id"]] = post
+        if post["kind"] in ("submit_report", "submit_result"):
+            post["delivery_check"] = evaluate(thread, post["reply_to"] or post["root_id"])
+
+
+def check(db, root, task, turn):
+    # A running lead cannot peek at files in an undelivered return. For an
+    # assignee, evaluate only their own task; never expose the root's brief.
+    from . import handoffs
+
+    entries = rows(
+        db,
+        """
+        SELECT p.id,p.kind,p.reply_to FROM room_posts p WHERE p.root_id=? AND
+          (p.id=? OR p.reply_to=? OR (?=? AND p.kind IN ('assign_task','submit_result','submit_report')))
+          AND (p.source_turn=? OR p.kind<>'submit_result' OR EXISTS(
+              SELECT 1 FROM room_deliveries d JOIN turns t ON t.id=d.turn_id JOIN turns me ON me.id=?
+              WHERE d.post_id=p.id AND t.session_id=me.session_id AND t.seq<=me.seq
+                AND (t.sent_at IS NOT NULL OR t.id=me.id)))
+        ORDER BY p.seq""",
+        (root, task, task, task, root, turn, turn),
+    )
+    posts = {p["id"]: {**p, "files": [], "review": None} for p in entries}
+    attach(db, posts)
+    handoffs.detail(db, posts)
+    return evaluate(posts, task)

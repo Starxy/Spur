@@ -31,6 +31,7 @@ import {
   goChat,
   goRoom,
   memberWorking,
+  modelLabel,
   names,
   navigate,
   newChat,
@@ -88,6 +89,7 @@ function Connections({ desk, close }: { desk: Desk; close: () => void }) {
         <p className="hint">本机后台连接所选软件。检查连接会核对模型和工作环境，不向模型发送消息。</p>
         {(["codex", "agy"] as Runtime[]).map((name) => {
           const check = desk.data.runtimes[name]
+          const preferred = check.models.find((m) => m.default)
           return (
             <section key={name}>
               <div className="line">
@@ -111,6 +113,13 @@ function Connections({ desk, close }: { desk: Desk; close: () => void }) {
                       {check.models.length} 个模型可用
                       <span className="hint">{check.version}</span>
                     </div>
+                  )}
+                  {!check.error && (
+                    <p className={preferred ? "hint" : "warn-text"}>
+                      {preferred
+                        ? "新建成员默认使用 " + modelLabel({ runtime: name, model: preferred.id }, desk.data)
+                        : "默认模型不可用，新建成员时请手动选择。"}
+                    </p>
                   )}
                   {name === "codex" ? (
                     <>

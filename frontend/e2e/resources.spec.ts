@@ -96,10 +96,27 @@ async function configure(p: Page, m: (typeof people)[number]) {
   await d.locator("summary").filter({ hasText: "MCP 工具" }).click()
   for (const tool of m.tools) await d.getByLabel(tool, { exact: true }).check()
   if (m.python) await expect(d.getByLabel("运行 Python", { exact: true })).toBeChecked()
+  if (m.python) {
+    const permission = d.getByLabel("试验规则", { exact: true })
+    const retain = d.getByLabel("保存试验规则的返回正文")
+    await permission.check()
+    await expect(retain).not.toBeChecked()
+    await retain.check()
+    await permission.uncheck()
+    await expect(retain).toHaveCount(0)
+    await permission.check()
+    await expect(retain).not.toBeChecked()
+    await retain.check()
+  }
 }
 
 test("成员、课题两次授权，正式交回与同伴复核后能从报告查看原文件", async ({ page: p }) => {
   test.setTimeout(65000)
+  const { port, marker } = await (await p.request.get("/api/test/mcp", { headers })).json()
+  const inspection = await p.request.post("/api/mcp/inspect", { headers, data: { port } })
+  const { name, sha256 } = (await inspection.json()).tools[0]
+  const registration = await p.request.post("/api/mcp", { headers, data: { port, name, sha256, label: "试验规则" } })
+  expect(registration.ok()).toBeTruthy()
   await p.request.post("/api/skills", {
     headers,
     data: { name: "均值检查", description: "合成数据", body: "按编号核对" },
@@ -141,6 +158,10 @@ test("成员、课题两次授权，正式交回与同伴复核后能从报告�
   await click(p, "发起委托")
   await expect(dialog(p).locator(".work-brief")).toContainText("Python 实验")
   await dialog(p).getByLabel("委托内容").fill("合成实验与复核")
+  await dialog(p).locator(".expected summary").click()
+  await dialog(p).getByLabel("交回文件名").fill("trial.py\nscores.csv")
+  await dialog(p).getByLabel("需要独立文件复核").check()
+  await fit(p, 320)
   await click(p, "交给负责人")
   await expect(p.locator(".task-head")).toBeVisible()
   const [id] = p.url().split("#room/")[1].split("/")
@@ -156,7 +177,23 @@ test("成员、课题两次授权，正式交回与同伴复核后能从报告�
   const evidence = p.locator(".file-evidence")
   await expect(evidence.locator(".file-record")).toHaveCount(2)
   await expect(evidence.getByText(/实验评阅 · 复核通过/)).toHaveCount(2)
+  await expect(p.locator(".delivery-check")).toContainText("正式交回 2 份文件 · 1 份复核意见")
+  await expect(p.locator(".delivery-check.incomplete")).toHaveCount(0)
+  const receipt = p.getByRole("button", { name: "查看返回正文 · 试验规则" })
+  await p.route("**/api/mcp/receipts/*", (route) =>
+    route.fulfill({ status: 409, json: { message: "模拟记录读取失败" } }), { times: 1 })
+  await receipt.focus()
+  await p.keyboard.press("Enter")
+  await expect(dialog(p).getByRole("alert")).toContainText("模拟记录读取失败")
+  await click(p, "重试")
+  await expect(dialog(p).locator("pre")).toContainText("MX-" + marker)
+  await expect(dialog(p)).toContainText(sha256)
+  for (const width of [320, 390, 1280, 1440]) await fit(p, width)
+  await p.keyboard.press("Escape")
+  await expect(receipt).toBeFocused()
+  await expect(p.locator("aside.context")).toBeVisible()
   await fit(p, 320)
+  await expect(p.locator("aside.context")).toBeHidden()
   await click(p, "预览 trial.py")
   await expect(dialog(p).locator("pre")).toContainText("print(sum(")
   await p.keyboard.press("Escape")

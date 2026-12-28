@@ -283,12 +283,39 @@ def call(path, ticket, tool, args):
         if not text or len(text) > 16000:
             raise Problem("本机工具只能返回不超过 16000 个字符的文字。")
     with transaction(path) as db:
-        authorize(db, ticket, tool)
-        event(
+        identity, _ = authorize(db, ticket, tool)
+        save = tool in json.loads(identity["member_json"]).get("save_responses", [])
+        data = text.encode()
+        checksum = digest(data)
+        event_id = event(
             db,
             identity["id"],
             "tool",
             "本机 MCP 已返回 · " + record["label"],
-            str(len(text)) + " 个字符",
+            f"{len(text)} 个字符 · " + ("已保存返回正文" if save else "仅保留摘要"),
         )
-    return {"text": text}
+        db.execute(
+            "INSERT INTO mcp_receipts VALUES (?,?,?,?,?,?)",
+            (event_id, tool, record["sha256"], checksum, len(data), text if save else None),
+        )
+    return {"text": text, "sha256": checksum}
+
+
+def receipt(path, event_id):
+    with transaction(path, write=False) as db:
+        item = one(
+            db,
+            """SELECT r.body AS text,r.sha256,r.size,r.tool_sha256,m.sha256 AS definition
+                           FROM mcp_receipts r JOIN mcp_tools m ON m.id=r.tool_id WHERE r.event_id=?""",
+            (event_id,),
+        )
+    if item["text"] is None:
+        raise Problem("本次调用仅保留摘要，未授权保存正文。", 404)
+    data = item["text"].encode()
+    if (
+        len(data) != item["size"]
+        or digest(data) != item["sha256"]
+        or item["definition"] != item["tool_sha256"]
+    ):
+        raise Problem("本机工具返回记录校验失败，无法展示原文。")
+    return {"text": item["text"], "sha256": item["sha256"]}

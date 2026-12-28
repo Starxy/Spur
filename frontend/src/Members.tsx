@@ -26,6 +26,7 @@ import {
   memberWorking,
   modes,
   names,
+  modelLabel,
   navigate,
   settings,
   showTime,
@@ -284,7 +285,7 @@ export function Members({ desk }: { desk: Desk }) {
                   </span>
                   <span className="runtime-column">
                     <span>{names[m.runtime]}</span>
-                    <span className="ellipsis hint">{ready || m.disabled ? m.model : "检查连接"}</span>
+                    <span className="ellipsis hint">{ready || m.disabled ? modelLabel(m, data) : "检查连接"}</span>
                   </span>
                 </button>
                 {disabled ? (
@@ -355,7 +356,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
           <dl className="facts">
             <dt>运行时</dt>
             <dd>
-              {names[m.runtime]}　{m.model}
+              {names[m.runtime]}　{modelLabel(m, data)}
             </dd>
             <dt>工作环境</dt>
             <dd>
@@ -453,7 +454,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
   const action = useAction()
   const [confirm, setConfirm] = useState(false)
   const check = data.runtimes[draft.runtime]
-  const defaultModel = (check.models.find((o) => o.default) || check.models[0])?.id || ""
+  const defaultModel = check.models.find((o) => o.default)?.id || ""
   const model = draft.model || defaultModel
   const actual: Setup = {
     ...draft,
@@ -567,13 +568,17 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
               <label>
                 模型
                 <select value={model} onChange={(e) => update({ model: e.target.value })} required>
-                  {!model && <option value="">{check.checking ? "正在读取模型…" : "暂时没有可用模型"}</option>}
+                  {!model && (
+                    <option value="">
+                      {check.checking ? "正在读取模型…" : check.models.length ? "默认模型不可用，请选择" : "暂时没有可用模型"}
+                    </option>
+                  )}
                   {model && !check.models.some((o) => o.id === model) && (
                     <option value={model}>{model}（未核实）</option>
                   )}
                   {check.models.map((o) => (
                     <option key={o.id} value={o.id}>
-                      {o.id}
+                      {o.id}{o.effort && " · " + o.effort}
                     </option>
                   ))}
                 </select>

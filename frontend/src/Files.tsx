@@ -16,6 +16,8 @@ import {
 import {
   api,
   fileBlob,
+  modelLabel,
+  modes,
   names,
   refresh,
   showTime,
@@ -354,20 +356,23 @@ export function AccessEditor({
   desk,
   chat,
   member,
+  stale: pending,
   close,
 }: {
   desk: Desk
   chat: Conversation
   member: Member
+  stale: boolean
   close: () => void
 }) {
   const [initial] = useState(chat)
+  const [recipient] = useState(member)
   const [selected, setSelected] = useState<string[]>(initial.materials)
   const [keyword, setKeyword] = useState("")
   const save = useAction()
   const added = selected.filter((id) => !initial.materials.includes(id))
   const removed = initial.materials.filter((id) => !selected.includes(id))
-  const stale = initial.revision !== chat.revision
+  const stale = pending || initial.revision !== chat.revision || initial.session_id !== chat.session_id
   const files = desk.data.materials.filter((m) => m.name.toLowerCase().includes(keyword.trim().toLowerCase()))
   function toggle(id: string) {
     setSelected((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]))
@@ -379,11 +384,11 @@ export function AccessEditor({
           <ShieldCheck size={19} />
           <div>
             <strong>
-              {member.name}　{names[member.runtime]} · {member.model}
+              {recipient.name}　{names[recipient.runtime]} · {modelLabel(recipient, desk.data)}
             </strong>
             <p>
-              仅限这段单聊。发送后，获准内容可交给对应的模型服务。
-              {(member.terminal !== "off" || member.environment === "python") && "工作区会收到只读副本。"}
+              {modes[recipient.terminal]}。仅限这段单聊，发送后可交给对应的模型服务。
+              {(recipient.terminal !== "off" || recipient.environment === "python") && "工作区会收到只读副本。"}
             </p>
           </div>
         </div>

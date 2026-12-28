@@ -283,4 +283,35 @@ CREATE TABLE IF NOT EXISTS experiment_replays (
     FOREIGN KEY (task_id,artifact_id) REFERENCES post_files
 ) STRICT;
 
-PRAGMA user_version = 3;
+-- A pause can interrupt preparation before delivery. A later explicit stop
+-- removes the marker. Never infer replay permission from the error message.
+CREATE TABLE IF NOT EXISTS deferred_turns (
+    turn_id TEXT PRIMARY KEY REFERENCES turns(id)
+) STRICT;
+
+-- A failed peer request releases its reserved return. The system follow-up
+-- uses that slot and has no member signature or invented submission.
+CREATE TABLE IF NOT EXISTS task_failures (
+    task_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    turn_id TEXT NOT NULL REFERENCES turns(id),
+    notice_id TEXT UNIQUE REFERENCES room_posts(id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS delivery_requirements (
+    post_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    expected_files TEXT NOT NULL,
+    require_review INTEGER NOT NULL CHECK (require_review IN (0,1))
+) STRICT;
+
+-- Keep the original definition and response digests even when the member
+-- is only allowed to use the result transiently. Never store argument values.
+CREATE TABLE IF NOT EXISTS mcp_receipts (
+    event_id INTEGER PRIMARY KEY REFERENCES events(id),
+    tool_id TEXT NOT NULL REFERENCES mcp_tools(id),
+    tool_sha256 TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    body TEXT
+) STRICT;
+
+PRAGMA user_version = 4;

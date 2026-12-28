@@ -46,6 +46,11 @@ async function send(page: Page, text: string) {
 test("空工作台、窄屏模板、授权原件、交回文件与接续", async ({ page }) => {
   await page.goto("/")
   await expect(page.getByText("组建你的科研团队")).toBeVisible()
+  await page.getByRole("button", { name: /运行连接/ }).click()
+  await expect(dialog(page)).toContainText("新建成员默认使用 gpt-6.2-sol · high")
+  await expect(dialog(page)).toContainText("新建成员默认使用 gemini-4-hydrogen · high")
+  await fits(page, 320)
+  await page.keyboard.press("Escape")
   for (const width of [1440, 390, 320]) await fits(page, width)
   const template = page.getByRole("button", { name: /方差.*统计方法审查/ })
   await template.focus()
@@ -55,6 +60,8 @@ test("空工作台、窄屏模板、授权原件、交回文件与接续", async
   await expect(template).toBeFocused()
   await template.click()
   await expect(dialog(page).getByLabel("运行时")).toHaveValue("codex")
+  await expect(dialog(page).getByLabel("模型")).toHaveValue("gpt-6.2-sol")
+  await expect(dialog(page).getByLabel("模型").locator("option:checked")).toContainText("high")
   await dialog(page).getByLabel("本机终端").selectOption("write")
   await fits(page, 320)
   await dialog(page).getByRole("button", { name: "创建成员" }).click()
@@ -102,6 +109,25 @@ test("空工作台、窄屏模板、授权原件、交回文件与接续", async
   await page.locator(".events summary").last().click()
   await expect(page.getByText("已接续原会话")).toBeVisible()
   await expect(page.locator(".exchange .quote")).toHaveCount(1)
+})
+
+test("默认模型不可用时不自动选择其他型号", async ({ page }) => {
+  await page.route("**/api/state", async (route) => {
+    const response = await route.fetch()
+    const data = await response.json()
+    data.runtimes.codex.models = [{ id: "other", name: "other", default: false }]
+    await route.fulfill({ response, json: data })
+  })
+  await page.goto("/#members")
+  await click(page, "创建成员")
+  const d = dialog(page)
+  await d.getByLabel("名字").fill("检查默认选择")
+  await d.getByLabel("职责").fill("核对")
+  await expect(d.getByLabel("模型")).toHaveValue("")
+  await expect(d.getByRole("button", { name: "创建成员" })).toBeDisabled()
+  await d.getByLabel("模型").selectOption("other")
+  await expect(d.getByRole("button", { name: "创建成员" })).toBeEnabled()
+  await page.keyboard.press("Escape")
 })
 
 test("撤权时停止读取、隔离历史和草稿", async ({ page }) => {
@@ -168,7 +194,8 @@ test("复制不带权限，修改成员后隔离，停用并恢复", async ({ pa
   await click(page, "编辑成员")
   await dialog(page).getByLabel("名字").fill("小数修订")
   await dialog(page).getByLabel("运行时").selectOption("agy")
-  await expect(dialog(page).getByLabel("模型")).toHaveValue("gemini-4-neon")
+  await expect(dialog(page).getByLabel("模型")).toHaveValue("gemini-4-hydrogen")
+  await expect(dialog(page).getByLabel("模型").locator("option:checked")).toContainText("high")
   await click(page, "保存设置")
   await click(page, "更改并收回授权")
   await closed(page)
@@ -190,6 +217,86 @@ test("复制不带权限，修改成员后隔离，停用并恢复", async ({ pa
   await click(page, "恢复成员")
   await click(page, "确认恢复")
   await expect(page.locator(".person-heading button")).toBeEnabled()
+})
+
+for (const change of [
+  { name: "跨页换运行时", runtime: "agy", model: "gemini-4-hydrogen", label: "Antigravity", terminal: "off" },
+  { name: "跨页换模型和终端", runtime: "codex", model: "gpt-6.3-astra", label: "Codex", terminal: "write" },
+]) {
+  test(change.name + "后，授权和发送均按实际会话核对", async ({ page, context }) => {
+    const headers = { "X-Spur-Client": "v2" }
+    const other = await context.newPage()
+    await openChat(other, change.name)
+    const chat = other.url().split("/").at(-1)!
+    await page.request.post("/api/materials", {
+      headers: { ...headers, "X-Spur-Filename": encodeURIComponent(fixtures[0].name) },
+      data: fixtures[0].buffer,
+    })
+    const old = await page.request.get("/api/state", { headers })
+    // Simulate a slow directory while the current conversation is already fresh.
+    await page.route("**/api/state", (route) => route.fulfill({ response: old }))
+    await page.goto("/#members")
+    const row = page.locator(".member-row").filter({ hasText: change.name })
+    await expect(row).toContainText("Codex")
+    await click(other, "编辑成员")
+    await dialog(other).getByLabel("运行时").selectOption(change.runtime)
+    await dialog(other).getByLabel("模型").selectOption(change.model)
+    if (change.terminal === "write") await dialog(other).getByLabel("本机终端").selectOption("write")
+    await click(other, "保存设置")
+    await click(other, "更改并收回授权")
+    await closed(other)
+    await row.getByRole("button", { name: "继续单聊" }).click()
+    await expect(page.locator(".model-line")).toContainText(change.label)
+    await expect(page.locator(".model-line")).toContainText(change.model)
+    await expect(page.locator(".compose-zone")).not.toContainText("连接未就绪")
+    await click(page, "授权材料")
+    const preview = dialog(page).locator(".recipient")
+    await expect(preview).toContainText(change.label)
+    await expect(preview).toContainText(change.model)
+    if (change.terminal === "write") await expect(preview).toContainText("仅可写入 outputs")
+    await dialog(page).getByRole("checkbox", { name: /授权 核对清单/ }).check()
+    for (const width of [1440, 1280, 390, 320]) await fits(page, width)
+    await click(page, "确认授权")
+    await closed(page)
+    await send(page, "授权并发送")
+    const current = async () => (await page.request.get("/api/chats/" + chat, { headers })).json()
+    await expect.poll(async () => (await current()).turns.at(-1)?.status).toBe("done")
+    const saved = await current()
+    expect(saved.sessions.at(-1).member).toMatchObject({
+      model: change.model,
+      runtime: change.runtime,
+      terminal: change.terminal,
+    })
+    expect(saved.turns.at(-1).session_id).toBe(saved.session_id)
+    expect(saved.materials).toHaveLength(1)
+    await other.close()
+  })
+}
+
+test("授权确认期间换人或改模型，旧窗口不能代替新接收方确认", async ({ page, context }) => {
+  await openChat(page, "核对窗口")
+  const url = page.url()
+  const other = await context.newPage()
+  await other.goto(url)
+  await expect(message(other)).toBeVisible()
+  await click(page, "授权材料")
+  await dialog(page).locator("input[type=file]").setInputFiles(fixtures[0])
+  const confirm = button(page, "确认授权")
+  await expect(confirm).toBeEnabled()
+  await click(other, "编辑成员")
+  await dialog(other).getByLabel("运行时").selectOption("agy")
+  await click(other, "保存设置")
+  await click(other, "更改并收回授权")
+  await closed(other)
+  await expect(dialog(page).getByRole("alert")).toContainText("授权或成员设置已变化", { timeout: 10000 })
+  await expect(dialog(page).locator(".recipient")).toContainText("gpt-6.2-sol")
+  await expect(confirm).toBeDisabled()
+  await page.keyboard.press("Escape")
+  await expect(page.locator(".model-line")).toContainText("gemini-4-hydrogen")
+  await click(page, "授权材料")
+  await expect(dialog(page).locator(".recipient")).toContainText("gemini-4-hydrogen")
+  await expect(dialog(page).getByRole("checkbox", { name: /授权 核对清单/ })).not.toBeChecked()
+  await other.close()
 })
 
 test("分开保存草稿、超长文件名、窄屏返回与输入法", async ({ page }) => {

@@ -6,7 +6,7 @@ import threading
 import time
 from contextlib import suppress
 
-from . import antigravity, codex, python_env, resources
+from . import antigravity, codex, python_env, resources, rooms
 from .config import Paths
 from .db import Problem, event, now, one, rows, transaction
 from .jobs import Job, claim, recover
@@ -135,6 +135,7 @@ def reconcile(paths: Paths, key: str):
         if not updated:
             raise Problem("该轮已处理或会话已变更。")
         event(db, key, "recovery", "已核对原轮次回执", "仅从 Codex 读取记录，未重复投递。")
+        rooms.delivery_ended(db, key)
     if resources.can_write(person):
         with suppress(OSError, Problem):
             collect(paths, previous["session_id"], key)
@@ -198,6 +199,6 @@ class Worker:
             for turn in rows(
                 db, "SELECT id,status FROM turns WHERE status IN ('preparing','sending','running')"
             ):
-                request_stop(db, turn, "本机后台正在关闭")
+                request_stop(db, turn, "本机后台正在关闭", defer_unsent=True)
         for thread in self.threads:
             thread.join(timeout=18)

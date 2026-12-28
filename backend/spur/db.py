@@ -33,10 +33,40 @@ def init(path: Path):
     with transaction(path, write=False) as db:
         db.commit()
         db.execute("PRAGMA journal_mode = WAL")
-        if db.execute("PRAGMA user_version").fetchone()[0] not in (0, 1, 2, 3):
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, 1, 2, 3, 4):
             raise RuntimeError("此数据目录由另一个版本创建，已停止启动。")
         schema = Path(__file__).with_name("schema.sql").read_text("utf-8")
-        db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nCOMMIT;")
+        db.executescript("BEGIN IMMEDIATE;\n" + schema)
+        if 0 < version < 4:
+            # Release old unanswered requests without queuing a billable wake-up.
+            # A pending reply or an already submitted result remains authoritative.
+            db.execute("""
+                INSERT OR IGNORE INTO task_failures(task_id,turn_id)
+                SELECT p.id,t.id FROM room_posts p JOIN room_deliveries d ON d.post_id=p.id
+                JOIN turns t ON t.id=d.turn_id JOIN rooms r ON r.id=p.room_id AND r.epoch=p.epoch
+                JOIN room_posts root ON root.id=p.root_id
+                WHERE p.sender_id IS NOT NULL AND p.kind IN ('assign_task','send_message')
+                    AND t.status IN ('cancelled','closed','failed') AND root.stopped_at IS NULL
+                    AND NOT EXISTS (SELECT 1 FROM room_posts a WHERE a.reply_to=p.id
+                        AND a.kind IN ('submit_result','reply_message'))
+                    AND NOT EXISTS (SELECT 1 FROM turns q WHERE q.chat_id=t.chat_id AND q.session_id=t.session_id
+                        AND q.status IN ('queued','preparing','sending','running','stopping','unknown','blocked'))
+                    AND NOT EXISTS (
+                        SELECT 1 FROM room_posts q LEFT JOIN room_deliveries z ON z.post_id=q.id
+                        LEFT JOIN turns child ON child.id=z.turn_id
+                        WHERE t.sent_at IS NOT NULL AND q.root_id=p.root_id AND q.sender_id=d.member_id
+                          AND q.kind IN ('send_message','request_decision')
+                          AND (child.id IS NULL OR child.status NOT IN ('failed','cancelled','closed'))
+                          AND NOT EXISTS (SELECT 1 FROM room_posts a WHERE a.reply_to=q.id
+                            AND a.kind IN ('reply_message','decision')))
+            """)
+            db.execute("""
+                UPDATE sessions SET native_id=NULL,identity=NULL,actual_model=NULL
+                WHERE native_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM turns t WHERE t.chat_id=sessions.chat_id
+                        AND t.session_id=sessions.id AND t.sent_at IS NOT NULL)
+            """)
 
 
 @contextmanager
@@ -70,7 +100,7 @@ def rows(db, sql, args=()):
 def event(db, turn_id: str, kind: str, title: str, detail: str = "", material_id: str | None = None):
     if len(detail) > 4000:
         detail = detail[:4000] + "\n…仅展示前 4000 字"
-    db.execute(
+    return db.execute(
         "INSERT INTO events (turn_id,kind,title,detail,material_id,created_at) VALUES (?,?,?,?,?,?)",
         (turn_id, kind, title[:180], detail, material_id, now()),
-    )
+    ).lastrowid

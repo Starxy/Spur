@@ -6,6 +6,7 @@ import {
   api,
   ApiError,
   goRoom,
+  modelLabel,
   names,
   refresh,
   type NewPost,
@@ -370,6 +371,14 @@ export function AssignDialog({
   const [kind, switchTo] = useState(plan.kind)
   const [member, select] = useState(plan.target || "")
   const [body, write] = useState("")
+  const [files, setFiles] = useState("")
+  const [review, requireReview] = useState(false)
+  const expected = files.split(/\r?\n/).map((name) => name.trim()).filter(Boolean)
+  const fileIssue = expected.length > 12
+    ? "每项委托最多约定 12 份文件。"
+    : new Set(expected.map((name) => name.toLowerCase())).size < expected.length
+      ? "文件名不能重复。"
+      : ""
   const [unsure, keep] = useState<NewPost>()
   const brief = kind === "brief"
   const direct = kind === "assign_task"
@@ -404,7 +413,7 @@ export function AssignDialog({
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (!recipient || !body.trim() || action.busy || (!unsure && stale)) return
+          if (!recipient || !body.trim() || action.busy || (!unsure && (stale || fileIssue))) return
           void action.send(
             unsure || {
               id: postId(),
@@ -415,6 +424,8 @@ export function AssignDialog({
               reply_to: plan.ref?.id,
               quote_post: plan.quote?.turn ? undefined : plan.quote?.post,
               quote_turn: plan.quote?.turn,
+              expected_files: newWork && expected.length ? expected : undefined,
+              require_review: brief && review ? true : undefined,
             }
           )
         }}
@@ -447,7 +458,7 @@ export function AssignDialog({
             <div className="line recipient">
               <Avatar color={recipient.color} size={35} />
               <span className="grow">
-                <strong>{recipient.name}</strong>　{names[recipient.runtime]} · {recipient.model}
+                <strong>{recipient.name}</strong>　{names[recipient.runtime]} · {modelLabel(recipient, desk.data)}
                 <span className="hint">
                   {recipient.duty || recipient.role}　{recipient.materials.length} 份材料
                 </span>
@@ -462,7 +473,7 @@ export function AssignDialog({
               </summary>
               {scope.map((p) => (
                 <div key={p.member_id}>
-                  <strong>{p.name}</strong>　{names[p.runtime]} · {p.model}
+                  <strong>{p.name}</strong>　{names[p.runtime]} · {modelLabel(p, desk.data)}
                   <span className="hint">
                     {p.duty || p.role} · {p.materials.length} 份材料
                     {brief && p.member_id === initial.lead_id ? " · 负责人" : ""}
@@ -488,6 +499,7 @@ export function AssignDialog({
                   <div key={p.member_id}>
                     <strong>{p.name}</strong>　{scopeText(p)}
                     {p.tools.some((t) => t.startsWith("ext_")) ? " · 本机服务" : ""}
+                    {!!p.save_responses.length && " · 保存工具返回正文"}
                   </div>
                 ))}
               {recipient?.tools.includes("request_review") && (
@@ -523,6 +535,37 @@ export function AssignDialog({
               placeholder={newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}
             />
           </label>
+          {newWork && (
+            <details className="expected">
+              <summary>
+                约定交回文件{brief && "与复核"}
+                {expected.length ? " · " + expected.length + " 份" : "（可选）"}
+                {brief && review && " · 需复核"}
+              </summary>
+              <label>
+                交回文件名
+                <textarea
+                  placeholder={"run.py\ndetail.csv\nsummary.csv"}
+                  rows={3}
+                  disabled={locked}
+                  value={files}
+                  onChange={(e) => setFiles(e.target.value)}
+                  maxLength={4812}
+                />
+              </label>
+              <p className="hint">每行一个文件名，按 outputs 中的相对路径核对。缺件时仍可提交文字说明。</p>
+              {brief && (
+                <label className="review-check">
+                  <input type="checkbox" disabled={locked} checked={review} onChange={(e) => requireReview(e.target.checked)} />
+                  需要独立文件复核
+                </label>
+              )}
+              {brief && review && (!recipient?.tools.includes("request_review") ||
+                !people.some((m) => m.member_id !== initial.lead_id && m.tools.includes("read_artifact"))) && (
+                  <p className="hint warn-text">当前权限不足。请先给负责人授权安排文件复核，给复核人授权读取交回件。</p>
+                )}
+            </details>
+          )}
           {brief ? (
             <p className="hint">
               负责人可选择同伴派工，获准的成员可互相咨询。答复自动送回，关闭网页后仍继续。整项委托最多{" "}
@@ -542,13 +585,13 @@ export function AssignDialog({
             </p>
           )}
           {stale && <p className="note">课题安排已变化，请关闭后重新核对。</p>}
-          <ErrorNote message={action.error} />
+          <ErrorNote message={fileIssue || action.error} />
         </div>
         <div className="actions">
           <button type="button" className="secondary" onClick={close} disabled={action.busy}>
             {unsure ? "放弃重试" : "取消"}
           </button>
-          <button className="primary" disabled={action.busy || !body.trim() || !recipient || (!unsure && stale)}>
+          <button className="primary" disabled={action.busy || !body.trim() || !recipient || (!unsure && (stale || !!fileIssue))}>
             {action.busy ? <Busy /> : unsure ? <RotateCcw size={15} /> : <Send size={15} />}
             {unsure ? "用原请求重试" : label}
           </button>

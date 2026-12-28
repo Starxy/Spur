@@ -41,6 +41,8 @@ dialog.skill-editor,dialog.work-access { width:min(580px,calc(100% - 30px)) }
 .permission-row label:has(:disabled) { color:var(--quiet); cursor:default }
 .permission-row select { width:76px; margin-top:0; flex:none; min-height:32px }
 .permission-row+.permission-row { border-top:1px solid #edf2f3 }
+.permission-row.external { display:block }
+.permission-row .retention { margin:8px 0 3px 23px; font-size:13px }
 .member-work { grid-column:1/-1; gap:5px }
 .member-work button { margin-left:-6px }
 .work-brief { padding-left:12px; border-left:2px solid #92bbb1; font-size:13px; line-height:1.95; overflow-wrap:anywhere }
@@ -99,3 +101,9 @@ dialog.review-dialog { width:min(710px, calc(100% - 24px)) }
 .skill-editor .export-skill { align-self:flex-start; padding-left:0 }
 .owners .link { margin:3px 8px 0 -6px; max-width:100%; overflow-wrap:anywhere }
 .inspect-tool { display:flex; margin-left:-6px }
+.tool-record { white-space:normal; overflow-wrap:anywhere; text-align:left }
+dialog.tool-receipt { width:min(740px,calc(100% - 24px)) }
+.tool-receipt .dialog-body { overflow-wrap:anywhere; font-size:14px; line-height:1.7 }
+.tool-receipt .dialog-body p { white-space:normal; margin:6px 0; font-size:13px }
+.tool-receipt .dialog-body pre { max-height:none; margin-top:14px; padding:14px; background:var(--wash);
+  color:var(--ink); white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.75 var(--mono); border-radius:8px }

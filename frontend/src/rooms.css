@@ -30,10 +30,13 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .assign .segments { align-self:flex-start }
 .assign .source-text { color:var(--muted); max-height:19vh; overflow-y:auto; line-height:1.8; padding:9px 12px; border-left:2px solid #accac9; background:var(--wash); font-size:13px }
 .assign .recipient .hint { margin-top:5px }
-.scope-list { font-size:13px; color:var(--muted); overflow-wrap:anywhere }
-.scope-list summary { cursor:pointer; color:var(--teal); padding:4px 0; font-weight:580 }
+.scope-list,.expected { font-size:13px; color:var(--muted); overflow-wrap:anywhere }
+.scope-list summary,.expected summary { cursor:pointer; color:var(--teal); padding:4px 0; font-weight:580 }
 .scope-list>div { padding:9px 0; border-bottom:1px solid var(--border) }
 .scope-list .link { display:block; max-width:100%; margin:3px 0 0; text-align:left }
+.expected summary { padding-block:6px }
+.expected label { margin:8px 0 4px }
+.expected .review-check { display:flex; align-items:center; gap:8px; cursor:pointer; min-height:32px }
 .group-post,.group-post .answer { scroll-margin:14px }
 .group-post:focus,.group-post .answer:focus { outline:2px solid #5ca497; outline-offset:4px; border-radius:5px }
 
@@ -107,6 +110,14 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .handoff-content>.quote { max-width:100%; margin:0 0 10px; padding:6px 10px }
 .handoff-content>.markdown { color:var(--ink) }
 .official .handoff-content>.markdown { padding:15px 19px; border-left:3px solid #388c79; background:#f0f8f5; border-radius:0 8px 8px 0; font-size:15px }
+.official.text-only .handoff-content>.markdown,.official.incomplete .handoff-content>.markdown { border-color:#b8c8cb; background:var(--wash) }
+.official.text-only .handoff-kind { color:var(--muted) }
+.official.incomplete .handoff-kind { color:var(--amber) }
+.delivery-check,.tool-evidence { color:var(--muted); font-size:13px; line-height:1.75; overflow-wrap:anywhere }
+.delivery-check { margin:0 0 9px }
+.delivery-check.incomplete { color:#754413; padding:9px 14px; background:#fff6e5; border-radius:7px }
+.tool-evidence { margin-top:13px; padding-top:10px; border-top:1px solid var(--border) }
+.tool-evidence .link { padding-inline:0 }
 .question .handoff-content>.markdown { padding:12px 16px; background:#fff6e5; color:#704118; border-radius:8px }
 .receipt { padding:9px 0 0; margin-top:12px; border-top:1px dashed #dbe5e6; color:var(--quiet); font-size:12px }
 .receipt .hint { margin:4px 0; font-size:12px }

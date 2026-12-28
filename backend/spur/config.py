@@ -33,3 +33,10 @@ class Paths:
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 PORT = 8865
+DEFAULT_MODELS = {"codex": "gpt-6.2-sol", "agy": "gemini-4-hydrogen"}
+EFFORT = "high"
+
+
+def model_option(runtime, key, name):
+    default = key == DEFAULT_MODELS[runtime]
+    return {"id": key, "name": name, "default": default, "effort": EFFORT if default else None}

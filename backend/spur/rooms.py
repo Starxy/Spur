@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import handoffs, resources, service
+from . import deliverables, handoffs, resources, service
 from .db import Problem, encode, event, new_id, now, one, rows, transaction
 from .models import EditRoom, Post, Room, Stage
 
@@ -74,13 +74,13 @@ def stop_work(db, group, reason, *, root=None, pause=False):
         ('queued','preparing','sending','running','stopping','blocked')""",
         (group["id"], group["epoch"], root, root),
     ):
-        if pause and turn["status"] in ("queued", "blocked"):
+        if pause and turn["status"] in ("queued", "blocked", "stopping"):
             continue
         if turn["status"] == "blocked":
             db.execute("UPDATE turns SET status='closed',updated_at=? WHERE id=?", (now(), turn["id"]))
             event(db, turn["id"], "stop", "已取消未投递的消息", reason)
         else:
-            service.request_stop(db, turn, reason)
+            service.request_stop(db, turn, reason, defer_unsent=pause)
     if not root and not pause:
         db.execute(
             """DELETE FROM grants WHERE chat_id IN (
@@ -288,9 +288,13 @@ def enqueue(
     reply_to=None,
     quote_turn=None,
     quote_post=None,
+    failure=None,
+    expected_files=None,
+    require_review=False,
 ):
     """Persist one authored post and all of its deliveries in the caller's transaction."""
-    active(group)
+    if not (failure and group["stage"] == "paused"):
+        active(group)
     people = {p["member_id"]: p for p in roster(db, group["id"])}
     if any(mid not in people or people[mid]["disabled"] for mid in recipients):
         raise Problem("接收人不在当前可联系的成员中。")
@@ -319,6 +323,9 @@ def enqueue(
             at,
         ),
     )
+    if failure:
+        db.execute("INSERT INTO task_failures VALUES (?,?,?)", (reply_to, failure, key))
+    deliverables.save(db, key, expected_files or [], require_review)
     for mid in recipients:
         item = channel(db, group, "" if kind == "message" else root or key, people[mid])
         tid = new_id()
@@ -344,14 +351,102 @@ def pending(db, root):
     return rows(
         db,
         """
-        SELECT p.id,p.kind,p.sender_id,d.member_id AS target,p.body
+        SELECT p.id,p.kind,p.sender_id,d.member_id AS target,p.body,t.status
         FROM room_posts p LEFT JOIN room_deliveries d ON d.post_id=p.id
+        LEFT JOIN turns t ON t.id=d.turn_id
         WHERE p.root_id=? AND p.kind IN ('assign_task','send_message','request_decision')
+        AND NOT EXISTS(SELECT 1 FROM task_failures f WHERE f.task_id=p.id)
         AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.reply_to=p.id
             AND a.kind IN ('reply_message','submit_result','decision'))
         ORDER BY p.seq""",
         (root,),
     )
+
+
+def failures(db, root, sender=None):
+    return rows(
+        db,
+        """SELECT f.task_id,f.notice_id,p.sender_id,d.member_id AS target,t.status
+           FROM task_failures f JOIN room_posts p ON p.id=f.task_id
+           JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=f.turn_id
+           WHERE p.root_id=? AND (? IS NULL OR p.sender_id=?) ORDER BY p.seq""",
+        (root, sender, sender),
+    )
+
+
+def delivery_ended(db, turn_id):
+    """Return a peer's failed request once, never their diagnostics or a synthetic result."""
+    delivery = db.execute(
+        """SELECT p.*,d.member_id,t.status,t.sent_at FROM turns t
+           JOIN room_deliveries d ON d.turn_id=t.id JOIN room_posts p ON p.id=d.post_id
+           JOIN rooms r ON r.id=p.room_id AND p.epoch=r.epoch
+           WHERE t.id=? AND t.status IN ('failed','cancelled','closed')
+           AND p.kind NOT IN ('message','brief') AND r.stage<>'archived'""",
+        (turn_id,),
+    ).fetchone()
+    if not delivery or terminal(db, delivery["root_id"]):
+        return
+    root, member = delivery["root_id"], delivery["member_id"]
+    waiting = pending(db, root)
+    if delivery["kind"] in ("assign_task", "send_message"):
+        affected = {delivery["id"]}
+    elif (
+        delivery["kind"] == "follow_up"
+        and not db.execute("SELECT 1 FROM task_failures WHERE notice_id=?", (delivery["id"],)).fetchone()
+    ):
+        if not delivery["sent_at"]:
+            # Cancelling an optional queued supplement must leave the
+            # original assignment and its file access intact.
+            return
+        affected = {delivery["reply_to"]}
+    else:
+        # A continuation can fail after a consultation or a human decision.
+        # Do not cancel another request still queued for this recipient.
+        affected = {
+            p["id"]
+            for p in waiting
+            if p["target"] == member and p["status"] in ("done", "failed", "cancelled", "closed")
+        }
+    if delivery["sent_at"] and any(p["sender_id"] == member for p in waiting):
+        # The member still has a pending decision/consultation which will wake it.
+        return
+    group = room(db, delivery["room_id"])
+    for task in waiting:
+        if task["id"] not in affected or task["target"] != member or not task["sender_id"]:
+            continue
+        for extra in rows(
+            db,
+            """SELECT t.id,t.status FROM room_posts p
+                JOIN room_deliveries d ON p.id=d.post_id JOIN turns t ON d.turn_id=t.id
+                WHERE p.reply_to=? AND p.kind='follow_up' AND t.status='queued'""",
+            (task["id"],),
+        ):
+            service.request_stop(db, extra, "原委派未完成，已取消补充要求")
+        review = bool(handoffs.attached(db, task["id"]))
+        label = "文件复核" if review else "委派" if task["kind"] == "assign_task" else "咨询"
+        reason = {
+            "failed": "执行失败",
+            "cancelled": "已中断" if delivery["sent_at"] else "在投递前已取消",
+            "closed": "已结束跟进",
+        }[delivery["status"]]
+        if task["id"] != delivery["id"]:
+            reason = "的后续工作" + reason
+        body = f"{label}{reason}，未收到正式答复。请核对已有结果，再决定是否重新安排或说明限制。"
+        if review:
+            body += "再次送审时需重新指定文件版本。"
+        # Each peer request reserved one return when it was accepted.
+        enqueue(
+            db,
+            group,
+            key=new_id(),
+            kind="follow_up",
+            root=root,
+            reply_to=task["id"],
+            recipients=[task["sender_id"]],
+            failure=turn_id,
+            body=body,
+        )
+        event(db, turn_id, "warning", f"{label}未交回，已将通知排入请求人的队列", task["id"])
 
 
 def available(db, root, waiting):
@@ -387,6 +482,18 @@ def follow_up(db, group, form):
         and original["kind"] in ("brief", "assign_task", "send_message")
         and not answered(db, original["id"])
     ):
+        if db.execute("SELECT 1 FROM task_failures WHERE task_id=?", (original["id"],)).fetchone():
+            raise Problem("原请求已中止，请由请求人重新安排。文件复核需重新指定交回件。")
+        if (
+            original["sender_id"]
+            and db.execute(
+                """SELECT 1 FROM room_deliveries d JOIN turns t ON d.turn_id=t.id
+               JOIN chats c ON c.id=t.chat_id WHERE d.post_id=? AND
+               (t.sent_at IS NULL OR t.status IN ('unknown','stopping') OR t.session_id<>c.session_id)""",
+                (original["id"],),
+            ).fetchone()
+        ):
+            raise Problem("接收方尚未确认收到原请求。请先核对投递，必要时重新安排。")
         if available(db, root["id"], pending(db, root["id"])) < 1:
             raise Problem("剩余额度已为未交回的答复保留，无法再补充要求。")
         targets = json.loads(original["recipients_json"])
@@ -406,7 +513,14 @@ def send(path: Path, key: str, form: Post):
                 key != known["room_id"]
                 or known["sender_id"]
                 or json.loads(known["recipients_json"]) != form.recipients
-                or any(known[k] != v for k, v in form.model_dump(exclude={"recipients"}).items())
+                or deliverables.requirements(db, form.id)
+                != form.model_dump(include={"expected_files", "require_review"})
+                or any(
+                    known[k] != v
+                    for k, v in form.model_dump(
+                        exclude={"recipients", "expected_files", "require_review"}
+                    ).items()
+                )
             ):
                 raise Problem("这条消息的操作号已用于其他内容。")
             return {"id": form.id, "recipients": form.recipients}
@@ -448,16 +562,31 @@ def summaries(db):
     result = rows(
         db,
         """
-        WITH work AS (
+        WITH attention AS (
+            SELECT p.root_id,p.room_id FROM room_posts p JOIN rooms r ON r.id=p.room_id
+            JOIN room_posts root ON root.id=p.root_id JOIN room_deliveries d ON d.post_id=p.id
+            JOIN turns t ON t.id=d.turn_id LEFT JOIN task_failures f ON f.notice_id=p.id
+            WHERE p.epoch=r.epoch AND root.stopped_at IS NULL
+            GROUP BY p.root_id,p.room_id
+            HAVING max(t.status IN ('blocked','unknown')) OR (
+                root.kind IN ('brief','assign_task')
+                AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.root_id=p.root_id AND
+                    (a.kind='submit_report' OR (a.kind='submit_result' AND a.reply_to=p.root_id)))
+                AND (max(f.notice_id IS NOT NULL AND t.status<>'done') OR (
+                    NOT max(t.status IN ('queued','preparing','running','sending','stopping'))
+                    AND NOT EXISTS(SELECT 1 FROM room_posts q WHERE q.root_id=p.root_id
+                        AND q.kind='request_decision' AND NOT EXISTS (
+                            SELECT 1 FROM room_posts a WHERE a.reply_to=q.id AND a.kind='decision'))))
+            )
+        ), work AS (
             SELECT p.room_id, count(*) FILTER (WHERE t.status IN ('queued','preparing','running','sending','stopping')) AS active,
-                count(*) FILTER (WHERE t.status IN ('blocked','unknown') AND p.epoch=r.epoch AND root.stopped_at IS NULL) AS issues,
                 json_group_array(DISTINCT d.member_id) FILTER (
                     WHERE t.status IN ('preparing','running','sending','stopping')) AS working,
                 max(t.updated_at) AS latest
-            FROM room_posts p JOIN rooms r ON r.id=p.room_id JOIN room_posts root ON root.id=p.root_id
+            FROM room_posts p
             JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id GROUP BY p.room_id
         )
-        SELECT r.*,coalesce(w.active,0) AS active,coalesce(w.issues,0) AS issues,
+        SELECT r.*,coalesce(w.active,0) AS active,(SELECT count(*) FROM attention WHERE room_id=r.id) AS issues,
             max(r.updated_at,coalesce(w.latest,r.updated_at)) AS latest,coalesce(w.working,'[]') AS working,
             (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id AND p.kind='submit_report') AS reports,
             (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id
@@ -506,7 +635,17 @@ def detail(path, key):
                 deliveries=[], files=[], review=None, recipients=json.loads(p.pop("recipients_json"))
             )
             by_post[p["id"]] = p
-        handoffs.detail(db, key, by_post)
+        handoffs.detail(db, by_post)
+        deliverables.detail(db, by_post)
+        for failure in rows(
+            db,
+            """SELECT f.task_id,f.notice_id,t.status FROM task_failures f
+               JOIN room_posts p ON p.id=f.task_id JOIN turns t ON t.id=f.turn_id WHERE p.room_id=?""",
+            (key,),
+        ):
+            by_post[failure["task_id"]]["failure"] = failure
+            if failure["notice_id"]:
+                by_post[failure["notice_id"]].update(kind="delivery_failure", failure=failure)
         deliveries = rows(
             db,
             """

@@ -10,10 +10,11 @@ export type WorkPlan = {
   environment: "standard" | "python"
   skills: string[]
   tools: string[]
+  save_responses: string[]
 }
-export const emptyPlan: WorkPlan = { terminal: "off", environment: "standard", skills: [], tools: [] }
-export function plan({ terminal, environment, skills, tools }: WorkPlan): WorkPlan {
-  return { terminal, environment, skills, tools }
+export const emptyPlan: WorkPlan = { terminal: "off", environment: "standard", skills: [], tools: [], save_responses: [] }
+export function plan({ terminal, environment, skills, tools, save_responses }: WorkPlan): WorkPlan {
+  return { terminal, environment, skills, tools, save_responses }
 }
 export type Skill = {
   id: string
@@ -48,7 +49,7 @@ export type Member = Setup & {
   updated_at: string
 }
 export type Check = {
-  models: { id: string; name: string; default: boolean }[]
+  models: { id: string; name: string; default: boolean; effort?: string | null }[]
   terminal: Mode[]
   terminal_error?: string
   python?: boolean
@@ -59,6 +60,10 @@ export type Check = {
   checked_at?: string
 }
 export const names = { codex: "Codex", agy: "Antigravity" }
+export function modelLabel(m: Pick<Setup, "runtime" | "model">, data: Workbench) {
+  const effort = data.runtimes[m.runtime].models.find((o) => o.id === m.model)?.effort
+  return effort ? m.model + " · " + effort : m.model
+}
 export const modes = { off: "终端关闭", read: "终端只读", write: "仅可写入 outputs" }
 export const labels = {
   queued: "排队中",
@@ -110,6 +115,16 @@ export type Access = {
   reason: string
   created_at: string
 }
+export type ToolReceipt = {
+  event_id: number
+  name: string
+  label: string
+  port: number
+  tool_sha256: string
+  sha256: string
+  size: number
+  saved: number
+}
 export type Turn = {
   id: string
   seq: number
@@ -128,6 +143,7 @@ export type Turn = {
     kind: string
     title: string
     detail: string
+    receipt?: ToolReceipt
     material_id: string | null
     created_at: string
   }[]
@@ -148,7 +164,13 @@ export type Turn = {
     created_at: string
   }[]
 }
-export type Conversation = Chat & { sessions: Session[]; turns: Turn[]; access: Access[]; materials: string[] }
+export type Conversation = Chat & {
+  member: Member
+  sessions: Session[]
+  turns: Turn[]
+  access: Access[]
+  materials: string[]
+}
 export type Post = { id: string; revision: number; body: string; quote_id?: string }
 export type Draft = { body: string; quote?: string; unsure?: Post }
 export type Kind = "project" | "group"
@@ -198,6 +220,18 @@ export type PostKind =
   | "request_decision"
   | "decision"
   | "follow_up"
+  | "delivery_failure"
+export type DeliveryCheck = {
+  expected_files: string[]
+  require_review: boolean
+  submitted: number
+  review_count: number
+  missing_files: string[]
+  unreviewed_files: string[]
+  uncertain_files: string[]
+  changes_requested: string[]
+  incomplete: boolean
+}
 export type RoomPost = {
   id: string
   seq: number
@@ -217,6 +251,10 @@ export type RoomPost = {
   deliveries: Delivery[]
   files: StoredFile[]
   review: { verdict: "verified" | "changes" | "uncertain"; fully_read: number } | null
+  failure?: { task_id: string; notice_id: string | null; status: Status }
+  expected_files?: string[]
+  require_review?: boolean
+  delivery_check?: DeliveryCheck
 }
 export type Room = RoomInfo & {
   members: Participant[]
@@ -239,6 +277,8 @@ export type NewPost = {
   quote_post?: string
   quote_turn?: string
   reply_to?: string
+  expected_files?: string[]
+  require_review?: boolean
 }
 export type RoomDraft = {
   kind: "note" | "message" | "decision"

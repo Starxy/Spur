@@ -97,11 +97,15 @@ def new_session(db, item, reason):
     )
 
 
-def request_stop(db, turn, reason):
+def request_stop(db, turn, reason, *, defer_unsent=False):
     # Invalidate access immediately. Only the worker can confirm an in-flight interruption.
     state = turn["status"]
     if state not in ACTIVE:
         return
+    if defer_unsent and state == "preparing":
+        db.execute("INSERT OR IGNORE INTO deferred_turns VALUES (?)", (turn["id"],))
+    elif not defer_unsent:
+        db.execute("DELETE FROM deferred_turns WHERE turn_id=?", (turn["id"],))
     target = "cancelled" if state == "queued" else "stopping"
     db.execute(
         "UPDATE turns SET status=?,ticket_hash=NULL,expires=NULL,error=?,updated_at=? WHERE id=?",
@@ -264,16 +268,18 @@ def send(path: Path, key: str, form: Message):
 
 
 def action(path: Path, key: str, verb: str):
+    from . import rooms
+
     with transaction(path) as db:
         turn = one(db, "SELECT * FROM turns WHERE id=?", (key,))
         item = one(db, "SELECT * FROM chats WHERE id=?", (turn["chat_id"],))
         if verb == "retry":
-            from .rooms import check_delivery
-
-            check_delivery(db, key)
+            rooms.check_delivery(db, key)
         state = turn["status"]
         if verb == "stop" and state in ACTIVE:
             request_stop(db, turn, "研究者要求停止")
+            if state == "queued":
+                rooms.delivery_ended(db, key)
         elif verb == "retry" and state == "blocked" and turn["session_id"] == item["session_id"]:
             check_enabled(member(db, item["member_id"]))
             db.execute("UPDATE turns SET status='queued',error='',updated_at=? WHERE id=?", (now(), key))
@@ -283,6 +289,13 @@ def action(path: Path, key: str, verb: str):
             event(db, key, "stop", "已结束跟进", "不会自动重发。")
             if state == "unknown" and turn["session_id"] == item["session_id"]:
                 advance(db, item, "上轮回执未确认，已隔离旧会话", isolate=True)
+                for cancelled in rows(
+                    db,
+                    "SELECT id FROM turns WHERE session_id=? AND status='cancelled'",
+                    (turn["session_id"],),
+                ):
+                    rooms.delivery_ended(db, cancelled["id"])
+            rooms.delivery_ended(db, key)
         else:
             raise Problem("这轮工作的状态已变化，请刷新后查看。")
         return dict(db.execute("SELECT id,status FROM turns WHERE id=?", (key,)).fetchone())
@@ -323,6 +336,9 @@ def overview(path: Path):
 def conversation(path: Path, key: str):
     with transaction(path, write=False) as db:
         result = chat(db, key)
+        # Editing needs the full profile. The current session has narrower tool
+        # grants, and the separately polled directory may be an older revision.
+        result["member"] = member(db, result["member_id"])
         result["materials"] = grants(db, key)
         result["sessions"] = rows(
             db,
@@ -375,11 +391,27 @@ def attach_runs(db, turns):
     if not turns:
         return
     # Pass the turn IDs as one parameter even in a long-running project.
+    keys = encode(list(turns))
+    receipts = {
+        row["event_id"]: dict(row)
+        for row in db.execute(
+            """SELECT r.event_id,r.tool_id,r.tool_sha256,r.sha256,r.size,r.body IS NOT NULL AS saved,
+                      m.label,m.name,m.port
+               FROM events e JOIN mcp_receipts r ON r.event_id=e.id JOIN mcp_tools m ON m.id=r.tool_id
+               WHERE e.turn_id IN (SELECT value FROM json_each(?))""",
+            (keys,),
+        )
+    }
+    if receipts:
+        for turn in turns.values():
+            for entry in turn["events"]:
+                if entry["id"] in receipts:
+                    entry["receipt"] = receipts[entry["id"]]
     for row in db.execute(
         """SELECT x.id,x.turn_id,x.script,x.sha256,x.created_at,x.result_json,r.task_id,r.artifact_id
         FROM experiments x LEFT JOIN experiment_replays r ON r.experiment_id=x.id
         WHERE x.turn_id IN (SELECT value FROM json_each(?)) ORDER BY x.rowid""",
-        (encode(list(turns)),),
+        (keys,),
     ):
         entry = dict(row)
         result = json.loads(entry.pop("result_json") or "{}")

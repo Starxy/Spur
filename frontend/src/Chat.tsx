@@ -23,6 +23,7 @@ import {
   active,
   api,
   ApiError,
+  modelLabel,
   names,
   navigate,
   refresh,
@@ -39,7 +40,7 @@ import { AccessEditor, DownloadFile, MaterialLink } from "./Files"
 import { Busy, Confirm, Dialog, ErrorNote, Icon, Start, type Desk } from "./shared"
 import { Exchange } from "./Turn"
 
-type Props = { chat: Conversation; member: Member; desk: Desk; access: () => void }
+type Props = { chat: Conversation; member: Member; desk: Desk; access: () => void; stale: boolean }
 
 function Details({
   chat,
@@ -52,7 +53,7 @@ function Details({
 }: Props & { rename: () => void; reset: () => void; reveal: (id: string) => void }) {
   const allowed = desk.data.materials.filter((m) => chat.materials.includes(m.id))
   const files = chat.turns.flatMap((t) => t.artifacts.map((file) => ({ file, turn: t }))).reverse()
-  const session = chat.sessions.at(-1)!
+  const session = chat.sessions.find((s) => s.id === chat.session_id)!
   return (
     <div className="details">
       <div className="detail-person">
@@ -68,7 +69,7 @@ function Details({
           <dt>运行时</dt>
           <dd>{names[member.runtime]}</dd>
           <dt>{session.connected ? "实际模型" : "计划模型"}</dt>
-          <dd>{session.actual_model || member.model}</dd>
+          <dd>{modelLabel({ ...member, model: session.actual_model || member.model }, desk.data)}</dd>
           <dt>工作环境</dt>
           <dd>
             <WorkSummary data={desk.data} work={session.member} />
@@ -150,7 +151,7 @@ function Details({
         </button>
         {!member.disabled && (
           <>
-            <button onClick={() => desk.edit({ member })}>
+            <button onClick={() => desk.edit({ member: chat.member })}>
               <Settings2 size={15} />
               编辑成员
             </button>
@@ -173,6 +174,7 @@ function Composer({
   drafts,
   quote,
   onQuoted,
+  stale,
 }: Props & {
   drafts: Map<string, Draft>
   quote?: Turn
@@ -185,10 +187,9 @@ function Composer({
   const selected = draft.quote && chat.turns.find((t) => t.id === draft.quote && t.session_id === session)
   const ahead = chat.turns.filter((t) => t.session_id === session && active(t.status)).length
   const waiting = chat.turns.some((t) => t.session_id === session && ["blocked", "unknown"].includes(t.status))
-  const canSend = draft.body.trim() && !action.busy
+  const canSend = draft.body.trim() && !action.busy && !stale
   const check = desk.data.runtimes[member.runtime]
-  const sessionMember = chat.sessions.find((s) => s.id === session)?.member || member
-  const issue = unavailable(sessionMember, check, desk.data.runtimes.codex)
+  const issue = unavailable(member, check, desk.data.runtimes.codex)
 
   function update(value: Draft) {
     drafts.set(session, value)
@@ -253,6 +254,7 @@ function Composer({
         ) : (
           <>
             <ErrorNote message={action.error} />
+            {stale && <p className="note warning">授权或接收方已变化，正在重新核对。</p>}
             {issue && !check.checking && (
               <div className="note warning">
                 连接未就绪，发送后会保留待办。
@@ -291,18 +293,18 @@ function Composer({
                 }}
               />
               <div className="compose-bar">
-                <button type="button" className="attach" disabled={action.busy} onClick={access}>
+                <button type="button" className="attach" disabled={action.busy || stale} onClick={access}>
                   <Paperclip size={16} />
                   {chat.materials.length ? "已授权 " + chat.materials.length + " 份" : "授权材料"}
                 </button>
                 <button
                   type="button"
                   className="model-line ellipsis"
-                  title={names[member.runtime] + " · " + member.model}
+                  title={names[member.runtime] + " · " + modelLabel(member, desk.data)}
                   onClick={desk.connections}
                 >
                   {names[member.runtime]}
-                  <span className="ellipsis">{member.model}</span>
+                  <span className="ellipsis">{modelLabel(member, desk.data)}</span>
                 </button>
                 <div className="spacer" />
                 {draft.unsure && (
@@ -376,26 +378,26 @@ function Rename({ chat, close }: { chat: Conversation; close: () => void }) {
   )
 }
 
-function ChatView({ chat, desk, drafts }: { chat: Conversation; desk: Desk; drafts: Map<string, Draft> }) {
+function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Desk; drafts: Map<string, Draft>; stale: boolean }) {
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1180px)").matches)
   const [panel, setPanel] = useState(wide)
-  const [pop, setPop] = useState<"rename" | "access" | "reset">()
+  const [pop, setPop] = useState<"rename" | "access" | { reset: number }>()
   const [quote, setQuote] = useState<Turn>()
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const [below, setBelow] = useState(false)
   const latest = chat.turns.at(-1)
-  const session = chat.sessions.at(-1)!
-  const member = desk.data.members.find((m) => m.id === chat.member_id) || session.member
+  const session = chat.sessions.find((s) => s.id === chat.session_id)!
+  const member = { ...session.member, color: chat.member.color }
   const sessionTurns = chat.turns.filter((t) => t.session_id === session.id)
-  const access = () => setPop("access")
+  const access = () => !stale && setPop("access")
   const close = () => setPop(undefined)
-  const shared = { chat, desk, member, access }
+  const shared = { chat, desk, member, access, stale }
   const details = (
     <Details
       {...shared}
       rename={() => setPop("rename")}
-      reset={() => setPop("reset")}
+      reset={() => setPop({ reset: chat.revision })}
       reveal={(id) => {
         if (!wide) setPanel(false)
         requestAnimationFrame(() => {
@@ -522,16 +524,16 @@ function ChatView({ chat, desk, drafts }: { chat: Conversation; desk: Desk; draf
             {details}
           </Dialog>
         )}
-        {pop === "access" && <AccessEditor desk={desk} member={member} chat={chat} close={close} />}
+        {pop === "access" && <AccessEditor desk={desk} member={member} chat={chat} stale={stale} close={close} />}
         {pop === "rename" && <Rename chat={chat} close={close} />}
-        {pop === "reset" && (
+        {typeof pop === "object" && (
           <Confirm
             title="重新开始会话？"
             label="确认重新开始"
             close={close}
             danger
             onConfirm={async () => {
-              await api("/chats/" + chat.id + "/reset", "POST", { revision: chat.revision })
+              await api("/chats/" + chat.id + "/reset", "POST", { revision: pop.reset })
               setPanel(wide)
             }}
           >
@@ -549,6 +551,11 @@ export function ChatPage({ id, desk, drafts }: { id: string; desk: Desk; drafts:
     queryFn: () => api<Conversation>("/chats/" + id),
     refetchInterval: (q) => (q.state.data?.turns.some((t) => active(t.status)) ? 900 : 6000),
   })
+  const listed = desk.data.chats.find((c) => c.id === id)
+  const stale = !!query.data && !!listed && listed.revision > query.data.revision
+  useEffect(() => {
+    if (stale) void query.refetch({ cancelRefetch: false })
+  }, [id, stale, listed?.revision])
   if (!query.data)
     return (
       <div className="center">
@@ -572,7 +579,7 @@ export function ChatPage({ id, desk, drafts }: { id: string; desk: Desk; drafts:
           </button>
         </ErrorNote>
       )}
-      <ChatView key={id} desk={desk} chat={query.data} drafts={drafts} />
+      <ChatView key={id} desk={desk} chat={query.data} drafts={drafts} stale={stale} />
     </>
   )
 }

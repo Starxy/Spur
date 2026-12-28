@@ -60,6 +60,7 @@ def validate(db, form: Work, person=None):
         or (form.environment != "standard" and form.environment != person["environment"])
         or set(form.skills) - set(person["skills"])
         or set(form.tools) - set(person["tools"])
+        or set(form.save_responses) - set(person["save_responses"])
     ):
         raise Problem("课题授权不能超出成员设置，请先核对成员的工作环境。")
     families = set()

@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 from . import resources
-from .config import Paths
+from .config import DEFAULT_MODELS, EFFORT, Paths, model_option
 from .jobs import TIMEOUT, Job
 from .materials import digest
 from .native import Cancellation, instructions, mcp, prompt, require
@@ -90,7 +90,40 @@ def config(result):
     options = {x["id"]: x for x in result.get("configOptions", [])}
     require(options.get("mode", {}).get("currentValue") == "default", "Antigravity 实际权限模式不符。")
     require("model" in options, "无法核对实际模型，请检查 Antigravity 版本。")
-    return options["model"]
+    return options
+
+
+def select_model(rpc, sid, result, chosen):
+    def select(key, value):
+        return config(
+            rpc.call(
+                "session/set_config_option",
+                {
+                    "sessionId": sid,
+                    "configId": key,
+                    "value": value,
+                },
+            )
+        )
+
+    settings = config(result)
+    model = settings["model"]
+    require(any(o["value"] == chosen for o in model["options"]), "成员模型不在可选清单，请调整设置。")
+    if model["currentValue"] != chosen:
+        settings = select("model", chosen)
+    if chosen == DEFAULT_MODELS["agy"]:
+        level = settings.get("thought_level", {})
+        require(
+            any(o["value"] == EFFORT for o in level.get("options", [])), "此模型未提供 high 推理强度。"
+        )
+        if level.get("currentValue") != EFFORT:
+            settings = select("thought_level", EFFORT)
+        require(
+            settings.get("thought_level", {}).get("currentValue") == EFFORT,
+            "Antigravity 未确认 high 推理强度，已停止投递。",
+        )
+    require(settings["model"]["currentValue"] == chosen, "Antigravity 返回的实际模型与成员设置不符。")
+    return chosen, settings.get("thought_level", {}).get("currentValue")
 
 
 def inspect(paths: Paths):
@@ -103,12 +136,11 @@ def inspect(paths: Paths):
             info = initialize(rpc)
             result = rpc.call("session/new", {"cwd": str(folder), "mcpServers": []})
             verify_session(profile, result["sessionId"])
-            model = config(result)
-            models = [
-                {"id": o["value"], "name": o["name"], "default": o["value"] == model["currentValue"]}
-                for o in model["options"]
-            ]
+            model = config(result)["model"]
+            models = [model_option("agy", o["value"], o["name"]) for o in model["options"]]
             require(models, "Antigravity 未返回可用模型。")
+            if any(m["default"] for m in models):
+                select_model(rpc, result["sessionId"], result, DEFAULT_MODELS["agy"])
             return {
                 "version": info.get("agentInfo", {}).get("version", "ACP 1"),
                 "models": models,
@@ -200,23 +232,8 @@ def run(job: Job, folder: Path, records: list):
         sid = result.get("sessionId", job.native)
         require(sid and (not job.native or job.native == sid), "Antigravity 恢复了不同的会话。")
         verify_session(profile, sid)
-        model = config(result)
-        chosen = job.member["model"]
-        require(
-            any(o["value"] == chosen for o in model["options"]), "成员模型不在可选清单，请调整设置。"
-        )
-        if model["currentValue"] != chosen:
-            model = config(
-                rpc.call(
-                    "session/set_config_option",
-                    {
-                        "sessionId": sid,
-                        "configId": "model",
-                        "value": chosen,
-                    },
-                )
-            )
-        job.connected(sid, identity, model["currentValue"], method)
+        model, effort = select_model(rpc, sid, result, job.member["model"])
+        job.connected(sid, identity, model, method, effort)
         job.note("policy", "已核对 ACP 模型与默认权限模式", "只允许当前授权的 Spur 工具。")
         request = {"sessionId": sid, "prompt": [{"type": "text", "text": prompt(job, records)}]}
         job.sending()

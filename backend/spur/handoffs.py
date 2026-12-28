@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from .db import Problem, event, rows
+from .db import Problem, encode, event, rows
 from .materials import CHUNK, TEXT_FORMATS, digest
 from .resources import can_write
 from .workspace import file_bytes, snapshot
@@ -107,6 +107,7 @@ def received(db, who, key, *, for_review=False, task=None):
         WHERE p.root_id=? AND d.member_id=? AND f.artifact_id=?
           AND (? IS NULL OR p.id=?) AND t.session_id=(SELECT session_id FROM turns WHERE id=?)
           AND t.sent_at IS NOT NULL AND t.seq<=(SELECT seq FROM turns WHERE id=?)
+          AND NOT EXISTS(SELECT 1 FROM task_failures x WHERE x.task_id=p.id)
           AND p.kind IN ('submit_result','assign_task') ORDER BY p.seq DESC LIMIT 1""",
         (who.root["id"], who.member_id, key, task, task, who.turn, who.turn),
     ).fetchone()
@@ -236,18 +237,18 @@ def link(db, post, files, review_result):
         db.execute("INSERT INTO review_results VALUES (?,?,?)", (post, *review_result))
 
 
-def detail(db, key, posts):
+def detail(db, posts):
+    keys = encode(list(posts))
     for item in rows(
         db,
         f"""SELECT f.post_id,{META} FROM post_files f JOIN artifacts a ON a.id=f.artifact_id
-            JOIN room_posts p ON p.id=f.post_id WHERE p.room_id=? ORDER BY f.rowid""",
-        (key,),
+            WHERE f.post_id IN (SELECT value FROM json_each(?)) ORDER BY f.rowid""",
+        (keys,),
     ):
         posts[item.pop("post_id")]["files"].append(item)
     for item in rows(
         db,
-        """SELECT v.* FROM review_results v JOIN room_posts p ON p.id=v.post_id
-            WHERE p.room_id=?""",
-        (key,),
+        """SELECT * FROM review_results WHERE post_id IN (SELECT value FROM json_each(?))""",
+        (keys,),
     ):
         posts[item.pop("post_id")]["review"] = item

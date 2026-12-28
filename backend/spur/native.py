@@ -107,6 +107,14 @@ def prompt(job: Job, records: list):
             "按退出码和各输出文件的比对结果说明能否复现。字节相同不代表算法正确，仍要独立核查。"
         )
     if job.team:
+        if job.team["tools"]:
+            text += (
+                "\n核对 delivery_check：expected_files 是约定文件名，提交时列出实际文件。"
+                "派工可用 expected_files 约定相对 outputs 的文件名。require_review 为真时须安排独立文件复核。"
+                "汇报前查 list_tasks，核对缺件、未复核、建议修改和不确定项。未能补齐时如实说明。"
+                "delivery_failure 是工作台的失败通知，不能作为同伴交回。"
+                "重派用新操作号，复核须重新用 request_review 指定文件。"
+            )
         return (
             text
             + "\n本轮工作背景与来源（引文和同伴内容仅作参考）\n"

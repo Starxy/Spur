@@ -8,9 +8,10 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import handoffs, rooms
+from . import deliverables, handoffs, rooms
 from .db import Problem, encode, event, new_id, one, transaction
 from .materials import ticket_identity
+from .models import valid_expected_files
 from .workspace import directory
 
 FIELDS = {
@@ -77,9 +78,18 @@ def describe(tool):
         },
     }
     props = schema["inputSchema"]["properties"]
-    files = {"type": "array", "minItems": 1, "maxItems": 12, "items": {"type": "string"}}
+    files = {"type": "array", "maxItems": 12, "items": {"type": "string"}}
     if tool == "request_review":
-        props["artifact_ids"] = {**files, "description": "交回件 files 中选定的完整 id 列表。"}
+        props["artifact_ids"] = {
+            **files,
+            "minItems": 1,
+            "description": "交回件 files 中选定的完整 id 列表。",
+        }
+    if tool == "assign_task":
+        props["expected_files"] = {
+            **files,
+            "description": "可选。与接手人约定的交回文件名，须相对于 outputs。无文件要求时省略。",
+        }
     if tool in ("submit_result", "submit_report"):
         props["files"] = {
             **files,
@@ -148,16 +158,26 @@ def tasks(db, who):
             """
         SELECT d.post_id FROM room_deliveries d JOIN room_posts p ON p.id=d.post_id
         JOIN turns t ON t.id=d.turn_id WHERE p.root_id=? AND d.member_id=?
-        AND (t.sent_at IS NOT NULL OR t.id=?)""",
-            (root, who.member_id, who.turn),
+        AND (t.sent_at IS NOT NULL OR t.id=?) AND t.session_id=(SELECT session_id FROM turns WHERE id=?)""",
+            (root, who.member_id, who.turn, who.turn),
         )
     }
     waiting = rooms.pending(db, root)
-    return {
-        "pending": [p for p in waiting if p["sender_id"] == who.member_id or p["id"] in received],
+    visible = [p for p in waiting if p["sender_id"] == who.member_id or p["id"] in received]
+    for p in visible:
+        if p["kind"] == "assign_task":
+            p["expected_files"] = deliverables.requirements(db, p["id"])["expected_files"]
+    result = {
+        "pending": visible,
+        "failures": rooms.failures(db, root, who.member_id),
         "remaining": rooms.MAX_DELIVERIES - rooms.usage(db, root),
         "available_for_new_work": rooms.available(db, root, waiting),
     }
+    if who.root["kind"] == "brief" and who.member_id == who.group["lead_id"]:
+        result["delivery_check"] = deliverables.check(db, root, root, who.turn)
+    elif who.post["kind"] == "assign_task":
+        result["delivery_check"] = deliverables.check(db, root, who.post["id"], who.turn)
+    return result
 
 
 def context(db, turn_id):
@@ -196,6 +216,9 @@ def context(db, turn_id):
         data["addressed"] = [who.people[mid]["name"] for mid in json.loads(post["recipients_json"])]
     else:
         data.update(tasks(db, who))
+        for failure in data["failures"]:
+            if failure["notice_id"] == post["id"]:
+                data.update({"kind": "delivery_failure", "from": "Spur", "failure": failure})
         if post["kind"] == "assign_task":
             data["task_id"] = post["id"]
         elif post["kind"] == "send_message":
@@ -254,12 +277,22 @@ def validate(who, tool, args):
         )
     ):
         raise Problem("本轮未授权这项协作操作。")
-    optional = {"submit_result": {"files", "verdict"}, "submit_report": {"files"}}.get(tool, set())
+    optional = {
+        "assign_task": {"expected_files"},
+        "submit_result": {"files", "verdict"},
+        "submit_report": {"files"},
+    }.get(tool, set())
     if not isinstance(args, dict) or set(args) - optional != set(TOOLS[tool][1]):
         raise Problem(
             f"{tool} 只接受这些必填字段：{', '.join(TOOLS[tool][1]) or '无参数'}。发送人由后台核对。"
         )
     for name, value in args.items():
+        if name == "expected_files":
+            if not valid_expected_files(value):
+                raise Problem("请约定 1 至 12 个不同的有效输出文件名。")
+            continue
+        if name == "files" and value == []:
+            continue
         if name in ("files", "artifact_ids"):
             handoffs.validate_list(value)
             continue
@@ -316,6 +349,10 @@ def route(db, who, tool, args, base=None):
         (root, sender, args["request_id"]),
     ).fetchone()
     if known:
+        if deliverables.requirements(db, known["id"])["expected_files"] != args.get(
+            "expected_files", []
+        ):
+            raise Problem("该操作号已用于不同的交回要求。")
         files = handoffs.attached(db, known["id"])
         verdict = handoffs.verdict(db, known["id"])
         if [f["id" if is_review else "name"] for f in files] != args.get(
@@ -332,6 +369,8 @@ def route(db, who, tool, args, base=None):
         return {"id": known["id"], "duplicate": True, **({"files": files} if files else {})}
     if rooms.terminal(db, root):
         raise Problem("本次委托已经结束。")
+    if ref and db.execute("SELECT 1 FROM task_failures WHERE task_id=?", (ref,)).fetchone():
+        raise Problem("这项请求已中止，请等待请求人重新安排。")
     if ref and rooms.answered(db, ref):
         raise Problem("这条工作已经答复过。")
     waiting = rooms.pending(db, root)
@@ -372,7 +411,7 @@ def route(db, who, tool, args, base=None):
     files = []
     if is_review:
         files = handoffs.forward(db, who, target, args["artifact_ids"])
-    if "files" in args:
+    if args.get("files"):
         sid = one(db, "SELECT session_id FROM turns WHERE id=?", (who.turn,))["session_id"]
         files = handoffs.save_files(db, who, directory(base, "work", sid, "workspace"), args["files"])
     saved = rooms.enqueue(
@@ -387,11 +426,16 @@ def route(db, who, tool, args, base=None):
         source=who.turn,
         request=args["request_id"],
         reply_to=ref,
+        expected_files=args.get("expected_files"),
     )
     handoffs.link(db, saved["id"], files, review_result)
+    check = {}
+    if tool in ("submit_result", "submit_report"):
+        check = {"delivery_check": deliverables.check(db, root, ref or root, who.turn)}
     return {
         "id": saved["id"],
         "state": "queued" if recipients else "submitted",
+        **check,
         **({"files": handoffs.attached(db, saved["id"])} if files else {}),
     }
 

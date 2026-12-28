@@ -14,12 +14,13 @@ import {
 } from "lucide-react"
 import { ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
-import { Answer, Controls, Events, Markdown, RunHistory } from "./Turn"
+import { Answer, Controls, Events, Markdown, RunHistory, ToolRecord } from "./Turn"
 import {
   active,
   api,
   goRoom,
   goPost,
+  labels,
   names,
   problem,
   showTime,
@@ -44,6 +45,7 @@ const kinds = {
   request_decision: "请你决定",
   decision: "研究决定",
   follow_up: "补充要求",
+  delivery_failure: "未交回通知",
 }
 
 const current = (r: Room, p: RoomPost) => p.epoch === r.epoch && r.stage === "active"
@@ -261,9 +263,12 @@ export function GroupFeed({
 function Status({ room, root }: { room: Room; root: RoomPost }) {
   const steps = room.posts.filter((p) => p.root_id === root.id)
   const turns = steps.flatMap((p) => p.deliveries)
-  const result = steps.some(
+  const result = steps.find(
     (p) => p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === root.id)
   )
+  if (result?.delivery_check?.incomplete) return <span className="warn-text">提交有待核对</span>
+  if (result?.delivery_check && !result.delivery_check.submitted)
+    return <span className="hint">{root.kind === "brief" ? "已汇报" : "已交回"} · 仅文字</span>
   if (result)
     return (
       <span className="success line">
@@ -277,7 +282,8 @@ function Status({ room, root }: { room: Room; root: RoomPost }) {
   if (turns.some((t) => t.current && (t.status === "unknown" || t.status === "blocked")))
     return <span className="warn-text">待处理</span>
   const working = turns.find((t) => active(t.status))
-  return working ? <StatusLabel value={working.status} /> : <span className="warn-text">待交回</span>
+  if (working) return <StatusLabel value={working.status} />
+  return <span className="warn-text">{turns.some((t) => t.status === "failed") ? "执行失败" : "待处理"}</span>
 }
 
 export function TaskList({ room, assign }: View) {
@@ -393,6 +399,51 @@ function ReviewLink({ room, review, desk }: { room: Room; review: RoomPost; desk
   )
 }
 
+function DeliverySummary({ post }: { post: RoomPost }) {
+  const check = post.delivery_check
+  if (!check) {
+    if (!post.expected_files?.length && !post.require_review) return null
+    return (
+      <div className="delivery-check">
+        {!!post.expected_files?.length && <p>约定交回　{post.expected_files.join("、")}</p>}
+        {post.require_review && <p>需要独立文件复核</p>}
+      </div>
+    )
+  }
+  if (post.review) return null
+  return (
+    <div className={"delivery-check" + (check.incomplete ? " incomplete" : "")}>
+      <strong>{check.submitted ? "正式交回 " + check.submitted + " 份文件" : "仅收到文字，未收到正式文件"}</strong>
+      {post.kind === "submit_report" && (!check.require_review || !!check.review_count) && (
+        <span> · {check.review_count ? check.review_count + " 份复核意见" : "没有文件复核记录"}</span>
+      )}
+      {check.expected_files.length > check.missing_files.length && <p>约定交回　{check.expected_files.join("、")}</p>}
+      {!!check.missing_files.length && <p>缺少文件　{check.missing_files.join("、")}</p>}
+      {check.require_review && !check.review_count && <p>缺少约定的独立复核意见</p>}
+      {!!check.unreviewed_files.length && <p>尚无复核意见　{check.unreviewed_files.join("、")}</p>}
+      {!!check.uncertain_files.length && <p>未能核实　{check.uncertain_files.join("、")}</p>}
+      {!!check.changes_requested.length && <p>建议修改　{check.changes_requested.join("、")}</p>}
+    </div>
+  )
+}
+
+function ToolEvidence({ steps }: { steps: RoomPost[] }) {
+  const records = steps.flatMap((p) => p.deliveries).flatMap((t) =>
+    t.events.flatMap((e) => e.receipt ? [{ author: t.session.member.name, receipt: e.receipt, at: e.created_at }] : [])
+  )
+  if (!records.length) return null
+  return (
+    <div className="tool-evidence">
+      <strong>委托中的本机 MCP 返回记录</strong>
+      {records.map((record) => (
+        <div key={record.receipt.event_id}>
+          {record.author} · {showTime(record.at)}　<ToolRecord {...record} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk }) {
   const thread = room.posts.filter((p) => p.root_id === post.root_id)
   const sources =
@@ -457,9 +508,16 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
                 {output.exit_code === null ? "回执未确认" : "退出码 " + output.exit_code}
               </span>
             )}
-            {checks.map((c) => {
+            {checks.map((c, index) => {
               const peer = historical(room, c, c.recipients[0])
               const response = thread.find((r) => r.reply_to === c.id && r.review)
+              const status = response?.review
+                ? verdict[response.review.verdict]
+                : !c.failure
+                  ? "未收到复核结论"
+                  : c.deliveries[0]?.sent_at
+                    ? "复核已中止"
+                    : "已取消，未投递"
               const replay = runs.findLast(
                 (x) =>
                   x.task_id === c.id && (x.artifact_id === file.id || x.comparisons.some((y) => y.id === file.id))
@@ -470,7 +528,8 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
                   key={c.id}
                   className={"review-label " + (response?.review?.verdict === "verified" ? "success" : "warn-text")}
                 >
-                  {peer?.name} · {response?.review ? verdict[response.review.verdict] : "未收到复核结论"}
+                  {checks.length > 1 && "第 " + (index + 1) + " 次送审 · "}
+                  {peer?.name} · {status}
                   {peer?.model === author?.model ? " · 与作者同模型" : ""}
                   {replay && (
                     <span
@@ -562,21 +621,28 @@ function Record({
   const target = historical(room, post, post.recipients[0])
   const reference = room.posts.find((p) => p.id === post.reply_to)
   const isReport = post.kind === "submit_report" || (post.kind === "submit_result" && post.reply_to === root.id)
+  const notice = post.kind === "delivery_failure"
+  const noticeId = post.failure?.notice_id
+  const check = post.delivery_check
   const need = needsDecision(room, post)
   const canAct = current(room, root) && !finished(room, root)
   const canFollow =
-    canAct && target && ["brief", "assign_task", "send_message"].includes(post.kind) && !answered(room, post)
+    canAct && target && !post.failure && ["brief", "assign_task", "send_message"].includes(post.kind) &&
+    !answered(room, post) && (!sender || post.deliveries.some((t) =>
+      t.current && t.sent_at && !["unknown", "stopping"].includes(t.status)
+    ))
   return (
     <article
       tabIndex={-1}
       id={"post-" + post.id}
-      className={"handoff" + (isReport ? " official" : need ? " question" : "")}
+      className={"handoff" + (isReport ? " official" : need || notice ? " question" : "") +
+        (check?.incomplete ? " incomplete" : check && !check.submitted ? " text-only" : "")}
     >
       <div className="handoff-head">
-        {sender ? <Avatar size={31} color={sender.color} /> : <span className="researcher">我</span>}
+        {sender ? <Avatar size={31} color={sender.color} /> : <span className="researcher">{notice ? "!" : "我"}</span>}
         <div className="grow">
           <div className="line">
-            <strong>{sender?.name || "我"}</strong>
+            <strong>{notice ? "Spur" : sender?.name || "我"}</strong>
             {(target || sender) && (
               <>
                 <ArrowRight size={13} />
@@ -616,8 +682,21 @@ function Record({
             </span>
           </div>
         )}
+        <DeliverySummary post={post} />
         {sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
+        {post.failure && !notice && (
+          <p className="hint warn-text">
+            {post.deliveries[0]?.sent_at ? labels[post.failure.status] : "投递前已取消"}，未正式交回。
+            {noticeId && (
+              <button className="link small" onClick={() => jump(noticeId)}>
+                查看未交回通知
+              </button>
+            )}
+            {post.files.length > 0 && "重新复核需由负责人再次指定文件。"}
+          </p>
+        )}
         <Evidence post={post} room={room} desk={desk} />
+        {isReport && <ToolEvidence steps={room.posts.filter((p) => p.root_id === root.id)} />}
         {post.deliveries.map((t) => (
           <Receipt t={t} desk={desk} room={room} key={t.id} />
         ))}

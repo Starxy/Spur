@@ -1,4 +1,5 @@
 import { memo, useState } from "react"
+import { useQuery } from "@tanstack/react-query"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import {
@@ -14,9 +15,9 @@ import {
 } from "lucide-react"
 import { WorkSummary } from "./WorkFields"
 import { Avatar } from "./Avatar"
-import { active, api, labels, names, showTime, useAction, type Conversation, type Session, type Turn } from "./api"
+import { active, api, labels, names, showTime, size, useAction, type Conversation, type Session, type ToolReceipt, type Turn } from "./api"
 import { ResultFile, MaterialLink } from "./Files"
-import { Busy, Confirm, Copy, ErrorNote, StatusLabel, type Desk } from "./shared"
+import { Busy, Confirm, Copy, Dialog, ErrorNote, StatusLabel, type Desk } from "./shared"
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
@@ -46,6 +47,48 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
     </div>
   )
 })
+
+export function ToolRecord({ receipt, author, at }: { receipt: ToolReceipt; author: string; at: string }) {
+  const [open, show] = useState(false)
+  const query = useQuery({
+    queryKey: ["mcp", receipt.event_id, receipt.sha256],
+    queryFn: () => api<{ text: string; sha256: string }>("/mcp/receipts/" + receipt.event_id),
+    enabled: open && !!receipt.saved,
+    retry: false,
+    gcTime: 0,
+  })
+  return (
+    <>
+      <button className="link small tool-record" onClick={() => show(true)}>
+        {receipt.saved ? "查看返回正文" : "查看返回摘要"} · {receipt.label}
+      </button>
+      {open && (
+        <Dialog title="本机 MCP 返回记录" close={() => show(false)} className="tool-receipt">
+          <div className="dialog-body">
+            <strong>{receipt.label} · {receipt.name}</strong>
+            <p>{author}　{showTime(at, true)}　127.0.0.1:{receipt.port}/mcp</p>
+            <p className="hint">工具定义 SHA-256　{receipt.tool_sha256}</p>
+            <p className="hint">返回正文 SHA-256　{receipt.sha256} · {size(receipt.size)}</p>
+            {!receipt.saved ? (
+              <p className="note">当时只授权保留摘要，工作台没有保存返回正文。</p>
+            ) : query.isFetching ? (
+              <Busy>核对本机记录…</Busy>
+            ) : query.isError || query.data?.sha256 !== receipt.sha256 ? (
+              <ErrorNote message={query.error?.message || "返回记录与原摘要不符。"}>
+                <button className="link" onClick={() => query.refetch()}>重试</button>
+              </ErrorNote>
+            ) : (
+              <pre tabIndex={0}>{query.data.text}</pre>
+            )}
+          </div>
+          <div className="actions">
+            <button className="secondary" onClick={() => show(false)}>返回</button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}
 
 export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; ids: string[]; session: Session }) {
   const files = desk.data.materials.filter((f) => ids.includes(f.id))
@@ -92,6 +135,7 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
                 ) : (
                   <p>{e.detail}</p>
                 ))}
+              {e.receipt && <ToolRecord receipt={e.receipt} author={member.name} at={e.created_at} />}
             </div>
           </div>
         ))}

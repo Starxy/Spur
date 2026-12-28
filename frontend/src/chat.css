@@ -101,6 +101,9 @@
 .caption { padding:9px 3px 0; color:var(--quiet); font-size:12px; justify-content:space-between }
 .caption span:last-child { flex:none }
 .context { width:286px; background:#fbfcfc; border-left:1px solid var(--border); overflow:auto; flex:none }
+@media (width < 1180px) {
+  .context { display:none }
+}
 .details { padding:24px 20px; font-size:13px }
 .drawer .details { min-height:0; overflow:auto }
 .details section { border-top:1px solid var(--border); padding-block:18px }
