@@ -5,7 +5,7 @@ const button = (p: Page, name: string) => p.getByRole("button", { name, exact: t
 const click = (p: Page, name: string) => button(p, name).click()
 const dialog = (p: Page) => p.locator("dialog[open]").last()
 const headers = { "X-Spur-Client": "v2" }
-const setup = async (p: Page, tag: string) => {
+const setup = async (p: Page, tag: string, grants: string[][] = []) => {
   const list: Member[] = []
   for (const [title, runtime, color] of [
     ["统筹", "codex", "jade"],
@@ -19,6 +19,7 @@ const setup = async (p: Page, tag: string) => {
         role: title,
         color,
         runtime,
+        tools: grants[list.length] || [],
         model: runtime === "codex" ? "gpt-6.3-astra" : "gemini-4-neon",
       },
     })
@@ -40,8 +41,8 @@ async function fit(p: Page, width: number) {
     )
   expect(overflow).toEqual([])
 }
-async function createProject(p: Page, tag: string) {
-  const members = await setup(p, tag)
+async function createProject(p: Page, tag: string, grants?: string[][]) {
+  const members = await setup(p, tag, grants)
   const response = await p.request.post("/api/rooms", {
     headers,
     data: {
@@ -49,7 +50,7 @@ async function createProject(p: Page, tag: string) {
       goal: "核查批次",
       kind: "project",
       lead_id: members[0].id,
-      members: members.map((m, i) => ({ member_id: m.id, revision: m.revision, can_ask: i === 1 })),
+      members: members.map((m, i) => ({ member_id: m.id, revision: m.revision, can_ask: i === 1, tools: m.tools })),
     },
   })
   expect(response.ok()).toBeTruthy()
@@ -211,7 +212,7 @@ test("关闭网页后后台完成委派、咨询、答复、交回与汇报", as
 })
 
 test("派工失败通知和未交付的报告均能回查，不误报文件已核实", async ({ page: p }) => {
-  const { room } = await createProject(p, "缺件")
+  const { room } = await createProject(p, "缺件", [["request_review"], ["write_output"], ["read_artifact"]])
   await click(p, "发起委托")
   const d = dialog(p)
   await d.getByLabel("委托内容").fill("模拟委派失败")
@@ -222,7 +223,10 @@ test("派工失败通知和未交付的报告均能回查，不误报文件已�
   await expect(button(p, "交给负责人")).toBeDisabled()
   await names.fill("run.py\ndetail.csv\nsummary.csv")
   await d.getByLabel("需要独立文件复核").check()
-  await expect(d).toContainText("当前权限不足")
+  await names.fill("summary.csv\nfigure.png")
+  await expect(d.getByRole("alert")).toContainText("figure.png")
+  await expect(button(p, "交给负责人")).toBeDisabled()
+  await names.fill("run.py\ndetail.csv\nsummary.csv")
   await click(p, "交给负责人")
   await expect(p.locator(".official")).toContainText("暂不能作出判断", { timeout: 18000 })
   const notice = p.locator(".handoff").filter({ has: p.getByText("未交回通知", { exact: true }) })
@@ -245,6 +249,27 @@ test("派工失败通知和未交付的报告均能回查，不误报文件已�
   for (const width of [320, 390, 1280, 1440]) await fit(p, width)
   await click(p, "查看原委托")
   await expect(notice).toBeVisible()
+})
+
+test("只有作者能读取时，独立复核在发送前拦截", async ({ page: p }) => {
+  const { room } = await createProject(p, "自审", [["request_review"], ["write_output", "read_artifact"]])
+  await click(p, "发起委托")
+  const d = dialog(p)
+  await d.getByLabel("委托内容").fill("验证独立性")
+  await d.locator(".expected summary").press("Enter")
+  const check = d.getByLabel("需要独立文件复核")
+  await check.press("Space")
+  await expect(d.getByRole("alert")).toContainText("作者和复核人必须是不同的同伴")
+  await expect(button(p, "交给负责人")).toBeDisabled()
+  await d.locator(".expected summary").click()
+  await expect(d.getByRole("alert")).toBeVisible()
+  await fit(p, 320)
+  expect((await detail(p, room.id)).posts).toHaveLength(0)
+  await d.locator(".expected summary").click()
+  await check.uncheck()
+  await expect(button(p, "交给负责人")).toBeEnabled()
+  await p.keyboard.press("Escape")
+  await expect(button(p, "发起委托")).toBeFocused()
 })
 
 test("请示、研究者决定、暂停、结束与收回权限", async ({ page: p }) => {

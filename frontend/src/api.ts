@@ -254,12 +254,15 @@ export type RoomPost = {
   failure?: { task_id: string; notice_id: string | null; status: Status }
   expected_files?: string[]
   require_review?: boolean
+  isolated_review?: boolean
   delivery_check?: DeliveryCheck
 }
 export type Room = RoomInfo & {
   members: Participant[]
   posts: RoomPost[]
   max_deliveries: number
+  review_issue: string
+  review_formats: string[]
   versions: {
     revision: number
     epoch: number
@@ -279,6 +282,7 @@ export type NewPost = {
   reply_to?: string
   expected_files?: string[]
   require_review?: boolean
+  isolated_review?: boolean
 }
 export type RoomDraft = {
   kind: "note" | "message" | "decision"

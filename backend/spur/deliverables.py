@@ -1,11 +1,41 @@
 """Compare explicit expectations with formal file versions and signed reviews."""
 
 import json
+from pathlib import Path
 
 from .db import encode, rows
+from .materials import TEXT_FORMATS
+from .resources import can_write
 
 
-def save(db, post, expected_files, require_review):
+def review_issue(people, lead, files=(), author=None):
+    """A lead may forward only a peer's submission to a different peer."""
+    people = [p for p in people if not p["disabled"]]
+    if not any(p["member_id"] == lead and "request_review" in p["tools"] for p in people):
+        return "请先在课题中给负责人授权安排文件复核。"
+    peers = [p for p in people if p["member_id"] != lead]
+    reviewers = {p["member_id"] for p in peers if "read_artifact" in p["tools"]}
+    writers = {p["member_id"] for p in peers if can_write(p)}
+    if author:
+        writers.intersection_update({author})
+    if not reviewers:
+        return "请先在课题中给复核人授权读取交回件。"
+    if not writers:
+        return "请在课题中给实验成员授权保存文件或使用可写终端。"
+    if not any(reviewers - {writer} for writer in writers):
+        return "作者和复核人必须是不同的同伴，请给另一位成员授权读取交回件。"
+    if any(Path(name).suffix.lower() not in TEXT_FORMATS for name in files):
+        return "独立复核仅支持 UTF-8 文本、代码和数据文件。"
+    return ""
+
+
+def isolated(db, root):
+    return bool(db.execute("SELECT 1 FROM isolated_reviews WHERE root_id=?", (root,)).fetchone())
+
+
+def save(db, post, expected_files, require_review, isolated_review=False):
+    if isolated_review:
+        db.execute("INSERT INTO isolated_reviews VALUES (?)", (post,))
     if expected_files or require_review:
         db.execute(
             "INSERT INTO delivery_requirements VALUES (?,?,?)",
@@ -18,6 +48,7 @@ def requirements(db, post):
     return {
         "expected_files": json.loads(row["expected_files"]) if row else [],
         "require_review": bool(row and row["require_review"]),
+        "isolated_review": isolated(db, post),
     }
 
 
@@ -67,6 +98,11 @@ def evaluate(posts, task):
 
 
 def attach(db, posts):
+    for row in db.execute(
+        "SELECT root_id FROM isolated_reviews WHERE root_id IN (SELECT value FROM json_each(?))",
+        (encode(list(posts)),),
+    ):
+        posts[row["root_id"]]["isolated_review"] = True
     for row in db.execute(
         "SELECT * FROM delivery_requirements WHERE post_id IN (SELECT value FROM json_each(?))",
         (encode(list(posts)),),

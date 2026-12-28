@@ -84,7 +84,11 @@ def new_session(db, item, reason):
             t for t in person["tools"] if t not in ("request_review", "read_artifact", "replay_python")
         ]
     elif channel["scope"]:
-        scope = one(db, "SELECT kind FROM room_posts WHERE id=?", (channel["scope"],))
+        scope = one(
+            db,
+            "SELECT r.kind FROM room_posts p JOIN room_posts r ON r.id=p.root_id WHERE p.id=?",
+            (channel["scope"],),
+        )
         if scope["kind"] != "brief":
             person["tools"] = [
                 t

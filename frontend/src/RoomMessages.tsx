@@ -373,6 +373,7 @@ export function AssignDialog({
   const [body, write] = useState("")
   const [files, setFiles] = useState("")
   const [review, requireReview] = useState(false)
+  const [isolated, isolate] = useState(false)
   const expected = files.split(/\r?\n/).map((name) => name.trim()).filter(Boolean)
   const fileIssue = expected.length > 12
     ? "每项委托最多约定 12 份文件。"
@@ -383,6 +384,12 @@ export function AssignDialog({
   const brief = kind === "brief"
   const direct = kind === "assign_task"
   const newWork = brief || direct
+  const unsupported = expected.filter((name) =>
+    !initial.review_formats.some((ext) => name.toLowerCase().endsWith(ext))
+  )
+  const reviewIssue = brief && review
+    ? initial.review_issue || (unsupported.length ? "独立复核仅支持 UTF-8 代码、数据和文本。请调整 " + unsupported.join("、") : "")
+    : ""
   const target = people.find((p) => p.member_id === (brief ? initial.lead_id : member))
   const solo = direct || initial.posts.some((p) => p.id === plan.ref?.root_id && p.kind === "assign_task")
   const recipient =
@@ -407,13 +414,14 @@ export function AssignDialog({
   )
   const locked = !!unsure || action.busy
   const stale = room.revision !== initial.revision
+  const blocked = action.busy || !body.trim() || !recipient || (!unsure && (stale || !!fileIssue || !!reviewIssue))
   const label = brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : "补充要求"
   return (
     <Dialog title={newWork ? "发起委托" : label} close={close} busy={action.busy} className="assign">
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (!recipient || !body.trim() || action.busy || (!unsure && (stale || fileIssue))) return
+          if (blocked || !recipient) return
           void action.send(
             unsure || {
               id: postId(),
@@ -426,6 +434,7 @@ export function AssignDialog({
               quote_turn: plan.quote?.turn,
               expected_files: newWork && expected.length ? expected : undefined,
               require_review: brief && review ? true : undefined,
+              isolated_review: brief && review && isolated ? true : undefined,
             }
           )
         }}
@@ -502,14 +511,7 @@ export function AssignDialog({
                     {!!p.save_responses.length && " · 保存工具返回正文"}
                   </div>
                 ))}
-              {recipient?.tools.includes("request_review") && (
-                <p>
-                  {people.some((p) => p.member_id !== initial.lead_id && p.tools.includes("read_artifact"))
-                    ? "负责人可将本次交回的代码、数据或文本交给获准同伴复核。"
-                    : "尚无同伴获准读取交回件。要安排复核，请先在课题设置中授权。"}
-                </p>
-              )}
-              {recipient?.tools.includes("request_review") &&
+              {!initial.review_issue &&
                 people.some((p) => p.tools.includes("replay_python")) && (
                   <p>复跑会在独立沙箱执行收到的程序，可读取复核人获准的材料。</p>
                 )}
@@ -540,7 +542,7 @@ export function AssignDialog({
               <summary>
                 约定交回文件{brief && "与复核"}
                 {expected.length ? " · " + expected.length + " 份" : "（可选）"}
-                {brief && review && " · 需复核"}
+                {brief && review && (isolated ? " · 独立会话复核" : " · 需复核")}
               </summary>
               <label>
                 交回文件名
@@ -560,12 +562,22 @@ export function AssignDialog({
                   需要独立文件复核
                 </label>
               )}
-              {brief && review && (!recipient?.tools.includes("request_review") ||
-                !people.some((m) => m.member_id !== initial.lead_id && m.tools.includes("read_artifact"))) && (
-                  <p className="hint warn-text">当前权限不足。请先给负责人授权安排文件复核，给复核人授权读取交回件。</p>
-                )}
+              {brief && review && !initial.review_issue && (
+                <>
+                  <label className="review-check">
+                    <input type="checkbox" disabled={locked} checked={isolated} onChange={(e) => isolate(e.target.checked)} />
+                    每次送审新开独立会话
+                  </label>
+                  <p className="hint">
+                    {isolated
+                      ? "不带入复核人此前的对话。复核人仍可看到送审要求、指定文件和获准材料。"
+                      : "由作者以外的同伴复核，沿用该成员在本次委托中的会话。"}
+                  </p>
+                </>
+              )}
             </details>
           )}
+          <ErrorNote message={fileIssue || reviewIssue} />
           {brief ? (
             <p className="hint">
               负责人可选择同伴派工，获准的成员可互相咨询。答复自动送回，关闭网页后仍继续。整项委托最多{" "}
@@ -578,20 +590,20 @@ export function AssignDialog({
           )}
           {newWork && (
             <p className="hint">
-              本次使用独立会话，不自动带入群聊历史。
+              本次委托不自动带入群聊历史。
               {brief
                 ? "消息和引用内容可能随分工发给同伴及对应模型服务。"
                 : "消息和引用内容会发给接手人的模型服务。"}
             </p>
           )}
           {stale && <p className="note">课题安排已变化，请关闭后重新核对。</p>}
-          <ErrorNote message={fileIssue || action.error} />
+          <ErrorNote message={action.error} />
         </div>
         <div className="actions">
           <button type="button" className="secondary" onClick={close} disabled={action.busy}>
             {unsure ? "放弃重试" : "取消"}
           </button>
-          <button className="primary" disabled={action.busy || !body.trim() || !recipient || (!unsure && (stale || !!fileIssue))}>
+          <button className="primary" disabled={blocked}>
             {action.busy ? <Busy /> : unsure ? <RotateCcw size={15} /> : <Send size={15} />}
             {unsure ? "用原请求重试" : label}
           </button>

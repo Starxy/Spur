@@ -182,6 +182,7 @@ class Post(Revision):
     reply_to: Id | None = None
     expected_files: list[str] = Field(default_factory=list, max_length=12)
     require_review: bool = False
+    isolated_review: bool = False
 
     @model_validator(mode="after")
     def references(self) -> Self:
@@ -191,6 +192,8 @@ class Post(Revision):
             raise ValueError("请为委托填写有效的输出文件名。")
         if self.require_review and self.kind != "brief":
             raise ValueError("只有负责人自主协作可安排独立文件复核。")
+        if self.isolated_review and not self.require_review:
+            raise ValueError("独立会话仅用于需要复核的委托。")
         if len(set(self.recipients)) != len(self.recipients):
             raise ValueError("接收人重复")
         if sum(bool(x) for x in (self.quote_turn, self.quote_post, self.reply_to)) > 1:

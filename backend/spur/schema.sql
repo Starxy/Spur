@@ -314,4 +314,9 @@ CREATE TABLE IF NOT EXISTS mcp_receipts (
     body TEXT
 ) STRICT;
 
-PRAGMA user_version = 4;
+-- No existing commission silently changes session policy on upgrade.
+CREATE TABLE IF NOT EXISTS isolated_reviews (
+    root_id TEXT PRIMARY KEY REFERENCES room_posts(id)
+) STRICT;
+
+PRAGMA user_version = 5;

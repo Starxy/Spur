@@ -112,12 +112,15 @@ class Actor:
     root: dict
     member_id: str
     turn: str
+    isolated: bool
 
     @property
     def tools(self):
         if self.root["kind"] == "message":
             return []
         names = ["list_tasks", "request_decision"]
+        if self.isolated:
+            return [*names, "submit_result"]
         if self.root["kind"] == "brief":
             names.extend(["list_members", "reply_message"])
             if self.people[self.member_id]["can_ask"]:
@@ -129,7 +132,8 @@ class Actor:
 
 def actor(db, turn_id):
     delivery = db.execute(
-        """SELECT d.member_id,p.* FROM room_deliveries d
+        """SELECT d.member_id,p.*,c.scope,c.chat_id FROM room_deliveries d
+        JOIN turns t ON t.id=d.turn_id JOIN room_channels c ON c.chat_id=t.chat_id
         JOIN room_posts p ON p.id=d.post_id WHERE d.turn_id=?""",
         (turn_id,),
     ).fetchone()
@@ -145,7 +149,8 @@ def actor(db, turn_id):
     ):
         raise Problem("当前成员不在有效名册中。")
     root = rooms.post_record(db, group, delivery["root_id"])
-    return Actor(group, people, dict(delivery), root, delivery["member_id"], turn_id)
+    isolated = bool(delivery["scope"] and delivery["scope"] != root["id"])
+    return Actor(group, people, dict(delivery), root, delivery["member_id"], turn_id, isolated)
 
 
 def tasks(db, who):
@@ -163,18 +168,25 @@ def tasks(db, who):
         )
     }
     waiting = rooms.pending(db, root)
-    visible = [p for p in waiting if p["sender_id"] == who.member_id or p["id"] in received]
+    visible = [
+        {k: v for k, v in p.items() if k not in ("origin_chat", "target_chat")}
+        for p in waiting
+        if p["origin_chat"] == who.post["chat_id"] or p["id"] in received
+    ]
     for p in visible:
         if p["kind"] == "assign_task":
             p["expected_files"] = deliverables.requirements(db, p["id"])["expected_files"]
     result = {
         "pending": visible,
-        "failures": rooms.failures(db, root, who.member_id),
+        "failures": [] if who.isolated else rooms.failures(db, root, who.member_id),
         "remaining": rooms.MAX_DELIVERIES - rooms.usage(db, root),
         "available_for_new_work": rooms.available(db, root, waiting),
     }
     if who.root["kind"] == "brief" and who.member_id == who.group["lead_id"]:
         result["delivery_check"] = deliverables.check(db, root, root, who.turn)
+        result["isolated_review"] = deliverables.isolated(db, root)
+    elif who.isolated:
+        result["isolated_review"] = True
     elif who.post["kind"] == "assign_task":
         result["delivery_check"] = deliverables.check(db, root, who.post["id"], who.turn)
     return result
@@ -329,6 +341,14 @@ def route(db, who, tool, args, base=None):
     if tool == "list_tasks":
         return tasks(db, who)
     sender, root = who.member_id, who.root["id"]
+    # A fresh reviewer cannot know which operation ids its other sessions used.
+    request = args["request_id"]
+    if who.isolated:
+        request = who.post["scope"] + ":" + request
+    known = db.execute(
+        "SELECT * FROM room_posts WHERE root_id=? AND sender_id=? AND request_id=?",
+        (root, sender, request),
+    ).fetchone()
     ref = args.get("task_id") or args.get("message_id")
     target = args.get("member_id")
     if target and (target == sender or target not in who.people):
@@ -337,17 +357,13 @@ def route(db, who, tool, args, base=None):
         original = db.execute(
             """SELECT p.* FROM room_posts p JOIN room_deliveries d ON d.post_id=p.id
             JOIN turns t ON t.id=d.turn_id JOIN turns me ON me.id=?
-            WHERE p.id=? AND p.root_id=? AND d.member_id=? AND t.seq<=me.seq AND p.kind=?""",
+            WHERE p.id=? AND p.root_id=? AND d.member_id=? AND t.seq<=me.seq AND t.chat_id=me.chat_id AND p.kind=?""",
             (who.turn, ref, root, sender, "assign_task" if tool == "submit_result" else "send_message"),
         ).fetchone()
         if not original:
             raise Problem("只能答复本次委托中实际交给自己的工作，请核对原始编号。")
         target = original["sender_id"]
     recipients = [target] if target else []
-    known = db.execute(
-        "SELECT * FROM room_posts WHERE root_id=? AND sender_id=? AND request_id=?",
-        (root, sender, args["request_id"]),
-    ).fetchone()
     if known:
         if deliverables.requirements(db, known["id"])["expected_files"] != args.get(
             "expected_files", []
@@ -375,6 +391,17 @@ def route(db, who, tool, args, base=None):
         raise Problem("这条工作已经答复过。")
     waiting = rooms.pending(db, root)
     if tool in ("assign_task", "send_message", "request_decision"):
+        if (
+            tool == "assign_task"
+            and not is_review
+            and args.get("expected_files")
+            and deliverables.requirements(db, root)["require_review"]
+        ):
+            issue = deliverables.review_issue(
+                who.people.values(), sender, args["expected_files"], target
+            )
+            if issue:
+                raise Problem(issue)
         if sender != who.group["lead_id"] and not any(
             p["target"] == sender for p in tasks(db, who)["pending"]
         ):
@@ -382,7 +409,7 @@ def route(db, who, tool, args, base=None):
         if target and cycle(waiting, sender, target):
             raise Problem("这会导致互相等待，请先答复已有问题或请研究者决定。")
         if any(
-            p["sender_id"] == sender
+            p["origin_chat"] == who.post["chat_id"]
             and p["target"] == target
             and p["kind"] == tool
             and (not target or p["body"] == args["body"])
@@ -393,14 +420,16 @@ def route(db, who, tool, args, base=None):
             raise Problem("本次委托的剩余额度只够接收答复。请说明限制并收束工作。")
     if tool in ("submit_report", "submit_result", "reply_message"):
         # An unrelated inbound consultation is independent of the recipient's own assignment.
-        if (tool == "submit_report" and waiting) or any(p["sender_id"] == sender for p in waiting):
+        if (tool == "submit_report" and waiting) or any(
+            p["origin_chat"] == who.post["chat_id"] for p in waiting
+        ):
             raise Problem("还有待答复的工作，请核对 list_tasks，先完成答复或结束本轮等待后台通知。")
         if db.execute(
             """SELECT 1 FROM room_posts p JOIN room_deliveries d ON d.post_id=p.id
-             JOIN turns t ON t.id=d.turn_id WHERE p.root_id=? AND d.member_id=?
+             JOIN turns t ON t.id=d.turn_id WHERE p.root_id=? AND t.chat_id=?
              AND p.kind IN ('reply_message','submit_result','decision','follow_up')
              AND t.status IN ('queued','blocked','unknown')""",
-            (root, sender),
+            (root, who.post["chat_id"]),
         ).fetchone():
             raise Problem("有新的答复或补充要求正在排队。请结束本轮，等后台投递后再提交。")
     if recipients and rooms.usage(db, root) >= rooms.MAX_DELIVERIES:
@@ -424,9 +453,10 @@ def route(db, who, tool, args, base=None):
         root=root,
         sender=sender,
         source=who.turn,
-        request=args["request_id"],
+        request=request,
         reply_to=ref,
         expected_files=args.get("expected_files"),
+        fresh_review=is_review and deliverables.isolated(db, root),
     )
     handoffs.link(db, saved["id"], files, review_result)
     check = {}

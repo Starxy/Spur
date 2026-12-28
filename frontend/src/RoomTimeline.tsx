@@ -345,6 +345,7 @@ function stepTitle(post: RoomPost) {
 function ReviewLink({ room, review, desk }: { room: Room; review: RoomPost; desk: Desk }) {
   const [open, setOpen] = useState(false)
   const task = room.posts.find((p) => p.id === review.reply_to)
+  const isolated = room.posts.find((p) => p.id === review.root_id)?.isolated_review
   const author = historical(room, review, review.sender_id)
   if (!task || !author || !review.review) return null
   const deliveries = room.posts
@@ -373,6 +374,7 @@ function ReviewLink({ room, review, desk }: { room: Room; review: RoomPost; desk
               <span className="hint">
                 {names[author.runtime]} · {author.model} ·{" "}
                 {review.review.fully_read ? "已完整读取指定文件" : "未完整读取指定文件"}
+                {isolated && " · 独立会话复核"}
               </span>
               {task.files.map((f) => (
                 <span key={f.id} className="hint">
@@ -406,7 +408,7 @@ function DeliverySummary({ post }: { post: RoomPost }) {
     return (
       <div className="delivery-check">
         {!!post.expected_files?.length && <p>约定交回　{post.expected_files.join("、")}</p>}
-        {post.require_review && <p>需要独立文件复核</p>}
+        {post.require_review && <p>需要独立文件复核{post.isolated_review && " · 每次送审新开独立会话"}</p>}
       </div>
     )
   }
@@ -446,6 +448,7 @@ function ToolEvidence({ steps }: { steps: RoomPost[] }) {
 
 function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk }) {
   const thread = room.posts.filter((p) => p.root_id === post.root_id)
+  const isolated = thread[0].isolated_review
   const sources =
     post.kind === "submit_report"
       ? thread.filter((p) => p.kind === "submit_result" || p.kind === "submit_report")
@@ -457,7 +460,7 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
   if (post.kind === "assign_task" && post.files.length)
     return (
       <div className="review-target">
-        <strong>指定复核 {post.files.length} 份</strong>
+        <strong>指定复核 {post.files.length} 份{isolated && " · 独立会话"}</strong>
         {post.files.map((f) => {
           const source = thread.find((p) => p.kind === "submit_result" && p.files.some((a) => a.id === f.id))
           return (
@@ -530,6 +533,7 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
                 >
                   {checks.length > 1 && "第 " + (index + 1) + " 次送审 · "}
                   {peer?.name} · {status}
+                  {isolated && " · 独立会话"}
                   {peer?.model === author?.model ? " · 与作者同模型" : ""}
                   {replay && (
                     <span
@@ -679,6 +683,7 @@ function Record({
             <span className="hint">
               {post.review.fully_read ? "已返回全部指定文件的完整正文" : "没有完整读取记录"} ·{" "}
               {names[sender!.runtime]} · {sender!.model}
+              {root.isolated_review && " · 独立会话复核"}
             </span>
           </div>
         )}

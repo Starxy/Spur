@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import deliverables, handoffs, resources, service
 from .db import Problem, encode, event, new_id, now, one, rows, transaction
+from .materials import TEXT_FORMATS
 from .models import EditRoom, Post, Room, Stage
 
 MAX_DELIVERIES = 16
@@ -291,6 +292,8 @@ def enqueue(
     failure=None,
     expected_files=None,
     require_review=False,
+    isolated_review=False,
+    fresh_review=False,
 ):
     """Persist one authored post and all of its deliveries in the caller's transaction."""
     if not (failure and group["stage"] == "paused"):
@@ -325,9 +328,25 @@ def enqueue(
     )
     if failure:
         db.execute("INSERT INTO task_failures VALUES (?,?,?)", (reply_to, failure, key))
-    deliverables.save(db, key, expected_files or [], require_review)
+    deliverables.save(db, key, expected_files or [], require_review, isolated_review)
     for mid in recipients:
-        item = channel(db, group, "" if kind == "message" else root or key, people[mid])
+        scope = "" if kind == "message" else root or key
+        if fresh_review:
+            scope = key
+        elif reply_to and (kind == "decision" or (kind == "follow_up" and not failure)):
+            # A human's clarification belongs to the same review, not the peer's
+            # ordinary commission channel. A decision follows its author's turn.
+            match = db.execute(
+                """
+                SELECT c.scope FROM room_posts p
+                LEFT JOIN room_deliveries d ON d.post_id=p.id
+                JOIN turns t ON t.id=CASE WHEN p.kind='request_decision' THEN p.source_turn ELSE d.turn_id END
+                JOIN room_channels c ON c.chat_id=t.chat_id WHERE p.id=? AND c.member_id=?""",
+                (reply_to, mid),
+            ).fetchone()
+            if match:
+                scope = match["scope"]
+        item = channel(db, group, scope, people[mid])
         tid = new_id()
         db.execute(
             """INSERT INTO turns(id,chat_id,session_id,revision,body,status,created_at,updated_at)
@@ -351,9 +370,11 @@ def pending(db, root):
     return rows(
         db,
         """
-        SELECT p.id,p.kind,p.sender_id,d.member_id AS target,p.body,t.status
+        SELECT p.id,p.kind,p.sender_id,d.member_id AS target,p.body,t.status,
+               src.chat_id AS origin_chat,t.chat_id AS target_chat
         FROM room_posts p LEFT JOIN room_deliveries d ON d.post_id=p.id
         LEFT JOIN turns t ON t.id=d.turn_id
+        LEFT JOIN turns src ON src.id=p.source_turn
         WHERE p.root_id=? AND p.kind IN ('assign_task','send_message','request_decision')
         AND NOT EXISTS(SELECT 1 FROM task_failures f WHERE f.task_id=p.id)
         AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.reply_to=p.id
@@ -377,7 +398,7 @@ def failures(db, root, sender=None):
 def delivery_ended(db, turn_id):
     """Return a peer's failed request once, never their diagnostics or a synthetic result."""
     delivery = db.execute(
-        """SELECT p.*,d.member_id,t.status,t.sent_at FROM turns t
+        """SELECT p.*,d.member_id,t.status,t.sent_at,t.chat_id FROM turns t
            JOIN room_deliveries d ON d.turn_id=t.id JOIN room_posts p ON p.id=d.post_id
            JOIN rooms r ON r.id=p.room_id AND p.epoch=r.epoch
            WHERE t.id=? AND t.status IN ('failed','cancelled','closed')
@@ -405,9 +426,10 @@ def delivery_ended(db, turn_id):
         affected = {
             p["id"]
             for p in waiting
-            if p["target"] == member and p["status"] in ("done", "failed", "cancelled", "closed")
+            if p["target_chat"] == delivery["chat_id"]
+            and p["status"] in ("done", "failed", "cancelled", "closed")
         }
-    if delivery["sent_at"] and any(p["sender_id"] == member for p in waiting):
+    if delivery["sent_at"] and any(p["origin_chat"] == delivery["chat_id"] for p in waiting):
         # The member still has a pending decision/consultation which will wake it.
         return
     group = room(db, delivery["room_id"])
@@ -514,11 +536,11 @@ def send(path: Path, key: str, form: Post):
                 or known["sender_id"]
                 or json.loads(known["recipients_json"]) != form.recipients
                 or deliverables.requirements(db, form.id)
-                != form.model_dump(include={"expected_files", "require_review"})
+                != form.model_dump(include={"expected_files", "require_review", "isolated_review"})
                 or any(
                     known[k] != v
                     for k, v in form.model_dump(
-                        exclude={"recipients", "expected_files", "require_review"}
+                        exclude={"recipients", "expected_files", "require_review", "isolated_review"}
                     ).items()
                 )
             ):
@@ -535,6 +557,12 @@ def send(path: Path, key: str, form: Post):
         elif form.kind == "brief":
             if not group["lead_id"] or form.recipients != [group["lead_id"]]:
                 raise Problem("只有当前负责人可以接收自主委托。")
+            if form.require_review and (
+                issue := deliverables.review_issue(
+                    roster(db, key), group["lead_id"], form.expected_files
+                )
+            ):
+                raise Problem(issue)
         elif form.kind == "assign_task":
             if group["kind"] != "project" or len(form.recipients) != 1:
                 raise Problem("请在课题里选择一位接手人。")
@@ -702,4 +730,6 @@ def detail(path, key):
             "posts": posts,
             "versions": versions,
             "max_deliveries": MAX_DELIVERIES,
+            "review_issue": deliverables.review_issue(members, group["lead_id"]),
+            "review_formats": sorted(TEXT_FORMATS),
         }
