@@ -1,0 +1,16 @@
+# Keep local materials, generated intermediates and credentials out of Git.
+/local/
+/tmp/
+/data/
+/runs/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.log
+.DS_Store
+Thumbs.db
+~$*
