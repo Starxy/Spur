@@ -1,0 +1,549 @@
+"""Synthetic end-to-end handoffs through the same bridge as both native clients."""
+
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+from spur import bridge, materials, rooms, service
+from spur.db import Problem, init, new_id, transaction
+from spur.jobs import claim, recover
+from spur.models import Chat, EditMember, EditRoom, Member, Message, Participant, Post, Room, Stage
+
+
+def member(path, name, runtime="codex"):
+    return service.save_member(
+        path,
+        Member(
+            name=name,
+            role=f"负责{name}",
+            model="synthetic",
+            runtime=runtime,
+            instructions="只用获准资料",
+            terminal="write" if runtime == "codex" else "off",
+        ),
+    )["id"]
+
+
+@pytest.fixture
+def team(paths):
+    path = paths.database
+    lead = member(path, "知远")
+    reviewer = member(path, "方差", "agy")
+    keeper = member(path, "小数")
+    doc = materials.upload(path, "方法.txt", b"method A")
+    table = materials.upload(path, "记录.csv", b"export Q47")
+    form = Room(
+        title="组会",
+        kind="project",
+        goal="核对版本",
+        lead_id=lead,
+        members=[
+            Participant(member_id=lead, revision=1, duty="掌握目标"),
+            Participant(member_id=reviewer, revision=1, can_ask=True, materials=[doc["id"]]),
+            Participant(member_id=keeper, revision=1, materials=[table["id"]]),
+        ],
+    )
+    key = rooms.save(path, form)["id"]
+    return path, key, form, lead, reviewer, keeper
+
+
+def post(team, kind="brief", recipients=None, **kwargs):
+    path, key, _, lead, *_ = team
+    form = Post(
+        id=new_id(),
+        revision=kwargs.pop("revision", 1),
+        kind=kind,
+        body=kwargs.pop("body", "核对"),
+        recipients=[lead] if recipients is None else recipients,
+        **kwargs,
+    )
+    rooms.send(path, key, form)
+    return form
+
+
+def start(paths, mid):
+    job = claim(paths)
+    assert job and job.member["id"] == mid and job.member["terminal"] == "off"
+    listing = bridge.handle(job.path, job.ticket, "tools/list", {})
+    assert {tool["name"] for tool in listing["tools"]} == set(job.tools)
+    assert invoke(job, "list_members").get("error")
+    job.connected(job.native or new_id(), "isolated", "synthetic", "start")
+    job.sending()
+    job.accepted(new_id())
+    return job
+
+
+def invoke(job, name, **args):
+    answer = bridge.handle(job.path, job.ticket, "tools/call", {"name": name, "arguments": args})
+    result = json.loads(answer["content"][0]["text"])
+    assert answer["isError"] == ("error" in result)
+    return result
+
+
+def submit(job, tool, body="答复", request_id=None, **args):
+    return invoke(job, tool, body=body, request_id=request_id or new_id(), **args)
+
+
+def test_full_delivery_dedup_restart_and_visibility(paths, team):
+    path, key, form, lead, reviewer, keeper = team
+    private = service.create_chat(path, Chat(member_id=lead))
+    service.send(path, private["id"], Message(id=new_id(), body="不应转发", revision=1))
+    dm = claim(paths)
+    dm.finish("done", answer="秘密")
+    outsider = member(path, "未受邀")
+    goal = post(team, body="组织独立复核，研究者回执 X097")
+    first = start(paths, lead)
+    assert "send_message" not in first.tools
+    assert "assign_task" in first.tools and not first.materials
+    contacts = invoke(first, "list_members")["members"]
+    assert {p["id"] for p in contacts} == {reviewer, keeper}
+    assert "materials" not in str(contacts) and "instructions" not in str(contacts)
+    assert [p["runtime"] for p in contacts] == ["agy", "codex"]
+    assert service.overview(path)["rooms"][0]["working"] == [lead]
+    assert "秘密" not in str(first.team) and dm.session != first.session
+    assert submit(first, "assign_task", member_id=outsider).get("error")
+    assert submit(first, "assign_task", member_id=lead).get("error")
+    assert submit(first, "assign_task", member_id=reviewer, sender=lead).get("error")
+
+    def delegate(_):
+        return submit(first, "assign_task", "复核方法", "one", member_id=reviewer)
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        results = list(pool.map(delegate, range(12)))
+    assert sum(bool(x.get("duplicate")) for x in results) == 11
+    task = results[0]["id"]
+    assert submit(first, "assign_task", "different", "one", member_id=reviewer).get("error")
+    assert submit(first, "submit_report").get("error")
+    first.finish("done", answer="已委派")
+    review = start(paths, reviewer)
+    assert "X097" not in str(review.team) and "X097" not in review.body
+    assert "assign_task" not in review.tools and "send_message" in review.tools
+    assert submit(review, "assign_task", member_id=keeper).get("error")
+    assert submit(review, "send_message", member_id=lead).get("error")
+    assert invoke(review, "read_material", id=form.members[1].materials[0])["text"] == "method A"
+    assert invoke(review, "read_material", id=form.members[2].materials[0]).get("error")
+    q = submit(review, "send_message", "记录是否就绪", member_id=keeper)["id"]
+    assert submit(review, "submit_result", task_id=task).get("error")
+    review.finish("done", answer="咨询")
+    archive = start(paths, keeper)
+    assert submit(archive, "submit_result", task_id=task).get("error")
+    assert submit(archive, "reply_message", message_id=task).get("error")
+    assert submit(archive, "send_message", member_id=reviewer).get("error")
+    assert "method A" not in str(archive.team)
+    reply = submit(archive, "reply_message", "Q47", message_id=q)["id"]
+    assert submit(archive, "reply_message", message_id=q).get("error")
+    archive.finish("done", answer="已回复")
+    review2 = start(paths, reviewer)
+    assert review2.team["data"]["id"] == reply and review2.team["data"]["pending"][0]["id"] == task
+    assert review2.session == review.session and review2.native == review.native
+    result = submit(review2, "submit_result", "A / Q47", "signed", task_id=task)
+    assert submit(review2, "submit_result", "A / Q47", "signed", task_id=task)["duplicate"]
+    review2.finish("done", answer="已交回")
+    recover(paths)
+    recover(paths)
+    again = start(paths, lead)
+    assert again.native == first.native and again.body == "A / Q47"
+    assert again.team["data"]["id"] == result["id"]
+    assert "记录是否就绪" not in str(again.team)
+    assert submit(again, "submit_report", "报告", "report")["state"] == "submitted"
+    assert submit(again, "submit_report", "报告", "report")["duplicate"]
+    assert submit(again, "submit_report").get("error")
+    assert submit(again, "assign_task", member_id=keeper).get("error")
+    again.finish("done", answer="已交回报告")
+    assert not claim(paths)
+    assert rooms.send(path, key, goal)["id"] == goal.id and claim(paths) is None
+    feed = rooms.detail(path, key)
+    assert len(feed["posts"]) == 6
+    assert [p["kind"] for p in feed["posts"]] == [
+        "brief",
+        "assign_task",
+        "send_message",
+        "reply_message",
+        "submit_result",
+        "submit_report",
+    ]
+    summary = service.overview(path)
+    assert (
+        len(summary["chats"]) == 1
+        and summary["rooms"][0]["reports"] == 1
+        and not summary["rooms"][0]["pending"]
+    )
+    assert all(
+        word not in str(feed)
+        for word in ("秘密", "不应转发", "ticket_hash", first.native, "instructions")
+    )
+    with transaction(path, write=False) as db:
+        cid = db.execute("SELECT chat_id FROM room_channels LIMIT 1").fetchone()[0]
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+    with pytest.raises(Problem):
+        service.conversation(path, cid)
+    with pytest.raises(Problem):
+        service.send(path, cid, Message(id=new_id(), body="绕开课题", revision=1))
+
+
+def test_group_fanout_and_new_epoch(paths, team):
+    path, key, form, lead, reviewer, keeper = team
+    note = post(team, "note", [], body="议程")
+    assert not claim(paths)
+    common = post(team, "message", [lead, reviewer], body="各自看法")
+    rooms.send(path, key, common)
+    with pytest.raises(Problem):
+        rooms.send(path, key, common.model_copy(update={"recipients": [lead]}))
+    a = start(paths, lead)
+    assert a.tools == ["read_material"] and "议程" in str(a.team)
+    assert submit(a, "assign_task", member_id=keeper).get("error")
+    a.finish("done", answer="首份意见")
+    b = start(paths, reviewer)
+    assert "首份意见" not in str(b.team) and b.session != a.session
+    b.finish("done", answer="第二份意见")
+    post(team, "message", [keeper], quote_turn=a.id)
+    other = start(paths, keeper)
+    assert "第二份意见" in str(other.team) and other.team["data"]["quote"] == "首份意见"
+    other.finish("done", answer="三方讨论")
+    post(team, "message", [lead])
+    follow = start(paths, lead)
+    assert follow.native == a.native
+    follow.finish("done")
+    second = rooms.save(path, form)["id"]
+    with pytest.raises(Problem):
+        rooms.send(
+            path,
+            second,
+            Post(id=new_id(), kind="message", revision=1, recipients=[lead], body="引", quote_turn=a.id),
+        )
+    rooms.send(
+        path, second, Post(id=new_id(), kind="message", revision=1, recipients=[lead], body="新课题")
+    )
+    separate = start(paths, lead)
+    assert separate.session != a.session and "议程" not in str(separate.team)
+    separate.finish("done")
+    edit = EditRoom(**form.model_dump(), revision=1)
+    edit.members[1].materials = []
+    rooms.save(path, edit, key)
+    with pytest.raises(Problem):
+        post(team, "message", [lead], revision=2, quote_post=note.id)
+    post(team, "message", [reviewer], revision=2)
+    fresh = start(paths, reviewer)
+    assert not fresh.materials and fresh.session != b.session and "议程" not in str(fresh.team)
+
+
+def test_pause_stop_and_member_revocation(paths, team):
+    path, key, form, lead, reviewer, keeper = team
+    goal = post(team)
+    first = start(paths, lead)
+    submit(first, "assign_task", member_id=reviewer)
+    rooms.change_stage(path, key, Stage(revision=1, stage="paused"))
+    assert first.stopping() and not claim(paths)
+    with pytest.raises(Problem):
+        invoke(first, "list_members")
+    first.finish("cancelled")
+    with pytest.raises(Problem):
+        post(team, revision=2)
+    rooms.change_stage(path, key, Stage(revision=2, stage="active"))
+    reviewer_job = start(paths, reviewer)
+    submit(reviewer_job, "send_message", member_id=keeper)
+    rooms.stop_commission(path, key, goal.id, 3)
+    assert not claim(paths) and reviewer_job.stopping()
+    with pytest.raises(Problem):
+        invoke(reviewer_job, "read_material", id=reviewer_job.materials[0])
+    reviewer_job.finish("cancelled")
+    post(team, revision=3)
+    another = start(paths, lead)
+    assert another.session != first.session
+    submit(another, "assign_task", member_id=reviewer)
+    with transaction(path, write=False) as db:
+        previous = service.member(db, reviewer)
+    values = {k: previous[k] for k in Member.model_fields}
+    edit = EditMember(**values, revision=1, disabled=True)
+    service.save_member(path, edit, reviewer)
+    assert another.stopping() and not claim(paths)
+    with pytest.raises(Problem):
+        invoke(another, "list_members")
+    feed = rooms.detail(path, key)
+    assert feed["epoch"] == 2 and not any(m["member_id"] == reviewer for m in feed["members"])
+    assert feed["versions"][0]["settings"]["members"][1]["materials"] == form.members[1].materials
+    assert feed["posts"][-1]["deliveries"][0]["status"] == "cancelled"
+    another.finish("cancelled")
+    service.save_member(path, EditMember(**values, revision=2, disabled=False), reviewer)
+    assert reviewer not in service.overview(path)["rooms"][0]["member_ids"]
+    with pytest.raises(Problem, match="接收人"):
+        post(team, "message", [reviewer], revision=feed["revision"])
+    post(team, revision=feed["revision"])
+    latest = start(paths, lead)
+    assert reviewer not in str(invoke(latest, "list_members"))
+    latest.finish("done")
+
+
+def test_manual_assignment_and_decision(paths, team):
+    path, key, _, lead, reviewer, keeper = team
+    manual = post(team, "assign_task", [reviewer])
+    a = start(paths, reviewer)
+    assert set(a.tools) == {"read_material", "list_tasks", "request_decision", "submit_result"}
+    decision = submit(a, "request_decision", "选哪一份？")["id"]
+    assert submit(a, "submit_result", task_id=manual.id).get("error")
+    a.finish("done")
+    assert service.overview(path)["rooms"][0]["decisions"] == 1
+    with pytest.raises(Problem):
+        post(team, "decision", [keeper], reply_to=decision)
+    answer = post(team, "decision", [reviewer], reply_to=decision, body="采用第一份")
+    rooms.send(path, key, answer)
+    with pytest.raises(Problem):
+        post(team, "decision", [reviewer], reply_to=decision)
+    b = start(paths, reviewer)
+    assert b.native == a.native and b.body == "采用第一份"
+    result = submit(b, "submit_result", task_id=manual.id)
+    assert result["state"] == "submitted"
+    b.finish("done")
+    assert not claim(paths)
+    assert not service.overview(path)["rooms"][0]["pending"]
+    with pytest.raises(Problem):
+        post(team, "follow_up", [reviewer], reply_to=manual.id)
+    summary = service.overview(path)["rooms"][0]
+    assert not summary["decisions"] and not summary["working"]
+    assert summary["results"] == 1 and summary["reports"] == 0
+
+
+def test_actual_stdio_and_pending_without_submission(paths, team):
+    path, key, _, lead, reviewer, keeper = team
+    brief = post(team)
+    first = start(paths, lead)
+    messages = [
+        {"method": "tools/list", "params": {}},
+        {"method": "tools/call", "params": {"name": "list_members", "arguments": {}}},
+        {
+            "method": "tools/call",
+            "params": {
+                "name": "assign_task",
+                "arguments": {"member_id": reviewer, "body": "核对方法", "request_id": "case"},
+            },
+        },
+    ]
+    result = subprocess.run(
+        [sys.executable, "-I", "-u", str(Path(bridge.__file__).resolve())],
+        env={**os.environ, "SPUR_DB": str(path), "SPUR_TICKET": first.ticket},
+        cwd=paths.root,
+        input="".join(
+            json.dumps({**m, "id": i, "jsonrpc": "2.0"}) + "\n" for i, m in enumerate(messages)
+        ).encode(),
+        capture_output=True,
+        check=True,
+        timeout=15,
+    )
+    result = [json.loads(line)["result"] for line in result.stdout.splitlines()]
+    tools = {t["name"]: t for t in result[0]["tools"]}
+    assert tools["list_members"]["annotations"]["readOnlyHint"]
+    assert not tools["assign_task"]["annotations"]["readOnlyHint"]
+    assert reviewer in str(result[1]) and not result[2]["isError"]
+    first.finish("done")
+    review = start(paths, reviewer)
+    review.finish("done", answer="口头说完成")
+    assert not claim(paths) and service.overview(path)["rooms"][0]["pending"] == 1
+    task = rooms.detail(path, key)["posts"][1]
+    post(team, "follow_up", [reviewer], reply_to=task["id"])
+    follow = start(paths, reviewer)
+    assert follow.native == review.native and follow.team["data"]["pending"][0]["id"] == task["id"]
+    assert submit(follow, "submit_result", task_id=task["id"])["state"] == "queued"
+    follow.finish("done")
+    returned = start(paths, lead)
+    assert returned.team["data"]["in_reply_to"]["id"] == task["id"]
+    rooms.stop_commission(path, key, brief.id, 1)
+    assert returned.stopping()
+
+
+def test_concurrent_results_and_budget(paths, team, monkeypatch):
+    path, key, _, lead, reviewer, keeper = team
+    monkeypatch.setattr(rooms, "MAX_DELIVERIES", 5)
+    post(team)
+    first = start(paths, lead)
+    left = submit(first, "assign_task", member_id=reviewer)["id"]
+    right = submit(first, "assign_task", member_id=keeper)["id"]
+    assert submit(first, "assign_task", "more", member_id=keeper).get("error")
+    first.finish("done")
+    a, b = start(paths, reviewer), start(paths, keeper)
+    assert submit(a, "send_message", member_id=keeper).get("error")
+    assert submit(a, "submit_result", task_id=left)["id"]
+    assert submit(b, "submit_result", task_id=right)["id"]
+    a.finish("done")
+    b.finish("done")
+    one = start(paths, lead)
+    assert not claim(paths)
+    assert submit(one, "submit_report").get("error")
+    one.finish("done")
+    two = start(paths, lead)
+    assert two.native == first.native and submit(two, "submit_report")["id"]
+    two.finish("done")
+    assert not claim(paths)
+
+
+def test_stage_transition_group_to_project_and_archive(paths, team):
+    path, _, form, lead, reviewer, _ = team
+    group = Room(
+        title="临时",
+        kind="group",
+        members=[Participant(member_id=m, revision=1) for m in (lead, reviewer)],
+    )
+    key = rooms.save(path, group)["id"]
+    group_team = (path, key, group, lead)
+    with pytest.raises(Problem):
+        post(group_team)
+    post(group_team, "note", [])
+    promoted = rooms.save(path, EditRoom(**form.model_dump(), revision=1), key)
+    assert promoted["kind"] == "project" and promoted["epoch"] == 2
+    post(group_team, revision=2)
+    rooms.change_stage(path, key, Stage(revision=2, stage="archived"))
+    rooms.change_stage(path, key, Stage(revision=3, stage="active"))
+    assert not claim(paths)
+    assert rooms.detail(path, key)["posts"][1]["deliveries"][0]["status"] == "cancelled"
+    with pytest.raises(Problem):
+        rooms.save(path, EditRoom(**form.model_dump(), revision=2), key)
+
+
+def test_schema_upgrade_does_not_replace_data(paths, person, chat_id):
+    path = paths.database
+    service.send(path, chat_id, Message(id=new_id(), body="原有消息", revision=1))
+    with sqlite3.connect(path) as raw:
+        for table in (
+            "room_deliveries",
+            "room_posts",
+            "room_channels",
+            "room_versions",
+            "room_members",
+            "rooms",
+        ):
+            raw.execute("DROP TABLE " + table)
+        raw.execute("PRAGMA user_version=1")
+    init(path)
+    init(path)
+    assert service.overview(path)["members"][0]["id"] == person["id"]
+    assert claim(paths).body == "原有消息"
+    assert service.overview(path)["rooms"] == []
+    with transaction(path, write=False) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_unrelated_incoming_question_does_not_prevent_submission(paths, team):
+    _, _, _, lead, reviewer, keeper = team
+    post(team)
+    first = start(paths, lead)
+    review = submit(first, "assign_task", member_id=reviewer)["id"]
+    archive = submit(first, "assign_task", member_id=keeper)["id"]
+    first.finish("done")
+    a, b = start(paths, reviewer), start(paths, keeper)
+    q = submit(a, "send_message", "待投递的独立问题", member_id=keeper)["id"]
+    a.finish("done")
+    assert "待投递的独立问题" not in str(invoke(b, "list_tasks"))
+    assert submit(b, "reply_message", message_id=q).get("error")
+    assert submit(b, "submit_result", task_id=archive)["state"] == "queued"
+    b.finish("done")
+    inquiry = start(paths, keeper)
+    assert submit(inquiry, "reply_message", message_id=q)["state"] == "queued"
+    inquiry.finish("done")
+    lead_again = start(paths, lead)
+    assert submit(lead_again, "submit_report").get("error")
+    lead_again.finish("done")
+    evidence = start(paths, reviewer)
+    assert submit(evidence, "submit_result", task_id=review)["state"] == "queued"
+    evidence.finish("done")
+    final = start(paths, lead)
+    assert submit(final, "submit_report")["state"] == "submitted"
+    final.finish("done")
+    assert claim(paths) is None
+
+
+def test_supplements_leave_capacity_for_every_return(paths, team, monkeypatch):
+    # Both an answer to a human decision and a result to the lead need a delivery.
+    monkeypatch.setattr(rooms, "MAX_DELIVERIES", 5)
+    _, _, _, lead, reviewer, _ = team
+    brief = post(team)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=reviewer)["id"]
+    first.finish("done")
+    review = start(paths, reviewer)
+    question = submit(review, "request_decision", "要保留旧版吗？")["id"]
+    review.finish("done")
+    post(team, "follow_up", [lead], reply_to=brief.id, body="说明限制")
+    with pytest.raises(Problem, match="额度"):
+        post(team, "follow_up", [reviewer], reply_to=task)
+    post(team, "decision", [reviewer], reply_to=question, body="不保留")
+    lead_note = start(paths, lead)
+    assert submit(lead_note, "submit_report").get("error")
+    lead_note.finish("done")
+    resume = start(paths, reviewer)
+    assert submit(resume, "submit_result", task_id=task)["state"] == "queued"
+    resume.finish("done")
+    report = start(paths, lead)
+    assert submit(report, "submit_report")["state"] == "submitted"
+    report.finish("done")
+    assert not claim(paths)
+
+
+def test_follow_up_reaches_consultant_before_their_answer(paths, team):
+    _, _, _, lead, reviewer, keeper = team
+    post(team)
+    first = start(paths, lead)
+    task = submit(first, "assign_task", member_id=reviewer)["id"]
+    first.finish("done")
+    review = start(paths, reviewer)
+    question = submit(review, "send_message", member_id=keeper)["id"]
+    review.finish("done")
+    archive = start(paths, keeper)
+    post(team, "follow_up", [keeper], reply_to=question, body="请同时说明依据")
+    assert submit(archive, "reply_message", message_id=question).get("error")
+    archive.finish("done")
+    second = start(paths, keeper)
+    assert second.body == "请同时说明依据"
+    assert submit(second, "reply_message", message_id=question)["state"] == "queued"
+    assert submit(second, "request_decision").get("error")
+    second.finish("done")
+    review = start(paths, reviewer)
+    assert submit(review, "submit_result", task_id=task)["state"] == "queued"
+    assert submit(review, "send_message", member_id=keeper).get("error")
+    review.finish("done")
+    lead_again = start(paths, lead)
+    assert submit(lead_again, "submit_report")["state"] == "submitted"
+    lead_again.finish("done")
+    assert not claim(paths)
+
+
+def test_quotations_use_only_group_discussion_in_this_epoch(paths, team):
+    _, _, _, lead, reviewer, _ = team
+    task = post(team, body="委托内容不自动进群")
+    job = start(paths, lead)
+    job.finish("done", answer="委托答复不自动进群")
+    for ref in ({"quote_turn": job.id}, {"quote_post": task.id}):
+        for kind in ("message", "assign_task"):
+            with pytest.raises(Problem):
+                post(team, kind, [reviewer], **ref)
+    post(team, "message", [lead])
+    group = start(paths, lead)
+    group.finish("done", answer="可以共享的群内意见")
+    post(team, "brief", quote_turn=group.id)
+    new = start(paths, lead)
+    assert new.team["data"]["quote"] == "可以共享的群内意见"
+    assert new.team["data"]["quote_author"] == "知远"
+    assert "不自动进群" not in str(new.team)
+
+
+def test_undelivered_text_is_never_forwarded_in_recent_group_excerpts(paths, team):
+    path, key, _, lead, reviewer, keeper = team
+    post(team, "note", [], body="给后续发言者的公告")
+    post(team, "message", [lead], body="未投递的草稿")
+    post(team, "message", [reviewer], body="独立提问")
+    cancelled = rooms.detail(path, key)["posts"][1]["deliveries"][0]
+    service.action(path, cancelled["id"], "stop")
+    job = start(paths, reviewer)
+    assert "给后续发言者的公告" in str(job.team)
+    assert "未投递的草稿" not in str(job.team)
+    job.finish("done", answer="公开意见")
+    post(team, "message", [keeper])
+    next_job = start(paths, keeper)
+    assert "公开意见" in str(next_job.team) and "独立提问" in str(next_job.team)
+    assert "未投递的草稿" not in str(next_job.team)
+    next_job.finish("done")

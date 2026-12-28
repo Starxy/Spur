@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { createRoot } from "react-dom/client"
 import { QueryClientProvider, useQuery } from "@tanstack/react-query"
 import {
@@ -9,6 +9,7 @@ import {
   ChevronRight,
   CircleAlert,
   FileStack,
+  Folders,
   Menu,
   MessageSquarePlus,
   PanelLeftClose,
@@ -18,7 +19,7 @@ import {
   UsersRound,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
-import { ChatPage } from "./Chat"
+import { RoomsPage } from "./Rooms"
 import { Library, Preview } from "./Files"
 import { MemberEditor, Members, Person, Work } from "./Members"
 import {
@@ -26,6 +27,8 @@ import {
   api,
   client,
   goChat,
+  goRoom,
+  memberWorking,
   names,
   navigate,
   newChat,
@@ -34,6 +37,7 @@ import {
   showTime,
   useAction,
   type Draft,
+  type RoomDraft,
   type Route,
   type Runtime,
   type Workbench,
@@ -41,6 +45,26 @@ import {
 import { Busy, Dialog, ErrorNote, Icon, type Desk, type Editor } from "./shared"
 import "./style.css"
 import "./chat.css"
+import "./rooms.css"
+
+// Keep the conversation viewer and Markdown parser out of the first load.
+function ReloadPage() {
+  return (
+    <div className="center">
+      <ErrorNote message="页面资源暂时无法加载。请确认本机后台已启动。">
+        <button className="link" onClick={() => location.reload()}>
+          重新加载
+        </button>
+      </ErrorNote>
+    </div>
+  )
+}
+const ChatPage = lazy(() =>
+  import("./Chat").then((m) => ({ default: m.ChatPage })).catch(() => ({ default: ReloadPage }))
+)
+const RoomPage = lazy(() =>
+  import("./Room").then((m) => ({ default: m.RoomPage })).catch(() => ({ default: ReloadPage }))
+)
 
 function Brand() {
   return (
@@ -102,7 +126,7 @@ function Connections({ desk, close }: { desk: Desk; close: () => void }) {
                       )}
                     </>
                   ) : (
-                    <p>按会话分配独立目录，使用本机 Antigravity 登录。只授权 Spur 材料读取，终端关闭。</p>
+                    <p>按会话分配独立目录，使用本机 Antigravity 登录。仅允许获准的材料与协作工具，终端关闭。</p>
                   )}
                   {check.checked_at && <span className="hint">检查于 {showTime(check.checked_at, true)}</span>}
                 </>
@@ -165,8 +189,11 @@ function NewChat({ desk, close }: { desk: Desk; close: () => void }) {
 }
 
 function Navigation({ desk, route, collapse }: { desk: Desk; route: Route; collapse?: () => void }) {
-  const { members, chats, runtimes } = desk.data
-  const count = chats.filter((c) => problem(c.status) || active(c.status)).length
+  const { members, chats, runtimes, rooms } = desk.data
+  const recentRooms = rooms.filter((r) => r.stage !== "archived").slice(0, 6)
+  const count =
+    chats.filter((c) => problem(c.status) || active(c.status)).length +
+    rooms.filter((r) => r.active || r.issues || r.pending).length
   const available = Object.values(runtimes).filter((r) => r.models.length).length
   const loading = Object.values(runtimes).some((r) => r.checking)
   const enabled = members.filter((m) => !m.disabled)
@@ -193,6 +220,13 @@ function Navigation({ desk, route, collapse }: { desk: Desk; route: Route; colla
           我的成员
         </button>
         <button
+          aria-current={route.page === "rooms" || route.page === "room" ? "page" : undefined}
+          onClick={() => navigate("rooms")}
+        >
+          <Folders />
+          课题与群聊
+        </button>
+        <button
           aria-current={route.page === "materials" ? "page" : undefined}
           onClick={() => navigate("materials")}
         >
@@ -205,6 +239,42 @@ function Navigation({ desk, route, collapse }: { desk: Desk; route: Route; colla
         </button>
       </div>
       <div className="nav-scroll">
+        {!!recentRooms.length && (
+          <>
+            <div className="nav-label">
+              最近协作
+              <button className="quiet small" onClick={() => navigate("rooms")}>
+                全部
+              </button>
+            </div>
+            {recentRooms.map((r) => (
+              <button
+                className="recent"
+                key={r.id}
+                onClick={() => goRoom(r.id)}
+                aria-current={route.page === "room" && route.id === r.id ? "page" : undefined}
+              >
+                <span className="ellipsis">{r.title}</span>
+                <span className="hint">
+                  <span>
+                    {r.kind === "project" ? "课题" : "群聊"} · {r.member_ids.length} 位成员
+                  </span>
+                  {r.stage === "paused" ? (
+                    "已暂停"
+                  ) : r.decisions || r.issues ? (
+                    <span className="warn-text">{r.decisions ? "等你决定" : "待处理"}</span>
+                  ) : r.active ? (
+                    <span className="success">进行中</span>
+                  ) : r.pending ? (
+                    "待交回"
+                  ) : (
+                    showTime(r.latest)
+                  )}
+                </span>
+              </button>
+            ))}
+          </>
+        )}
         {!!enabled.length && (
           <>
             <div className="nav-label">
@@ -220,11 +290,7 @@ function Navigation({ desk, route, collapse }: { desk: Desk; route: Route; colla
                 onClick={() => navigate("person", m.id)}
                 aria-current={route.page === "person" && route.id === m.id ? "page" : undefined}
               >
-                <Avatar
-                  color={m.color}
-                  size={29}
-                  working={chats.some((c) => c.member_id === m.id && active(c.status))}
-                />
+                <Avatar color={m.color} size={29} working={memberWorking(desk.data, m.id)} />
                 <span className="ellipsis">{m.name}</span>
                 <span className="hint ellipsis">{m.role}</span>
               </button>
@@ -298,6 +364,7 @@ function App() {
   const [start, openStart] = useState(false)
   const [preview, showPreview] = useState("")
   const drafts = useRef(new Map<string, Draft>())
+  const roomDrafts = useRef(new Map<string, RoomDraft>())
   const main = useRef<HTMLElement>(null)
   const state = useQuery({
     queryKey: ["state"],
@@ -305,6 +372,7 @@ function App() {
     refetchInterval: (q) =>
       !q.state.data ||
       q.state.data.chats.some((c) => active(c.status)) ||
+      q.state.data.rooms.some((r) => r.active) ||
       Object.values(q.state.data.runtimes).some((c) => c.checking)
         ? 1300
         : 6000,
@@ -351,9 +419,15 @@ function App() {
   }
   const chosen = data.members.find((m) => m.id === route.id)
   const file = data.materials.find((f) => f.id === preview)
-  const title = { members: "成员管理", materials: "材料库", work: "后台工作", person: "成员资料", chat: "单聊" }[
-    route.page
-  ]
+  const title = {
+    members: "成员管理",
+    materials: "材料库",
+    work: "后台工作",
+    person: "成员资料",
+    chat: "单聊",
+    rooms: "团队协作",
+    room: "群聊",
+  }[route.page]
   return (
     <div className={"shell" + (side ? "" : " collapsed")}>
       {side && (
@@ -361,7 +435,11 @@ function App() {
           <Navigation desk={desk} route={route} collapse={() => setSide(false)} />
         </div>
       )}
-      <main ref={main} tabIndex={-1} className={"main " + (route.page === "chat" ? "in-chat" : "")}>
+      <main
+        ref={main}
+        tabIndex={-1}
+        className={"main " + (route.page === "chat" || route.page === "room" ? "in-chat" : "")}
+      >
         <div className="top">
           <Icon className="mobile" label="打开导航" onClick={() => setDrawer(true)}>
             <Menu size={20} />
@@ -389,17 +467,29 @@ function App() {
             </button>
           </div>
         )}
-        {route.page === "chat" && route.id ? (
-          <ChatPage key={route.id} id={route.id} desk={desk} drafts={drafts.current} />
-        ) : route.page === "person" && chosen ? (
-          <Person key={chosen.id} desk={desk} m={chosen} />
-        ) : route.page === "materials" ? (
-          <Library desk={desk} />
-        ) : route.page === "work" ? (
-          <Work desk={desk} />
-        ) : (
-          <Members desk={desk} />
-        )}
+        <Suspense
+          fallback={
+            <div className="center">
+              <Busy>正在加载对话…</Busy>
+            </div>
+          }
+        >
+          {route.page === "chat" && route.id ? (
+            <ChatPage key={route.id} id={route.id} desk={desk} drafts={drafts.current} />
+          ) : route.page === "rooms" ? (
+            <RoomsPage desk={desk} />
+          ) : route.page === "room" && route.id ? (
+            <RoomPage key={route.id} id={route.id} route={route} desk={desk} drafts={roomDrafts.current} />
+          ) : route.page === "person" && chosen ? (
+            <Person key={chosen.id} desk={desk} m={chosen} />
+          ) : route.page === "materials" ? (
+            <Library desk={desk} />
+          ) : route.page === "work" ? (
+            <Work desk={desk} />
+          ) : (
+            <Members desk={desk} />
+          )}
+        </Suspense>
       </main>
       {drawer && (
         <Dialog className="drawer left" title={<Brand />} close={() => setDrawer(false)}>

@@ -33,9 +33,10 @@ def init(path: Path):
     with transaction(path, write=False) as db:
         db.commit()
         db.execute("PRAGMA journal_mode = WAL")
-        if db.execute("PRAGMA user_version").fetchone()[0] not in (0, 1):
+        if db.execute("PRAGMA user_version").fetchone()[0] not in (0, 1, 2):
             raise RuntimeError("此数据目录由另一个版本创建，已停止启动。")
-        db.executescript(Path(__file__).with_name("schema.sql").read_text("utf-8"))
+        schema = Path(__file__).with_name("schema.sql").read_text("utf-8")
+        db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nCOMMIT;")
 
 
 @contextmanager

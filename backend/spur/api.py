@@ -12,10 +12,24 @@ from fastapi.staticfiles import StaticFiles
 from filelock import FileLock
 from starlette.concurrency import run_in_threadpool
 
-from . import materials, service
+from . import materials, rooms, service
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, init, one, transaction
-from .models import Access, Chat, EditMember, Id, Member, Message, Revision, Runtime, Title
+from .models import (
+    Access,
+    Chat,
+    EditMember,
+    EditRoom,
+    Id,
+    Member,
+    Message,
+    Post,
+    Revision,
+    Room,
+    Runtime,
+    Stage,
+    Title,
+)
 from .worker import Worker, reconcile
 
 
@@ -100,6 +114,34 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
     @app.put("/api/members/{key}")
     def update(key: Id, form: EditMember):
         return service.save_member(db, form, key)
+
+    @app.post("/api/rooms")
+    def create_room(form: Room):
+        return rooms.save(db, form)
+
+    @app.get("/api/rooms/{key}")
+    def room_detail(key: Id):
+        return rooms.detail(db, key)
+
+    @app.put("/api/rooms/{key}")
+    def edit_room(key: Id, form: EditRoom):
+        return rooms.save(db, form, key)
+
+    @app.post("/api/rooms/{key}/stage")
+    def room_stage(key: Id, form: Stage):
+        result = rooms.change_stage(db, key, form)
+        runner.wake.set()
+        return result
+
+    @app.post("/api/rooms/{key}/posts", status_code=202)
+    def post_room(key: Id, form: Post):
+        result = rooms.send(db, key, form)
+        runner.wake.set()
+        return result
+
+    @app.post("/api/rooms/{key}/posts/{ref}/stop")
+    def stop_room_work(key: Id, ref: Id, form: Revision):
+        return rooms.stop_commission(db, key, ref, form.revision)
 
     @app.post("/api/chats")
     def create_chat(form: Chat):

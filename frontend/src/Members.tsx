@@ -15,11 +15,13 @@ import {
 } from "lucide-react"
 import { Avatar } from "./Avatar"
 import { Research } from "./Research"
+import { RoomList } from "./RoomList"
 import {
   active,
   api,
   colors,
   goChat,
+  memberWorking,
   modes,
   names,
   navigate,
@@ -133,6 +135,29 @@ export function Work({ desk }: { desk: Desk }) {
     const name = data.members.find((m) => m.id === c.member_id)?.name
     return (c.title + " " + name).toLowerCase().includes(keyword.trim().toLowerCase())
   })
+  const teams = data.rooms
+    .filter(
+      (r) =>
+        r.stage !== "archived" &&
+        (
+          r.title +
+          " " +
+          r.goal +
+          " " +
+          data.members
+            .filter((m) => r.member_ids.includes(m.id))
+            .map((m) => m.name)
+            .join(" ")
+        )
+          .toLowerCase()
+          .includes(keyword.trim().toLowerCase())
+    )
+    .sort((a, b) => urgency(b) - urgency(a))
+  function urgency(r: (typeof data.rooms)[number]) {
+    if (r.stage !== "active") return 0
+    if (r.decisions || r.issues) return 3
+    return r.active ? 2 : r.pending ? 1 : 0
+  }
   const needs = all.filter((c) => c.status === "unknown" || c.status === "blocked" || c.status === "failed")
   const ongoing = all.filter((c) => active(c.status))
   const history = all.filter((c) => !needs.includes(c) && !ongoing.includes(c))
@@ -141,7 +166,7 @@ export function Work({ desk }: { desk: Desk }) {
       <div className="page">
         <div className="heading">
           <div>
-            <h2>单聊记录</h2>
+            <h2>{data.rooms.length ? "工作记录" : "单聊记录"}</h2>
             <p>关闭网页后，运行中的本机后台会继续处理消息。</p>
           </div>
           <button className="primary" onClick={desk.start}>
@@ -149,9 +174,21 @@ export function Work({ desk }: { desk: Desk }) {
             新建单聊
           </button>
         </div>
-        {data.chats.length > 0 && <SearchBox value={keyword} set={setKeyword} hint="查找单聊标题或成员" />}
-        {!all.length && (
-          <p className="empty">{keyword ? "没有匹配的单聊。" : "还没有单聊。选择一位成员开始对话。"}</p>
+        {(data.chats.length > 0 || data.rooms.length > 0) && (
+          <SearchBox
+            value={keyword}
+            set={setKeyword}
+            hint={data.rooms.length ? "查找课题、群聊、单聊或成员" : "查找单聊标题或成员"}
+          />
+        )}
+        {!!teams.length && (
+          <section>
+            <h3>课题与群聊</h3>
+            <RoomList desk={desk} rooms={teams} />
+          </section>
+        )}
+        {!all.length && !teams.length && (
+          <p className="empty">{keyword ? "没有匹配的记录。" : "还没有工作记录。选择一位成员开始对话。"}</p>
         )}
         {needs.length > 0 && (
           <section>
@@ -209,7 +246,7 @@ export function Members({ desk }: { desk: Desk }) {
         <div className="heading">
           <div>
             <h2>我的成员</h2>
-            <p>选择成员查看职责和最近单聊。</p>
+            <p>选择成员查看职责、参与的课题与最近单聊。</p>
           </div>
           <button className="primary" onClick={() => edit({})}>
             <UserPlus size={17} />
@@ -239,7 +276,7 @@ export function Members({ desk }: { desk: Desk }) {
             return (
               <div className="member-row" key={m.id}>
                 <button className="list-row" onClick={() => navigate("person", m.id)}>
-                  <Avatar color={m.color} size={42} working={chats.some((c) => active(c.status))} />
+                  <Avatar color={m.color} size={42} working={memberWorking(data, m.id)} />
                   <span className="grow">
                     <strong className="ellipsis">{m.name}</strong>
                     <span className="ellipsis hint">{m.role}</span>
@@ -283,7 +320,7 @@ export function Members({ desk }: { desk: Desk }) {
 }
 
 export function Person({ m, desk }: { m: Member; desk: Desk }) {
-  const [confirm, setConfirm] = useState(false)
+  const [confirm, setConfirm] = useState<Member>()
   const { data } = desk
   const chats = data.chats.filter((c) => c.member_id === m.id)
   const check = data.runtimes[m.runtime]
@@ -296,7 +333,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
           我的成员
         </div>
         <div className="heading person-heading">
-          <Avatar size={64} color={m.color} working={chats.some((c) => active(c.status))} />
+          <Avatar size={64} color={m.color} working={memberWorking(data, m.id)} />
           <div className="grow">
             <h2>
               {m.name}
@@ -346,28 +383,40 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
             <Copy size={15} />
             复制成员
           </button>
-          <button className="quiet" onClick={() => setConfirm(true)}>
+          <button className="quiet" onClick={() => setConfirm(m)}>
             {m.disabled ? <UserRoundCheck size={16} /> : <UserRoundMinus size={16} />}
             {m.disabled ? "恢复成员" : "停用成员"}
           </button>
         </div>
+        <section>
+          {data.rooms.some((r) => r.member_ids.includes(m.id)) && (
+            <>
+              <h3>参与的课题与群聊</h3>
+              <RoomList desk={desk} rooms={data.rooms.filter((r) => r.member_ids.includes(m.id))} />
+            </>
+          )}
+        </section>
         <section>
           <h3>全部单聊</h3>
           {chats.length ? <Chats chats={chats} desk={desk} /> : <p className="empty">还没有单聊。</p>}
         </section>
         {confirm && (
           <Confirm
-            close={() => setConfirm(false)}
-            danger={!m.disabled}
-            title={m.disabled ? "恢复这位成员？" : "停用这位成员？"}
-            label={m.disabled ? "确认恢复" : "确认停用"}
+            close={() => setConfirm(undefined)}
+            danger={!confirm.disabled}
+            title={confirm.disabled ? "恢复这位成员？" : "停用这位成员？"}
+            label={confirm.disabled ? "确认恢复" : "确认停用"}
             onConfirm={async () => {
-              await api("/members/" + m.id, "PUT", { ...settings(m), revision: m.revision, disabled: !m.disabled })
+              await api("/members/" + confirm.id, "PUT", {
+                ...settings(confirm),
+                revision: confirm.revision,
+                disabled: !confirm.disabled,
+              })
             }}
           >
-            {m.disabled
-              ? "恢复后重新建立会话。需要再次选择想分享的材料。"
-              : "将取消排队、请求中断工作并收回所有单聊授权。你仍能回看旧消息和文件，已发给模型的内容无法撤回。"}
+            {confirm.disabled
+              ? "恢复后需要重新邀请加入群聊和课题，并重新授权材料。"
+              : "将该成员移出所有群聊和课题，收回授权。取消其单聊和相关群聊、课题的排队工作，请求中断在途工作。保留已有记录和署名。"}
           </Confirm>
         )}
       </div>
@@ -409,7 +458,8 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
   const warning = unavailable(actual, check)
   const affects =
     current &&
-    data.chats.some((c) => c.member_id === current.id) &&
+    (data.chats.some((c) => c.member_id === current.id) ||
+      data.rooms.some((r) => r.member_ids.includes(current.id))) &&
     (Object.keys(actual) as (keyof Setup)[]).some((k) => k !== "color" && actual[k] !== current[k])
   const update = (values: Partial<Setup>) => {
     setDraft({ ...draft, ...values })
@@ -423,7 +473,14 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           disabled: !!current.disabled,
         })
       : await api<Member>("/members", "POST", actual)
-    if (!current) navigate("person", result.id)
+    return result
+  }
+  function saved(member: Member) {
+    if (!current) {
+      if (editor.onCreated) editor.onCreated(member)
+      else navigate("person", member.id)
+    }
+    close()
   }
   return (
     <Dialog title={current ? "编辑成员" : "创建成员"} close={close} className="member-editor" busy={action.busy}>
@@ -431,7 +488,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
         onSubmit={(e) => {
           e.preventDefault()
           if (affects) setConfirm(true)
-          else void action.run(submit, close)
+          else void action.run(submit, saved)
         }}
       >
         <div className="dialog-body form-body">
@@ -526,11 +583,11 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
               </select>
             </label>
           ) : (
-            <div className="hint">Antigravity 使用独立会话目录，只开放受控材料读取，不开放终端。</div>
+            <div className="hint">Antigravity 使用独立会话目录，支持授权材料和协作工具，不开放终端。</div>
           )}
           {draft.terminal !== "off" && (
             <p className="hint">
-              每段会话自动分配工作区，只有获准材料的副本会放入 inputs。
+              单聊才使用终端。每段单聊单独分配工作区，只有获准材料的副本会放入 inputs。
               {draft.terminal === "write"
                 ? "成员可运行命令，写入 outputs 中的文件会随答复保存。"
                 : "不能修改文件。"}
@@ -568,7 +625,11 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
       </form>
       {confirm && (
         <Confirm
-          title="更改所有单聊的成员设置？"
+          title={
+            data.rooms.some((r) => r.member_ids.includes(current?.id || ""))
+              ? "更改成员的工作设置？"
+              : "更改所有单聊的成员设置？"
+          }
           close={() => setConfirm(false)}
           label="更改并收回授权"
           onConfirm={async () => {
@@ -578,6 +639,16 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
         >
           <p>将收回该成员现有的全部材料授权，取消排队并请求中断正在进行的工作。旧会话保留给你回看。</p>
           <p>之后从独立的新会话开始，需要重新选择可分享的材料。</p>
+          {data.rooms.some((r) => r.member_ids.includes(current?.id || "")) && (
+            <p>
+              同时停止所在群聊和课题的现有安排，收回该成员的负责人权限。涉及{" "}
+              {data.rooms
+                .filter((r) => r.member_ids.includes(current?.id || ""))
+                .map((r) => r.title)
+                .join("、")}
+              。
+            </p>
+          )}
         </Confirm>
       )}
     </Dialog>

@@ -122,3 +122,51 @@ def test_antigravity_specific_permission():
         {**params, "options": [{"kind": "allow_always", "optionId": "yes"}]}, "mine"
     )
     assert not allowed and result["outcome"]["outcome"] == "cancelled"
+
+
+def test_antigravity_private_profile_and_session_confirmation(paths, monkeypatch):
+    account = paths.root / "system-user"
+    monkeypatch.setenv("USERPROFILE", str(account))
+    profile = paths.root / "agy-profile"
+    profile.mkdir()
+    env = antigravity.profile_env(profile)
+    assert env["USERPROFILE"] == str(account)
+    assert all(
+        str(paths.root / "agy-home") in env[k]
+        for k in ("APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "HOME")
+    )
+    args = antigravity.command(profile)
+    assert args[args.index("--gemini-dir") + 1] == str(profile)
+    assert "--process-per-session" in args and "--include-default-customizations=false" in args
+    with pytest.raises(Problem):
+        antigravity.profile_env(paths.root.home() / ".gemini" / "antigravity")
+    with pytest.raises(Problem):
+        antigravity.verify_session(profile, "missing")
+    folder = profile / "antigravity-cli" / "conversations"
+    folder.mkdir(parents=True)
+    (folder / "mine.db").touch()
+    antigravity.verify_session(profile, "mine")
+    for sid in (None, "../mine", "mine.db", ""):
+        with pytest.raises(Problem):
+            antigravity.verify_session(profile, sid)
+    import os
+
+    os.link(folder / "mine.db", paths.root / "outside.db")
+    with pytest.raises(Problem):
+        antigravity.verify_session(profile, "mine")
+    with pytest.raises(Problem):
+        antigravity.profile_env(profile)
+
+
+def test_team_permissions_never_generalize_to_personal_tools():
+    raw = {"ServerName": "spur", "ToolName": "submit_result", "Arguments": {}}
+    params = {
+        "sessionId": "mine",
+        "toolCall": {"name": "call_mcp_tool", "rawInput": raw, "args": raw},
+        "options": [{"kind": "allow_once", "optionId": "ok"}, {"kind": "reject_once", "optionId": "no"}],
+    }
+    assert not antigravity.permission(params, "mine")[0]
+    assert antigravity.permission(params, "mine", ["submit_result"])[0]
+    assert not antigravity.permission(params, "other", ["submit_result"])[0]
+    raw["ServerName"] = "other"
+    assert not antigravity.permission(params, "mine", ["submit_result"])[0]

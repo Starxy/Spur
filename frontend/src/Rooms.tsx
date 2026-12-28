@@ -1,0 +1,467 @@
+import { useState } from "react"
+import { Check, Eye, FileStack, FolderPlus, MessagesSquare, ShieldCheck, UserPlus } from "lucide-react"
+import { Avatar } from "./Avatar"
+import { FileIcon, Import } from "./Files"
+import { SearchBox } from "./Members"
+import { RoomList } from "./RoomList"
+import { api, goRoom, names, size, useAction, type Kind, type Member, type Participant, type Room } from "./api"
+import { Busy, Confirm, Dialog, ErrorNote, Icon, type Desk } from "./shared"
+
+export function RoomsPage({ desk }: { desk: Desk }) {
+  const [editor, edit] = useState<Kind>()
+  const [keyword, search] = useState("")
+  const [filter, setFilter] = useState<Kind | "all" | "archived">("all")
+  const { rooms, members } = desk.data
+  const list = rooms.filter(
+    (r) =>
+      (filter === "archived"
+        ? r.stage === "archived"
+        : r.stage !== "archived" && (filter === "all" || filter === r.kind)) &&
+      [r.title, r.goal, ...members.filter((m) => r.member_ids.includes(m.id)).map((m) => m.name)]
+        .join(" ")
+        .toLowerCase()
+        .includes(keyword.trim().toLowerCase())
+  )
+  const available = members.filter((m) => !m.disabled)
+  return (
+    <div className="page-scroll">
+      <div className="page rooms">
+        <div className="heading">
+          <div>
+            <h2>课题与群聊</h2>
+            <p>邀请成员讨论，或围绕研究目标分工。</p>
+          </div>
+          <div className="line">
+            <button className="secondary" onClick={() => edit("group")}>
+              <MessagesSquare size={16} />
+              新建群聊
+            </button>
+            <button className="primary" onClick={() => edit("project")}>
+              <FolderPlus size={16} />
+              新建课题
+            </button>
+          </div>
+        </div>
+        {rooms.length > 0 ? (
+          <>
+            <div className="filter-bar">
+              <div className="segments">
+                {(
+                  [
+                    ["all", "全部"],
+                    ["project", "课题"],
+                    ["group", "群聊"],
+                    ["archived", "已归档"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <SearchBox value={keyword} set={search} hint="查找名称、目标或成员" />
+            </div>
+            {list.length ? (
+              <RoomList desk={desk} rooms={list} />
+            ) : (
+              <div className="empty">
+                {keyword ? "没有符合条件的记录。" : filter === "archived" ? "还没有归档。" : "暂时没有记录。"}
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="empty-view room-start">
+            <div className="faces-line">
+              {available.length ? (
+                available.slice(0, 4).map((m) => <Avatar key={m.id} color={m.color} size={48} />)
+              ) : (
+                <>
+                  <Avatar color="indigo" size={46} />
+                  <Avatar color="jade" size={50} />
+                  <Avatar color="sky" size={46} />
+                </>
+              )}
+            </div>
+            <h3>{available.length >= 2 ? "先讨论，还是直接交给团队？" : "从第一个课题开始"}</h3>
+            <p>
+              临时群聊可以点名多人，也可以转为课题。
+              <br />
+              课题会保存目标、委托、报告和你的决定。
+            </p>
+            {available.length < 2 && (
+              <button className="link" onClick={() => desk.edit({})}>
+                <UserPlus size={15} />
+                创建成员
+              </button>
+            )}
+          </div>
+        )}
+        {editor && <RoomEditor desk={desk} kind={editor} close={() => edit(undefined)} />}
+      </div>
+    </div>
+  )
+}
+
+type Choice = Pick<Participant, "member_id" | "revision" | "duty" | "can_ask" | "materials">
+function choose(person: Member): Choice {
+  return { member_id: person.id, revision: person.revision, duty: "", can_ask: false, materials: [] }
+}
+function original(p: Participant): Choice {
+  const { member_id, revision, duty, can_ask, materials } = p
+  return { member_id, revision, duty, can_ask, materials }
+}
+
+function MaterialPicker({
+  desk,
+  person,
+  initial,
+  close,
+  save,
+}: {
+  desk: Desk
+  person: Member
+  initial: string[]
+  close: () => void
+  save: (ids: string[]) => void
+}) {
+  const [ids, select] = useState(initial)
+  const [term, filter] = useState("")
+  const files = desk.data.materials.filter((f) => f.name.toLowerCase().includes(term.toLowerCase().trim()))
+  return (
+    <Dialog title={person.name + "的材料"} close={close} className="access team-picker">
+      <div className="dialog-body">
+        <p className="hint">只授权所选版本。{person.name}可以在回答中引用内容。未获授权的成员不能直接打开原件。</p>
+        <div className="filter-bar">
+          <SearchBox value={term} set={filter} hint="按文件名查找" />
+          <Import
+            secondary
+            onAdded={(items) => {
+              filter("")
+              select((current) => [...new Set([...current, ...items.map((f) => f.id)])].slice(0, 12))
+            }}
+          />
+        </div>
+        <div className="access-files">
+          {files.map((f) => (
+            <div className="access-file" key={f.id}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={ids.includes(f.id)}
+                  disabled={!ids.includes(f.id) && ids.length >= 12}
+                  onChange={(e) => select(e.target.checked ? [...ids, f.id] : ids.filter((x) => x !== f.id))}
+                />
+                <FileIcon name={f.name} />
+                <span className="grow">
+                  <strong>{f.name}</strong>
+                  <span className="hint">
+                    {size(f.size)}　版本 {f.sha256.slice(0, 8)}
+                  </span>
+                </span>
+              </label>
+              <Icon label={"预览 " + f.name} onClick={() => desk.preview(f.id)}>
+                <Eye size={16} />
+              </Icon>
+            </div>
+          ))}
+          {!files.length && (
+            <div className="empty">{term ? "没有匹配的文件。" : "还没有材料，可以先上传到材料库。"}</div>
+          )}
+        </div>
+        <p className="hint footnote">已选 {ids.length} / 12 份。保存群聊或课题设置后生效。</p>
+      </div>
+      <div className="actions">
+        <button type="button" className="quiet" onClick={() => select([])} disabled={!ids.length}>
+          清空选择
+        </button>
+        <span className="spacer" />
+        <button type="button" className="secondary" onClick={close}>
+          取消
+        </button>
+        <button type="button" className="primary" onClick={() => save(ids)}>
+          确认选择
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
+export function RoomEditor({
+  desk,
+  kind,
+  room,
+  close,
+}: {
+  desk: Desk
+  kind: Kind
+  room?: Room
+  close: () => void
+}) {
+  const [initial] = useState(room)
+  const project = kind === "project"
+  const promote = initial?.kind === "group" && project
+  const [title, name] = useState(initial?.title || "")
+  const [goal, describe] = useState(initial?.goal || "")
+  const [lead, appoint] = useState(initial?.lead_id || "")
+  const [choices, set] = useState<Choice[]>(() => initial?.members.filter((p) => !p.disabled).map(original) || [])
+  const [picking, pick] = useState<Member>()
+  const [confirm, ask] = useState(false)
+  const action = useAction()
+  const people = desk.data.members.filter((m) => !m.disabled)
+  const stale =
+    initial?.revision !== room?.revision ||
+    choices.some((p) => !people.some((m) => m.id === p.member_id && m.revision === p.revision))
+  const data = {
+    kind,
+    title: title.trim(),
+    goal: goal.trim(),
+    lead_id: lead || null,
+    members: choices.map((p) => ({ ...p, can_ask: !!lead && p.can_ask, duty: p.duty.trim() })),
+  }
+  const invalid = !data.title || (project ? !data.goal : choices.length < 2) || choices.length > 16 || stale
+  const scopeChanged =
+    !!initial &&
+    (promote ||
+      data.goal !== initial.goal ||
+      data.lead_id !== initial.lead_id ||
+      JSON.stringify(data.members) !== JSON.stringify(initial.members.map(original)))
+  const label = promote ? "转为课题" : initial ? "保存设置" : project ? "创建课题" : "创建群聊"
+  function update(id: string, change: Partial<Choice>) {
+    set(choices.map((p) => (p.member_id === id ? { ...p, ...change } : p)))
+  }
+  function toggle(m: Member, checked: boolean) {
+    if (!checked && lead === m.id) appoint("")
+    set(checked ? [...choices, choose(m)] : choices.filter((p) => p.member_id !== m.id))
+  }
+  async function save() {
+    const result = await api<Room>("/rooms" + (initial ? "/" + initial.id : ""), initial ? "PUT" : "POST", {
+      ...data,
+      revision: initial?.revision,
+    })
+    close()
+    if (!initial || promote) goRoom(result.id)
+  }
+  return (
+    <Dialog
+      className="room-editor"
+      title={promote ? "将群聊转为课题" : (initial ? "管理" : "新建") + (project ? "课题" : "群聊")}
+      close={close}
+      busy={action.busy}
+    >
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (invalid) return
+          if (scopeChanged) ask(true)
+          else void action.run(save)
+        }}
+      >
+        <div className="dialog-body form-body">
+          <label>
+            {project ? "课题名称" : "群聊名称"}
+            <input
+              data-focus
+              required
+              maxLength={100}
+              value={title}
+              onChange={(e) => name(e.target.value)}
+              placeholder={project ? "例如，组会结果核对" : "例如，周三读书会"}
+            />
+          </label>
+          <label>
+            {project ? "课题目标" : "讨论主题（可选）"}
+            <textarea
+              value={goal}
+              onChange={(e) => describe(e.target.value)}
+              required={project}
+              rows={2}
+              maxLength={3000}
+              placeholder={project ? "要回答什么问题？有哪些限制？" : "这次想讨论什么？"}
+            />
+          </label>
+          {project && (
+            <label>
+              课题负责人
+              <select
+                value={lead}
+                onChange={(e) => {
+                  const id = e.target.value
+                  appoint(id)
+                  if (id && !choices.some((p) => p.member_id === id))
+                    toggle(
+                      people.find((m) => m.id === id)!,
+                      true
+                    )
+                }}
+              >
+                <option value="">我自己带队</option>
+                {people.map((m) => (
+                  <option
+                    key={m.id}
+                    value={m.id}
+                    disabled={choices.length >= 16 && !choices.some((p) => p.member_id === m.id)}
+                  >
+                    {m.name} · {names[m.runtime]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {project && (
+            <p className="hint">
+              {lead
+                ? "仅在你发起自主委托后，负责人可以查询名册、派工、接收提交和汇报。"
+                : "你可以直接指定接手人。以后也能授权一位成员带队。"}
+            </p>
+          )}
+          <div>
+            <div className="line enrollment-heading">
+              <h3 className="grow">
+                参与成员 <span className="hint">已选 {choices.length} / 16</span>
+              </h3>
+              <button
+                type="button"
+                className="link small"
+                disabled={choices.length >= 16}
+                onClick={() =>
+                  desk.edit({
+                    template: { terminal: "off" },
+                    onCreated: (member) => set((current) => [...current, choose(member)]),
+                  })
+                }
+              >
+                <UserPlus size={14} />
+                创建成员
+              </button>
+              {people.length > 0 && people.length <= 16 && (
+                <button
+                  type="button"
+                  className="link small"
+                  onClick={() =>
+                    set(people.slice(0, 16).map((m) => choices.find((p) => p.member_id === m.id) || choose(m)))
+                  }
+                >
+                  全选成员
+                </button>
+              )}
+            </div>
+            {kind === "group" && <p className="hint">至少选择两位成员，不会带入他们的单聊。</p>}
+            {people.length === 0 && (
+              <p className="empty">
+                {project ? "可以先保存课题，创建成员后再邀请。" : "还没有成员，需要先创建两位。"}
+              </p>
+            )}
+            <div className="enrollment">
+              {people.map((m) => {
+                const selected = choices.find((p) => p.member_id === m.id)
+                return (
+                  <div key={m.id} className="candidate">
+                    <div className="line">
+                      <label className="line grow">
+                        <input
+                          type="checkbox"
+                          aria-label={"邀请" + m.name}
+                          checked={!!selected}
+                          disabled={!selected && choices.length >= 16}
+                          onChange={(e) => toggle(m, e.target.checked)}
+                        />
+                        <Avatar size={32} color={m.color} />
+                        <span className="grow">
+                          {m.name}
+                          {lead === m.id && <span className="lead-tag">负责人</span>}
+                          <span className="hint">
+                            {names[m.runtime]} · {m.model}
+                          </span>
+                        </span>
+                      </label>
+                      {selected && (
+                        <button
+                          type="button"
+                          className="secondary small"
+                          aria-label={m.name + "的材料"}
+                          onClick={() => pick(m)}
+                        >
+                          <FileStack size={14} />
+                          材料 {selected.materials.length}
+                        </button>
+                      )}
+                    </div>
+                    {selected && (
+                      <div className="participant-settings">
+                        <input
+                          maxLength={160}
+                          value={selected.duty}
+                          aria-label={m.name + "的分工"}
+                          placeholder={"分工默认沿用「" + m.role + "」"}
+                          onChange={(e) => update(m.id, { duty: e.target.value })}
+                        />
+                        {!!lead && (
+                          <label className="line">
+                            <input
+                              aria-label={"允许" + m.name + "咨询同伴"}
+                              type="checkbox"
+                              checked={selected.can_ask}
+                              onChange={(e) => update(m.id, { can_ask: e.target.checked })}
+                            />
+                            可咨询同伴
+                          </label>
+                        )}
+                        {!!selected.materials.length && (
+                          <div className="hint">
+                            {desk.data.materials
+                              .filter((f) => selected.materials.includes(f.id))
+                              .map((f) => f.name + " · " + f.sha256.slice(0, 6))
+                              .join("、")}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+          <div className="recipient">
+            <ShieldCheck size={16} />
+            <div>
+              每人使用独立会话，终端关闭。
+              <p>名称、目标和分工对成员可见。材料按人授权，回答中引用的内容可能随消息传给同伴。只用合成材料。</p>
+            </div>
+          </div>
+        </div>
+        {stale && <p className="note">成员或设置已变化，请关闭后重新核对。</p>}
+        <ErrorNote message={action.error} />
+        <div className="actions">
+          <button type="button" className="secondary" onClick={close} disabled={action.busy}>
+            取消
+          </button>
+          <button className="primary" disabled={invalid || action.busy}>
+            {action.busy ? <Busy /> : <Check size={15} />}
+            {label}
+          </button>
+        </div>
+      </form>
+      {picking && (
+        <MaterialPicker
+          desk={desk}
+          person={picking}
+          initial={choices.find((p) => p.member_id === picking.id)!.materials}
+          close={() => pick(undefined)}
+          save={(materials) => {
+            update(picking.id, { materials })
+            pick(undefined)
+          }}
+        />
+      )}
+      {confirm && (
+        <Confirm title="按新安排继续？" label="确认更改" close={() => ask(false)} onConfirm={save}>
+          <p>
+            将取消这个{initial?.kind === "project" ? "课题" : "群聊"}
+            的旧队列，请求中断在途工作，并为成员启用新会话。历史记录仅供你查看。
+          </p>
+          <p>已发给模型的内容无法撤回。{promote ? "转为课题后不能转回临时群聊。" : ""}</p>
+        </Confirm>
+      )}
+    </Dialog>
+  )
+}

@@ -19,7 +19,12 @@ def member(db, key: str):
 
 
 def chat(db, key: str):
-    return one(db, "SELECT * FROM chats WHERE id=?", (key,))
+    return one(
+        db,
+        "SELECT * FROM chats WHERE id=? AND NOT EXISTS "
+        "(SELECT 1 FROM room_channels WHERE chat_id=chats.id)",
+        (key,),
+    )
 
 
 def grants(db, key: str):
@@ -54,9 +59,13 @@ def log_access(db, item, reason):
 
 
 def new_session(db, item, reason):
+    person = member(db, item["member_id"])
+    if db.execute("SELECT 1 FROM room_channels WHERE chat_id=?", (item["id"],)).fetchone():
+        # Being invited never grants a group access to a member's terminal.
+        person["terminal"] = "off"
     db.execute(
         "INSERT INTO sessions(id,chat_id,member_json,reason,created_at) VALUES (?,?,?,?,?)",
-        (item["session_id"], item["id"], encode(member(db, item["member_id"])), reason, now()),
+        (item["session_id"], item["id"], encode(person), reason, now()),
     )
 
 
@@ -121,25 +130,41 @@ def save_member(path: Path, form: Member, key: str | None = None):
                 reason = "成员设置已更改"
                 if "disabled" in changes:
                     reason = "成员已停用" if form.disabled else "成员已恢复"
-                for item in rows(db, "SELECT * FROM chats WHERE member_id=?", (key,)):
+                from .rooms import member_changed
+
+                member_changed(db, key, reason)
+                for item in rows(
+                    db,
+                    "SELECT * FROM chats WHERE member_id=? AND NOT EXISTS "
+                    "(SELECT 1 FROM room_channels WHERE chat_id=chats.id)",
+                    (key,),
+                ):
                     db.execute("DELETE FROM grants WHERE chat_id=?", (item["id"],))
                     advance(db, item, reason, isolate=True)
         return member(db, data["id"])
 
 
+def start_channel(db, member_id, title, *, room=None, scope="", materials=()):
+    check_enabled(member(db, member_id))
+    key, at = new_id(), now()
+    db.execute("INSERT INTO chats VALUES (?,?,?,1,?,?,?)", (key, member_id, title, new_id(), at, at))
+    reason = "新建单聊"
+    if room:
+        reason = "独立委托" if scope else "群聊"
+        db.execute(
+            "INSERT INTO room_channels VALUES (?,?,?,?,?)",
+            (key, room["id"], room["epoch"], scope, member_id),
+        )
+        db.executemany("INSERT INTO grants VALUES (?,?)", [(key, m) for m in materials])
+    item = one(db, "SELECT * FROM chats WHERE id=?", (key,))
+    new_session(db, item, reason)
+    log_access(db, item, reason)
+    return item
+
+
 def create_chat(path: Path, form: Chat):
     with transaction(path) as db:
-        check_enabled(member(db, form.member_id))
-        key = new_id()
-        at = now()
-        db.execute(
-            "INSERT INTO chats VALUES (?,?,?,1,?,?,?)",
-            (key, form.member_id, form.title, new_id(), at, at),
-        )
-        item = chat(db, key)
-        new_session(db, item, "新建单聊")
-        log_access(db, item, "新建单聊")
-        return item
+        return start_channel(db, form.member_id, form.title)
 
 
 def rename_chat(path: Path, key: str, title: str):
@@ -179,12 +204,12 @@ def reset_session(path: Path, key: str, revision: int):
 
 def send(path: Path, key: str, form: Message):
     with transaction(path) as db:
+        item = chat(db, key)
         known = db.execute("SELECT * FROM turns WHERE id=?", (form.id,)).fetchone()
         if known:
             if key != known["chat_id"] or any(known[k] != v for k, v in form.model_dump().items()):
                 raise Problem("这条消息的操作号已用于其他内容，请核对原消息。")
             return {"id": form.id, "status": known["status"]}
-        item = chat(db, key)
         check_revision(item, form.revision)
         check_enabled(member(db, item["member_id"]))
         if form.quote_id:
@@ -207,7 +232,11 @@ def send(path: Path, key: str, form: Message):
 def action(path: Path, key: str, verb: str):
     with transaction(path) as db:
         turn = one(db, "SELECT * FROM turns WHERE id=?", (key,))
-        item = chat(db, turn["chat_id"])
+        item = one(db, "SELECT * FROM chats WHERE id=?", (turn["chat_id"],))
+        if verb == "retry":
+            from .rooms import check_delivery
+
+            check_delivery(db, key)
         state = turn["status"]
         if verb == "stop" and state in ACTIVE:
             request_stop(db, turn, "研究者要求停止")
@@ -236,10 +265,13 @@ def overview(path: Path):
                     ORDER BY CASE WHEN status IN ('preparing','running','stopping','sending','blocked','unknown')
                     THEN 0 WHEN status='queued' THEN 1 ELSE 2 END,seq DESC LIMIT 1) AS status,
                 (SELECT count(*) FROM turns WHERE chat_id=c.id AND status='queued') AS queued
-            FROM chats c ORDER BY updated_at DESC,c.rowid DESC""",
+            FROM chats c WHERE NOT EXISTS (SELECT 1 FROM room_channels WHERE chat_id=c.id)
+            ORDER BY updated_at DESC,c.rowid DESC""",
         )
         materials = rows(db, "SELECT id,name,size,sha256,created_at FROM materials ORDER BY rowid DESC")
-        return {"members": members, "chats": chats, "materials": materials}
+        from .rooms import summaries
+
+        return {"members": members, "chats": chats, "materials": materials, "rooms": summaries(db)}
 
 
 def conversation(path: Path, key: str):

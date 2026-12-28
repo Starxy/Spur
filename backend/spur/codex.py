@@ -225,11 +225,11 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags):
     )
     visible = rpc.call("skills/list", {"cwds": [str(folder)], "forceReload": True})["data"][0]["skills"]
     disabled = [{"path": skill["path"], "enabled": False} for skill in visible]
-    servers = {"spur": {**mcp(job), "required": True, "enabled_tools": ["read_material"]}}
+    servers = {"spur": {**mcp(job), "required": True, "enabled_tools": job.tools}}
     params = {
         "cwd": str(folder),
         "approvalPolicy": "never",
-        "developerInstructions": instructions(job.member),
+        "developerInstructions": instructions(job.member, job.team),
         "model": job.member["model"],
         "config": {"mcp_servers": servers, "features": flags, "skills": {"config": disabled}},
     }
@@ -243,13 +243,13 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags):
     listing = rpc.call("mcpServerStatus/list", {"threadId": sid})
     tools = {entry["name"]: sorted(entry["tools"]) for entry in listing["data"] if entry["tools"]}
     require(
-        not listing.get("nextCursor") and tools == {"spur": ["read_material"]},
+        not listing.get("nextCursor") and tools == {"spur": sorted(job.tools)},
         "Codex 工作区的工具清单不符，请检查专用连接。",
     )
     job.connected(sid, identity, result["model"], method)
     job.note(
         "policy",
-        "已核对专用目录、模型和材料工具",
+        "已核对专用目录、模型和获准工具",
         {"off": "终端关闭", "read": "终端只读", "write": "仅 outputs 可写"}[job.member["terminal"]],
     )
     return sid
@@ -298,7 +298,7 @@ def run(job: Job, folder: Path, records: list):
                 "\n".join(c["path"] + "\n" + (c.get("diff") or "") for c in item.get("changes", [])),
             )
         if kind == "mcpToolCall" and done and item.get("status") == "failed":
-            job.note("warning", "材料工具没有完成调用")
+            job.note("warning", "Spur 工具没有完成调用")
 
     args, env, flags = command(job.paths, folder, job.member["terminal"])
     with Connection(args, folder, receive, env=env, timeout=TIMEOUT, on_tick=cancel) as rpc:

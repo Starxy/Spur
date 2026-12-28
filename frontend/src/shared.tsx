@@ -13,7 +13,7 @@ import {
   type Workbench,
 } from "./api"
 
-export type Editor = { member?: Member; template?: Partial<Setup> }
+export type Editor = { member?: Member; template?: Partial<Setup>; onCreated?: (member: Member) => void }
 export type Desk = {
   data: Workbench
   edit: (editor: Editor) => void
@@ -24,13 +24,7 @@ export type Desk = {
 
 export function Icon({ label, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
-    <button
-      type="button"
-      title={label}
-      aria-label={label}
-      {...props}
-      className={"icon " + (props.className || "")}
-    >
+    <button type="button" title={label} aria-label={label} {...props} className={"icon " + (props.className || "")}>
       {children}
     </button>
   )

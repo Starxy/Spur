@@ -1,5 +1,7 @@
 """Antigravity ACP. No browser filesystem capability or blanket permission replies."""
 
+import os
+import re
 import tempfile
 from pathlib import Path
 
@@ -7,10 +9,55 @@ from .config import Paths
 from .jobs import TIMEOUT, Job
 from .materials import digest
 from .native import Cancellation, instructions, mcp, prompt, require
-from .wire import Connection
-from .workspace import directory
+from .wire import Connection, environment
+from .workspace import directory, regular
 
 AGENT = "spur-researcher"
+
+
+def profile_env(profile: Path):
+    # The CLI needs the Windows login of the current OS user. Redirect its application
+    # data and caches in the child only. Never copy credentials or open the desktop app.
+    personal = (Path.home() / ".gemini").resolve()
+    require(
+        profile == profile.resolve()
+        and not profile.is_relative_to(personal)
+        and not personal.is_relative_to(profile),
+        "Antigravity 必须使用独立目录，不能经过链接。",
+    )
+    for root, folders, files in os.walk(profile, onerror=_raise_io):
+        for name in folders + files:
+            item = Path(root) / name
+            require(
+                not item.is_symlink()
+                and not item.is_junction()
+                and (item.is_dir() or item.stat().st_nlink == 1),
+                "Antigravity 专用目录不能链接到其他文件。",
+            )
+    home = directory(profile.parent, "agy-home")
+    temp = str(directory(home, "Temp"))
+    return {
+        **environment(),
+        "HOME": str(home),
+        "TEMP": temp,
+        "TMP": temp,
+        "TMPDIR": temp,
+        "APPDATA": str(directory(home, "AppData", "Roaming")),
+        "LOCALAPPDATA": str(directory(home, "AppData", "Local")),
+    }
+
+
+def _raise_io(exc):
+    raise exc
+
+
+def verify_session(profile: Path, sid: str):
+    require(
+        isinstance(sid, str)
+        and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid)
+        and regular(profile / "antigravity-cli" / "conversations" / (sid + ".db")),
+        "未能在独立目录核对 Antigravity 会话，已停止投递。",
+    )
 
 
 def command(profile: Path):
@@ -50,9 +97,11 @@ def inspect(paths: Paths):
     # temporary profile, no sources, no MCP service and never receives a prompt.
     with tempfile.TemporaryDirectory(dir=paths.root, prefix="check-agy-") as tmp:
         folder = directory(Path(tmp), "workspace")
-        with Connection(command(Path(tmp) / "profile"), folder) as rpc:
+        profile = directory(Path(tmp), "profile")
+        with Connection(command(profile), folder, env=profile_env(profile)) as rpc:
             info = initialize(rpc)
             result = rpc.call("session/new", {"cwd": str(folder), "mcpServers": []})
+            verify_session(profile, result["sessionId"])
             model = config(result)
             models = [
                 {"id": o["value"], "name": o["name"], "default": o["value"] == model["currentValue"]}
@@ -67,7 +116,7 @@ def inspect(paths: Paths):
             }
 
 
-def permission(params, sid):
+def permission(params, sid, tools=("read_material",)):
     call = params.get("toolCall", {})
     raw = call.get("rawInput")
     allowed = (
@@ -77,7 +126,7 @@ def permission(params, sid):
         and isinstance(raw, dict)
         and raw == call.get("args")
         and raw.get("ServerName") == "spur"
-        and raw.get("ToolName") == "read_material"
+        and raw.get("ToolName") in tools
     )
     choice = "allow_once" if allowed else "reject_once"
     option = next((o for o in params.get("options", []) if o.get("kind") == choice), None)
@@ -92,7 +141,7 @@ def run(job: Job, folder: Path, records: list):
     role = (
         f"---\nname: {AGENT}\ndescription: Spur research member\nmainAgent: true\n"
         "subagent: false\nexcludeDefaultComponents: false\ntools: [read_file]\n"
-        f"commandExecutionPolicy: off\n---\n{instructions(job.member)}\n"
+        f"commandExecutionPolicy: off\n---\n{instructions(job.member, job.team)}\n"
     )
     if role_file.exists():
         require(role_file.read_text("utf-8") == role, "角色文件已变化，请重新开始会话。")
@@ -108,7 +157,7 @@ def run(job: Job, folder: Path, records: list):
     def receive(method, params):
         if method == "session/request_permission":
             allowed, result = permission(
-                params, job.native if accepting and not job.stopping() else None
+                params, job.native if accepting and not job.stopping() else None, job.tools
             )
             if not allowed:
                 job.note("denied", "已拒绝额外权限")
@@ -123,7 +172,10 @@ def run(job: Job, folder: Path, records: list):
             job.note("tool", "成员正在使用工具", str(update.get("title") or "")[:240])
 
     args = [*command(profile), "--agent", AGENT]
-    with Connection(args, folder, receive, timeout=TIMEOUT, on_tick=Cancellation(job)) as rpc:
+    env = profile_env(profile)
+    if job.native:
+        verify_session(profile, job.native)
+    with Connection(args, folder, receive, timeout=TIMEOUT, env=env, on_tick=Cancellation(job)) as rpc:
         caps = initialize(rpc)["agentCapabilities"]
         server = mcp(job)
         env = [{"name": k, "value": v} for k, v in server.pop("env").items()]
@@ -139,6 +191,7 @@ def run(job: Job, folder: Path, records: list):
         result = rpc.call(method, params)
         sid = result.get("sessionId", job.native)
         require(sid and (not job.native or job.native == sid), "Antigravity 恢复了不同的会话。")
+        verify_session(profile, sid)
         model = config(result)
         chosen = job.member["model"]
         require(
@@ -156,7 +209,7 @@ def run(job: Job, folder: Path, records: list):
                 )
             )
         job.connected(sid, identity, model["currentValue"], method)
-        job.note("policy", "已核对 ACP 模型与默认权限模式", "只允许 Spur 的材料读取请求。")
+        job.note("policy", "已核对 ACP 模型与默认权限模式", "只允许当前授权的 Spur 工具。")
         request = {"sessionId": sid, "prompt": [{"type": "text", "text": prompt(job, records)}]}
         job.sending()
         job.accepted(str(rpc.number + 1))

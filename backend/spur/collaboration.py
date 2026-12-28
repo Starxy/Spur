@@ -1,0 +1,345 @@
+"""The same durable queue carries human requests, handoffs and replies.
+
+No text matching or model loop. The runtime chooses an action. This module
+validates its authority and commits the resulting work with the original post.
+"""
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from . import rooms
+from .db import Problem, encode, event, new_id, one, transaction
+from .materials import ticket_identity
+
+FIELDS = {
+    "member_id": "从 list_members 取得的接收人 id。",
+    "body": "完整问题或结论，注明可分享的证据、出处和限制。不要转发私密内容或整份材料。",
+    "request_id": "自行生成的操作号。新操作用新值，仅重试相同内容时复用。",
+    "task_id": "本人收到的原委派 id，不是当轮消息编号。",
+    "message_id": "本人收到的原问题 id。",
+}
+
+TOOLS = {
+    "list_members": ("查询课题可联系的同伴、职责和可用状态。", ()),
+    "list_tasks": ("查询本次委托与自己直接相关的待处理工作和剩余额度。", ()),
+    "assign_task": ("负责人委派工作。登记后等待同伴异步提交。", ("member_id", "body", "request_id")),
+    "send_message": (
+        "咨询同伴一个需要回复的问题，不能借此要求派工。",
+        ("member_id", "body", "request_id"),
+    ),
+    "reply_message": ("正式答复本人收到的问题，自动送回提问人。", ("message_id", "body", "request_id")),
+    "submit_result": ("正式交回本人收到的委派，自动送回委托人。", ("task_id", "body", "request_id")),
+    "submit_report": (
+        "证据齐备或已能说明限制时，正式向研究者汇报，结束本次委托。",
+        ("body", "request_id"),
+    ),
+    "request_decision": ("需要研究者作决定时，说明选项和理由。等待其答复。", ("body", "request_id")),
+}
+TITLES = {
+    "list_members": "查询课题名册",
+    "list_tasks": "核对待处理工作",
+    "assign_task": "发出委派",
+    "send_message": "咨询同伴",
+    "reply_message": "答复问题",
+    "submit_result": "交回结果",
+    "submit_report": "提交报告",
+    "request_decision": "请研究者决定",
+}
+
+
+def describe(tool):
+    description, keys = TOOLS[tool]
+    return {
+        "name": tool,
+        "description": description,
+        "annotations": {"readOnlyHint": not keys, "destructiveHint": False, "openWorldHint": False},
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": list(keys),
+            "properties": {
+                key: {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8000 if key == "body" else 128,
+                    "description": FIELDS[key],
+                }
+                for key in keys
+            },
+        },
+    }
+
+
+@dataclass
+class Actor:
+    group: dict
+    people: dict
+    post: dict
+    root: dict
+    member_id: str
+    turn: str
+
+    @property
+    def tools(self):
+        if self.root["kind"] == "message":
+            return []
+        names = ["list_tasks", "request_decision"]
+        if self.root["kind"] == "brief":
+            names.extend(["list_members", "reply_message"])
+            if self.people[self.member_id]["can_ask"]:
+                names.append("send_message")
+            if self.member_id == self.group["lead_id"]:
+                return [*names, "assign_task", "submit_report"]
+        return [*names, "submit_result"]
+
+
+def actor(db, turn_id):
+    delivery = db.execute(
+        """SELECT d.member_id,p.* FROM room_deliveries d
+        JOIN room_posts p ON p.id=d.post_id WHERE d.turn_id=?""",
+        (turn_id,),
+    ).fetchone()
+    if not delivery:
+        return None
+    rooms.check_delivery(db, turn_id)
+    group = rooms.room(db, delivery["room_id"])
+    people = {p["member_id"]: p for p in rooms.roster(db, group["id"]) if not p["disabled"]}
+    if (
+        delivery["member_id"] not in people
+        or delivery["sender_id"]
+        and delivery["sender_id"] not in people
+    ):
+        raise Problem("当前成员不在有效名册中。")
+    root = rooms.post_record(db, group, delivery["root_id"])
+    return Actor(group, people, dict(delivery), root, delivery["member_id"], turn_id)
+
+
+def tasks(db, who):
+    root = who.root["id"]
+    # A queued incoming question has its own future turn. Do not show it to a
+    # concurrently running recipient before the runtime has received it.
+    received = {
+        r[0]
+        for r in db.execute(
+            """
+        SELECT d.post_id FROM room_deliveries d JOIN room_posts p ON p.id=d.post_id
+        JOIN turns t ON t.id=d.turn_id WHERE p.root_id=? AND d.member_id=?
+        AND (t.sent_at IS NOT NULL OR t.id=?)""",
+            (root, who.member_id, who.turn),
+        )
+    }
+    waiting = rooms.pending(db, root)
+    return {
+        "pending": [p for p in waiting if p["sender_id"] == who.member_id or p["id"] in received],
+        "remaining": rooms.MAX_DELIVERIES - rooms.usage(db, root),
+        "available_for_new_work": rooms.available(db, root, waiting),
+    }
+
+
+def context(db, turn_id):
+    who = actor(db, turn_id)
+    if not who:
+        return None
+    group, post = who.group, who.post
+    sender = who.people.get(post["sender_id"])
+    person = who.people[who.member_id]
+    data = {
+        "title": group["title"],
+        "goal": group["goal"],
+        "my_duty": person["duty"] or person["role"],
+        "kind": post["kind"],
+        "from": sender["name"] if sender else "研究者",
+        "id": post["id"],
+    }
+    if post["quote_turn"]:
+        cited = one(
+            db,
+            """SELECT t.answer,json_extract(s.member_json,'$.name') AS author
+            FROM turns t JOIN sessions s ON s.id=t.session_id WHERE t.id=?""",
+            (post["quote_turn"],),
+        )
+        data.update(quote=cited["answer"], quote_author=cited["author"])
+    if post["quote_post"]:
+        data.update(
+            quote=rooms.post_record(db, group, post["quote_post"])["body"], quote_author="研究者"
+        )
+    if post["reply_to"]:
+        ref = rooms.post_record(db, group, post["reply_to"])
+        data["in_reply_to"] = {"id": ref["id"], "kind": ref["kind"], "body": ref["body"]}
+    if post["kind"] == "message":
+        data["recent_group_excerpts"] = json.loads(post["context_json"])
+        data["addressed"] = [who.people[mid]["name"] for mid in json.loads(post["recipients_json"])]
+    else:
+        data.update(tasks(db, who))
+        if post["kind"] == "assign_task":
+            data["task_id"] = post["id"]
+        elif post["kind"] == "send_message":
+            data["message_id"] = post["id"]
+    return {"tools": who.tools, "data": data}
+
+
+def contacts(db, who):
+    result = []
+    for mid, p in who.people.items():
+        if mid == who.member_id:
+            continue
+        busy = db.execute(
+            """SELECT 1 FROM chats c JOIN turns t ON c.id=t.chat_id
+            WHERE c.member_id=? AND t.status IN ('preparing','running','sending','queued','stopping') LIMIT 1""",
+            (mid,),
+        ).fetchone()
+        result.append(
+            {
+                "id": mid,
+                "name": p["name"],
+                "role": p["role"],
+                "duty": p["duty"],
+                "runtime": p["runtime"],
+                "model": p["model"],
+                "can_ask": p["can_ask"],
+                "busy": bool(busy),
+                "lead": who.group["lead_id"] == mid,
+            }
+        )
+    return {"members": result}
+
+
+def validate(who, tool, args):
+    if not who or tool not in who.tools:
+        raise Problem("本轮未授权这项协作操作。")
+    if not isinstance(args, dict) or set(args) != set(TOOLS[tool][1]):
+        raise Problem(
+            f"{tool} 只接受这些必填字段：{', '.join(TOOLS[tool][1]) or '无参数'}。发送人由后台核对。"
+        )
+    for name, value in args.items():
+        if (
+            not isinstance(value, str)
+            or not value.strip()
+            or "\x00" in value
+            or len(value) > (8000 if name == "body" else 128)
+        ):
+            raise Problem("操作号、收件人或正文无效。")
+
+
+def cycle(open_items, sender, target):
+    # New requests must not make the requester wait on itself, even indirectly.
+    todo = [target]
+    seen = set()
+    while todo:
+        node = todo.pop()
+        if node == sender:
+            return True
+        if node and node not in seen:
+            seen.add(node)
+            todo.extend(item["target"] for item in open_items if item["sender_id"] == node)
+    return False
+
+
+def route(db, who, tool, args):
+    validate(who, tool, args)
+    if tool == "list_members":
+        return contacts(db, who)
+    if tool == "list_tasks":
+        return tasks(db, who)
+    sender, root = who.member_id, who.root["id"]
+    ref = args.get("task_id") or args.get("message_id")
+    target = args.get("member_id")
+    if target and (target == sender or target not in who.people):
+        raise Problem("请从当前课题名册中选择同伴。")
+    if ref:
+        original = db.execute(
+            """SELECT p.* FROM room_posts p JOIN room_deliveries d ON d.post_id=p.id
+            JOIN turns t ON t.id=d.turn_id JOIN turns me ON me.id=?
+            WHERE p.id=? AND p.root_id=? AND d.member_id=? AND t.seq<=me.seq AND p.kind=?""",
+            (who.turn, ref, root, sender, "assign_task" if tool == "submit_result" else "send_message"),
+        ).fetchone()
+        if not original:
+            raise Problem("只能答复本次委托中实际交给自己的工作，请核对原始编号。")
+        target = original["sender_id"]
+    recipients = [target] if target else []
+    known = db.execute(
+        "SELECT * FROM room_posts WHERE root_id=? AND sender_id=? AND request_id=?",
+        (root, sender, args["request_id"]),
+    ).fetchone()
+    if known:
+        if (known["kind"], known["body"], known["reply_to"], known["recipients_json"]) != (
+            tool,
+            args["body"],
+            ref,
+            encode(recipients),
+        ):
+            raise Problem("该操作号已用于不同内容。")
+        return {"id": known["id"], "duplicate": True}
+    if rooms.terminal(db, root):
+        raise Problem("本次委托已经结束。")
+    if ref and rooms.answered(db, ref):
+        raise Problem("这条工作已经答复过。")
+    waiting = rooms.pending(db, root)
+    if tool in ("assign_task", "send_message", "request_decision"):
+        if sender != who.group["lead_id"] and not any(
+            p["target"] == sender for p in tasks(db, who)["pending"]
+        ):
+            raise Problem("你已交回本次收到的工作，不能再发起新请求。")
+        if target and cycle(waiting, sender, target):
+            raise Problem("这会导致互相等待，请先答复已有问题或请研究者决定。")
+        if any(
+            p["sender_id"] == sender
+            and p["target"] == target
+            and p["kind"] == tool
+            and (not target or p["body"] == args["body"])
+            for p in waiting
+        ):
+            raise Problem("已有相同的待办，不要重复发送。")
+        if rooms.available(db, root, waiting) < len(recipients) + 1:
+            raise Problem("本次委托的剩余额度只够接收答复。请说明限制并收束工作。")
+    if tool in ("submit_report", "submit_result", "reply_message"):
+        # An unrelated inbound consultation is independent of the recipient's own assignment.
+        if (tool == "submit_report" and waiting) or any(p["sender_id"] == sender for p in waiting):
+            raise Problem("还有待答复的工作，请核对 list_tasks，先完成答复或结束本轮等待后台通知。")
+        if db.execute(
+            """SELECT 1 FROM room_posts p JOIN room_deliveries d ON d.post_id=p.id
+             JOIN turns t ON t.id=d.turn_id WHERE p.root_id=? AND d.member_id=?
+             AND p.kind IN ('reply_message','submit_result','decision','follow_up')
+             AND t.status IN ('queued','blocked','unknown')""",
+            (root, sender),
+        ).fetchone():
+            raise Problem("有新的答复或补充要求正在排队。请结束本轮，等后台投递后再提交。")
+    if recipients and rooms.usage(db, root) >= rooms.MAX_DELIVERIES:
+        raise Problem("已达到本次委托的投递上限，请研究者处理。")
+    saved = rooms.enqueue(
+        db,
+        who.group,
+        key=new_id(),
+        kind=tool,
+        recipients=recipients,
+        body=args["body"],
+        root=root,
+        sender=sender,
+        source=who.turn,
+        request=args["request_id"],
+        reply_to=ref,
+    )
+    return {"id": saved["id"], "state": "queued" if recipients else "submitted"}
+
+
+def invoke(path: Path, ticket, tool, args):
+    with transaction(path) as db:
+        identity = ticket_identity(db, ticket)
+        who = actor(db, identity["id"])
+        try:
+            if identity["status"] == "preparing":
+                raise Problem("本轮尚未发送。")
+            result = route(db, who, tool, args)
+        except Problem as exc:
+            event(
+                db,
+                identity["id"],
+                "denied",
+                "已拒绝协作请求" + (" · " + tool if tool in TOOLS else ""),
+                str(exc),
+            )
+            return {"error": str(exc)}
+        title = TITLES[tool] if not result.get("duplicate") else "已核对原操作，没有重复投递"
+        event(db, identity["id"], "team", title, result.get("id", ""))
+        return result

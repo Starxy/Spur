@@ -9,6 +9,7 @@ if __name__ == "__main__":
     # Invoked as python -I -u <absolute file>, working directory is untrusted.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from spur import collaboration
 from spur.db import Problem, encode, transaction
 from spur.materials import read_material, ticket_identity
 
@@ -36,13 +37,19 @@ def handle(path: Path, token: str, method: str, params: dict):
         return {}
     if method == "tools/list":
         with transaction(path, write=False) as db:
-            ticket_identity(db, token)
-        return {"tools": [READER]}
-    if method == "tools/call" and params.get("name") == READER["name"]:
+            identity = ticket_identity(db, token)
+            who = collaboration.actor(db, identity["id"])
+            tools = who.tools if who else []
+        return {"tools": [READER, *(collaboration.describe(name) for name in tools)]}
+    if method == "tools/call":
+        name = params["name"]
         args = params.get("arguments", {})
-        if not isinstance(args, dict):
+        if not isinstance(args, dict) or not isinstance(name, str):
             raise ValueError
-        result = read_material(path, token, args)
+        if name == READER["name"]:
+            result = read_material(path, token, args)
+        else:
+            result = collaboration.invoke(path, token, name, args)
         return {"content": [{"type": "text", "text": encode(result)}], "isError": "error" in result}
     raise NotImplementedError
 

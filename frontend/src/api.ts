@@ -61,6 +61,7 @@ export type Summary = Chat & { status: Status | null; material_count: number; qu
 export type Workbench = {
   members: Member[]
   chats: Summary[]
+  rooms: RoomSummary[]
   materials: Material[]
   runtimes: Record<Runtime, Check>
 }
@@ -105,12 +106,111 @@ export type Turn = {
 export type Conversation = Chat & { sessions: Session[]; turns: Turn[]; access: Access[]; materials: string[] }
 export type Post = { id: string; revision: number; body: string; quote_id?: string }
 export type Draft = { body: string; quote?: string; unsure?: Post }
-export type Page = "members" | "materials" | "work" | "person" | "chat"
-export type Route = { page: Page; id?: string }
+export type Kind = "project" | "group"
+export type Stage = "active" | "paused" | "archived"
+export type Participant = Pick<
+  Member,
+  "name" | "revision" | "role" | "runtime" | "color" | "model" | "disabled"
+> & {
+  member_id: string
+  duty: string
+  materials: string[]
+  can_ask: boolean
+}
+export type RoomConfig = {
+  title: string
+  kind: Kind
+  goal: string
+  stage: Stage
+  lead_id: string | null
+}
+export type RoomInfo = RoomConfig & {
+  id: string
+  revision: number
+  epoch: number
+  created_at: string
+  updated_at: string
+}
+export type RoomSummary = RoomInfo & {
+  member_ids: string[]
+  active: number
+  pending: number
+  issues: number
+  decisions: number
+  reports: number
+  results: number
+  working: string[]
+  latest: string
+}
+export type Delivery = Turn & { member_id: string; session: Session; materials: string[]; current: number }
+export type PostKind =
+  | "message"
+  | "brief"
+  | "note"
+  | "assign_task"
+  | "send_message"
+  | "reply_message"
+  | "submit_result"
+  | "submit_report"
+  | "request_decision"
+  | "decision"
+  | "follow_up"
+export type RoomPost = {
+  id: string
+  seq: number
+  kind: PostKind
+  body: string
+  revision: number
+  epoch: number
+  root_id: string
+  sender_id: string | null
+  source_turn: string | null
+  reply_to: string | null
+  quote_turn: string | null
+  quote_post: string | null
+  recipients: string[]
+  stopped_at: string | null
+  created_at: string
+  deliveries: Delivery[]
+}
+export type Room = RoomInfo & {
+  members: Participant[]
+  posts: RoomPost[]
+  max_deliveries: number
+  versions: {
+    revision: number
+    epoch: number
+    created_at: string
+    reason: string
+    settings: RoomConfig & { members: Participant[] }
+  }[]
+}
+export type NewPost = {
+  id: string
+  kind: PostKind
+  revision: number
+  body: string
+  recipients: string[]
+  quote_post?: string
+  quote_turn?: string
+  reply_to?: string
+}
+export type RoomDraft = {
+  kind: "note" | "message" | "decision"
+  body: string
+  recipients: string[]
+  quote?: { post: string; turn?: string }
+  unsure?: NewPost
+}
+export type RoomTab = "tasks" | "reports"
+export type Page = "members" | "materials" | "work" | "person" | "chat" | "rooms" | "room"
+export type Route = { page: Page; id?: string; tab?: RoomTab; task?: string; post?: string }
 
 export const running = (status?: Status | null) =>
   !!status && ["preparing", "sending", "running", "stopping"].includes(status)
 export const active = (status?: Status | null) => status === "queued" || running(status)
+export const memberWorking = (data: Workbench, id: string) =>
+  data.chats.some((c) => c.member_id === id && running(c.status)) || data.rooms.some((r) => r.working.includes(id))
 export const problem = (status?: Status | null) =>
   status === "blocked" || status === "unknown" || status === "failed"
 export const client = new QueryClient({
@@ -196,10 +296,26 @@ export function goChat(id: string) {
   navigate("chat", id)
 }
 export function readRoute(): Route {
-  const [page, id] = location.hash.slice(1).split("/")
+  const [page, id, tab, task] = location.hash.slice(1).split("/")
+  if (page === "room" && /^[a-f0-9]{32}$/.test(id))
+    return {
+      page,
+      id,
+      tab: tab === "tasks" || tab === "reports" ? tab : undefined,
+      task: tab === "tasks" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
+      post: tab === "post" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
+    }
   if ((page === "person" || page === "chat") && /^[a-f0-9]{32}$/.test(id)) return { page, id }
-  if (page === "materials" || page === "work") return { page }
+  if (page === "materials" || page === "work" || page === "rooms") return { page }
   return { page: "members" }
+}
+
+export function goRoom(id: string, tab?: RoomTab, task?: string) {
+  location.hash = "room/" + id + (tab ? "/" + tab : "") + (task ? "/" + task : "")
+}
+
+export function goPost(room: string, id: string) {
+  location.hash = "room/" + room + "/post/" + id
 }
 
 export function newChat(id: string) {

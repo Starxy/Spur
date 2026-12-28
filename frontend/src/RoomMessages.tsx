@@ -1,0 +1,525 @@
+import { useEffect, useRef, useState } from "react"
+import { ArrowUp, AtSign, ChevronDown, FileStack, RotateCcw, Send, X } from "lucide-react"
+import { Avatar } from "./Avatar"
+import {
+  api,
+  ApiError,
+  goRoom,
+  names,
+  refresh,
+  type NewPost,
+  type Room,
+  type RoomDraft,
+  type RoomPost,
+} from "./api"
+import { Busy, Dialog, ErrorNote, Icon, type Desk } from "./shared"
+
+export const postId = () => crypto.randomUUID().replaceAll("-", "")
+export const publicPost = (p: RoomPost) => p.root_id === p.id && ["message", "decision", "note"].includes(p.kind)
+export const isTask = (p: RoomPost) => p.root_id === p.id && ["brief", "assign_task"].includes(p.kind)
+export function source(room: Room, ref?: RoomDraft["quote"]) {
+  if (!ref) return ""
+  const p = room.posts.find((x) => x.id === ref.post)
+  return (ref.turn ? p?.deliveries.find((d) => d.id === ref.turn)?.answer : p?.body) || ""
+}
+
+// A timeout does not mean the server rejected a commission. Keep the immutable
+// request around, reconcile by its id, and never silently generate a new one.
+function usePost(room: Room, after: (post: NewPost) => void, uncertain: (post?: NewPost) => void) {
+  const pending = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  async function send(input: NewPost) {
+    if (pending.current) return
+    pending.current = true
+    setBusy(true)
+    setError("")
+    try {
+      try {
+        await api("/rooms/" + room.id + "/posts", "POST", input)
+      } catch (e) {
+        if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
+          uncertain()
+          setError(e.message)
+          void refresh()
+          return
+        }
+        const check = await api<Room>("/rooms/" + room.id).catch(() => undefined)
+        if (!check?.posts.some((p) => p.id === input.id)) {
+          uncertain(input)
+          setError("尚未收到后台回执。请用原操作号核对，避免重复发送。")
+          return
+        }
+      }
+      // The post has its own durable acknowledgement. A slow sidebar or
+      // transcript refresh must not keep the next message locked.
+      after(input)
+      void refresh()
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }
+  return { busy, send, error }
+}
+
+function Recipients({
+  room,
+  ids,
+  close,
+  save,
+}: {
+  room: Room
+  ids: string[]
+  close: () => void
+  save: (ids: string[]) => void
+}) {
+  const people = room.members.filter((p) => !p.disabled)
+  const [selected, set] = useState(ids)
+  return (
+    <Dialog title="点名成员" close={close}>
+      <div className="dialog-body">
+        <p className="hint">群里共享消息和答复，只有点名成员会收到本轮工作。</p>
+        <button
+          className="link"
+          onClick={() => set(selected.length === people.length ? [] : people.map((p) => p.member_id))}
+        >
+          {selected.length === people.length ? "清空选择" : "点名全员"}
+        </button>
+        <div className="enrollment">
+          {people.map((p) => (
+            <label className="line candidate" key={p.member_id}>
+              <input
+                type="checkbox"
+                checked={selected.includes(p.member_id)}
+                onChange={(e) =>
+                  set(e.target.checked ? [...selected, p.member_id] : selected.filter((id) => id !== p.member_id))
+                }
+              />
+              <Avatar color={p.color} size={33} />
+              <span className="grow">
+                {p.name}
+                <span className="hint">
+                  {names[p.runtime]} · {p.duty || p.role}
+                </span>
+              </span>
+              <span className="hint">{p.materials.length} 份材料</span>
+            </label>
+          ))}
+        </div>
+      </div>
+      <div className="actions">
+        <button className="secondary" onClick={close}>
+          取消
+        </button>
+        <button className="primary" onClick={() => save(selected)}>
+          确定（{selected.length}）
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
+export type GroupDrafts = Map<string, RoomDraft>
+
+export function GroupComposer({
+  room,
+  drafts,
+  quote,
+  clear,
+  edit,
+  latest,
+}: {
+  room: Room
+  drafts: GroupDrafts
+  quote?: RoomDraft["quote"]
+  clear: () => void
+  edit: () => void
+  latest: () => void
+}) {
+  const key = room.id + "/" + room.epoch
+  const input = useRef<HTMLTextAreaElement>(null)
+  const people = room.members.filter((p) => !p.disabled)
+  const [draft, setDraft] = useState<RoomDraft>(
+    () => drafts.get(key) || { kind: "message", body: "", recipients: [] }
+  )
+  const [picking, pick] = useState(false)
+  const message = draft.kind === "message"
+  function update(d: RoomDraft) {
+    drafts.set(key, d)
+    setDraft(d)
+  }
+  const action = usePost(
+    room,
+    (post) => {
+      update({ kind: "message", body: "", recipients: post.kind === "message" ? post.recipients : [] })
+      latest()
+      requestAnimationFrame(() => input.current?.focus())
+    },
+    (unsure) => update({ ...draft, unsure })
+  )
+  const locked = !!draft.unsure || action.busy
+  useEffect(() => {
+    if (!quote || locked) return
+    const turn = room.posts.find((p) => p.id === quote.post)?.deliveries.find((t) => t.id === quote.turn)
+    const newDraft: RoomDraft = {
+      ...draft,
+      quote,
+      kind: "message",
+      recipients: turn ? [turn.member_id] : draft.recipients,
+    }
+    update(newDraft)
+    input.current?.focus()
+    clear()
+  }, [quote, locked])
+  const all = people.length > 0 && people.length === draft.recipients.length
+  const canSend = !action.busy && (draft.unsure || (draft.body.trim() && (!message || !!draft.recipients.length)))
+  const selected = people.filter((p) => draft.recipients.includes(p.member_id))
+  const toggle = (mid: string) => {
+    const recipients = draft.recipients.includes(mid)
+      ? draft.recipients.filter((x) => x !== mid)
+      : [...draft.recipients, mid]
+    update({ ...draft, recipients })
+    input.current?.focus()
+  }
+  function send() {
+    if (!canSend) return
+    void action.send(
+      draft.unsure || {
+        id: postId(),
+        revision: room.revision,
+        body: draft.body.trim(),
+        kind: draft.kind,
+        recipients: message ? draft.recipients : [],
+        quote_post: draft.quote?.turn ? undefined : draft.quote?.post,
+        quote_turn: draft.quote?.turn,
+      }
+    )
+  }
+  const picker = people.length > 4 || people.some((p) => p.name.length > 5)
+  const visible = picker ? selected.slice(0, 3) : people
+  const fileCount = new Set(selected.flatMap((p) => p.materials)).size
+  return (
+    <div className="compose-zone group-zone">
+      <div className="compose-width">
+        <ErrorNote message={action.error || (draft.unsure ? "这条消息尚未核对回执。" : "")} />
+        <div className="composer group-compose">
+          {draft.quote && (
+            <div className="quote">
+              <span className="ellipsis">{source(room, draft.quote)}</span>
+              <Icon label="取消引用" onClick={() => update({ ...draft, quote: undefined })} disabled={locked}>
+                <X size={14} />
+              </Icon>
+            </div>
+          )}
+          {message && people.length > 0 && (
+            <div className="mentions" aria-label="接收成员">
+              <button
+                className="chip"
+                aria-pressed={all}
+                disabled={locked}
+                onClick={() => {
+                  update({ ...draft, recipients: all ? [] : people.map((p) => p.member_id) })
+                  input.current?.focus()
+                }}
+              >
+                <AtSign size={14} />
+                全员
+              </button>
+              {visible.map((p) => (
+                <button
+                  className="chip"
+                  key={p.member_id}
+                  aria-label={"点名" + p.name}
+                  title={p.name + " · " + names[p.runtime] + " · " + p.materials.length + " 份授权"}
+                  aria-pressed={draft.recipients.includes(p.member_id)}
+                  onClick={() => toggle(p.member_id)}
+                  disabled={locked}
+                >
+                  <Avatar color={p.color} size={19} />
+                  <span className="ellipsis">{p.name}</span>
+                </button>
+              ))}
+              {picker && (
+                <button className="chip" disabled={locked} onClick={() => pick(true)}>
+                  点名 {selected.length} / {people.length}
+                  <ChevronDown size={13} />
+                </button>
+              )}
+            </div>
+          )}
+          <textarea
+            ref={input}
+            aria-label="群消息内容"
+            rows={2}
+            maxLength={16000}
+            disabled={locked}
+            placeholder={
+              message
+                ? selected.length
+                  ? "想讨论什么？"
+                  : "先点名，再输入问题…"
+                : draft.kind === "note"
+                  ? "写一条群公告…"
+                  : "记录决定和理由…"
+            }
+            value={draft.body}
+            onChange={(e) => update({ ...draft, body: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault()
+                send()
+              }
+              if (
+                e.key === "@" &&
+                message &&
+                people.length &&
+                (!e.currentTarget.selectionStart || /\s/.test(draft.body[e.currentTarget.selectionStart - 1]))
+              ) {
+                e.preventDefault()
+                pick(true)
+              }
+            }}
+          />
+          <div className="compose-bar">
+            <select
+              aria-label="消息类型"
+              value={draft.kind}
+              disabled={locked}
+              onChange={(e) => update({ ...draft, kind: e.target.value as RoomDraft["kind"] })}
+            >
+              <option value="message">群消息</option>
+              <option value="note">群公告</option>
+              {room.kind === "project" && <option value="decision">记录决定</option>}
+            </select>
+            {!draft.unsure && (
+              <button className="attach" disabled={locked} onClick={edit}>
+                <FileStack size={14} />
+                授权材料{message && selected.length > 0 ? " " + fileCount : ""}
+              </button>
+            )}
+            <span className="spacer" />
+            {draft.unsure && (
+              <button
+                className="quiet small"
+                onClick={() => update({ kind: "message", body: "", recipients: [] })}
+                disabled={action.busy}
+              >
+                放弃重试
+              </button>
+            )}
+            <button
+              className="primary send"
+              aria-label={draft.unsure ? "用原请求重试" : "发送群消息"}
+              title={draft.unsure ? "用原请求重试" : "发送群消息（Enter）"}
+              disabled={!canSend}
+              onClick={send}
+            >
+              {action.busy ? <Busy /> : draft.unsure ? <RotateCcw size={17} /> : <ArrowUp size={20} />}
+            </button>
+          </div>
+        </div>
+        <div className="caption">
+          <span>
+            {message
+              ? "群内共享，" +
+                (selected.length ? "本轮唤起 " + selected.length + " 位成员" : "点名后才会调用模型") +
+                "。终端关闭。"
+              : "群内共享，本条不唤起成员。"}
+          </span>
+          <span>Enter 发送　Shift + Enter 换行</span>
+        </div>
+        {picking && (
+          <Recipients
+            room={room}
+            ids={draft.recipients}
+            close={() => pick(false)}
+            save={(recipients) => {
+              update({ ...draft, recipients })
+              pick(false)
+              requestAnimationFrame(() => input.current?.focus())
+            }}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+export type Assignment = {
+  kind: "brief" | "assign_task" | "decision" | "follow_up"
+  ref?: RoomPost
+  quote?: RoomDraft["quote"]
+  target?: string
+}
+export function AssignDialog({
+  room,
+  desk,
+  close,
+  plan,
+}: {
+  room: Room
+  desk: Desk
+  close: () => void
+  plan: Assignment
+}) {
+  const [initial] = useState(room)
+  const people = initial.members.filter((p) => !p.disabled)
+  const [kind, switchTo] = useState(plan.kind)
+  const [member, select] = useState(plan.target || "")
+  const [body, write] = useState("")
+  const [unsure, keep] = useState<NewPost>()
+  const brief = kind === "brief"
+  const direct = kind === "assign_task"
+  const newWork = brief || direct
+  const recipient = people.find((p) => p.member_id === (brief ? initial.lead_id : member))
+  const scope = brief ? people : recipient ? [recipient] : []
+  const quoteFrom = plan.quote?.turn
+    ? initial.posts.find((p) => p.id === plan.quote!.post)?.deliveries.find((t) => t.id === plan.quote?.turn)
+        ?.session.member.name
+    : "我"
+  const action = usePost(
+    initial,
+    (p) => {
+      close()
+      if (location.hash.startsWith("#room/" + room.id)) goRoom(room.id, "tasks", plan.ref?.root_id || p.id)
+    },
+    keep
+  )
+  const locked = !!unsure || action.busy
+  const stale = room.revision !== initial.revision
+  const label = brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : "补充要求"
+  return (
+    <Dialog title={newWork ? "发起委托" : label} close={close} busy={action.busy} className="assign">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (!recipient || !body.trim() || action.busy || (!unsure && stale)) return
+          void action.send(
+            unsure || {
+              id: postId(),
+              kind,
+              body: body.trim(),
+              revision: initial.revision,
+              recipients: [recipient.member_id],
+              reply_to: plan.ref?.id,
+              quote_post: plan.quote?.turn ? undefined : plan.quote?.post,
+              quote_turn: plan.quote?.turn,
+            }
+          )
+        }}
+      >
+        <div className="dialog-body form-body">
+          {newWork && initial.lead_id && (
+            <div className="segments">
+              <button type="button" aria-pressed={brief} disabled={locked} onClick={() => switchTo("brief")}>
+                负责人自主协作
+              </button>
+              <button type="button" aria-pressed={direct} disabled={locked} onClick={() => switchTo("assign_task")}>
+                直接指派
+              </button>
+            </div>
+          )}
+          {direct && (
+            <label>
+              接手人
+              <select value={member} required disabled={locked} onChange={(e) => select(e.target.value)}>
+                <option value="">选择成员</option>
+                {people.map((p) => (
+                  <option key={p.member_id} value={p.member_id}>
+                    {p.name} · {p.duty || p.role}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {recipient && (
+            <div className="line recipient">
+              <Avatar color={recipient.color} size={35} />
+              <span className="grow">
+                <strong>{recipient.name}</strong>　{names[recipient.runtime]} · {recipient.model}
+                <span className="hint">
+                  {recipient.duty || recipient.role}　{recipient.materials.length} 份材料 · 终端关闭
+                </span>
+              </span>
+            </div>
+          )}
+          {recipient && (brief || recipient.materials.length > 0) && (
+            <details className="scope-list">
+              <summary>
+                {brief ? "可派工给 " + (people.length - 1) + " 位同伴 · 查看各自授权" : "查看授权的材料版本"}
+              </summary>
+              {scope.map((p) => (
+                <div key={p.member_id}>
+                  <strong>{p.name}</strong>　{names[p.runtime]} · {p.model}
+                  <span className="hint">
+                    {p.duty || p.role} · {p.materials.length} 份材料
+                    {brief && p.member_id === initial.lead_id ? " · 负责人" : ""}
+                    {brief && p.can_ask ? " · 可咨询同伴" : ""}
+                  </span>
+                  {desk.data.materials
+                    .filter((f) => p.materials.includes(f.id))
+                    .map((f) => (
+                      <button type="button" className="link" key={f.id} onClick={() => desk.preview(f.id)}>
+                        {f.name} · {f.sha256.slice(0, 8)}
+                      </button>
+                    ))}
+                </div>
+              ))}
+            </details>
+          )}
+          {plan.ref && <p className="pre source-text">{plan.ref.body}</p>}
+          {plan.quote && (
+            <div className="source-text pre">
+              <b>只带入这条引用 · {quoteFrom}</b>
+              <p>{source(initial, plan.quote)}</p>
+            </div>
+          )}
+          <label>
+            {newWork ? "委托内容" : kind === "decision" ? "你的决定" : "跟进内容"}
+            <textarea
+              required
+              data-focus
+              disabled={locked}
+              maxLength={16000}
+              rows={5}
+              value={body}
+              onChange={(e) => write(e.target.value)}
+              placeholder={newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}
+            />
+          </label>
+          {brief ? (
+            <p className="hint">
+              负责人可选择同伴派工，获准的成员可互相咨询。答复自动送回，关闭网页后仍继续。整项委托最多{" "}
+              {room.max_deliveries} 轮投递。
+            </p>
+          ) : direct ? (
+            <p className="hint">只有接手人收到这项委派，不允许再派工或主动联系同伴。材料按课题内授权提供。</p>
+          ) : (
+            <p className="hint">仅发给这位成员，继续原委托。答复不会扩大材料授权。</p>
+          )}
+          {newWork && (
+            <p className="hint">
+              本次使用独立会话，不自动带入群聊历史。
+              {brief
+                ? "消息和引用内容可能随分工发给同伴及对应模型服务。"
+                : "消息和引用内容会发给接手人的模型服务。"}
+            </p>
+          )}
+          {stale && <p className="note">课题安排已变化，请关闭后重新核对。</p>}
+          <ErrorNote message={action.error} />
+        </div>
+        <div className="actions">
+          <button type="button" className="secondary" onClick={close} disabled={action.busy}>
+            {unsure ? "放弃重试" : "取消"}
+          </button>
+          <button className="primary" disabled={action.busy || !body.trim() || !recipient || (!unsure && stale)}>
+            {action.busy ? <Busy /> : unsure ? <RotateCcw size={15} /> : <Send size={15} />}
+            {unsure ? "用原请求重试" : label}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}

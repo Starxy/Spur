@@ -8,6 +8,7 @@ from pathlib import Path
 import uvicorn
 
 from spur.api import create_app
+from spur.collaboration import invoke
 from spur.config import Paths
 from spur.db import Problem, new_id, now
 from spur.materials import read_material
@@ -68,11 +69,49 @@ class SimulatedConnections(Connections):
             )
         else:
             answer = "还需要题号清单和导出记录，才能判断能否扩大规模。"
+        if job.team and job.team["tools"]:
+            answer = self.respond(job)
         if job.member["terminal"] == "write":
             (folder / "outputs" / "复核记录.md").write_bytes(answer.encode("utf-8"))
         if job.quote:
             answer = "已核对引用的答复。\n\n" + answer
         return {"status": "done", "answer": answer}
+
+    def respond(self, job):
+        # Deterministic test-only counterpart. The real Connections calls the selected runtime.
+        def use(tool, **args):
+            result = invoke(job.path, job.ticket, tool, args)
+            if "error" in result:
+                raise AssertionError(result)
+            return result
+
+        def deliver(tool, body, **args):
+            return use(tool, request_id=new_id(), body=body, **args)
+
+        data = job.team["data"]
+        kind = data["kind"]
+        if job.body == "模拟请示":
+            deliver("request_decision", "当前台账还缺一条记录，可以只汇报缺口吗？")
+            return "等待研究者决定。"
+        if kind == "brief":
+            people = use("list_members")["members"]
+            if people:
+                deliver("assign_task", "请独立检查是否满足比较条件。", member_id=people[0]["id"])
+                return "已委托独立复核。"
+        if kind == "assign_task" and "send_message" in job.tools:
+            contacts = [p for p in use("list_members")["members"] if not p["lead"]]
+            if contacts:
+                deliver("send_message", "导出记录完整吗？", member_id=contacts[0]["id"])
+                return "已询问台账维护人。"
+        if kind == "send_message":
+            deliver("reply_message", "已导出 47 条，Q48 仍在等待。", message_id=data["message_id"])
+            return "已答复。"
+        if "submit_report" in job.tools:
+            deliver("submit_report", "**先核对 Q48。** 当前导出不完整，不能把缺失记录计作答错。")
+            return "已提交正式报告。"
+        task = next(p["id"] for p in data["pending"] if p["kind"] == "assign_task")
+        deliver("submit_result", "缺少 Q48，暂缓比较。", task_id=task)
+        return "已正式交回意见。"
 
 
 if __name__ == "__main__":

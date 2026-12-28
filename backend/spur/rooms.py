@@ -1,0 +1,545 @@
+"""Versioned group discussions and projects. A revision is never a new grant by itself."""
+
+import json
+from pathlib import Path
+
+from . import service
+from .db import Problem, encode, event, new_id, now, one, rows, transaction
+from .models import EditRoom, Post, Room, Stage
+
+MAX_DELIVERIES = 16
+TEAM_KINDS = {"brief", "assign_task"}
+GROUP_KINDS = {"message", "note", "decision"}
+
+
+def room(db, key):
+    return one(db, "SELECT * FROM rooms WHERE id=?", (key,))
+
+
+def roster(db, key):
+    people = rows(
+        db,
+        """
+        SELECT rm.member_id,m.name,m.role,m.revision,m.runtime,m.model,m.color,m.disabled,
+            rm.duty,rm.can_ask,rm.materials_json
+        FROM room_members rm JOIN members m ON m.id=rm.member_id
+        WHERE room_id=? ORDER BY rm.rowid""",
+        (key,),
+    )
+    for p in people:
+        p["materials"] = json.loads(p.pop("materials_json"))
+        p["can_ask"] = bool(p["can_ask"])
+    return people
+
+
+def snapshot(db, key, reason):
+    data = room(db, key)
+    config = {k: data[k] for k in ("kind", "title", "goal", "lead_id", "stage")}
+    config["members"] = roster(db, key)
+    db.execute(
+        "INSERT INTO room_versions VALUES (?,?,?,?,?,?)",
+        (key, data["revision"], data["epoch"], encode(config), reason, now()),
+    )
+    return {**data, "members": config["members"]}
+
+
+def active(group):
+    if group["stage"] != "active":
+        raise Problem("请先恢复课题或群聊，再继续工作。")
+
+
+def check_delivery(db, turn_id):
+    current = db.execute(
+        """
+        SELECT r.stage,r.epoch,p.epoch AS original,root.stopped_at
+        FROM room_deliveries d JOIN room_posts p ON p.id=d.post_id
+        JOIN room_posts root ON root.id=p.root_id JOIN rooms r ON r.id=p.room_id
+        WHERE d.turn_id=?""",
+        (turn_id,),
+    ).fetchone()
+    if current:
+        active(current)
+        if current["epoch"] != current["original"] or current["stopped_at"]:
+            raise Problem("这项工作已停止或授权已更改，请从当前安排重新发起。")
+
+
+def stop_work(db, group, reason, *, root=None, pause=False):
+    for turn in rows(
+        db,
+        """
+        SELECT t.id,t.status FROM room_posts p JOIN room_deliveries d ON d.post_id=p.id
+        JOIN turns t ON t.id=d.turn_id WHERE p.room_id=? AND p.epoch=?
+        AND (? IS NULL OR p.root_id=?) AND t.status IN
+        ('queued','preparing','sending','running','stopping','blocked')""",
+        (group["id"], group["epoch"], root, root),
+    ):
+        if pause and turn["status"] in ("queued", "blocked"):
+            continue
+        if turn["status"] == "blocked":
+            db.execute("UPDATE turns SET status='closed',updated_at=? WHERE id=?", (now(), turn["id"]))
+            event(db, turn["id"], "stop", "已取消未投递的消息", reason)
+        else:
+            service.request_stop(db, turn, reason)
+    if not root and not pause:
+        db.execute(
+            """DELETE FROM grants WHERE chat_id IN (
+            SELECT chat_id FROM room_channels WHERE room_id=? AND epoch=?)""",
+            (group["id"], group["epoch"]),
+        )
+
+
+def member_changed(db, member_id, reason):
+    """Called in the same transaction that edits a member's identity or runtime."""
+    person = service.member(db, member_id)
+    for group in rows(
+        db,
+        "SELECT * FROM rooms WHERE id IN (SELECT room_id FROM room_members WHERE member_id=?)",
+        (member_id,),
+    ):
+        stop_work(db, group, reason)
+        key = group["id"]
+        if person["disabled"]:
+            # Re-enabling an identity must never silently re-enroll it in a room.
+            db.execute("DELETE FROM room_members WHERE room_id=? AND member_id=?", (key, member_id))
+        else:
+            db.execute(
+                "UPDATE room_members SET materials_json='[]',can_ask=0 WHERE room_id=? AND member_id=?",
+                (key, member_id),
+            )
+        if group["lead_id"] == member_id:
+            db.execute("UPDATE rooms SET lead_id=NULL WHERE id=?", (key,))
+            db.execute("UPDATE room_members SET can_ask=0 WHERE room_id=?", (key,))
+        db.execute(
+            "UPDATE rooms SET revision=revision+1,epoch=epoch+1,updated_at=? WHERE id=?", (now(), key)
+        )
+        snapshot(db, key, person["name"] + " · " + reason)
+
+
+def save(path: Path, form: Room, key=None):
+    with transaction(path) as db:
+        if key:
+            old = room(db, key)
+            assert isinstance(form, EditRoom)
+            service.check_revision(old, form.revision)
+            if old["stage"] == "archived":
+                raise Problem("请先恢复已归档的记录。")
+            if old["kind"] == "project" and form.kind != "project":
+                raise Problem("课题不能转回临时群聊。")
+        for p in form.members:
+            person = service.member(db, p.member_id)
+            service.check_enabled(person)
+            service.check_revision(person, p.revision)
+            for mid in p.materials:
+                one(db, "SELECT id FROM materials WHERE id=?", (mid,))
+        fields = (form.kind, form.title, form.goal, form.lead_id)
+        if not key:
+            key = new_id()
+            reason = "创建课题" if form.kind == "project" else "新建群聊"
+            at = now()
+            db.execute("INSERT INTO rooms VALUES (?,?,?,?,?,'active',1,1,?,?)", (key, *fields, at, at))
+        else:
+            before = roster(db, key)
+            changed = []
+            if old["kind"] != form.kind:
+                changed.append("群聊转为课题")
+            if old["title"] != form.title:
+                changed.append("名称")
+            if old["goal"] != form.goal:
+                changed.append("目标")
+            if old["lead_id"] != form.lead_id:
+                changed.append("负责人")
+            settings = {
+                p["member_id"]: (p["duty"], p["can_ask"], sorted(p["materials"])) for p in before
+            }
+            if settings != {p.member_id: (p.duty, p.can_ask, sorted(p.materials)) for p in form.members}:
+                changed.append("参与者或权限")
+            if not changed:
+                return {**old, "members": before}
+            reason = "已调整" + "、".join(changed)
+            isolate = changed != ["名称"]
+            if isolate:
+                stop_work(db, old, reason)
+            db.execute(
+                """UPDATE rooms SET kind=?,title=?,goal=?,lead_id=?,revision=revision+1,
+                epoch=epoch+?,updated_at=? WHERE id=?""",
+                (*fields, int(isolate), now(), key),
+            )
+            db.execute("DELETE FROM room_members WHERE room_id=?", (key,))
+        db.executemany(
+            "INSERT INTO room_members VALUES (?,?,?,?,?)",
+            [(key, p.member_id, p.duty, p.can_ask, encode(sorted(p.materials))) for p in form.members],
+        )
+        return snapshot(db, key, reason)
+
+
+def change_stage(path, key, form: Stage):
+    with transaction(path) as db:
+        old = room(db, key)
+        service.check_revision(old, form.revision)
+        if form.stage == old["stage"] or (old["stage"] == "archived" and form.stage != "active"):
+            raise Problem("状态已变化，请重新核对。")
+        reason = {"active": "已恢复", "paused": "研究者暂停", "archived": "已归档"}[form.stage]
+        if form.stage != "active":
+            stop_work(db, old, reason, pause=form.stage == "paused")
+        db.execute(
+            "UPDATE rooms SET stage=?,revision=revision+1,epoch=epoch+?,updated_at=? WHERE id=?",
+            (form.stage, int(form.stage == "archived"), now(), key),
+        )
+        return snapshot(db, key, reason)
+
+
+def post_record(db, group, ref):
+    return one(
+        db,
+        "SELECT * FROM room_posts WHERE id=? AND room_id=? AND epoch=?",
+        (ref, group["id"], group["epoch"]),
+    )
+
+
+def terminal(db, root_id):
+    return db.execute(
+        """SELECT 1 FROM room_posts WHERE root_id=? AND
+        (kind='submit_report' OR (kind='submit_result' AND reply_to=root_id) OR stopped_at IS NOT NULL)""",
+        (root_id,),
+    ).fetchone()
+
+
+def stop_commission(path, key, ref, revision):
+    with transaction(path) as db:
+        group = room(db, key)
+        service.check_revision(group, revision)
+        root = post_record(db, group, ref)
+        if root["id"] != root["root_id"] or root["kind"] not in TEAM_KINDS or terminal(db, ref):
+            raise Problem("这项委托已经结束或无法停止。")
+        stop_work(db, group, "研究者结束委托", root=ref)
+        db.execute("UPDATE room_posts SET stopped_at=? WHERE id=?", (now(), ref))
+        db.execute("UPDATE rooms SET updated_at=? WHERE id=?", (now(), key))
+        return {"id": ref}
+
+
+def channel(db, group, scope, person):
+    key = group["id"]
+    mid = person["member_id"]
+    if person["disabled"]:
+        raise Problem("接收成员已停用，请重新选择。")
+    existing = db.execute(
+        """SELECT c.* FROM chats c JOIN room_channels x ON x.chat_id=c.id
+                WHERE x.room_id=? AND x.epoch=? AND x.scope=? AND x.member_id=?""",
+        (key, group["epoch"], scope, mid),
+    ).fetchone()
+    if existing:
+        return dict(existing)
+    return service.start_channel(
+        db, mid, group["title"], room=group, scope=scope, materials=person["materials"]
+    )
+
+
+def recent_context(db, group):
+    # Freeze the shared context BEFORE fan-out. Siblings cannot read one another's
+    # in-progress answers. Private commissions and their submissions stay separate.
+    items = rows(
+        db,
+        """
+        WITH public AS (
+            SELECT p.* FROM room_posts p WHERE p.room_id=? AND p.epoch=? AND p.root_id=p.id
+            AND (p.kind IN ('note','decision') OR (p.kind='message' AND EXISTS (
+                SELECT 1 FROM room_deliveries d JOIN turns t ON t.id=d.turn_id
+                WHERE d.post_id=p.id AND t.sent_at IS NOT NULL
+            )))
+        )
+        SELECT '研究者' AS author,substr(body,1,1200) AS body,created_at FROM public
+        UNION ALL
+        SELECT json_extract(s.member_json,'$.name'),substr(t.answer,1,1200),t.updated_at
+        FROM public p JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON d.turn_id=t.id
+        JOIN sessions s ON s.id=t.session_id WHERE t.status='done' AND t.answer<>''
+        ORDER BY 3 DESC LIMIT 10""",
+        (group["id"], group["epoch"]),
+    )
+    return list(reversed(items))
+
+
+def enqueue(
+    db,
+    group,
+    *,
+    key,
+    kind,
+    recipients,
+    body,
+    root=None,
+    sender=None,
+    source=None,
+    request=None,
+    reply_to=None,
+    quote_turn=None,
+    quote_post=None,
+):
+    """Persist one authored post and all of its deliveries in the caller's transaction."""
+    active(group)
+    people = {p["member_id"]: p for p in roster(db, group["id"])}
+    if any(mid not in people or people[mid]["disabled"] for mid in recipients):
+        raise Problem("接收人不在当前可联系的成员中。")
+    at = now()
+    context = recent_context(db, group) if kind == "message" else []
+    db.execute(
+        """INSERT INTO room_posts(id,room_id,revision,epoch,root_id,kind,body,
+        sender_id,source_turn,reply_to,quote_turn,quote_post,request_id,recipients_json,context_json,created_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            key,
+            group["id"],
+            group["revision"],
+            group["epoch"],
+            root or key,
+            kind,
+            body,
+            sender,
+            source,
+            reply_to,
+            quote_turn,
+            quote_post,
+            request,
+            encode(recipients),
+            encode(context),
+            at,
+        ),
+    )
+    for mid in recipients:
+        item = channel(db, group, "" if kind == "message" else root or key, people[mid])
+        tid = new_id()
+        db.execute(
+            """INSERT INTO turns(id,chat_id,session_id,revision,body,status,created_at,updated_at)
+                      VALUES (?,?,?,?,?,'queued',?,?)""",
+            (tid, item["id"], item["session_id"], item["revision"], body, at, at),
+        )
+        db.execute("INSERT INTO room_deliveries VALUES (?,?,?)", (tid, key, mid))
+    db.execute("UPDATE rooms SET updated_at=? WHERE id=?", (at, group["id"]))
+    return {"id": key, "recipients": recipients}
+
+
+def usage(db, root):
+    return db.execute(
+        """SELECT count(*) FROM room_posts p JOIN room_deliveries d ON d.post_id=p.id
+        WHERE p.root_id=?""",
+        (root,),
+    ).fetchone()[0]
+
+
+def pending(db, root):
+    return rows(
+        db,
+        """
+        SELECT p.id,p.kind,p.sender_id,d.member_id AS target,p.body
+        FROM room_posts p LEFT JOIN room_deliveries d ON d.post_id=p.id
+        WHERE p.root_id=? AND p.kind IN ('assign_task','send_message','request_decision')
+        AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.reply_to=p.id
+            AND a.kind IN ('reply_message','submit_result','decision'))
+        ORDER BY p.seq""",
+        (root,),
+    )
+
+
+def available(db, root, waiting):
+    # Each peer request and decision still needs one return delivery. A direct
+    # assignment goes back to the researcher without invoking another runtime.
+    reserved = sum(item["sender_id"] is not None for item in waiting)
+    return MAX_DELIVERIES - usage(db, root) - reserved
+
+
+def answered(db, ref):
+    return db.execute(
+        """SELECT id FROM room_posts WHERE reply_to=? AND
+        kind IN ('reply_message','submit_result','decision')""",
+        (ref,),
+    ).fetchone()
+
+
+def follow_up(db, group, form):
+    original = post_record(db, group, form.reply_to)
+    root = post_record(db, group, original["root_id"])
+    if root["kind"] not in TEAM_KINDS or terminal(db, root["id"]):
+        raise Problem("该委托已结束，请重新发起。")
+    if usage(db, root["id"]) >= MAX_DELIVERIES:
+        raise Problem("已达到本次委托的投递上限，请核对工作记录，另行发起委托。")
+    if (
+        form.kind == "decision"
+        and original["kind"] == "request_decision"
+        and not answered(db, original["id"])
+    ):
+        targets = [original["sender_id"]]
+    elif (
+        form.kind == "follow_up"
+        and original["kind"] in ("brief", "assign_task", "send_message")
+        and not answered(db, original["id"])
+    ):
+        if available(db, root["id"], pending(db, root["id"])) < 1:
+            raise Problem("剩余额度已为未交回的答复保留，无法再补充要求。")
+        targets = json.loads(original["recipients_json"])
+    else:
+        raise Problem("这条消息已经处理或不支持跟进。")
+    if targets != form.recipients:
+        raise Problem("请核对这次跟进的接收人。")
+    return root["id"]
+
+
+def send(path: Path, key: str, form: Post):
+    with transaction(path) as db:
+        group = room(db, key)
+        known = db.execute("SELECT * FROM room_posts WHERE id=?", (form.id,)).fetchone()
+        if known:
+            if (
+                key != known["room_id"]
+                or known["sender_id"]
+                or json.loads(known["recipients_json"]) != form.recipients
+                or any(known[k] != v for k, v in form.model_dump(exclude={"recipients"}).items())
+            ):
+                raise Problem("这条消息的操作号已用于其他内容。")
+            return {"id": form.id, "recipients": form.recipients}
+        service.check_revision(group, form.revision)
+        active(group)
+        root = None
+        if form.reply_to:
+            root = follow_up(db, group, form)
+        elif form.kind == "message":
+            if not form.recipients:
+                raise Problem("请点名至少一位成员。只留记录时请选择群公告。")
+        elif form.kind == "brief":
+            if not group["lead_id"] or form.recipients != [group["lead_id"]]:
+                raise Problem("只有当前负责人可以接收自主委托。")
+        elif form.kind == "assign_task":
+            if group["kind"] != "project" or len(form.recipients) != 1:
+                raise Problem("请在课题里选择一位接手人。")
+        elif form.kind in ("note", "decision"):
+            if form.recipients or (form.kind == "decision" and group["kind"] != "project"):
+                raise Problem("群公告和课题决定不自动唤起成员。")
+        else:
+            raise Problem("请从原工作跟进。")
+        if form.quote_turn:
+            one(
+                db,
+                """SELECT 1 FROM turns t JOIN room_deliveries d ON d.turn_id=t.id
+               JOIN room_posts p ON p.id=d.post_id WHERE t.id=? AND t.status='done' AND t.answer<>''
+               AND p.room_id=? AND p.epoch=? AND p.kind='message' AND p.root_id=p.id""",
+                (form.quote_turn, key, group["epoch"]),
+            )
+        if form.quote_post:
+            quoted = post_record(db, group, form.quote_post)
+            if quoted["kind"] not in GROUP_KINDS or quoted["id"] != quoted["root_id"]:
+                raise Problem("只能引用当前安排下的公开群消息、公告或决定。")
+        return enqueue(db, group, key=form.id, root=root, **form.model_dump(exclude={"id", "revision"}))
+
+
+def summaries(db):
+    result = rows(
+        db,
+        """
+        WITH work AS (
+            SELECT p.room_id, count(*) FILTER (WHERE t.status IN ('queued','preparing','running','sending','stopping')) AS active,
+                count(*) FILTER (WHERE t.status IN ('blocked','unknown') AND p.epoch=r.epoch AND root.stopped_at IS NULL) AS issues,
+                json_group_array(DISTINCT d.member_id) FILTER (
+                    WHERE t.status IN ('preparing','running','sending','stopping')) AS working,
+                max(t.updated_at) AS latest
+            FROM room_posts p JOIN rooms r ON r.id=p.room_id JOIN room_posts root ON root.id=p.root_id
+            JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id GROUP BY p.room_id
+        )
+        SELECT r.*,coalesce(w.active,0) AS active,coalesce(w.issues,0) AS issues,
+            max(r.updated_at,coalesce(w.latest,r.updated_at)) AS latest,coalesce(w.working,'[]') AS working,
+            (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id AND p.kind='submit_report') AS reports,
+            (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id
+             AND p.kind='submit_result' AND p.reply_to=p.root_id) AS results,
+            (SELECT count(*) FROM room_posts p JOIN room_posts root ON root.id=p.root_id
+             WHERE p.room_id=r.id AND p.epoch=r.epoch AND root.stopped_at IS NULL AND p.kind='request_decision'
+             AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.reply_to=p.id AND a.kind='decision')) AS decisions,
+            (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id AND p.epoch=r.epoch
+             AND p.kind IN ('brief','assign_task') AND p.root_id=p.id AND p.stopped_at IS NULL
+             AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.root_id=p.id AND
+                (a.kind='submit_report' OR (a.kind='submit_result' AND a.reply_to=p.id)))) AS pending
+        FROM rooms r LEFT JOIN work w ON w.room_id=r.id ORDER BY latest DESC,r.rowid DESC""",
+    )
+    members = {}
+    for key, mid in db.execute("SELECT room_id,member_id FROM room_members ORDER BY rowid"):
+        members.setdefault(key, []).append(mid)
+    for item in result:
+        item["member_ids"] = members.get(item["id"], [])
+        item["working"] = json.loads(item["working"])
+    return result
+
+
+def detail(path, key):
+    with transaction(path, write=False) as db:
+        group = room(db, key)
+        members = roster(db, key)
+        versions = rows(
+            db,
+            "SELECT revision,epoch,reason,created_at,settings_json FROM room_versions "
+            "WHERE room_id=? ORDER BY revision",
+            (key,),
+        )
+        for v in versions:
+            v["settings"] = json.loads(v.pop("settings_json"))
+        posts = rows(
+            db,
+            """SELECT id,seq,kind,body,revision,epoch,root_id,sender_id,source_turn,reply_to,
+            quote_turn,quote_post,recipients_json,stopped_at,created_at FROM room_posts
+            WHERE room_id=? ORDER BY seq""",
+            (key,),
+        )
+        by_post = {}
+        for p in posts:
+            p.update(deliveries=[], recipients=json.loads(p.pop("recipients_json")))
+            by_post[p["id"]] = p
+        deliveries = rows(
+            db,
+            """
+            SELECT d.member_id,d.post_id,t.id,t.seq,t.revision,t.session_id,t.body,t.quote_id,
+                t.status,t.sent_at,t.answer,t.error,t.created_at,t.updated_at,a.materials_json,
+                s.member_json,s.actual_model,s.reason,s.created_at AS started_at,s.native_id IS NOT NULL AS connected,
+                (c.session_id=s.id AND p.epoch=r.epoch AND r.stage='active' AND root.stopped_at IS NULL) AS current
+            FROM room_posts p JOIN room_posts root ON root.id=p.root_id JOIN rooms r ON r.id=p.room_id
+            JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id
+            JOIN sessions s ON s.id=t.session_id JOIN chats c ON c.id=t.chat_id
+            JOIN access_log a ON a.chat_id=c.id AND a.revision=t.revision
+            WHERE p.room_id=? ORDER BY t.seq""",
+            (key,),
+        )
+        by_turn = {}
+        for t in deliveries:
+            member = json.loads(t.pop("member_json"))
+            member.pop("instructions", None)
+            t.update(
+                events=[],
+                artifacts=[],
+                materials=json.loads(t.pop("materials_json")),
+                session={
+                    "id": t["session_id"],
+                    "member": member,
+                    "actual_model": t.pop("actual_model"),
+                    "created_at": t.pop("started_at"),
+                    "connected": t.pop("connected"),
+                    "reason": t.pop("reason"),
+                },
+            )
+            by_turn[t["id"]] = t
+            by_post[t.pop("post_id")]["deliveries"].append(t)
+        for e in rows(
+            db,
+            """SELECT e.* FROM events e JOIN room_deliveries d ON d.turn_id=e.turn_id
+            JOIN room_posts p ON p.id=d.post_id WHERE p.room_id=? ORDER BY e.id""",
+            (key,),
+        ):
+            by_turn[e["turn_id"]]["events"].append(e)
+        for a in rows(
+            db,
+            """SELECT a.id,a.turn_id,a.name,a.size,a.sha256 FROM artifacts a
+            JOIN room_deliveries d ON d.turn_id=a.turn_id JOIN room_posts p ON p.id=d.post_id
+            WHERE p.room_id=? ORDER BY a.rowid""",
+            (key,),
+        ):
+            by_turn[a["turn_id"]]["artifacts"].append(a)
+        return {
+            **group,
+            "members": members,
+            "posts": posts,
+            "versions": versions,
+            "max_deliveries": MAX_DELIVERIES,
+        }

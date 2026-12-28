@@ -226,7 +226,7 @@ export function Preview({ file, close }: { file: Material; close: () => void }) 
   )
 }
 
-function Import({
+export function Import({
   onAdded,
   label = "上传材料",
   secondary = false,
@@ -317,7 +317,7 @@ export function Library({ desk }: { desk: Desk }) {
         <div className="heading">
           <div>
             <h2>材料库</h2>
-            <p>文件保存在本机。打开单聊，单独选择要授权的版本。</p>
+            <p>文件保存在本机。请在单聊、群聊或课题里按成员授权。</p>
           </div>
           <Import />
         </div>

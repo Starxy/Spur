@@ -1,0 +1,59 @@
+import { ChevronRight, FolderOpen, MessagesSquare } from "lucide-react"
+import { goRoom, showTime, type RoomSummary } from "./api"
+import { Avatar } from "./Avatar"
+import type { Desk } from "./shared"
+
+export function RoomList({ desk, rooms }: { desk: Desk; rooms: RoomSummary[] }) {
+  return (
+    <div className="list room-list">
+      {rooms.map((r) => {
+        const people = desk.data.members.filter((m) => r.member_ids.includes(m.id) && !m.disabled)
+        const lead = people.find((m) => m.id === r.lead_id)
+        const Icon = r.kind === "project" ? FolderOpen : MessagesSquare
+        const attention = r.issues || r.decisions
+        const status =
+          r.stage === "archived"
+            ? "已归档"
+            : r.stage === "paused"
+              ? "已暂停"
+              : r.decisions
+                ? r.decisions + " 项等你决定"
+                : r.issues
+                  ? r.issues + " 项待处理"
+                  : r.active
+                    ? r.active + " 轮进行中"
+                    : r.pending
+                      ? r.pending + " 项待交回"
+                      : r.results
+                        ? r.reports + r.results + " 份提交"
+                        : r.reports
+                          ? r.reports + " 份报告"
+                          : ""
+        return (
+          <button key={r.id} className="list-row" onClick={() => goRoom(r.id)}>
+            <span className={"room-icon " + r.kind}>
+              <Icon size={20} />
+            </span>
+            <span className="grow">
+              <strong className="ellipsis">{r.title}</strong>
+              <span className="hint ellipsis">
+                {r.kind === "group" ? "临时群聊" : lead ? "负责人 " + lead.name : "研究者带队"}　{people.length}{" "}
+                位成员
+              </span>
+            </span>
+            <span className="faces-line">
+              {people.slice(0, 4).map((m) => (
+                <Avatar key={m.id} color={m.color} size={27} working={r.working.includes(m.id)} />
+              ))}
+            </span>
+            <span className="room-update">
+              <span className={attention ? "warn-text" : r.active ? "success" : ""}>{status}</span>
+              <time dateTime={r.latest}>{showTime(r.latest)}</time>
+            </span>
+            <ChevronRight size={16} />
+          </button>
+        )
+      })}
+    </div>
+  )
+}

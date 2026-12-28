@@ -5,6 +5,7 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
+from . import collaboration, rooms
 from .config import Paths
 from .db import Problem, event, now, one, transaction
 from .materials import digest
@@ -27,6 +28,11 @@ class Job:
     ticket: str = field(repr=False)
     sent: bool = False
     last_update: float = 0
+    team: dict | None = None
+
+    @property
+    def tools(self):
+        return ["read_material", *(self.team["tools"] if self.team else [])]
 
     @property
     def path(self):
@@ -66,6 +72,7 @@ class Job:
     def sending(self):
         # No automatic retry past this commit, even if the provider response is lost.
         with transaction(self.path) as db:
+            rooms.check_delivery(db, self.id)
             at = now()
             count = db.execute(
                 """
@@ -144,6 +151,10 @@ def claim(paths: Paths) -> Job | None:
             JOIN access_log a ON a.chat_id=c.id AND a.revision=t.revision AND a.session_id=t.session_id
             LEFT JOIN turns q ON q.id=t.quote_id AND q.session_id=t.session_id
             WHERE t.status='queued' AND NOT EXISTS (
+                SELECT 1 FROM room_deliveries d JOIN room_posts p ON p.id=d.post_id
+                JOIN room_posts root ON root.id=p.root_id JOIN rooms r ON r.id=p.room_id
+                WHERE d.turn_id=t.id AND (r.stage<>'active' OR p.epoch<>r.epoch OR root.stopped_at IS NOT NULL)
+            ) AND NOT EXISTS (
                 SELECT 1 FROM turns p WHERE p.chat_id=t.chat_id AND p.seq<t.seq
                 AND (p.status IN ('preparing','sending','running','stopping')
                     OR (p.session_id=t.session_id AND p.status IN ('queued','blocked','unknown')))
@@ -169,6 +180,7 @@ def claim(paths: Paths) -> Job | None:
             row["body"],
             row["quote"],
             token,
+            team=collaboration.context(db, row["id"]),
         )
 
 

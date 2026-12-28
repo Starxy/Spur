@@ -112,4 +112,88 @@ CREATE TABLE IF NOT EXISTS artifacts (
     UNIQUE (turn_id, name)
 ) STRICT;
 
-PRAGMA user_version = 1;
+-- Each project has a group conversation. A standalone group can become a project.
+-- Revisions protect the editor. Epochs separate histories when authority changes.
+CREATE TABLE IF NOT EXISTS rooms (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('project','group')),
+    title TEXT NOT NULL,
+    goal TEXT NOT NULL,
+    lead_id TEXT REFERENCES members,
+    stage TEXT NOT NULL CHECK (stage IN ('active','paused','archived')),
+    revision INTEGER NOT NULL,
+    epoch INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS room_members (
+    room_id TEXT NOT NULL REFERENCES rooms,
+    member_id TEXT NOT NULL REFERENCES members,
+    duty TEXT NOT NULL,
+    can_ask INTEGER NOT NULL CHECK (can_ask IN (0,1)),
+    materials_json TEXT NOT NULL,
+    PRIMARY KEY (room_id, member_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS memberships ON room_members (member_id);
+
+CREATE TABLE IF NOT EXISTS room_versions (
+    room_id TEXT NOT NULL REFERENCES rooms,
+    revision INTEGER NOT NULL,
+    epoch INTEGER NOT NULL,
+    settings_json TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (room_id, revision)
+) STRICT;
+
+-- Private chats never appear here. Ordinary group replies share one channel per
+-- member. Each commission has its own channels, even in the same project.
+CREATE TABLE IF NOT EXISTS room_channels (
+    chat_id TEXT PRIMARY KEY REFERENCES chats,
+    room_id TEXT NOT NULL REFERENCES rooms,
+    epoch INTEGER NOT NULL,
+    scope TEXT NOT NULL,
+    member_id TEXT NOT NULL REFERENCES members,
+    UNIQUE (room_id, epoch, scope, member_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS room_posts (
+    seq INTEGER PRIMARY KEY,
+    id TEXT NOT NULL UNIQUE,
+    room_id TEXT NOT NULL REFERENCES rooms,
+    revision INTEGER NOT NULL,
+    epoch INTEGER NOT NULL,
+    root_id TEXT NOT NULL REFERENCES room_posts (id),
+    kind TEXT NOT NULL CHECK (kind IN (
+        'message','note','brief','decision','follow_up','assign_task','send_message',
+        'reply_message','submit_result','submit_report','request_decision'
+    )),
+    body TEXT NOT NULL,
+    sender_id TEXT REFERENCES members,
+    source_turn TEXT REFERENCES turns (id),
+    reply_to TEXT REFERENCES room_posts (id),
+    quote_turn TEXT REFERENCES turns (id),
+    quote_post TEXT REFERENCES room_posts (id),
+    request_id TEXT,
+    recipients_json TEXT NOT NULL,
+    context_json TEXT NOT NULL DEFAULT '[]',
+    stopped_at TEXT,
+    created_at TEXT NOT NULL,
+    FOREIGN KEY (room_id,revision) REFERENCES room_versions (room_id,revision),
+    UNIQUE (root_id,sender_id,request_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS room_feed ON room_posts (room_id, epoch, seq);
+CREATE INDEX IF NOT EXISTS commission ON room_posts (root_id, seq);
+CREATE UNIQUE INDEX IF NOT EXISTS single_answer ON room_posts (reply_to)
+    WHERE kind IN ('reply_message','submit_result','decision') AND reply_to IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS final_report ON room_posts (root_id) WHERE kind='submit_report';
+
+CREATE TABLE IF NOT EXISTS room_deliveries (
+    turn_id TEXT PRIMARY KEY REFERENCES turns (id),
+    post_id TEXT NOT NULL REFERENCES room_posts (id),
+    member_id TEXT NOT NULL REFERENCES members,
+    UNIQUE (post_id,member_id)
+) STRICT;
+
+PRAGMA user_version = 2;
