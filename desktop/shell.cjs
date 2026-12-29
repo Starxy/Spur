@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, Tray, dialog, protocol, session, shell } = req
 const path = require("node:path")
 const { Backend, route, isApp, externalLink, ROOT } = require("./host.cjs")
 const { register } = require("./actions.cjs")
+const { notifications } = require("./notices.cjs")
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "spur", privileges: { standard: true, secure: true, supportFetchAPI: true },
@@ -49,7 +50,7 @@ function launch(options) {
     return
   }
 
-  let main, tray, service
+  let main, tray, service, notices
   let exiting = false, confirming = false, restoring = false
   const icon = path.join(__dirname, "spur.ico")
 
@@ -85,6 +86,7 @@ function launch(options) {
   async function recover() {
     if (exiting || restoring) return
     restoring = true
+    notices?.stop()
     try {
       while (!exiting) {
         const { response } = await dialog.showMessageBox({
@@ -95,6 +97,7 @@ function launch(options) {
         if (response !== 0) break
         try {
           if (await connect()) {
+            notices?.start()
             main?.webContents.send("spur:reconnected")
             return
           }
@@ -129,6 +132,7 @@ function launch(options) {
         }
       }
       exiting = true
+      notices?.stop()
       main?.hide()
       tray?.setToolTip("Spur · 正在退出")
       await service?.close()
@@ -182,14 +186,6 @@ function launch(options) {
       },
     })
     secureWindow(main, quit)
-    const commands = [
-      { label: "最小化到托盘", accelerator: "Ctrl+W", click: () => main.hide() },
-      { type: "separator" },
-      { label: "退出应用", accelerator: "Ctrl+Q", click: () => void quit() },
-    ]
-    register(main, msg => service.send(msg), options.login || (() => service.login()), () => {
-      Menu.buildFromTemplate(commands).popup({ window: main })
-    })
     main.on("close", event => {
       if (!exiting) {
         event.preventDefault()
@@ -199,11 +195,36 @@ function launch(options) {
     tray = new Tray(icon)
     tray.setToolTip("Spur · 科研团队工作台")
     tray.on("click", show)
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: "打开 Spur", click: show },
-      { type: "separator" },
-      { label: "退出应用", click: () => void quit() },
-    ]))
+    tray.on("balloon-click", show)
+    notices = notifications(app.getPath("userData"),
+      () => service.send({ op: "notices" }).then(msg => msg.value),
+      () => main.isFocused() && main.isVisible() && !main.isMinimized(),
+      text => tray.displayBalloon({ icon, title: "Spur", content: text, noSound: true, respectQuietTime: true }))
+    notices.start()
+    function menu(inTray) {
+      return Menu.buildFromTemplate([
+        inTray ? { label: "打开 Spur", click: show }
+          : { label: "最小化到托盘", accelerator: "Ctrl+W", click: () => main.hide() },
+        {
+          label: "后台答复与待办提醒", type: "checkbox", checked: notices.enabled,
+          click(item) {
+            try {
+              notices.set(item.checked)
+              if (!notices.enabled) tray.removeBalloon()
+            } catch {
+              dialog.showErrorBox("Spur", "无法保存提醒设置，请检查工作台目录。")
+            }
+            tray.setContextMenu(menu(true))
+          },
+        },
+        { type: "separator" },
+        { label: "退出应用", accelerator: "Ctrl+Q", click: () => void quit() },
+      ])
+    }
+    tray.setContextMenu(menu(true))
+    register(main, msg => service.send(msg), options.login || (() => service.login()), () => {
+      menu(false).popup({ window: main })
+    })
     await main.loadURL(ROOT)
     if (openWhenReady) show()
   }

@@ -56,7 +56,7 @@ function bundlePython() {
 
 function prepareUI() {
   mkdirSync(app)
-  for (const name of ["main.cjs", "shell.cjs", "host.cjs", "actions.cjs", "preload.cjs", "spur.ico"]) {
+  for (const name of ["main.cjs", "shell.cjs", "host.cjs", "actions.cjs", "preload.cjs", "notices.cjs", "spur.ico"]) {
     copyFileSync(join(root, name), join(app, name))
   }
   cpSync(ui, join(app, "ui"), {

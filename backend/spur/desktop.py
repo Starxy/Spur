@@ -38,6 +38,24 @@ def active(paths: Paths) -> int:
         ).fetchone()[0]
 
 
+def notices(paths: Paths):
+    # Do not notify for every internal handoff or include any message text.
+    with transaction(paths.database, write=False) as db:
+        return dict(
+            db.execute(
+                """SELECT
+                (SELECT coalesce(max(seq),0) FROM room_posts WHERE kind='request_decision') AS decision,
+                (SELECT coalesce(max(seq),0) FROM room_posts WHERE kind='submit_report') AS report,
+                (SELECT coalesce(max(updated_at),'') FROM turns
+                   WHERE status IN ('failed','blocked','unknown')) AS problem,
+                (SELECT coalesce(max(t.updated_at),'') FROM turns t
+                   LEFT JOIN room_deliveries d ON d.turn_id=t.id
+                   LEFT JOIN room_posts p ON p.id=d.post_id
+                   WHERE t.status='done' AND (d.turn_id IS NULL OR p.kind='message')) AS reply"""
+            ).fetchone()
+        )
+
+
 def acquire(paths: Paths, takeover: str | None):
     """Only a fresh confirmation for the current, idle legacy instance can close it."""
     paths.prepare()
@@ -77,6 +95,8 @@ async def dispatch(paths, client, msg):
         return await request(client, msg)
     if msg.get("op") == "activity":
         return {"active": await asyncio.to_thread(active, paths)}
+    if msg.get("op") == "notices":
+        return {"value": await asyncio.to_thread(notices, paths)}
     if msg.get("op") == "skills":
         return {"value": await asyncio.to_thread(skill_home.command, paths, msg)}
     if msg.get("op") == "folders":

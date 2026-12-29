@@ -152,6 +152,12 @@ def test_confirmed_handover_keeps_a_real_server_conversation_once(paths):
                 paths, call(1, url.removeprefix("/api/")), takeover=offer["instance"]
             )
             assert replies[1]["data"]["turns"] == [answer]
+            assert desktop.notices(paths) == {
+                "decision": 0,
+                "report": 0,
+                "problem": "",
+                "reply": answer["updated_at"],
+            }
             assert not server.signal.exists()
         finally:
             server.should_exit = True
