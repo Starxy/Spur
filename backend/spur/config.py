@@ -9,6 +9,7 @@ from pathlib import Path
 class Paths:
     root: Path
     codex: Path
+    home: Path | None = None
 
     @classmethod
     def local(cls):
@@ -19,7 +20,12 @@ class Paths:
         profile = root / "codex-profile"
         if not profile.exists() and previous.is_dir():
             profile = previous
-        return cls(root, profile)
+        return cls(root, profile, Path.home() / ".spur")
+
+    @property
+    def skills(self) -> Path:
+        # Synthetic profiles and benchmarks never default to a personal directory.
+        return (self.home or self.root / "home") / "skills"
 
     @property
     def database(self) -> Path:

@@ -9,6 +9,7 @@ dependencies = [
     "httpx2>=2.18.3,<3",
     "pypdf>=6.1,<8",
     "pywin32>=309 ; sys_platform == 'win32'",
+    "pyyaml>=6.0.2,<7",
     "uvicorn>=0.34,<1",
 ]
 

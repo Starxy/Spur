@@ -52,7 +52,7 @@ class Work(Input):
 
 class Skill(Input):
     name: str = Field(min_length=1, max_length=64, pattern=r"^[^\x00-\x1f\x7f]+$")
-    description: str = Field(min_length=1, max_length=240, pattern=r"^[^\x00-\x1f\x7f]+$")
+    description: str = Field(min_length=1, max_length=1024, pattern=r"^[^\x00-\x1f\x7f]+$")
     body: str = Field(min_length=1, max_length=24000, pattern=r"^[^\x00]+$")
     previous: Id | None = None
 
