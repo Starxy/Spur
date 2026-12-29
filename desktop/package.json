@@ -6,7 +6,8 @@
   "description": "Spur 科研团队工作台",
   "main": "main.cjs",
   "scripts": {
-    "build:ui": "npm --prefix ../frontend run build -- --outDir build/desktop",
+    "build:ui": "npm --prefix ../frontend run build -- --mode desktop --outDir build/desktop",
+    "package": "npm run build:ui && node package.mjs",
     "start": "npm run build:ui && electron .",
     "test": "node --test tests/*.test.cjs",
     "test:window": "npm run build:ui && node tests/window.cjs"
