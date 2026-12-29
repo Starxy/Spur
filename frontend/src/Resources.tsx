@@ -1,7 +1,6 @@
 import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
-  BookOpen,
   BookOpenCheck,
   ChevronRight,
   Download,
@@ -18,6 +17,7 @@ import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { desktop, local, type SavedSkill as FullSkill } from "./desktop"
 import { FolderName, PackageFiles, SkillCopy } from "./SkillFiles"
 import { DesktopSkills } from "./DesktopSkills"
+import { SkillLibrary } from "./SkillLibrary"
 import { SkillImport } from "./SkillImport"
 import { DesktopFolders } from "./DesktopFolders"
 
@@ -502,23 +502,7 @@ export function Resources({ desk }: { desk: Desk }) {
       .map((m) => m.name)
       .join("、")
   const skill = tab === "skill"
-  const library = !!latest.length && (
-    <section className="list resource-list">
-      {desktop && <h3>已保存的技能</h3>}
-      {latest.map((s) => (
-        <button key={s.id} className="list-row" onClick={() => show(s)}>
-          <BookOpen size={21} />
-          <span className="grow">
-            <strong>{s.name}</strong>　<span className="version">v{s.version}</span>
-            {!!s.file_count && <span className="hint">技能包 · {s.file_count} 个文件</span>}
-            <span className="hint">{s.description}</span>
-            <span className="hint">当前版本　{owners(s.id, "skills") || "未分配"}</span>
-          </span>
-          <ChevronRight size={16} />
-        </button>
-      ))}
-    </section>
-  )
+  const library = !!latest.length && <SkillLibrary skills={latest} members={members} show={show} />
   return (
     <div className="page-scroll">
       <div className="page resources">

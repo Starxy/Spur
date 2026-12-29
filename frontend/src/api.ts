@@ -29,6 +29,8 @@ export type Skill = {
   script_count?: number
   asset_count?: number
   slug?: string
+  starter?: string
+  category?: "general" | "research"
   notes?: string[]
   explicit_only?: boolean
   default_prompt?: string
