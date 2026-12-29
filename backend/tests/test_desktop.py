@@ -102,3 +102,40 @@ def test_legacy_only_hands_over_the_confirmed_idle_instance(paths, monkeypatch):
         with pytest.raises(Problem, match="托盘"):
             desktop.acquire(paths, instance)
         assert stopped == [instance]
+
+
+def test_handover_backs_up_the_old_database_including_wal_before_upgrading(paths):
+    import sqlite3
+    from contextlib import closing
+
+    from spur.db import SCHEMA_VERSION
+
+    with closing(sqlite3.connect(paths.database)) as conn:
+        conn.execute("PRAGMA wal_autocheckpoint=0")
+        conn.execute("CREATE TABLE sample(note TEXT)")
+        conn.execute("INSERT INTO sample VALUES ('合成记录')")
+        conn.execute("PRAGMA user_version=13")
+        conn.commit()
+        desktop_round(paths, call(1, "state"))
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+    backups = list((paths.root / "backups").glob("*.sqlite3"))
+    assert len(backups) == 1
+    with closing(sqlite3.connect(backups[0])) as copy:
+        assert copy.execute("SELECT note FROM sample").fetchone()[0] == "合成记录"
+        assert copy.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert copy.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+    desktop_round(paths, call(1, "state"))
+    assert list((paths.root / "backups").iterdir()) == backups
+
+
+def test_backup_failure_leaves_source_version_unchanged(paths):
+    from spur.db import transaction
+
+    with transaction(paths.database) as db:
+        db.execute("PRAGMA user_version=13")
+    (paths.root / "backups").write_text("a file, not a directory")
+    with pytest.raises(Problem, match="无法备份"):
+        desktop_round(paths, call(1, "state"))
+    with transaction(paths.database, write=False) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 13
+    assert not (paths.root / "server.json").exists()

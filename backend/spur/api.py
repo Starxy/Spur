@@ -14,7 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import example, external, goals, materials, research_tools, resources, rooms, service, supervision
 from .config import FRONTEND, PORT, Paths
-from .db import Problem, init, one, transaction
+from .db import Problem, backup_before_upgrade, init, one, transaction
 from .models import (
     Access,
     Chat,
@@ -51,6 +51,7 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
     async def lifespan(_app):
         paths.prepare()
         with FileLock(paths.root / "workbench.lock", timeout=0):
+            backup_before_upgrade(db)
             init(db)
             runner.start()
             try:

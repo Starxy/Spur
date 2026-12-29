@@ -3,10 +3,12 @@
 import json
 import sqlite3
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
+
+SCHEMA_VERSION = 15
 
 
 class Problem(Exception):
@@ -29,12 +31,46 @@ def encode(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def backup_before_upgrade(path: Path):
+    """Called only by the workbench owner, before starting any worker."""
+    if not path.exists():
+        return None
+    try:
+        if path.resolve() != path.absolute() or path.stat().st_nlink != 1:
+            raise Problem("数据库不能经过链接，未进行升级。")
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as source:
+            version = source.execute("PRAGMA user_version").fetchone()[0]
+            if not 0 < version < SCHEMA_VERSION:
+                return None
+            backups = path.parent / "backups"
+            if backups.resolve() != backups.absolute():
+                raise Problem("备份目录不能经过链接，未进行升级。")
+            backups.mkdir(mode=0o700, exist_ok=True)
+            dest = backups / f"workbench-v{version}-{now()[:10]}-{new_id()[:12]}.sqlite3"
+            pending = dest.with_suffix(".partial")
+            pending.touch(mode=0o600, exist_ok=False)
+            try:
+                # SQLite backup includes committed WAL pages without copying live lock files.
+                with closing(sqlite3.connect(pending)) as target:
+                    source.backup(target)
+                    if target.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                        raise Problem("原库备份未通过校验，已停止升级。")
+                    if target.execute("PRAGMA user_version").fetchone()[0] != version:
+                        raise Problem("原库版本已变化，已停止升级。")
+                pending.rename(dest)
+                return dest
+            finally:
+                pending.unlink(missing_ok=True)
+    except (sqlite3.Error, OSError):
+        raise Problem("无法备份工作台数据库，未进行升级。请检查可用空间和本机目录权限。") from None
+
+
 def init(path: Path):
     with transaction(path, write=False) as db:
         db.commit()
         db.execute("PRAGMA journal_mode = WAL")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in range(16):
+        if version not in range(SCHEMA_VERSION + 1):
             raise RuntimeError("此数据目录由另一个版本创建，已停止启动。")
         schema = Path(__file__).with_name("schema.sql").read_text("utf-8")
         db.executescript("BEGIN IMMEDIATE;\n" + schema)
