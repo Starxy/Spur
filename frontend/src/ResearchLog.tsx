@@ -230,7 +230,7 @@ function TableDetail({ desk, log }: { desk: Desk; log: Tables }) {
   )
 }
 
-function RunDetail({ desk, run, close }: { desk: Desk; run: Reference; close: () => void }) {
+export function RunDetail({ desk, run, close }: { desk: Desk; run: Reference; close: () => void }) {
   const q = useQuery({
     queryKey: ["research", run.id],
     queryFn: async () => {

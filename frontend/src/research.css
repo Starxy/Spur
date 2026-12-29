@@ -36,6 +36,9 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 .discussion-link { margin:8px 10px 3px -5px }
 .report-sources { gap:1px 12px }
 .report-sources .link { margin:0 0 7px -5px }
+.markdown .report-citation { display:inline; padding:0 3px; background:var(--aqua); color:var(--teal);
+  font-size:.94em; line-height:inherit; border-radius:4px; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere }
+.report-citation svg { vertical-align:-2px; margin-right:3px }
 .discussion-text { margin:6px 0 }
 .discussion-text .line-clamp { -webkit-line-clamp:3 }
 .discussion-text>.link { margin-left:-6px }

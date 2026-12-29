@@ -135,9 +135,9 @@ class SimulatedConnections(Connections):
             return "已请两位同伴分别答复。"
         if kind == "send_message" and data.get("discussion"):
             if "search_literature" in job.tools:
-                use("search_literature", terms=["Observatory"])
+                self.uncited = use("search_literature", terms=["Observatory"])["receipt"]
             if "inspect_tables" in job.tools:
-                use(
+                checked = use(
                     "inspect_tables",
                     ids=job.materials,
                     keys=["id", "visit"],
@@ -147,7 +147,7 @@ class SimulatedConnections(Connections):
             view = (
                 "只有题录和模拟研究摘要，需补全文。\n" + "仍需核对观测条件。\n" * 24 + "**最后一条限制**"
                 if job.member["role"] == "文献"
-                else "有一组访视不能配对。"
+                else f"有一组访视不能配对。对表回执 `{checked['receipt']}`"
             )
             deliver("reply_message", view, message_id=data["message_id"])
             self.returned.wait()
@@ -155,7 +155,16 @@ class SimulatedConnections(Connections):
         if kind == "reply_message" and data.get("discussions"):
             if any(r["status"] != "delivered" for r in data["discussions"][0]["responses"]):
                 return "等待另一份意见。"
-            deliver("submit_report", "两项限制尚未排除，暂不共用。")
+            answers = data["discussions"][0]["responses"]
+            refs = "、".join(f"`{a['reply_id']}`" for a in answers)
+            sample = next(a["preview"] for a in answers if "对表回执" in a["preview"])
+            # Include a real but uncited receipt, a link and a code fence as negative controls.
+            deliver(
+                "submit_report",
+                f"两项限制尚未排除，暂不共用。见 {refs}。\n\n{sample}\n\n"
+                f"未引用 `{self.uncited}`。\n\n[`{answers[0]['reply_id']}`](https://example.invalid)\n\n"
+                f"```\n{answers[1]['reply_id']}\n```",
+            )
             return "正式报告已交回。"
         if (
             kind == "follow_up"

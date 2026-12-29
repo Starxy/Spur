@@ -18,6 +18,7 @@ import { Answer, Controls, Events, Markdown, ResearcherMessage, RunHistory, Tool
 import { Notebook, ResearchRecords } from "./ResearchLog"
 import { commonGrants, ReferencedText } from "./MaterialMentions"
 import { Discussions } from "./Discussions"
+import { ReportBody } from "./ReportBody"
 import {
   active,
   api,
@@ -753,7 +754,8 @@ function Record({
             <Notebook room={room} root={root.id} desk={desk} />
           </div>
         )}
-        {sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
+        {sender && isReport ? <ReportBody desk={desk} room={room} post={post} /> :
+          sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
         {post.options && (
           <div className="proposals" role="group" aria-label="成员提出的方案">
             {post.options.map((item) => canAct && need ? (

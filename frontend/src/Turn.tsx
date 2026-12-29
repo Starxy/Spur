@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { Children, isValidElement, memo, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -21,13 +21,28 @@ import { active, api, labels, names, showTime, size, useAction, type Attempt, ty
 import { ResultFile, MaterialLink } from "./Files"
 import { Busy, Confirm, Copy, Dialog, ErrorNote, StatusLabel, type Desk } from "./shared"
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+type MarkdownProps = { text: string; inlineCode?: (value: string) => ReactNode }
+
+export const Markdown = memo(function Markdown({ text, inlineCode }: MarkdownProps) {
+  // Only decorate direct inline code. Never insert a button into a link or a code block.
+  function decorate(children: ReactNode) {
+    return Children.map(children, (item) => {
+      if (!isValidElement<{ children: unknown }>(item) || item.type !== "code") return item
+      const value = item.props.children
+      return typeof value === "string" ? inlineCode?.(value) ?? item : item
+    })
+  }
   return (
     <div className="markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         skipHtml
         components={{
+          ...(inlineCode && {
+            p: ({ children }) => <p>{decorate(children)}</p>,
+            li: ({ children, className }) => <li className={className}>{decorate(children)}</li>,
+            td: ({ children, style }) => <td style={style}>{decorate(children)}</td>,
+          }),
           a: ({ href, children }) =>
             /^https?:\/\//.test(href || "") ? (
               <a href={href} rel="noopener noreferrer" target="_blank">
