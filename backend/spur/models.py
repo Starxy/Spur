@@ -212,6 +212,7 @@ class Post(Revision):
     quote_turn: Id | None = None
     quote_post: Id | None = None
     reply_to: Id | None = None
+    choice: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"^[^\x00\r\n]+$")
     expected_files: list[str] = Field(default_factory=list, max_length=12)
     require_review: bool = False
     isolated_review: bool = False
@@ -221,6 +222,10 @@ class Post(Revision):
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.choice and (
+            self.kind != "decision" or not self.reply_to or self.body.partition("\n")[0] != self.choice
+        ):
+            raise ValueError("仅可在答复请示时选择方案，第一行须为选中方案的原文。")
         if self.supervise and (self.kind != "brief" or self.reply_to):
             raise ValueError("仅负责人接到的新委托可以启用自动跟进。")
         if self.goal and (self.kind not in ("assign_task", "brief") or self.reply_to):

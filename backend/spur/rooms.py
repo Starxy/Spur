@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import (
     continuation,
+    decisions,
     deliverables,
     discussions,
     evidence,
@@ -603,6 +604,7 @@ def send(path: Path, key: str, form: Post):
                 or not goals.duplicate(db, form)
                 or bool(supervision.setting(db, form.id)) != form.supervise
                 or json.loads(known["recipients_json"]) != form.recipients
+                or decisions.selection(db, form.id) != form.choice
                 or deliverables.requirements(db, form.id)
                 != form.model_dump(include={"expected_files", "require_review", "isolated_review"})
                 or any(
@@ -616,6 +618,7 @@ def send(path: Path, key: str, form: Post):
                             "supervise",
                             "goal",
                             "continuation",
+                            "choice",
                         }
                     ).items()
                 )
@@ -665,8 +668,10 @@ def send(path: Path, key: str, form: Post):
             group,
             key=form.id,
             root=root,
-            **form.model_dump(exclude={"id", "revision", "goal", "continuation", "supervise"}),
+            **form.model_dump(exclude={"id", "revision", "goal", "continuation", "supervise", "choice"}),
         )
+        if form.choice:
+            decisions.select(db, form)
         if form.supervise:
             db.execute("INSERT INTO supervised_commissions VALUES (?,1,1)", (form.id,))
         if form.goal:
@@ -778,6 +783,7 @@ def detail(path, key):
             by_post[p["id"]] = p
         handoffs.detail(db, by_post)
         discussions.detail(db, key, by_post)
+        decisions.detail(db, key, by_post)
         evidence.detail(db, by_post)
         deliverables.detail(db, by_post)
         goals.detail(db, by_post)

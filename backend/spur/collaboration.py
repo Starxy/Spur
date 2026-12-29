@@ -9,7 +9,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deliverables, discussions, evidence, goals, handoffs, rooms, supervision
+from . import decisions, deliverables, discussions, evidence, goals, handoffs, rooms, supervision
 from .db import Problem, encode, event, new_id, one, rows, transaction
 from .materials import digest, ticket_identity
 from .models import valid_expected_files
@@ -53,7 +53,10 @@ TOOLS = {
         "证据齐备或已能说明限制时，正式向研究者汇报，结束本次委托。",
         ("body", "request_id"),
     ),
-    "request_decision": ("需要研究者作决定时，说明选项和理由。等待其答复。", ("body", "request_id")),
+    "request_decision": (
+        "需要研究者决定时请示。涉及取舍时用 options 说明各方案的影响，等待答复。",
+        ("body", "request_id"),
+    ),
 }
 TITLES = {
     "list_members": "查询课题名册",
@@ -94,6 +97,8 @@ def describe(tool):
         },
     }
     props = schema["inputSchema"]["properties"]
+    if tool == "request_decision":
+        props["options"] = decisions.field()
     files = {"type": "array", "maxItems": 12, "items": {"type": "string"}}
     if tool == "convene":
         props["member_ids"] = {
@@ -345,6 +350,9 @@ def context(db, turn_id):
     if post["reply_to"]:
         ref = rooms.post_record(db, group, post["reply_to"])
         data["in_reply_to"] = {"id": ref["id"], "kind": ref["kind"], "body": ref["body"]}
+        if post["kind"] == "decision" and (options := decisions.options(db, ref["id"])):
+            data["in_reply_to"]["options"] = options
+            data["researcher_choice"] = decisions.selection(db, post["id"])
     if post["kind"] == "message":
         data["recent_group_excerpts"] = json.loads(post["context_json"])
         data["addressed"] = [who.people[mid]["name"] for mid in json.loads(post["recipients_json"])]
@@ -442,6 +450,7 @@ def validate(who, tool, args):
     ):
         raise Problem("本轮未授权这项协作操作。")
     optional = {
+        "request_decision": {"options"},
         "assign_task": {"expected_files", "additional_to"},
         "submit_result": {"files", "verdict", "facts", "limitations"},
         "submit_report": {"files", "facts", "citations", "limitations", "resolutions"},
@@ -451,6 +460,8 @@ def validate(who, tool, args):
             f"{tool} 只接受这些必填字段：{', '.join(TOOLS[tool][1]) or '无参数'}。发送人由后台核对。"
         )
     for name, value in args.items():
+        if name == "options":
+            continue  # Parsed as structured options before accepting or replaying a request.
         if name == "member_ids":
             if (
                 not isinstance(value, list)
@@ -512,6 +523,7 @@ def route(db, who, tool, args, base=None):
             if not (k in optional_text and isinstance(v, str) and not v.strip())
         }
     validate(who, tool, args)
+    options = decisions.validate(args["options"]) if "options" in args else []
     is_review = tool == "request_review"
     if is_review:
         tool = "assign_task"
@@ -576,6 +588,8 @@ def route(db, who, tool, args, base=None):
         target = original["sender_id"]
     recipients = [target] if target else []
     if known:
+        if known["kind"] == "request_decision" and decisions.options(db, known["id"]) != options:
+            raise Problem("该操作号已用于不同方案。")
         if deliverables.requirements(db, known["id"])["expected_files"] != args.get(
             "expected_files", []
         ):
@@ -705,6 +719,8 @@ def route(db, who, tool, args, base=None):
         fresh_review=is_review and deliverables.isolated(db, root),
     )
     handoffs.link(db, saved["id"], files, review_result)
+    if options:
+        decisions.save(db, saved["id"], options)
     if proof:
         evidence.save(db, saved["id"], args, proof)
     check = {}

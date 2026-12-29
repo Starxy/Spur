@@ -445,4 +445,16 @@ CREATE TABLE IF NOT EXISTS discussion_questions (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS questions_in_discussion ON discussion_questions(discussion_id);
 
-PRAGMA user_version = 10;
+-- An answer is linked only if the researcher explicitly selected a proposal.
+CREATE TABLE IF NOT EXISTS decision_options (
+    question_id TEXT NOT NULL REFERENCES room_posts(id),
+    position INTEGER NOT NULL CHECK (position BETWEEN 0 AND 3),
+    label TEXT NOT NULL,
+    impact TEXT NOT NULL,
+    recommended INTEGER NOT NULL CHECK (recommended IN (0,1)),
+    answer_id TEXT UNIQUE REFERENCES room_posts(id),
+    PRIMARY KEY (question_id,position),
+    UNIQUE(question_id,label)
+) STRICT;
+
+PRAGMA user_version = 11;
