@@ -153,7 +153,7 @@ export function DesktopFolders({ desk, mode }: { desk: Desk; mode: FolderMode })
           <p><strong>{revoke.label}</strong></p>
           <p>{read
             ? "不再通过此目录检查新版本。已入库的材料和会话中的原有授权会保留。"
-            : "立即停止向此目录新增文件，保留已写出的结果。已分配成员请在设置里取消这项目录权限。"}</p>
+            : "立即停止向此目录新增文件，已交付的结果和历史记录保留。成员仍可使用其余已授权工具。"}</p>
         </Confirm>
       )}
     </section>

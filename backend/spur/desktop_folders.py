@@ -242,6 +242,19 @@ def tools(db):
     ]
 
 
+def available(db, names):
+    """Remove revoked destinations from live tools without changing a saved session."""
+    if not any(name.startswith(PREFIX) for name in names):
+        return names
+    active = {
+        row[0]
+        for row in db.execute(
+            "SELECT id FROM desktop_folders WHERE mode='delivery' AND revoked_at IS NULL"
+        )
+    }
+    return [name for name in names if not name.startswith(PREFIX) or name in active]
+
+
 def describe(db, key):
     destination = registered(db, key, DELIVERY)
     return {

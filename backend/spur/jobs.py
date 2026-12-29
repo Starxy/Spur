@@ -5,7 +5,7 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
-from . import collaboration, goals, receipts, resources, rooms, supervision
+from . import collaboration, desktop_folders, goals, receipts, resources, rooms, supervision
 from .config import DEFAULT_MODELS, EFFORT, Paths
 from .db import Problem, event, now, one, transaction
 from .materials import digest
@@ -227,11 +227,13 @@ def claim(paths: Paths) -> Job | None:
             (digest(token.encode()), int(time.time()) + TIMEOUT + 120, now(), row["id"]),
         )
         event(db, row["id"], "connect", "正在核对运行环境")
+        person = resources.with_work(json.loads(row["member_json"]))
+        person["tools"] = desktop_folders.available(db, person["tools"])
         job = Job(
             paths,
             row["id"],
             row["session_id"],
-            resources.with_work(json.loads(row["member_json"])),
+            person,
             row["native_id"],
             row["identity"],
             json.loads(row["materials_json"]),

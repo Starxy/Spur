@@ -9,7 +9,7 @@ if __name__ == "__main__":
     # Invoked as python -I -u <absolute file>, working directory is untrusted.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from spur import collaboration, work_tools
+from spur import collaboration, desktop_folders, work_tools
 from spur.db import Problem, encode, transaction
 from spur.materials import CHUNK, MAX_TEXT, read_material, ticket_identity
 
@@ -43,7 +43,7 @@ def handle(path: Path, token: str, method: str, params: dict):
         with transaction(path, write=False) as db:
             identity = ticket_identity(db, token)
             who = collaboration.actor(db, identity["id"])
-            tools = work_tools.names(identity, who)
+            tools = desktop_folders.available(db, work_tools.names(identity, who))
             return {"tools": [READER, *(work_tools.describe(db, name) for name in tools)]}
     if method == "tools/call":
         name = params["name"]

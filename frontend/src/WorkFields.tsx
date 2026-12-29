@@ -97,7 +97,7 @@ export function Capabilities({
   }
   if (person.tools.some((t) => t.startsWith("ext_"))) notes.push("本机工具会收到调用参数，请核对服务与留存范围。")
   for (const dest of data.tools.filter(t => t.destination && person.tools.includes(t.id))) {
-    notes.push(dest.revoked ? "「" + dest.destination + "」已撤回，请在成员设置中取消勾选。" :
+    notes.push(dest.revoked ? "「" + dest.destination + "」已撤回，本轮不再开放。" :
       "可向「" + dest.destination + "」写出新文件，无法读取目录或覆盖原件。")
   }
   if (route === "direct") notes.push("直接指派关闭派工、文件复核和同伴咨询。")

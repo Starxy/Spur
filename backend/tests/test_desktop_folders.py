@@ -210,6 +210,40 @@ def test_export_cannot_redirect_or_overwrite_files(paths, chosen, monkeypatch):
     assert count(paths, "desktop_exports") == count(paths, "artifacts") == 0
 
 
+def test_revoke_hides_destination_without_blocking_other_tools_and_future_turns(paths, chosen):
+    import json
+
+    from spur import bridge, native, service
+    from spur.db import new_id, one
+    from spur.models import Message
+    from tests.test_teams import invoke
+    from tests.test_work import start
+
+    original, key = delivery_job(paths, chosen)
+    with transaction(paths.database, write=False) as db:
+        chat = one(db, "SELECT chat_id FROM turns WHERE id=?", (original.id,))["chat_id"]
+    folders.command(paths, {"action": "revoke", "key": key})
+    listing = bridge.handle(original.path, original.ticket, "tools/list", {})["tools"]
+    assert {tool["name"] for tool in listing} == {"read_material", "write_output"}
+    assert "error" not in invoke(original, "write_output", name="kept.md", text="仅在工作区")
+    original.finish("done", answer="已完成")
+    service.send(paths.database, chat, Message(revision=1, id=new_id(), body="接着核对"))
+    later = start(original.paths, original.member["id"])
+    assert later.session == original.session and key not in later.tools
+    assert "SPUR_DESKTOP_EXPORT" not in native.mcp(later)["env"]
+    with transaction(paths.database, write=False) as db:
+        receipts = [
+            json.loads(
+                db.execute(
+                    "SELECT scope_json FROM context_receipts WHERE turn_id=?", (job.id,)
+                ).fetchone()[0]
+            )["tools"]
+            for job in [original, later]
+        ]
+    assert key in receipts[0] and key not in receipts[1]
+    assert not list(chosen.iterdir())
+
+
 def test_destination_needs_per_person_and_project_write_access(paths, chosen):
     from spur import resources
     from spur.models import Work

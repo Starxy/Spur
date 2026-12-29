@@ -9,7 +9,17 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import decisions, deliverables, discussions, evidence, goals, handoffs, rooms, supervision
+from . import (
+    decisions,
+    deliverables,
+    desktop_folders,
+    discussions,
+    evidence,
+    goals,
+    handoffs,
+    rooms,
+    supervision,
+)
 from .db import Problem, encode, event, new_id, one, rows, transaction
 from .materials import digest, ticket_identity
 from .models import valid_expected_files
@@ -416,7 +426,7 @@ def contacts(db, who):
                 "terminal": p["terminal"],
                 "tools": [
                     name
-                    for name in p["tools"]
+                    for name in desktop_folders.available(db, p["tools"])
                     if (name != "request_review" or who.group["lead_id"] == mid)
                     and (name != "convene" or p["can_ask"])
                 ],
