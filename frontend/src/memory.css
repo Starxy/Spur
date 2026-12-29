@@ -42,3 +42,24 @@ dialog.memory-list,dialog.note-edit,dialog.question-editor { width:min(590px,cal
   .question-editor .form-grid { grid-template-columns:1fr }
   .memory-list .actions button { font-size:13px; padding-inline:10px }
 }
+
+.draft-count { margin-left:auto; font-size:12px; color:var(--teal); white-space:nowrap }
+.memory-tabs { margin:0 0 14px; width:fit-content; max-width:100%; flex-wrap:wrap }
+.memory-search,.draft-links,.draft-sources { min-width:0 }
+.draft-links { align-items:flex-start; flex-wrap:wrap; margin-top:8px }
+.draft-sources { flex:1; max-width:100%; overflow-wrap:anywhere }
+.draft-sources[open] { flex-basis:100% }
+.draft-sources section { padding:9px 12px; margin-top:4px; border-left:2px solid var(--border) }
+.draft-sources h4 { margin:0 0 5px; font-size:13px; color:var(--muted) }
+.draft-sources .research-link { max-width:100%; margin-block:3px }
+.draft-original { padding:12px 14px; border-radius:9px; background:var(--wash); overflow-wrap:anywhere; min-width:0 }
+.draft-original .summary-line { margin:4px 0 }
+.draft-original .pre { font-size:14px; line-height:1.7 }
+.draft-original .record-history>p { padding:6px 0; margin:0 }
+.draft-review .actions { flex-wrap:wrap }
+.draft-review .actions .secondary { margin-right:auto }
+@media(max-width:450px) {
+  .memory-tabs button,.draft-review .actions button { font-size:13px; padding-inline:8px }
+  .draft-review .actions { gap:6px; padding-inline:12px }
+  .draft-sources section { padding:6px }
+}

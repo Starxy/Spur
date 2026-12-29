@@ -14,6 +14,7 @@ from . import (
     deliverables,
     desktop_folders,
     discussions,
+    drafts,
     evidence,
     goals,
     handoffs,
@@ -144,6 +145,7 @@ def describe(tool):
         }
     if tool in ("submit_result", "submit_report", "reply_message"):
         props.update(evidence.fields())
+        props.update(drafts.fields())
     if tool in ("submit_result", "submit_report"):
         props["files"] = {
             **files,
@@ -474,6 +476,8 @@ def validate(who, tool, args):
         "submit_result": {"files", "verdict", "facts", "limitations"},
         "submit_report": {"files", "facts", "citations", "limitations", "resolutions"},
     }.get(tool, set())
+    if tool in ("submit_result", "submit_report", "reply_message"):
+        optional.update({"takeaway", "source_ids"})
     if not isinstance(args, dict) or set(args) - optional != set(TOOLS[tool][1]):
         raise Problem(
             f"{tool} 只接受这些必填字段：{', '.join(TOOLS[tool][1]) or '无参数'}。发送人由后台核对。"
@@ -489,6 +493,15 @@ def validate(who, tool, args):
             ):
                 raise Problem("会商需要 2 至 4 位不同同伴的 address 或完整 id 数组。")
             continue
+        if name == "source_ids":
+            if (
+                not isinstance(value, list)
+                or len(value) > 12
+                or not all(isinstance(v, str) and len(v) == 32 for v in value)
+                or len(value) != len(set(value))
+            ):
+                raise Problem("source_ids 请填写最多 12 个不同的来源编号。")
+            continue
         if name in ("facts", "citations", "resolutions"):
             if not isinstance(value, list) or len(value) > 12:
                 raise Problem(f"{name} 请使用对象数组，每类最多 12 条。不需要时请省略。")
@@ -502,13 +515,8 @@ def validate(who, tool, args):
         if name in ("files", "artifact_ids"):
             handoffs.validate_list(value)
             continue
-        if (
-            not isinstance(value, str)
-            or not value.strip()
-            or "\x00" in value
-            or len(value) > {"body": 8000, "limitations": 1500}.get(name, 128)
-        ):
-            limit = {"body": 8000, "limitations": 1500}.get(name, 128)
+        limit = {"body": 8000, "limitations": 1500, "takeaway": 600}.get(name, 128)
+        if not isinstance(value, str) or not value.strip() or "\x00" in value or len(value) > limit:
             raise Problem(f"{name} 须为非空文本，最多 {limit} 个字符。可选参数不用时请省略。")
 
 
@@ -531,9 +539,9 @@ def route(db, who, tool, args, base=None):
     # verdict applies. Treat it as absent before checking idempotency. A
     # review still needs its verdict and a pending conflict still needs a reason.
     optional_text = {
-        "reply_message": ("limitations",),
-        "submit_result": ("limitations", "verdict"),
-        "submit_report": ("limitations",),
+        "reply_message": ("limitations", "takeaway"),
+        "submit_result": ("limitations", "verdict", "takeaway"),
+        "submit_report": ("limitations", "takeaway"),
         "assign_task": ("additional_to",),
     }.get(tool)
     if optional_text and isinstance(args, dict):
@@ -723,7 +731,10 @@ def route(db, who, tool, args, base=None):
     body, proof = args["body"], None
     if tool in ("submit_report", "submit_result") or (
         tool == "reply_message"
-        and ("facts" in args or "limitations" in args or evidence.conflicts(db, who, ref))
+        and (
+            {"facts", "limitations", "takeaway", "source_ids"}.intersection(args)
+            or evidence.conflicts(db, who, ref)
+        )
     ):
         body, proof = evidence.prepare(db, who, ref or root, args, files)
     saved = rooms.enqueue(
@@ -746,6 +757,14 @@ def route(db, who, tool, args, base=None):
         decisions.save(db, saved["id"], options)
     if proof:
         evidence.save(db, saved["id"], args, proof)
+        if (
+            tool != "reply_message"
+            or args.get("takeaway")
+            or args.get("source_ids")
+            or proof["facts"]
+            or proof["limitations"]
+        ):
+            drafts.capture(db, who, saved["id"], args, body, proof)
     check = {}
     if tool in ("submit_result", "submit_report"):
         check = {"delivery_check": deliverables.check(db, root, ref or root, who.turn)}

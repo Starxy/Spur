@@ -279,6 +279,9 @@ def prompt(job: Job, records: list):
                 "可用 cell、count、sum、mean、min、max。rows 从表头后第 1 条起，默认全列。"
                 "其他依据的原件 id 记在 depends_on。收到数字冲突先复算，未解决时在 limitations 中说明限制。"
                 "limitations 只接受一段最多 1500 字的文本，不传数组。无需填写的可选参数一律省略。非文件复核任务不填 verdict。"
+                "\n正式提交时用简短 takeaway 留下判断、反例和需重查的条件，作为研究者待审的记忆草稿。"
+                "用 source_ids 引用本人本会话的检索或对表 receipt、实验或研究记录 id，或本人收到的交回和答复 id。"
+                "省略不确定的编号，不填材料、文件、任务或他人回执。草稿不会发给同伴，共享要点仍须写进 body。"
             )
         if job.team["data"].get("kind") == "send_message":
             text += (

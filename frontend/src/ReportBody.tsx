@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { CornerUpLeft } from "lucide-react"
 import { showTime, type Delivery, type ResearchRun, type Room, type RoomPost } from "./api"
 import { ResearchRecords, RunDetail } from "./ResearchLog"
@@ -41,22 +41,28 @@ function citations(room: Room, report: RoomPost) {
 
 export function ReportBody({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk }) {
   const [selected, show] = useState<Citation>()
-  const inlineCode = useMemo(() => {
-    if (!/[a-f0-9]{32}/.test(post.body)) return
-    const index = citations(room, post)
-    return (value: string) => {
-      const source = index.get(value)
-      if (!source) return
-      return (
-        <button type="button" className="report-citation" title={"原文编号 " + value} onClick={() => show(source)}>
-          <CornerUpLeft size={13} />{source.label}
-        </button>
-      )
-    }
-  }, [room, post])
+  const index = useMemo(() => /[a-f0-9]{32}/.test(post.body) ? citations(room, post) : undefined, [room, post])
+  const inlineCode = useCallback((value: string) => {
+    const source = index?.get(value)
+    if (!source) return
+    return (
+      <button type="button" className="report-citation" title={"原文编号 " + value} onClick={() => show(source)}>
+        <CornerUpLeft size={13} />{source.label}
+      </button>
+    )
+  }, [index])
+  // Older reports contain bare identifiers. Keep the historical text intact.
+  const bare = index && !post.draft ? [...new Set(post.body.match(/(?<![a-f0-9`])[a-f0-9]{32}(?![a-f0-9`])/g))]
+    .filter(id => index.has(id)) : []
   return (
     <>
-      <Markdown text={post.body} inlineCode={inlineCode} />
+      <Markdown text={post.body} inlineCode={index ? inlineCode : undefined} />
+      {!!bare.length && <details className="record-history">
+        <summary>正文引用 · {bare.length} 项</summary>
+        {bare.map(id => <button type="button" className="link small" key={id} onClick={() => show(index!.get(id))}>
+          <CornerUpLeft size={13} />{index!.get(id)!.label}
+        </button>)}
+      </details>}
       {selected && ("run" in selected ? (
         <RunDetail desk={desk} run={selected.run} close={() => show(undefined)} />
       ) : (

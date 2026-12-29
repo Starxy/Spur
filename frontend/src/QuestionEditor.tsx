@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, History, Save } from "lucide-react"
 import { api, goRoom, recordId, showTime, useAction, type ProjectQuestion, type Room, type RoomPost } from "./api"
-import { Busy, Dialog, ErrorNote } from "./shared"
+import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { finished } from "./RoomTimeline"
 import { MemoryButton } from "./Memory"
 
@@ -35,8 +35,9 @@ function Versions({ room, item }: { room: Room; item: ProjectQuestion }) {
 
 export type DraftQuestion = Pick<ProjectQuestion, "id" | "version" | "title" | "phase" | "owner_id" | "prompt" | "resolution">
 
-export function QuestionEditor({ room, item, tasks, close, phase, owner }: {
+export function QuestionEditor({ room, desk, item, tasks, close, phase, owner }: {
   room: Room
+  desk: Desk
   item?: ProjectQuestion
   tasks: RoomPost[]
   phase?: string
@@ -108,7 +109,7 @@ export function QuestionEditor({ room, item, tasks, close, phase, owner }: {
                 <time>{showTime(t.created_at, true)}</time><ArrowRight size={15} />
               </button>
             )}
-            <MemoryButton room={room} question={item} label="问题记忆" />
+            <MemoryButton room={room} desk={desk} question={item} label="问题记忆" />
             {item.version > 1 && <Versions room={room} item={item} />}
           </>}
           <ErrorNote message={stale ? "问题或课题已更新。草稿仍在本页，请核对新版本。" : action.error} />

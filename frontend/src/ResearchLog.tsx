@@ -328,7 +328,7 @@ export function RunLink({ desk, run }: { desk: Desk; run: Reference }) {
 
 const kinds = { finding: "发现", counterexample: "反例", negative: "未奏效", gap: "待补证据" }
 
-function Entry({ desk, note }: { desk: Desk; note: Finding }) {
+export function FindingEntry({ desk, note }: { desk: Desk; note: Finding }) {
   const { source } = note
   return (
     <article className="notebook-entry">
@@ -362,7 +362,7 @@ export function ResearchRecords({ desk, turn }: { desk: Desk; turn: Turn }) {
       {!!turn.findings?.length && (
         <details>
           <summary>成员笔记 · {turn.findings.length} 条</summary>
-          {turn.findings.map((note) => <Entry key={note.id} desk={desk} note={note} />)}
+          {turn.findings.map((note) => <FindingEntry key={note.id} desk={desk} note={note} />)}
         </details>
       )}
     </div>
@@ -441,7 +441,7 @@ function ResearchIndex({ desk, scope, close }: { desk: Desk; scope: Scope; close
                 查看原消息<ChevronRight size={13} />
               </button>
             </div>
-            {notes.map((note) => <Entry key={note.id} desk={desk} note={note} />)}
+            {notes.map((note) => <FindingEntry key={note.id} desk={desk} note={note} />)}
             {runs.map((run) => <RunLink key={run.id} run={run} desk={desk} />)}
           </section>
         ))}

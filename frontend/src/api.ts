@@ -415,7 +415,26 @@ export type MemoryNote = VersionRef & {
   body: string
   created_at: string
 }
+export type DraftSource = {
+  id: string
+  kind: "post" | "research" | "finding" | "experiment"
+  relation: "cited" | "received" | "activity"
+  sha256: string
+  turn_id: string
+}
+export type MemoryDraft = {
+  body: string
+  version: number
+  mode: "takeaway" | "excerpt"
+  state: "pending" | "accepted" | "dismissed"
+  post_sha256: string
+  sources: DraftSource[]
+  reviewed_at: string | null
+  note_id: string | null
+  changed: boolean
+}
 export type RoomPost = {
+  draft?: MemoryDraft
   project_question?: VersionRef
   memories?: (MemoryNote & { latest_version: number; now_retired: boolean })[]
   discussion_id?: string

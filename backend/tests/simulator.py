@@ -106,7 +106,12 @@ class SimulatedConnections(Connections):
             reading = use("read_material", id=hit["id"], offset=hit["start"], length=len(hit["excerpt"]))
             assert reading["text"] == hit["excerpt"]
             deliver("record_finding", "已定位阅读笔记。", kind="finding", receipt=run["receipt"], hit=1)
-            deliver("submit_report", "查到授权版本中的对照说明。检索记录 `" + run["receipt"] + "`")
+            deliver(
+                "submit_report",
+                "查到授权版本中的对照说明。检索记录 `" + run["receipt"] + "`",
+                takeaway="查到对照说明。比较结果前仍要确认原文版本。",
+                source_ids=[run["receipt"]],
+            )
             return "已交回。"
         if job.body == "模拟查先例和核对样本":
             papers = use("search_literature", terms=["observatory"])

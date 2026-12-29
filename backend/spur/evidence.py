@@ -232,7 +232,7 @@ def same_request(db, prior, args):
     if old:
         return old[0] == signature(args)
     return prior["body"] == args["body"] and not set(args).intersection(
-        {"facts", "citations", "limitations", "resolutions"}
+        {"facts", "citations", "limitations", "resolutions", "takeaway", "source_ids"}
     )
 
 
@@ -476,6 +476,7 @@ def prepare(db, who, task, args, files):
         facts.extend(received_facts(incoming(db, who), args, {f["label"] for f in facts}))
         stale = inherit(db, who, args, facts)
     labels = {f["label"] for f in facts}
+    takeaway = args.get("takeaway", "")
     for fact in facts:
         label, value = fact["label"], fact["value"]
         written = claims(args["body"], label, labels)
@@ -485,10 +486,11 @@ def prepare(db, who, task, args, files):
             written = numbers(args["body"], label, labels, bare=True)
         if not written and "{{" + label + "}}" not in body:
             raise Problem("请在正文使用 {{" + label + "}} 引用这个数字，或写明 " + label + "=数字。")
-        for reported in written:
+        for reported in [*written, *claims(takeaway, label, labels)]:
             check_literal(task, fact, reported, originals.get(label))
         body = body.replace("{{" + label + "}}", value)
-    if TOKEN.search(body):
+        takeaway = takeaway.replace("{{" + label + "}}", value)
+    if TOKEN.search(body) or TOKEN.search(takeaway):
         raise Problem("有数字引用无法定位，请核对 label 和本次可用证据。")
     prior = conflicts(db, who, task)
     limits = args.get("limitations", "")

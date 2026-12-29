@@ -39,6 +39,7 @@ import { Back, Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./sha
 import { GroupComposer, isTask, Proposal, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { GoalHistory } from "./Goals"
 import { memoryChanged, MemoryButton, SelectedMemory } from "./Memory"
+import { DraftButton, Sources } from "./MemoryDrafts"
 import { FollowUp, NumericCheck } from "./ResearchChecks"
 
 export type View = { room: Room; desk: Desk; assign: (p: Assignment) => void }
@@ -753,16 +754,21 @@ function Record({
         <NumericCheck post={post} room={room} desk={desk} jump={jump} />
         {(post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
         {(post.id === root.id || (isReport && memoryChanged(root))) && <SelectedMemory root={root} />}
-        {post.id === root.id && <MemoryButton room={room} root={root} label="任务记忆" />}
+        {post.id === root.id && <MemoryButton room={room} desk={desk} root={root} label="任务记忆" />}
         {isReport && (
           <div className="line report-sources">
             <Discussions room={room} root={root} desk={desk} reveal={jump} />
             <Notebook room={room} root={root.id} desk={desk} />
+            <DraftButton room={room} post={post} desk={desk} />
             {room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}
           </div>
         )}
         {sender && isReport ? <ReportBody desk={desk} room={room} post={post} /> :
           sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
+        {post.draft && <div className="line draft-links">
+          <Sources room={room} post={post} desk={desk} />
+          {!isReport && <DraftButton room={room} post={post} desk={desk} />}
+        </div>}
         {post.options && (
           <div className="proposals" role="group" aria-label="成员提出的方案">
             {post.options.map((item) => canAct && need ? (

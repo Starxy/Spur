@@ -121,7 +121,7 @@ function WorkList({ room, tasks }: { room: Room; tasks: RoomPost[] }) {
   </section>
 }
 
-export function ProjectOverview({ room, assign, details, edit }: View & {
+export function ProjectOverview({ room, desk, assign, details, edit }: View & {
   details: () => void; edit: () => void
 }) {
   const [phase, filterPhase] = useState<string>()
@@ -206,11 +206,11 @@ export function ProjectOverview({ room, assign, details, edit }: View & {
             <button className="resource-jump" onClick={details}>
               <FileStack size={16} />授权材料<span>{files} 份</span><ChevronRight size={15} />
             </button>
-            <MemoryButton label="研究记忆" room={room} />
+            <MemoryButton label="研究记忆" room={room} desk={desk} />
           </section>
         </aside>
       </div>
-      {editing && <QuestionEditor room={room} item={selected?.question} tasks={selected?.work || []}
+      {editing && <QuestionEditor room={room} desk={desk} item={selected?.question} tasks={selected?.work || []}
         phase={phase === "未分阶段" ? "" : phase} owner={filterPerson?.member_id} close={() => open(undefined)} />}
     </div>
   </div>

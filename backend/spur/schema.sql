@@ -584,4 +584,23 @@ CREATE TABLE IF NOT EXISTS selected_memories (
     FOREIGN KEY(id,version) REFERENCES memories(id,version)
 ) STRICT;
 
-PRAGMA user_version = 19;
+-- Local proposals are immutable, separate from searchable and sendable notes.
+-- A decision can create at most one first edition, in the same transaction.
+CREATE TABLE IF NOT EXISTS memory_drafts (
+    post_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    post_sha256 TEXT NOT NULL,
+    body TEXT NOT NULL,
+    mode TEXT NOT NULL CHECK(mode IN ('excerpt','takeaway')),
+    sources_json TEXT NOT NULL,
+    version INTEGER NOT NULL DEFAULT 1,
+    state TEXT NOT NULL DEFAULT 'pending' CHECK(state IN ('pending','dismissed','accepted')),
+    reviewed_at TEXT,
+    review_sha256 TEXT,
+    note_id TEXT UNIQUE,
+    edition INTEGER CHECK(edition=1),
+    CHECK((state='accepted')=(note_id IS NOT NULL)),
+    CHECK((note_id IS NULL)=(edition IS NULL)),
+    FOREIGN KEY(note_id,edition) REFERENCES memories(id,version)
+) STRICT;
+
+PRAGMA user_version = 20;

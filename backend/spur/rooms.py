@@ -9,6 +9,7 @@ from . import (
     decisions,
     deliverables,
     discussions,
+    drafts,
     evidence,
     goals,
     handoffs,
@@ -848,6 +849,7 @@ def detail(path, key):
         goals.detail(db, by_post)
         questions = agenda.detail(db, key, by_post)
         memory.detail(db, key, by_post)
+        drafts.detail(db, key, by_post)
         supervision.detail(db, group, by_post)
         if group["stage"] == "active":
             for p in posts:

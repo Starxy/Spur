@@ -6,10 +6,11 @@ import {
   api, goPost, goRoom, recordId, showTime, useAction,
   type MemoryNote, type ProjectQuestion, type Room, type RoomPost,
 } from "./api"
-import { Busy, Dialog, ErrorNote, Icon } from "./shared"
+import { Busy, Dialog, ErrorNote, Icon, type Desk } from "./shared"
+import { draftsIn, DraftRows } from "./MemoryDrafts"
 import "./memory.css"
 
-type Scope = { room?: Room; question?: ProjectQuestion; root?: RoomPost; source?: RoomPost }
+type Scope = { room?: Room; question?: ProjectQuestion; root?: RoomPost; source?: RoomPost; desk?: Desk }
 type SelectNotes = { chosen: MemoryNote[]; update: (items: MemoryNote[]) => void }
 const headings = { team: "团队约定", project: "课题记忆", question: "问题记忆" }
 const labelOf = (note: MemoryNote) => note.root_id ? "任务记忆" : headings[note.scope]
@@ -117,10 +118,15 @@ function EditNote({ room, question, root, source, existing, close }: Scope & { e
 }
 
 type Page = { items: MemoryNote[]; next: number | null }
-function Notes({ room, question, root, close, select }: Scope & { close: () => void; select?: SelectNotes }) {
+function Notes({ room, question, root, desk, close, select }: Scope & { close: () => void; select?: SelectNotes }) {
   const [edit, setEdit] = useState<MemoryNote | "add">()
   const [query, search] = useState("")
   const [retired, showRetired] = useState(false)
+  const [tab, setTab] = useState<"saved" | "pending" | "dismissed">("saved")
+  const drafts = desk && !select ? draftsIn(room, question, root) : []
+  const pending = drafts.filter(p => p.draft?.state === "pending")
+  const dismissed = drafts.filter(p => p.draft?.state === "dismissed")
+  const saved = tab === "saved"
   const [offset, go] = useState(0)
   const [picked, pick] = useState(select?.chosen || [])
   const specific = !!(question || root)
@@ -132,6 +138,7 @@ function Notes({ room, question, root, close, select }: Scope & { close: () => v
   const data = useQuery({
     queryKey: ["memory-list", scope],
     queryFn: () => api<Page>("/memories/search", "POST", scope),
+    enabled: saved,
   })
   const heading = !room ? "团队约定" : question ? "问题记忆" : root ? "任务记忆" : "研究记忆"
   const writable = !select && room?.stage !== "archived"
@@ -142,17 +149,26 @@ function Notes({ room, question, root, close, select }: Scope & { close: () => v
   return (
     <Dialog title={select ? "选择记忆" : heading} className="memory-list" close={close}>
       <div className="dialog-body">
+        {drafts.length > 0 && <div className="segments memory-tabs" role="group" aria-label="记忆状态">
+          {(["saved", "pending", "dismissed"] as const).map(value => (
+            <button key={value} type="button" aria-pressed={value === tab}
+              onClick={() => { setTab(value); reset(); search(""); showRetired(false) }}>
+              {value === "saved" ? "已保存" : value === "pending" ? "待确认 " + pending.length : "已搁置 " + dismissed.length}
+            </button>
+          ))}
+        </div>}
         <div className="memory-filter">
           <label className="memory-search">
             <Search size={16} />
-            <input type="search" placeholder="搜索记忆原文" aria-label="搜索记忆原文" data-focus value={query} maxLength={100}
+            <input type="search" placeholder={saved ? "搜索记忆原文" : "搜索草稿或成员"} aria-label={saved ? "搜索记忆原文" : "搜索草稿或成员"} data-focus value={query} maxLength={100}
               onChange={e => { reset(); search(e.target.value) }} />
           </label>
-          {!select && <button type="button" className="quiet" aria-pressed={retired}
+          {saved && !select && <button type="button" className="quiet" aria-pressed={retired}
             onClick={() => { reset(); showRetired(!retired) }}>{retired ? "返回在用" : "已停用"}</button>}
         </div>
         {select && <p className="hint">仅把勾选的文字和版本交给这次的接收人。</p>}
-        {data.isPending ? <Busy>读取记忆…</Busy> : data.isError ? (
+        {!saved && room && desk ? <DraftRows room={room} desk={desk} query={query}
+          items={tab === "pending" ? pending : dismissed} /> : data.isPending ? <Busy>读取记忆…</Busy> : data.isError ? (
           <ErrorNote message={data.error.message}>
             <button type="button" className="link" onClick={() => void data.refetch()}>重试</button>
           </ErrorNote>
@@ -185,7 +201,7 @@ function Notes({ room, question, root, close, select }: Scope & { close: () => v
             })}
           </>
         )}
-        {(!!offset || data.data?.next != null) && <div className="memory-paging">
+        {saved && (!!offset || data.data?.next != null) && <div className="memory-paging">
           <button type="button" className="quiet" disabled={!pages.length} onClick={() => {
             go(pages.at(-1) || 0); setPages(pages.slice(0, -1))
           }}><ChevronLeft size={15} />上一页</button>
@@ -200,7 +216,7 @@ function Notes({ room, question, root, close, select }: Scope & { close: () => v
           <button type="button" className="primary" onClick={() => { select.update(picked); close() }}>确认选择</button>
         </> : <>
           <button type="button" className="secondary" onClick={close}>返回</button>
-          {writable && !retired && <button type="button" className="primary" onClick={() => setEdit("add")}>
+          {saved && writable && !retired && <button type="button" className="primary" onClick={() => setEdit("add")}>
             <Plus size={16} />添加{add}
           </button>}
         </>}
@@ -213,9 +229,13 @@ function Notes({ room, question, root, close, select }: Scope & { close: () => v
 
 export function MemoryButton({ label, ...scope }: Scope & { label: string }) {
   const [open, show] = useState(false)
+  const count = scope.desk && draftsIn(scope.room, scope.question, scope.root).filter(p => p.draft?.state === "pending").length
   const close = () => show(false)
   return <>
-    <button type="button" className="link memory-link" onClick={() => show(true)}><Bookmark size={15} />{label}</button>
+    <button type="button" className="link memory-link" aria-label={label}
+      aria-description={count ? count + " 条草稿待确认" : undefined} onClick={() => show(true)}>
+      <Bookmark size={15} />{label}{!!count && <span className="draft-count">{count} 待确认</span>}
+    </button>
     {open && createPortal(scope.source
       ? <EditNote {...scope} close={close} />
       : <Notes {...scope} close={close} />, document.body)}

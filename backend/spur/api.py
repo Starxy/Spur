@@ -16,6 +16,7 @@ from . import (
     agenda,
     design_case,
     discovery,
+    drafts,
     example,
     external,
     goals,
@@ -257,6 +258,10 @@ def create_app(
     @app.post("/api/memories/search")
     def memory_search(form: memory.Search):
         return memory.search(db, form)
+
+    @app.post("/api/memories/review")
+    def review_memory(form: drafts.Review):
+        return drafts.review(db, form)
 
     @app.post("/api/memories")
     def memory_save(form: memory.Note):
