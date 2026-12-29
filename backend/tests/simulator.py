@@ -128,7 +128,10 @@ class SimulatedConnections(Connections):
             # Reproduce the observed burst: neither worker is available until
             # both responses have been committed, so the lead wakes just once.
             self.returned = threading.Barrier(2, timeout=8)
-            deliver("convene", "是否建议共用结果？", member_ids=[p["address"] for p in peers])
+            question = (
+                "是否建议共用结果？\n请核对样本、\n版本、\n时间、\n入组条件、\n台站覆盖和测量单位。"
+            )
+            deliver("convene", question, member_ids=[p["address"] for p in peers])
             return "已请两位同伴分别答复。"
         if kind == "send_message" and data.get("discussion"):
             if "search_literature" in job.tools:
@@ -142,7 +145,7 @@ class SimulatedConnections(Connections):
                     missing=["NA"],
                 )
             view = (
-                "只有题录和模拟研究摘要，需补全文。"
+                "只有题录和模拟研究摘要，需补全文。\n" + "仍需核对观测条件。\n" * 24 + "**最后一条限制**"
                 if job.member["role"] == "文献"
                 else "有一组访视不能配对。"
             )

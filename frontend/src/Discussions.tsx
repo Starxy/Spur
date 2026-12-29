@@ -22,6 +22,23 @@ function responseState(question: RoomPost, reply: RoomPost | undefined, posts: R
   return "答复回送 · " + labels[receipt.status]
 }
 
+function DiscussionText({ text, question = false }: { text: string; question?: boolean }) {
+  const [expanded, setExpanded] = useState(false)
+  const full = question ? <h3 className="pre">{text}</h3> : <Markdown text={text} />
+  if (text.length <= 180 && text.split("\n").length <= 5) return full
+  const label = question ? "问题" : "答复"
+  const excerpt = Array.from(text.replace(/\*\*|\x60/g, "").replace(/\s+/g, " "))
+  return (
+    <div className="discussion-text">
+      {!expanded && <p className="line-clamp">{excerpt.slice(0, 140).join("")}{excerpt.length > 140 && "…"}</p>}
+      <button type="button" className="link small" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        {expanded ? "收起" : "展开完整"}{label}
+      </button>
+      {expanded && full}
+    </div>
+  )
+}
+
 export function Discussions({ room, root, desk, reveal }: { room: Room; root: RoomPost; desk: Desk; reveal: (id: string) => void }) {
   const [open, show] = useState(false)
   const thread = room.posts.filter((p) => p.root_id === root.id)
@@ -54,7 +71,7 @@ export function Discussions({ room, root, desk, reveal }: { room: Room; root: Ro
               return (
                 <section key={first.id}>
                   <div className="hint">{author?.name} 发起 · {showTime(first.created_at, true)} · {group.length} 位同伴</div>
-                  <h3 className="pre">{first.body}</h3>
+                  <DiscussionText text={first.body} question />
                   {group.map((q) => {
                     const person = historical(room, q, q.recipients[0])
                     const reply = replies.get(q.id)
@@ -68,7 +85,7 @@ export function Discussions({ room, root, desk, reveal }: { room: Room; root: Ro
                           <strong>{person?.name}</strong>
                           <span className="hint">{responseState(q, reply, posts)}</span>
                         </div>
-                        {reply && <Markdown text={reply.body} />}
+                        {reply && <DiscussionText text={reply.body} />}
                         {work && (!!work.research?.length || !!work.findings?.length) && (
                           <details className="response-records">
                             <summary>答复当轮的研究记录</summary>

@@ -34,6 +34,13 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 .notebook-button { flex:none; color:var(--muted); min-height:34px }
 .notebook-link { margin:8px 0 3px -5px }
 .discussion-link { margin:8px 10px 3px -5px }
+.report-sources { gap:1px 12px }
+.report-sources .link { margin:0 0 7px -5px }
+.discussion-text { margin:6px 0 }
+.discussion-text .line-clamp { -webkit-line-clamp:3 }
+.discussion-text>.link { margin-left:-6px }
+.discussion-text>.markdown { margin-top:6px }
+.discussions .discussion-text h3.pre { font-size:14px; font-weight:500 }
 .discussions>.dialog-inner>.dialog-body>section { margin-top:20px }
 .discussions h3.pre { margin-top:5px; font-size:16px }
 .discussions .opinion { padding:14px 0 10px; border-top:1px solid var(--border) }

@@ -747,6 +747,12 @@ function Record({
         <DeliverySummary post={post} room={room} summary={summary} />
         <NumericCheck post={post} room={room} desk={desk} jump={jump} />
         {(post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
+        {isReport && (
+          <div className="line report-sources">
+            <Discussions room={room} root={root} desk={desk} reveal={jump} />
+            <Notebook room={room} root={root.id} desk={desk} />
+          </div>
+        )}
         {sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
         {post.options && (
           <div className="proposals" role="group" aria-label="成员提出的方案">
@@ -777,8 +783,7 @@ function Record({
           </p>
         )}
         <Evidence post={post} room={room} desk={desk} />
-        {(post.id === root.id || isReport || need) && <Discussions room={room} root={root} desk={desk} reveal={jump} />}
-        {isReport && <Notebook room={room} root={root.id} desk={desk} />}
+        {!isReport && (post.id === root.id || need) && <Discussions room={room} root={root} desk={desk} reveal={jump} />}
         {isReport && <ToolEvidence steps={room.posts.filter((p) => p.root_id === root.id)} />}
         {shared.length > 0 && (
           <p className="hint">
