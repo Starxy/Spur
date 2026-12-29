@@ -3,7 +3,7 @@
 import json
 from typing import Literal
 
-from pydantic import Field, ValidationError
+from pydantic import Field
 
 from . import research_tools
 from .db import Problem, encode, event, new_id, now, one, rows
@@ -15,25 +15,50 @@ PAGE = 8
 
 
 class Finding(Input):
-    request_id: str = Field(min_length=1, max_length=128, pattern=r"^[^\x00]+$")
-    kind: Literal["finding", "counterexample", "negative", "gap"]
+    request_id: str = Field(
+        min_length=1,
+        max_length=128,
+        pattern=r"^[^\x00]+$",
+        description="自己生成的 1 至 128 字符操作号，仅同内容重试时复用。",
+    )
+    kind: Literal["finding", "counterexample", "negative", "gap"] = Field(
+        description="取 finding、counterexample、negative 或 gap。"
+    )
     body: str = Field(
-        min_length=1, max_length=600, pattern=r"^[^\x00]+$", description="你对证据的解读或缺口。"
+        min_length=1,
+        max_length=600,
+        pattern=r"^[^\x00]+$",
+        description="你对证据的解读或缺口，1 至 600 字。",
     )
     limits: str = Field(
-        default="", max_length=400, pattern=r"^[^\x00]*$", description="尚不能推出什么。"
+        default="", max_length=400, pattern=r"^[^\x00]*$", description="尚不能推出什么，最多 400 字。"
     )
     next_step: str = Field(
-        default="", max_length=300, pattern=r"^[^\x00]*$", description="建议，不会触发执行。"
+        default="",
+        max_length=300,
+        pattern=r"^[^\x00]*$",
+        description="建议，最多 300 字，不会触发执行。",
     )
-    receipt: Id | None = Field(default=None, description="本会话检索或对表返回的 receipt。")
+    receipt: Id | None = Field(
+        default=None, description="复制本会话检索或对表返回的 32 位 receipt，其他来源请省略。"
+    )
     hit: int | None = Field(
-        default=None, ge=1, le=8, description="检索回执中 results 的第几项，从 1 起算。"
+        default=None,
+        ge=1,
+        le=8,
+        description="仅检索回执使用。填本页 results 的序号（整数 1 至 8），不能传数组。",
     )
-    experiment_id: Id | None = Field(default=None, description="本会话 Python 实验返回的 id。")
-    material_id: Id | None = Field(default=None, description="引用本轮原件时填写，与 quote 配对。")
+    experiment_id: Id | None = Field(
+        default=None, description="本会话 Python 实验返回的 32 位 id，其他来源请省略。"
+    )
+    material_id: Id | None = Field(
+        default=None, description="原件的 32 位 id，与 quote 配对。其他来源请省略。"
+    )
     quote: str = Field(
-        default="", max_length=480, pattern=r"^[^\x00]*$", description="原件中的唯一、连续原文。"
+        default="",
+        max_length=480,
+        pattern=r"^[^\x00]*$",
+        description="原件中的唯一、连续原文，最多 480 字。",
     )
 
 
@@ -44,7 +69,7 @@ class Recall(Input):
         pattern=r"^[^\x00]*$",
         description="按记录内容检索，省略时按最新排列。",
     )
-    offset: int = Field(default=0, ge=0, le=100000)
+    offset: int = Field(default=0, ge=0, le=100000, description="从 0 起的整数，翻页用 next_offset。")
 
 
 TOOLS = {
@@ -167,10 +192,7 @@ def record(db, identity, form):
 
 
 def invoke(db, identity, tool, args):
-    try:
-        form = TOOLS[tool][1].model_validate(args)
-    except ValidationError as exc:
-        raise Problem("请核对研究记录参数、原件编号、来源和长度。无需填写的参数可省略。") from exc
+    form = research_tools.parse(tool, TOOLS[tool][1], args)
     if tool == "record_finding":
         return record(db, identity, form)
     matches = rows(

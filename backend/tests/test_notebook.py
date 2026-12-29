@@ -83,6 +83,20 @@ def test_no_notebook_access_via_ungranted_or_hidden_tools(paths):
     assert "error" in record(job, "gap")
 
 
+def test_native_member_can_correct_malformed_fields_without_logging_private_input(paths):
+    job, _, _ = desk(paths, {}, ["record_finding"])
+    invalid = record(job, kind="untrusted", hit=[1], receipt="untrusted", private_key="private_data")
+    assert all(s in invalid["error"] for s in ("counterexample", "整数", "32 位", "可用字段"))
+    assert "untrusted" not in str(invalid) and "private" not in str(invalid)
+    assert "600 字" in record(job, "gap", "x" * 601)["error"]
+    assert record(job, "gap", "没有同条件的独立证据")["status"] == "recorded"
+    with transaction(job.path, write=False) as db:
+        assert db.execute("SELECT count(*) FROM findings").fetchone()[0] == 1
+        assert not db.execute(
+            "SELECT 1 FROM events WHERE detail LIKE '%private%' OR detail LIKE '%untrusted%'"
+        ).fetchone()
+
+
 @pytest.mark.parametrize("include", [True, False])
 def test_handoff_selects_only_authors_own_findings_and_requires_reconfirmation(paths, include):
     db = paths.database

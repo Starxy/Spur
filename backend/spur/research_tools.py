@@ -49,12 +49,11 @@ def authorized(db, identity, ids):
     return ids
 
 
-def evaluate(db, identity, tool, args):
-    label, _, model, run = TOOLS[tool]
+def parse(label, model, args):
+    """Give actionable hints from a trusted model, never echo argument data."""
     try:
-        form = model.model_validate(args)
+        return model.model_validate(args)
     except ValidationError as exc:
-        # Do not copy arbitrary input values or unexpected keys into the event log.
         fields = {err["loc"][0] for err in exc.errors(include_input=False) if err["loc"]}
         hints = [
             f"{key} 需要调整。{field.description or ''}"
@@ -62,8 +61,15 @@ def evaluate(db, identity, tool, args):
             if key in fields
         ]
         if fields - model.model_fields.keys():
-            hints.append("请去掉工具定义中没有的参数。")
+            hints.append(
+                "请去掉工具定义中没有的参数。可用字段为 " + "、".join(model.model_fields) + "。"
+            )
         raise Problem(f"{label}未执行。" + "".join(hints)[:400]) from exc
+
+
+def evaluate(db, identity, tool, args):
+    label, _, model, run = TOOLS[tool]
+    form = parse(label, model, args)
     ids = authorized(db, identity, form.ids)
     return form, run(form, (original(db, key) for key in ids))
 
