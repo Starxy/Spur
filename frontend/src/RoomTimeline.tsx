@@ -12,7 +12,7 @@ import {
   MessageSquareText,
   Send,
 } from "lucide-react"
-import { ResultFile } from "./Files"
+import { documentFile, ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
 import { Answer, Controls, Events, Markdown, ResearcherMessage, RunHistory, ToolRecord, useTranscript } from "./Turn"
 import { Notebook, ResearchRecords } from "./ResearchLog"
@@ -370,7 +370,11 @@ function ReviewLink({ room, review, desk }: { room: Room; review: RoomPost; desk
               </strong>
               <span className="hint">
                 {names[author.runtime]} · {author.model} ·{" "}
-                {review.review.fully_read ? "已完整读取指定文件" : "未完整读取指定文件"}
+                {!review.review.fully_read
+                  ? "未完整读取指定文件"
+                  : task.files.some(f => documentFile.test(f.name))
+                    ? "已读完可提取的文字，未核验图表、版式和公式结果"
+                    : "已完整读取指定文件"}
                 {isolated && " · 独立会话复核"}
               </span>
               {task.files.map((f) => (
@@ -578,6 +582,7 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
                 >
                   {checks.length > 1 && "第 " + (index + 1) + " 次送审 · "}
                   {peer?.name} · {status}
+                  {documentFile.test(file.name) && " · 仅复核提取的文字"}
                   {isolated && " · 独立会话"}
                   {peer?.model === author?.model ? " · 与作者同模型" : ""}
                   {replay && (
@@ -739,7 +744,11 @@ function Record({
               {verdict[post.review.verdict]}
             </strong>
             <span className="hint">
-              {post.review.fully_read ? "已返回全部指定文件的完整正文" : "没有完整读取记录"} ·{" "}
+              {!post.review.fully_read
+                ? "没有完整读取记录"
+                : reference?.files.some(f => documentFile.test(f.name))
+                  ? "已返回全部可提取文字，未核验图表、版式和公式结果"
+                  : "已返回全部指定文件的完整正文"} ·{" "}
               {names[sender!.runtime]} · {sender!.model}
               {root.isolated_review && " · 独立会话复核"}
             </span>

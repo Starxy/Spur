@@ -10,6 +10,7 @@ from spur.jobs import claim, recover
 from spur.models import Member, Participant, Post, Room, Skill
 from spur.workspace import prepare_files, workspace
 
+from .office_fixture import BOOK, archive
 from .test_teams import invoke, submit
 
 
@@ -144,6 +145,40 @@ def handoff(paths, lab):
     assert submit(back, "request_review", member_id=reviewer, artifact_ids=[new_id()]).get("error")
     work.finish("done")
     return back, ids, script
+
+
+def test_review_only_selected_document_text_and_pin_to_original(paths, lab):
+    key, _, lead, _, reviewer, _ = lab
+    assert ".xlsx" in rooms.detail(paths.database, key)["review_formats"]
+    task, author = begin(paths, lab)
+    folder = workspace(paths, author.session) / "outputs"
+    blob = archive(BOOK)
+    names = ["台账.xlsx", "另外一份.xlsx", "损坏.docx"]
+    for name in names:
+        (folder / name).write_bytes(blob if name.endswith(".xlsx") else b"bad")
+    sent = submit(author, "submit_result", task_id=task, files=names)
+    ids = [f["id"] for f in sent["files"]]
+    (folder / names[0]).write_bytes(b"changed")
+    author.finish("done")
+    back = start(paths, lead)
+    assert invoke(back, "read_artifact", id=ids[0]).get("error")
+    assert submit(back, "request_review", member_id=reviewer, artifact_ids=ids).get("error")
+    review = submit(back, "request_review", member_id=reviewer, artifact_ids=ids[:1])["id"]
+    back.finish("done")
+    peer = start(paths, reviewer)
+    assert invoke(peer, "read_artifact", id=ids[1]).get("error")
+    assert submit(peer, "submit_result", task_id=review, verdict="verified").get("error")
+    part = invoke(peer, "read_artifact", id=ids[0], offset=1)
+    assert part["sha256"] == materials.digest(blob)
+    assert "001" in part["text"] and "公式重算未验证" in part["scope"]
+    assert submit(peer, "submit_result", task_id=review, verdict="verified").get("error")
+    assert invoke(peer, "read_artifact", id=ids[0])["nextOffset"] is None
+    assert submit(peer, "submit_result", task_id=review, verdict="verified")["state"] == "queued"
+    peer.finish("done")
+    report = start(paths, lead)
+    assert report.team["data"]["review"]["scope"] == part["scope"]
+    assert submit(report, "submit_report")["state"] == "submitted"
+    report.finish("done")
 
 
 def test_review_reads_only_frozen_version_and_responds_once(paths, lab):

@@ -50,7 +50,8 @@ TOOLS = {
         ("task_id", "body", "request_id"),
     ),
     "request_review": (
-        "负责人将收到的文件交给另一位有 read_artifact 权限的成员复核。只分享选中的版本。",
+        "负责人将收到的文件交给另一位有 read_artifact 权限的成员复核。只分享选中的版本。"
+        "Office 和 PDF 只复核提取出的文字。",
         ("member_id", "body", "request_id", "artifact_ids"),
     ),
     "send_message": (

@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import evidence, handoffs
 from .db import encode, rows
-from .materials import TEXT_FORMATS
+from .materials import INPUT_FORMATS
 from .resources import can_write
 
 
@@ -25,8 +25,8 @@ def review_issue(people, lead, files=(), author=None):
         return "请在课题中给实验成员授权保存文件或使用可写终端。"
     if not any(reviewers - {writer} for writer in writers):
         return "作者和复核人必须是不同的同伴，请给另一位成员授权读取交回件。"
-    if any(Path(name).suffix.lower() not in TEXT_FORMATS for name in files):
-        return "独立复核仅支持 UTF-8 文本、代码和数据文件。"
+    if any(Path(name).suffix.lower() not in INPUT_FORMATS for name in files):
+        return "独立复核支持 UTF-8 文件、PDF、DOCX、XLSX 和 PPTX 的文字。"
     return ""
 
 

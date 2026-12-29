@@ -16,7 +16,7 @@ from . import (
     supervision,
 )
 from .db import Problem, WriteTarget, encode, event, new_id, now, one, rows, transaction, write_scope
-from .materials import TEXT_FORMATS
+from .materials import INPUT_FORMATS
 from .models import EditRoom, Post, Room, Stage
 
 MAX_DELIVERIES = 16
@@ -880,5 +880,5 @@ def detail(path, key):
                 "goal": supervision.PER_GOAL,
             },
             "review_issue": deliverables.review_issue(members, group["lead_id"]),
-            "review_formats": sorted(TEXT_FORMATS),
+            "review_formats": sorted(INPUT_FORMATS),
         }

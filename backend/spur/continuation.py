@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import deliverables, evidence, notebook, resources, supervision
 from .db import Problem, encode, one, rows
-from .materials import TEXT_FORMATS, digest
+from .materials import INPUT_FORMATS, digest
 
 
 def checksum(value):
@@ -219,7 +219,7 @@ def preview(db, group, report_id, recipient, *, team):
         )
         if team and "read_artifact" in person["tools"]:
             data["files"] = [
-                f for f in files(db, root, recipient) if Path(f["name"]).suffix.lower() in TEXT_FORMATS
+                f for f in files(db, root, recipient) if Path(f["name"]).suffix.lower() in INPUT_FORMATS
             ]
     data["preview_sha256"] = checksum(data)
     return data

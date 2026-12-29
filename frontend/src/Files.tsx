@@ -36,7 +36,7 @@ import { Busy, Dialog, ErrorNote, type Desk, type SourceLocation } from "./share
 
 const accepted = ".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.py,.r,.jl,.js,.ts,.tex,.bib,.ris,.sql,.toml"
 const limit = "支持可提取文字的 PDF、DOCX、XLSX、PPTX 和 UTF-8 文本、表格、代码。单份最多 8 MiB。"
-const documentFile = /\.(pdf|docx|xlsx|pptx)$/i
+export const documentFile = /\.(pdf|docx|xlsx|pptx)$/i
 
 function DocumentHint({ name }: { name: string }) {
   if (!documentFile.test(name)) return null

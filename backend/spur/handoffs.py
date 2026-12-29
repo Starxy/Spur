@@ -4,12 +4,13 @@ import json
 from pathlib import Path
 
 from .db import Problem, encode, event, rows
-from .materials import CHUNK, TEXT_FORMATS, digest
+from .materials import CHUNK, DOCUMENT_FORMATS, TEXT_FORMATS, digest, document_text
 from .resources import can_write
 from .workspace import file_bytes, snapshot
 
 META = "a.id,a.turn_id,a.name,a.size,a.sha256"
 VERDICTS = ("verified", "changes", "uncertain")
+EXTRACTION = "仅核对提取的文字。工作簿可能含隐藏内容或缓存值。图表、版式与公式重算未验证。"
 
 
 def attached(db, post):
@@ -34,6 +35,8 @@ def attach_context(db, post):
     if files:
         info["files"] = files
         info["review_required"] = post["kind"] == "assign_task"
+        if any(is_document(f) for f in files):
+            info["file_scope"] = EXTRACTION
     review = verdict(db, post["id"])
     if review:
         info["review"] = {
@@ -41,6 +44,8 @@ def attach_context(db, post):
             "files": attached(db, post["reply_to"]),
             "replays": replay_receipts(db, post["reply_to"]),
         }
+        if any(is_document(f) for f in info["review"]["files"]):
+            info["review"]["scope"] = EXTRACTION
     return info
 
 
@@ -118,9 +123,15 @@ def received(db, who, key, *, for_review=False, task=None):
     return item
 
 
+def is_document(item):
+    return Path(item["name"]).suffix.lower() in DOCUMENT_FORMATS
+
+
 def as_text(item):
+    if is_document(item):
+        return document_text(Path(item["name"]).suffix.lower(), item["data"])
     if Path(item["name"]).suffix.lower() not in TEXT_FORMATS:
-        raise Problem("目前仅可转交 UTF-8 代码、数据和文本复核。")
+        raise Problem("请送审 UTF-8 文件或可提取文字的 Office、PDF 文件。")
     try:
         text = item["data"].decode("utf-8-sig")
     except UnicodeError as exc:
@@ -171,7 +182,9 @@ def read_file(db, who, args):
         db,
         who.turn,
         "artifact",
-        ("读取上次交回件 " if prior else "读取交回件 ") + item["name"],
+        ("读取上次交回件 " if prior else "读取交回件 ")
+        + item["name"]
+        + ("（仅提取文字）" if is_document(item) else ""),
         f"第 {offset + 1}–{end} 个字符，共 {len(text)} 个字符 · SHA-256 {item['sha256']}",
     )
     return {
@@ -179,6 +192,7 @@ def read_file(db, who, args):
         "sha256": item["sha256"],
         "name": item["name"],
         "text": chunk,
+        **({"scope": EXTRACTION} if is_document(item) else {}),
         "offset": offset,
         "nextOffset": end if end < len(text) else None,
     }

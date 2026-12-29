@@ -3,6 +3,7 @@ import { ArrowUp, AtSign, ChevronDown, FileStack, RotateCcw, Send, X } from "luc
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
+import { documentFile } from "./Files"
 import { commonGrants, useMentions } from "./MaterialMentions"
 import {
   api,
@@ -493,7 +494,7 @@ export function AssignDialog({
     !initial.review_formats.some((ext) => name.toLowerCase().endsWith(ext))
   )
   const reviewIssue = brief && review
-    ? initial.review_issue || (unsupported.length ? "独立复核仅支持 UTF-8 代码、数据和文本。请调整 " + unsupported.join("、") : "")
+    ? initial.review_issue || (unsupported.length ? "无法复核 " + unsupported.join("、") + "。请用 UTF-8 文件或可提取文字的 PDF、DOCX、XLSX、PPTX。" : "")
     : ""
   const target = people.find((p) => p.member_id === (brief ? initial.lead_id : member))
   const solo = direct || initial.posts.some((p) => p.id === plan.ref?.root_id && p.kind === "assign_task")
@@ -758,6 +759,9 @@ export function AssignDialog({
               )}
               {brief && review && !initial.review_issue && (
                 <>
+                  {expected.some(name => documentFile.test(name)) && (
+                    <p className="hint">Office 和 PDF 只复核提取的文字，可能含隐藏的单元格。图表、版式和公式结果请另行核对。</p>
+                  )}
                   <label className="review-check">
                     <input type="checkbox" disabled={locked} checked={isolated} onChange={(e) => isolate(e.target.checked)} />
                     每次送审新开独立会话

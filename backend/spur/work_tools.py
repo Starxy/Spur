@@ -50,7 +50,8 @@ INPUTS = {
         },
     ),
     "read_artifact": (
-        "读取本人收到的交回件。看到 nextOffset 时继续读取。",
+        "读取本人收到的交回件。看到 nextOffset 时继续读取。PDF、Office 仅能核对提取文字，"
+        "请说明范围。如结论依赖图表、排版或公式复算且无法验证，应选 uncertain。",
         {"id": "交回件 files 中的完整 id。"},
     ),
 }

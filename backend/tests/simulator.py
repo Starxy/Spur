@@ -16,7 +16,9 @@ from spur.config import Paths, model_option
 from spur.db import Problem, new_id, now
 from spur.materials import read_material
 from spur.worker import Connections, Worker
-from spur.workspace import prepare_files
+from spur.workspace import prepare_files, workspace
+
+from .office_fixture import BOOK, archive
 
 
 class SimulatedConnections(Connections):
@@ -79,8 +81,6 @@ class SimulatedConnections(Connections):
         if job.team and job.team["tools"] or job.body == "模拟查先例和核对样本":
             answer = self.respond(job)
         if job.member["terminal"] == "write" and job.body == "模拟交回工作簿":
-            from .office_fixture import BOOK, archive
-
             (folder / "outputs" / "复核台账.xlsx").write_bytes(archive(BOOK))
         elif job.member["terminal"] == "write":
             (folder / "outputs" / "复核记录.md").write_bytes(answer.encode("utf-8"))
@@ -127,6 +127,23 @@ class SimulatedConnections(Connections):
 
         data = job.team["data"]
         kind = data["kind"]
+        if kind == "brief" and job.body == "核对工作簿的编号":
+            writer = next(p for p in use("list_members")["members"] if "write_output" in p["tools"])
+            deliver("assign_task", "交回工作簿", member_id=writer["id"])
+            return "已派工。"
+        if kind == "assign_task" and job.body == "交回工作簿":
+            path = workspace(job.paths, job.session) / "outputs" / "台账.xlsx"
+            path.write_bytes(archive(BOOK))
+            deliver("submit_result", "工作簿已交回", task_id=data["task_id"], files=[path.name])
+            return "已交回。"
+        if kind == "assign_task" and data.get("review_required") and data.get("file_scope"):
+            sheet = use("read_artifact", id=data["files"][0]["id"])
+            assert sheet["scope"] == data["file_scope"] and "B3\t001" in sheet["text"]
+            deliver("submit_result", "编号为 001", task_id=data["task_id"], verdict="verified")
+            return "已核对编号。"
+        if kind == "submit_result" and (data.get("review") or {}).get("scope"):
+            deliver("submit_report", "编号 001 已核对，未验证计算结果。")
+            return "已汇报。"
         if kind == "brief" and job.body == "模拟专题会商":
             peers = use("list_members")["members"]
             # Reproduce the observed burst: neither worker is available until
