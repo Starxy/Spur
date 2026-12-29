@@ -293,7 +293,7 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
         "已核对专用目录、模型和获准工具",
         {"off": "终端关闭", "read": "终端只读", "write": "仅 outputs 可写"}[job.member["terminal"]],
     )
-    return sid
+    return sid, params["developerInstructions"]
 
 
 def run(job: Job, folder: Path, records: list):
@@ -310,6 +310,8 @@ def run(job: Job, folder: Path, records: list):
             return
         if cancel.turn and params.get("turnId") and params["turnId"] != cancel.turn:
             return
+        if method == "thread/tokenUsage/updated":
+            job.usage = (params.get("tokenUsage") or {}).get("total")
         if method == "error" and params.get("willRetry"):
             job.note("warning", "Codex 正在重连模型服务", "由运行时重连，Spur 没有另发消息。")
         if method == "item/agentMessage/delta":
@@ -354,13 +356,13 @@ def run(job: Job, folder: Path, records: list):
         effort=effort,
     )
     with Connection(args, folder, receive, env=env, timeout=TIMEOUT, on_tick=cancel) as rpc:
-        sid = open_thread(job, rpc, folder, flags, effort)
+        sid, role = open_thread(job, rpc, folder, flags, effort)
         request = {
             "threadId": sid,
             "effort": effort,
             "input": [{"type": "text", "text": prompt(job, records)}],
         }
-        job.sending()
+        job.sending(role=role, prompt=request["input"][0]["text"])
         turn = rpc.call("turn/start", request)["turn"]
         cancel.turn = turn["id"]
         job.accepted(cancel.turn)

@@ -4,6 +4,7 @@ import json
 import unicodedata
 from pathlib import Path
 
+from . import receipts as runtime_receipts
 from . import resources
 from .db import Problem, encode, event, new_id, now, one, rows, transaction
 from .models import Access, Chat, EditMember, Member, Message
@@ -396,6 +397,7 @@ def attach_runs(db, turns):
         return
     # Pass the turn IDs as one parameter even in a long-running project.
     keys = encode(list(turns))
+    runtime_receipts.attach(db, turns, keys)
     receipts = {
         row["event_id"]: dict(row)
         for row in db.execute(

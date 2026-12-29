@@ -319,4 +319,25 @@ CREATE TABLE IF NOT EXISTS isolated_reviews (
     root_id TEXT PRIMARY KEY REFERENCES room_posts(id)
 ) STRICT;
 
-PRAGMA user_version = 5;
+-- Each claim is a separate attempt. Keep only digests and versioned references,
+-- never access tokens, account identities, raw prompts or copies of documents.
+CREATE TABLE IF NOT EXISTS context_receipts (
+    id INTEGER PRIMARY KEY,
+    turn_id TEXT NOT NULL REFERENCES turns(id),
+    claimed_at TEXT NOT NULL,
+    scope_json TEXT NOT NULL,
+    runtime_version TEXT,
+    actual_model TEXT,
+    effort TEXT,
+    method TEXT,
+    role_sha256 TEXT,
+    prompt_sha256 TEXT,
+    sent_at TEXT,
+    outcome TEXT,
+    ended_at TEXT,
+    usage_json TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS attempts_by_turn ON context_receipts(turn_id,id);
+CREATE UNIQUE INDEX IF NOT EXISTS active_attempt ON context_receipts(turn_id) WHERE ended_at IS NULL;
+
+PRAGMA user_version = 6;

@@ -5,7 +5,7 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
-from . import collaboration, resources, rooms
+from . import collaboration, receipts, resources, rooms
 from .config import DEFAULT_MODELS, EFFORT, Paths
 from .db import Problem, event, now, one, transaction
 from .materials import digest
@@ -31,6 +31,9 @@ class Job:
     team: dict | None = None
     skills: list[dict] = field(default_factory=list)
     python: str | None = None
+    attempt: int | None = None
+    version: str | None = None
+    usage: dict | None = None
 
     @property
     def tools(self):
@@ -69,6 +72,7 @@ class Job:
                 (self.id, digest(self.ticket.encode())),
             ).fetchone():
                 raise InterruptedError
+            receipts.connected(db, self, model, effort, method)
             event(
                 db,
                 self.id,
@@ -78,7 +82,7 @@ class Job:
             )
         self.native, self.identity = native, identity
 
-    def sending(self):
+    def sending(self, *, role=None, prompt=None, tools=None):
         # No automatic retry past this commit, even if the provider response is lost.
         with transaction(self.path) as db:
             rooms.check_delivery(db, self.id)
@@ -100,6 +104,7 @@ class Job:
                     "UPDATE sessions SET native_id=?,identity=?,actual_model=? WHERE id=?",
                     (self.native, self.identity, self.member["model"], self.session),
                 )
+            receipts.sent(db, self, at, role, prompt, tools)
             event(db, self.id, "send", "开始投递消息")
         self.sent = True
 
@@ -145,6 +150,7 @@ class Job:
                 return
             if current["status"] == "stopping":
                 if restore_unsent(db, self.id):
+                    receipts.finish(db, self, "queued")
                     return
                 if not self.sent:
                     status = "cancelled"
@@ -158,6 +164,7 @@ class Job:
                     ticket_hash=NULL,expires=NULL WHERE id=?""",
                 (status, answer, error, now(), self.id),
             )
+            receipts.finish(db, self, status)
             db.execute("UPDATE chats SET updated_at=? WHERE id=?", (now(), current["chat_id"]))
             if status == "cancelled":
                 event(db, self.id, "stop", "已确认中断" if self.sent else "投递前已取消")
@@ -210,7 +217,7 @@ def claim(paths: Paths) -> Job | None:
             (digest(token.encode()), int(time.time()) + TIMEOUT + 120, now(), row["id"]),
         )
         event(db, row["id"], "connect", "正在核对运行环境")
-        return Job(
+        job = Job(
             paths,
             row["id"],
             row["session_id"],
@@ -223,6 +230,8 @@ def claim(paths: Paths) -> Job | None:
             token,
             team=collaboration.context(db, row["id"]),
         )
+        job.attempt = receipts.begin(db, job, row)
+        return job
 
 
 def recover(paths: Paths):
@@ -251,3 +260,9 @@ def recover(paths: Paths):
                 (now(), row["id"]),
             )
             event(db, row["id"], "warning", "后台已恢复，未自动重发")
+        db.execute(
+            """UPDATE context_receipts SET ended_at=?,
+                outcome=(SELECT status FROM turns WHERE id=context_receipts.turn_id)
+                WHERE ended_at IS NULL""",
+            (now(),),
+        )

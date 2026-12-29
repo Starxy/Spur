@@ -7,6 +7,7 @@ from pathlib import Path
 
 from . import resources
 from .config import DEFAULT_MODELS, EFFORT, Paths, model_option
+from .db import transaction
 from .jobs import TIMEOUT, Job
 from .materials import digest
 from .native import Cancellation, instructions, mcp, prompt, require
@@ -168,26 +169,57 @@ def permission(params, sid, tools=("read_material",)):
     return allowed, {"outcome": {"outcome": "selected", "optionId": option["optionId"]}}
 
 
-def run(job: Job, folder: Path, records: list):
-    require(job.member["terminal"] == "off", "Antigravity 不开放原生终端。")
+def tool_guide(job: Job):
+    # The ACP client may suggest reading generated JSON files via absolute
+    # paths. One transcribed character can point to a different profile. Give
+    # the member the actual parameter names without granting filesystem access.
+    from . import work_tools
+    from .bridge import READER
+
+    specs = []
+    with transaction(job.path, write=False) as db:
+        for name in job.tools:
+            schema = READER if name == READER["name"] else work_tools.describe(db, name)
+            parameters = schema["inputSchema"]
+            fields = [
+                key if key in parameters.get("required", ()) else key + "?"
+                for key in parameters.get("properties", {})
+            ]
+            specs.append(name + "(" + ", ".join(fields) + ")")
+    return (
+        "以下已列出本轮授权的全部 Spur 工具参数（? 表示可选）。直接使用 call_mcp_tool，"
+        "ServerName 为 spur，ToolName 按下列名称填写，Arguments 传参数对象。"
+        "无需读取工具定义文件，勿抄写配置目录路径。\n" + "、".join(specs) + "\n"
+    )
+
+
+def prepare_role(job: Job, folder: Path):
     role_file = directory(folder, ".agents", "agents") / (AGENT + ".md")
     skills = "".join(
         f"  - ../skills/{resources.skill_name(key)}\n" for key in job.member.get("skills", [])
     )
     skill_section = "skills:\n" + skills if skills else ""
-    role = (
+    header = (
         f"---\nname: {AGENT}\ndescription: Spur research member\nmainAgent: true\n"
         "subagent: false\nexcludeDefaultComponents: false\ntools: [read_file]\n"
-        f"commandExecutionPolicy: off\n{skill_section}---\n{instructions(job.member, job.team)}\n"
+        f"commandExecutionPolicy: off\n{skill_section}---\n"
     )
+    role = header + instructions(job.member, job.team) + "\n"
     if role_file.exists():
-        require(
-            regular(role_file) and role_file.read_text("utf-8") == role,
-            "角色文件已变化，请重新开始会话。",
-        )
+        require(regular(role_file), "角色文件已变化，请重新开始会话。")
+        saved = role_file.read_text("utf-8")
+        if saved != role:
+            role = header + instructions(job.member, job.team, legacy=True) + "\n"
+        require(saved == role, "角色文件已变化，请重新开始会话。")
     else:
         with role_file.open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(role)
+    return role
+
+
+def run(job: Job, folder: Path, records: list):
+    require(job.member["terminal"] == "off", "Antigravity 不开放原生终端。")
+    role = prepare_role(job, folder)
     profile = directory(folder.parent, "agy-profile")
     identity = digest(str(profile).encode())
     require(not job.identity or job.identity == identity, "Antigravity 配置目录已变化。")
@@ -216,7 +248,9 @@ def run(job: Job, folder: Path, records: list):
     if job.native:
         verify_session(profile, job.native)
     with Connection(args, folder, receive, timeout=TIMEOUT, env=env, on_tick=Cancellation(job)) as rpc:
-        caps = initialize(rpc)["agentCapabilities"]
+        info = initialize(rpc)
+        caps = info["agentCapabilities"]
+        job.version = info.get("agentInfo", {}).get("version") or job.version
         server = mcp(job)
         env = [{"name": k, "value": v} for k, v in server.pop("env").items()]
         params = {"cwd": str(folder), "mcpServers": [{**server, "name": "spur", "env": env}]}
@@ -235,11 +269,13 @@ def run(job: Job, folder: Path, records: list):
         model, effort = select_model(rpc, sid, result, job.member["model"])
         job.connected(sid, identity, model, method, effort)
         job.note("policy", "已核对 ACP 模型与默认权限模式", "只允许当前授权的 Spur 工具。")
-        request = {"sessionId": sid, "prompt": [{"type": "text", "text": prompt(job, records)}]}
-        job.sending()
+        text = tool_guide(job) + prompt(job, records)
+        request = {"sessionId": sid, "prompt": [{"type": "text", "text": text}]}
+        job.sending(role=role, prompt=text)
         job.accepted(str(rpc.number + 1))
         accepting = True
         final = rpc.call("session/prompt", request)
+        job.usage = final.get("usage")
         accepting = False
     if final.get("stopReason") == "cancelled":
         return {"status": "cancelled", "error": "Antigravity 已中断本轮工作。"}

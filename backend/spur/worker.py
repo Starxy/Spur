@@ -68,6 +68,7 @@ class Connections:
     def validate(self, job: Job):
         name = job.member["runtime"]
         check = self.wait_for_check(name, job)
+        job.version = check.get("version")
         if check.get("error"):
             raise Problem(check["error"])
         if not any(m["id"] == job.member["model"] for m in check["models"]):
