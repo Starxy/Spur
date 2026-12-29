@@ -21,6 +21,13 @@ async function verifyWidths(instance, page, stage) {
       }, path.resolve(process.env.SPUR_TEST_SHOTS, stage + "-" + width + ".png"))
     }
     expect(clipped, stage + " " + width).toEqual([])
+    if (stage === "inspect") {
+      expect(await page.locator(".skill-tree").evaluate(tree => {
+        const clip = tree.getBoundingClientRect()
+        const active = tree.querySelector('[aria-pressed="true"]').getBoundingClientRect()
+        return active.top >= clip.top - 1 && active.bottom <= clip.bottom + 1
+      })).toBeTruthy()
+    }
   }
 }
 

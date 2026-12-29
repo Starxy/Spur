@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Code2, FileText, FolderOpen, Files } from "lucide-react"
 import { api, size, useAction, type Skill } from "./api"
@@ -13,6 +13,20 @@ export function PackageFiles({ files, id, changed = false }: { files: Asset[]; i
   const [file, select] = useState("SKILL.md")
   const list = [...files].sort((a, b) => Number(b.path === "SKILL.md") - Number(a.path === "SKILL.md"))
   const chosen = list.find(f => f.path === file) ?? list[0]
+  const tree = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const list = tree.current
+    const active = list?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]')
+    if (!list || !active) return
+    const resize = new ResizeObserver(() => {
+      const bounds = list.getBoundingClientRect()
+      const target = active.getBoundingClientRect()
+      if (target.top < bounds.top) list.scrollTop += target.top - bounds.top - 6
+      else if (target.bottom > bounds.bottom) list.scrollTop += target.bottom - bounds.bottom + 6
+    })
+    resize.observe(list)
+    return () => resize.disconnect()
+  }, [chosen.path])
   const index = files.findIndex(f => f.path === chosen.path)
   const result = useQuery({
     queryKey: ["skill-file", id, chosen.sha256, index],
@@ -22,7 +36,7 @@ export function PackageFiles({ files, id, changed = false }: { files: Asset[]; i
   })
   return (
     <div className="package-browser">
-      <div className="skill-tree" aria-label="技能文件">
+      <div ref={tree} className="skill-tree" aria-label="技能文件">
         {list.map(f => {
           const Script = f.path.startsWith("scripts/") ? Code2 : FileText
           return (
@@ -142,6 +156,8 @@ export function PackageReview({ slug, close, selected, saved }: {
             <PackageFiles files={pkg.files} changed={!!previous} />
             {!!pkg.removed.length && <p className="warn-text">新版本移除　{pkg.removed.join("、")}</p>}
             {!!pkg.ignored && <p className="hint">另有 {pkg.ignored} 项隐藏文件或非技能内容，未纳入版本。</p>}
+            {pkg.explicit_only && <p className="hint">仅在消息中明确点名 {"$" + pkg.slug} 时使用。</p>}
+            {pkg.notes?.map(note => <p key={note} className="hint">{note}</p>)}
             <p className="hint">
               {pkg.scripts > 0 && "包内有脚本。保存不会运行程序，执行需要另行授权。"}
               {selected ? "确认成员设置后才会分配。" : "成员继续使用已获准的版本，可在成员设置中切换。"}

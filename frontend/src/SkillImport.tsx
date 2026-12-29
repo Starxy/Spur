@@ -108,7 +108,7 @@ function ImportDialog({ close, saved }: { close: () => void; saved?: (value: Sav
             <dt>scripts /</dt><dd>可在授权沙箱内运行的 Python 脚本</dd>
             <dt>references /</dt><dd>多份参考文件、题录和 PDF</dd>
             <dt>assets /</dt><dd>配置样例和输出模板</dd>
-            <dt>agents /</dt><dd>可选的 Codex 调用设置</dd>
+            <dt>agents /</dt><dd>Codex 调用设置</dd>
           </dl>
         </div>}
         {preview && <>
