@@ -104,7 +104,7 @@ async function run() {
     await button("清除筛选").click()
     await expect(rows).toHaveCount(count)
     await library.getByRole("button", { name: /^科研/ }).click()
-    await expect(rows).toHaveCount(7)
+    await expect(rows).toHaveCount(8)
     await go("chat", cid)
     const input = page.getByLabel("消息内容")
     await input.fill("整理一下")

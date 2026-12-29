@@ -1,0 +1,10 @@
+{
+  "unit": "m/s",
+  "terms": [
+    [
+      {"value": "0.45", "unit": "km"},
+      {"value": "3", "unit": "min", "power": -1}
+    ]
+  ],
+  "bounds": [0, 4]
+}
