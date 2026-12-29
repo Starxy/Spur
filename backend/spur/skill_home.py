@@ -12,6 +12,10 @@ from .models import Skill
 
 STARTERS = {
     "question": ("research-question", "比较两种竞争解释，提出可改变建议的最小验证。"),
+    "literature": (
+        "literature-evidence",
+        "先用 references/versions.md 核对题录版本、证据层级与样本独立性。多源题录可按 DOI 复算。",
+    ),
     "coverage": (
         "sample-coverage",
         "请先查看 references/pairing.md，按观察字典选取联合键和结果列，再用独立脚本复算覆盖。",
