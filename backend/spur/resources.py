@@ -191,6 +191,10 @@ def prepare_skills(job, folder):
         )
 
 
+def personal_tools(tools):
+    return [t for t in tools if t not in ("request_review", "read_artifact", "replay_python", "convene")]
+
+
 def optional_tools(person, team):
     tools = list(person.get("tools", ()))
     if "convene" in tools and (not team or "send_message" not in team["tools"]):
@@ -200,9 +204,7 @@ def optional_tools(person, team):
     if "record_finding" in tools:
         tools.append("recall_findings")
     if not team or not team["tools"]:
-        tools = [
-            name for name in tools if name not in ("request_review", "read_artifact", "replay_python")
-        ]
+        tools = personal_tools(tools)
     elif "assign_task" not in team["tools"]:
         tools = [name for name in tools if name != "request_review"]
     else:

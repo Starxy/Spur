@@ -7,7 +7,7 @@ import pytest
 from spur import materials, native, resources, rooms, service
 from spur.db import init, new_id, transaction
 from spur.jobs import claim
-from spur.models import Member, Participant, Post, Room
+from spur.models import Chat, Member, Participant, Post, Room
 
 from .test_teams import invoke, submit
 from .test_work import start
@@ -105,8 +105,27 @@ def test_replies_are_separate_deliveries_and_not_visible_in_advance(paths):
 def test_convene_is_not_a_general_messaging_grant(paths, kwargs):
     room, crew, job = commission(paths, **kwargs)
     assert "convene" not in job.tools
+    assert "convene" not in job.member["tools"]
     assert "error" in ask(job, crew[1:3])
     assert len(rooms.detail(paths.database, room)["posts"]) == 1
+
+
+def test_private_session_does_not_advertise_team_tools_from_the_profile(paths):
+    db = paths.database
+    member = service.save_member(
+        db,
+        Member(
+            name="分析",
+            role="检查",
+            runtime="codex",
+            model="model",
+            tools=["convene", "request_review", "record_finding", "read_artifact"],
+        ),
+    )
+    chat = service.create_chat(db, Chat(member_id=member["id"]))
+    view = service.conversation(db, chat["id"])
+    assert "convene" in view["member"]["tools"]
+    assert view["sessions"][0]["member"]["tools"] == ["record_finding"]
 
 
 def test_all_or_nothing_budget_and_duplicate_validation(paths, monkeypatch):

@@ -69,8 +69,12 @@ def log_access(db, item, reason):
 def new_session(db, item, reason):
     person = member(db, item["member_id"])
     channel = db.execute(
-        """SELECT c.scope,w.settings_json FROM room_channels c LEFT JOIN room_work w
-        ON c.room_id=w.room_id AND c.member_id=w.member_id WHERE c.chat_id=?""",
+        """SELECT c.scope,w.settings_json,r.kind,(p.id=r.id AND m.can_ask) AS consult
+        FROM room_channels c LEFT JOIN room_work w
+          ON c.room_id=w.room_id AND c.member_id=w.member_id
+        LEFT JOIN room_posts p ON p.id=c.scope LEFT JOIN room_posts r ON r.id=p.root_id
+        LEFT JOIN room_members m ON m.room_id=c.room_id AND m.member_id=c.member_id
+        WHERE c.chat_id=?""",
         (item["id"],),
     ).fetchone()
     if channel:
@@ -80,22 +84,11 @@ def new_session(db, item, reason):
                 {"settings_json": channel["settings_json"] if channel["scope"] else None}
             )
         )
-    if not channel:
-        person["tools"] = [
-            t for t in person["tools"] if t not in ("request_review", "read_artifact", "replay_python")
-        ]
-    elif channel["scope"]:
-        scope = one(
-            db,
-            "SELECT r.kind FROM room_posts p JOIN room_posts r ON r.id=p.root_id WHERE p.id=?",
-            (channel["scope"],),
-        )
-        if scope["kind"] != "brief":
-            person["tools"] = [
-                t
-                for t in person["tools"]
-                if t not in ("request_review", "replay_python", "read_artifact")
-            ]
+    if not channel or channel["kind"] != "brief":
+        person["tools"] = resources.personal_tools(person["tools"])
+    elif not channel["consult"]:
+        # An isolated review never inherits peer contact from the commission.
+        person["tools"] = [t for t in person["tools"] if t != "convene"]
     db.execute(
         "INSERT INTO sessions(id,chat_id,member_json,reason,created_at) VALUES (?,?,?,?,?)",
         (item["session_id"], item["id"], encode(person), reason, now()),
@@ -356,6 +349,8 @@ def conversation(path: Path, key: str):
         )
         for s in result["sessions"]:
             s["member"] = resources.with_work(json.loads(s.pop("member_json")))
+            # Existing direct sessions may still store profile-only tools.
+            s["member"]["tools"] = resources.personal_tools(s["member"]["tools"])
         result["access"] = rows(
             db,
             """
