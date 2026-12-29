@@ -205,3 +205,118 @@ def command(paths, msg):
             db.execute("UPDATE desktop_folders SET revoked_at=? WHERE id=?", (now(), key))
         return {"id": key}
     raise Problem("未识别的本机目录操作。")
+
+
+# A model sees only a purpose label and an opaque, per-destination tool name.
+# In particular, no tool accepts a host path, a target file name or a command.
+EXPORT_TYPES = {
+    ".txt",
+    ".md",
+    ".csv",
+    ".tsv",
+    ".json",
+    ".jsonl",
+    ".tex",
+    ".bib",
+    ".ris",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".pdf",
+}
+
+
+def tools(db):
+    return [
+        {
+            "id": row["id"],
+            "label": "写出至 " + row["label"],
+            "description": "可把本人 outputs 中的结果保存到此目录。不能读取目录或覆盖原文件。",
+            "destination": row["label"],
+            "revoked": bool(row["revoked_at"]),
+        }
+        for row in db.execute(
+            "SELECT id,label,revoked_at FROM desktop_folders WHERE mode='delivery' ORDER BY rowid DESC"
+        )
+    ]
+
+
+def describe(db, key):
+    destination = registered(db, key, DELIVERY)
+    return {
+        "name": key,
+        "description": f"按研究者要求将本人 outputs 中的结果写出至「{destination['label']}」，只新建，不覆盖。每个文件只写出一次。",
+        "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
+        "inputSchema": {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 110,
+                    "description": "outputs 内已有的单个报告、表格、文本或图片文件名，不含路径。",
+                }
+            },
+            "required": ["name"],
+        },
+    }
+
+
+def export(db, base, actor, key, args):
+    from .db import event
+    from .workspace import directory, file_bytes, snapshot
+
+    if os.environ.get("SPUR_DESKTOP_EXPORT") != "1":
+        raise Problem("请使用已授权的桌面工作台写出文件。")
+    record = registered(db, key, DELIVERY)
+    name = args.get("name")
+    if (
+        set(args) != {"name"}
+        or not isinstance(name, str)
+        or not materials.safe_name(name)
+        or Path(name).suffix.lower() not in EXPORT_TYPES
+    ):
+        raise Problem("请使用 outputs 下已有的单个结果文件名，不能写出程序或传入路径。")
+    source = directory(base, "work", actor["session_id"], "workspace")
+    data = file_bytes(source, name)
+    digest = materials.digest(data)
+    tid = actor["id"]
+    artifact = snapshot(db, tid, name, digest, data)
+    result = {"name": name, "destination": record["label"], "artifact_id": artifact, "sha256": digest}
+    previous = db.execute(
+        "SELECT relative_path FROM desktop_exports WHERE folder_id=? AND artifact_id=?", (key, artifact)
+    ).fetchone()
+    if previous:
+        return {**result, "path": previous["relative_path"], "duplicate": True}
+    count, total = db.execute(
+        """SELECT count(*),coalesce(sum(a.size),0) FROM desktop_exports x JOIN artifacts a
+           ON x.artifact_id=a.id WHERE a.turn_id=?""",
+        (tid,),
+    ).fetchone()
+    if count >= 40 or total + len(data) > MAX_BATCH:
+        raise Problem("本轮写出上限为 40 份文件、合计 32 MiB。")
+    folder = current(record)
+    stamp = now()
+    batch = f"{stamp[:10]}-{tid[:12]}"
+    target = directory(folder, "Spur-交付", batch) / name
+    if target.resolve() != target.absolute():
+        raise Problem("交付路径发生变化，请核对目录。")
+    try:
+        with target.open("xb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+    except FileExistsError:
+        raise Problem("目的地已有同名文件，未覆盖。请核对后另存。") from None
+    relative = target.relative_to(folder).as_posix()
+    db.execute("INSERT INTO desktop_exports VALUES (?,?,?,?)", (key, artifact, relative, stamp))
+    event(
+        db,
+        tid,
+        "file",
+        "已写出至 " + record["label"],
+        f"{relative}\n{len(data)} 字节 · SHA-256 {digest}",
+    )
+    return {**result, "path": relative}

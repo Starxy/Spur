@@ -7,6 +7,7 @@ import json
 import logging
 import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import BinaryIO
 
@@ -131,7 +132,7 @@ async def serve(paths, incoming, outgoing, *, worker=None, takeover=None):
         outgoing.write((encode(occupied) + "\n").encode())
         outgoing.flush()
         return
-    app = create_app(paths, worker=worker)
+    app = create_app(replace(paths, desktop=True), worker=worker)
     transport = httpx2.ASGITransport(app=app)
     async with app.router.lifespan_context(app):
         info = paths.root / "server.json"

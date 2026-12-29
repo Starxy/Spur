@@ -6,7 +6,7 @@ import threading
 import time
 from contextlib import suppress
 
-from . import antigravity, codex, python_env, resources, rooms
+from . import antigravity, codex, desktop_folders, python_env, resources, rooms
 from .config import Paths
 from .db import Problem, event, now, one, rows, transaction
 from .jobs import GoalChanged, Job, claim, recover
@@ -66,6 +66,13 @@ class Connections:
         return self.snapshot()[name]
 
     def validate(self, job: Job):
+        destinations = [t for t in job.tools if t.startswith(desktop_folders.PREFIX)]
+        if destinations:
+            if not job.paths.desktop:
+                raise Problem("本轮包含写出到本机目录的权限，请从桌面版运行。")
+            with transaction(job.path, write=False) as db:
+                for key in destinations:
+                    desktop_folders.registered(db, key, "delivery")
         name = job.member["runtime"]
         check = self.wait_for_check(name, job)
         job.version = check.get("version")

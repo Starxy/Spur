@@ -124,3 +124,106 @@ def test_upgrade_v14_opens_with_no_directory_connections(paths):
         db.execute("PRAGMA user_version=14")
     init(paths.database)
     assert folders.command(paths, {"action": "list"}) == []
+
+
+def delivery_job(paths, chosen, **other):
+    from dataclasses import replace
+
+    from spur import service
+    from spur.db import new_id
+    from spur.models import Chat, Member, Message
+    from tests.test_work import start
+
+    paths = replace(paths, desktop=True)
+    key = folders.confirm(paths, folders.inspect(paths, chosen, "delivery"), "统计表", [])["id"]
+    person = service.save_member(
+        paths.database,
+        Member(
+            name="核对员",
+            role="核查",
+            runtime="codex",
+            model="model",
+            tools=["write_output", key],
+            **other,
+        ),
+    )
+    chat = service.create_chat(paths.database, Chat(member_id=person["id"]))
+    service.send(paths.database, chat["id"], Message(revision=1, id=new_id(), body="写出汇总"))
+    return start(paths, person["id"]), key
+
+
+def test_delivery_authorized_verified_deduplicated_and_revocable(paths, chosen, monkeypatch):
+    from dataclasses import replace
+
+    from spur import native
+    from spur.materials import digest
+    from spur.worker import Connections
+    from tests.test_teams import invoke
+
+    job, key = delivery_job(paths, chosen)
+    assert native.mcp(job)["env"]["SPUR_DESKTOP_EXPORT"] == "1"
+    assert str(chosen) not in native.prompt(job, [])
+    assert "统计表" in native.prompt(job, [])
+    web_job = replace(job, paths=paths)
+    assert "SPUR_DESKTOP_EXPORT" not in native.mcp(web_job)["env"]
+    with pytest.raises(Problem, match="桌面版"):
+        Connections(paths).validate(web_job)
+    args = {"name": "复核结论.md"}
+    text = "配对仍有缺失。\n"
+    invoke(job, "write_output", **args, text=text)
+    monkeypatch.delenv("SPUR_DESKTOP_EXPORT", raising=False)
+    assert "error" in invoke(job, key, **args)
+    monkeypatch.setenv("SPUR_DESKTOP_EXPORT", "1")
+    result = invoke(job, key, **args)
+    file = chosen / result["path"]
+    assert text.encode() == file.read_bytes()
+    assert result["sha256"] == digest(text.encode())
+    assert str(chosen) not in str(result)
+    duplicate = invoke(job, key, **args)
+    assert duplicate["duplicate"] and duplicate["artifact_id"] == result["artifact_id"]
+    invoke(job, "write_output", **args, text="changed")
+    assert "error" in invoke(job, key, **args)
+    assert file.read_bytes() == text.encode()
+    assert count(paths, "desktop_exports") == count(paths, "artifacts") == 1
+    folders.command(paths, {"action": "revoke", "key": key})
+    invoke(job, "write_output", name="next.md", text="new")
+    assert "撤回" in invoke(job, key, name="next.md")["error"]
+    assert len(list(chosen.rglob("*.md"))) == 1
+
+
+def test_export_cannot_redirect_or_overwrite_files(paths, chosen, monkeypatch):
+    from spur.db import now
+    from tests.test_teams import invoke
+
+    job, key = delivery_job(paths, chosen)
+    monkeypatch.setenv("SPUR_DESKTOP_EXPORT", "1")
+    invoke(job, "write_output", name="file.md", text="new")
+    old = chosen / "Spur-交付" / f"{now()[:10]}-{job.id[:12]}" / "file.md"
+    old.parent.mkdir(parents=True)
+    old.write_bytes(b"original")
+    assert "未覆盖" in invoke(job, key, name="file.md")["error"]
+    assert old.read_bytes() == b"original"
+    for bad in ["../file.md", ".env", "aux.txt", "file.py", "x.cmd", "script.r", r"C:\file.md"]:
+        assert "error" in invoke(job, key, name=bad)
+    assert "error" in invoke(job, key, name="file.md", folder=str(paths.root))
+    assert "error" in invoke(job, "export_" + "f" * 16, name="file.md")
+    assert count(paths, "desktop_exports") == count(paths, "artifacts") == 0
+
+
+def test_destination_needs_per_person_and_project_write_access(paths, chosen):
+    from spur import resources
+    from spur.models import Work
+
+    key = folders.confirm(paths, folders.inspect(paths, chosen, "delivery"), "只写测试", [])["id"]
+    with transaction(paths.database, write=False) as db:
+        catalog = resources.catalog(db)
+        assert str(chosen) not in str(catalog)
+        assert next(t for t in catalog["tools"] if t["id"] == key)["destination"] == "只写测试"
+        with pytest.raises(Problem, match="保存文件"):
+            resources.validate(db, Work(tools=[key]))
+        with pytest.raises(Problem, match="超出"):
+            resources.validate(
+                db, Work(tools=[key, "write_output"]), Work(tools=["write_output"]).model_dump()
+            )
+        resources.validate(db, Work(terminal="write", tools=[key]))
+        resources.validate(db, Work(tools=[key, "write_output"]))

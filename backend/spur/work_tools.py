@@ -2,7 +2,15 @@
 
 import json
 
-from . import collaboration, handoffs, notebook, research_tools, resources, skill_packages
+from . import (
+    collaboration,
+    desktop_folders,
+    handoffs,
+    notebook,
+    research_tools,
+    resources,
+    skill_packages,
+)
 from .db import Problem, event, one, transaction
 from .materials import CHUNK, digest, original, ticket_identity
 from .workspace import directory, write_text
@@ -43,6 +51,8 @@ INPUTS = {
 
 
 def describe(db, tool):
+    if tool.startswith(desktop_folders.PREFIX):
+        return desktop_folders.describe(db, tool)
     if tool in notebook.TOOLS:
         return notebook.describe(tool)
     if tool in research_tools.TOOLS:
@@ -107,7 +117,7 @@ def authorize(db, ticket, tool):
         raise Problem("本轮未授权这项工具或尚未发送。")
     if who and (
         tool in ("write_output", "run_python", "replay_python", "record_finding")
-        or tool.startswith("ext_")
+        or tool.startswith(("ext_", desktop_folders.PREFIX))
     ):
         goals.ensure_current(db, identity["id"])
     return identity, who
@@ -225,6 +235,8 @@ def invoke(path, ticket, tool, args):
         research = tool in research_tools.TOOLS
         with transaction(path, write=not research) as db:
             identity, who = authorize(db, ticket, tool)
+            if tool.startswith(desktop_folders.PREFIX):
+                return desktop_folders.export(db, path.parent, identity, tool, args)
             if tool in notebook.TOOLS:
                 return notebook.invoke(db, identity, tool, args)
             if research:

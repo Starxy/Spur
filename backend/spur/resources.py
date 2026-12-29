@@ -7,7 +7,7 @@ import json
 import unicodedata
 from pathlib import Path
 
-from . import research_tools, skill_packages
+from . import desktop_folders, research_tools, skill_packages
 from .db import Problem, WriteTarget, encode, new_id, now, one, rows, transaction, write_scope
 from .materials import digest
 from .models import Skill, Work
@@ -80,6 +80,7 @@ def catalog(db):
                 for key, (label, detail) in BUILTINS.items()
             ],
             *rows(db, f"SELECT {MCP_INFO} FROM mcp_tools ORDER BY rowid DESC"),
+            *desktop_folders.tools(db),
         ],
     }
 
@@ -113,7 +114,12 @@ def validate(db, form: Work, person=None):
             raise Problem("同一项技能只能选择一个版本。")
         families.add(skill["family"])
     for tool in set(form.tools) - BUILTINS.keys():
-        one(db, "SELECT id FROM mcp_tools WHERE id=?", (tool,))
+        if tool.startswith(desktop_folders.PREFIX):
+            desktop_folders.registered(db, tool, desktop_folders.DELIVERY)
+            if form.terminal != "write" and "write_output" not in form.tools:
+                raise Problem("写出到本机目录需要先授权保存文件或可写终端。")
+        else:
+            one(db, "SELECT id FROM mcp_tools WHERE id=?", (tool,))
 
 
 def skill_hash(name, description, body):

@@ -5,8 +5,8 @@ import sys
 import time
 from pathlib import Path
 
-from . import resources
-from .db import Problem, encode
+from . import desktop_folders, resources
+from .db import Problem, encode, transaction
 from .jobs import Job
 from .wire import environment
 
@@ -33,6 +33,8 @@ def mcp(job: Job):
     env = {"SPUR_TICKET": job.ticket, "SPUR_DB": str(job.path)}
     if "run_python" in job.tools or "replay_python" in job.tools:
         env["SPUR_EXEC_HOME"] = str(job.paths.codex)
+    if job.paths.desktop and any(t.startswith(desktop_folders.PREFIX) for t in job.tools):
+        env["SPUR_DESKTOP_EXPORT"] = "1"
     return {
         "command": sys.executable,
         "args": ["-I", "-u", str(Path(__file__).resolve().with_name("bridge.py"))],
@@ -160,6 +162,16 @@ def prompt(job: Job, records: list):
             )
     if "write_output" in job.tools:
         text += "\n可以用 write_output 在 outputs 下保存文本、脚本、表格。工具 name 填纯文件名。"
+    destinations = [t for t in job.tools if t.startswith(desktop_folders.PREFIX)]
+    if destinations:
+        with transaction(job.path, write=False) as db:
+            labels = {t: desktop_folders.registered(db, t, "delivery")["label"] for t in destinations}
+        text += (
+            "\n获准的桌面交付工具和用途名称如下。"
+            + encode(labels)
+            + " 仅当研究者要求写出到该目录时使用。在 outputs 准备文件后，以 name 传单个结果文件名，"
+            "不传路径，不写出程序或原件。只用相应工具写出。查看实际回执后说明去向。"
+        )
     if job.python:
         text += (
             "\n已授权隔离的 Python 3.12 标准库，禁网。当前目录是工作区根目录，读 inputs，写 outputs。"

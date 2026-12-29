@@ -10,6 +10,7 @@ class Paths:
     root: Path
     codex: Path
     home: Path | None = None
+    desktop: bool = False
 
     @classmethod
     def local(cls):

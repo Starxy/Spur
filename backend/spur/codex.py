@@ -261,6 +261,10 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
         for key in ("write_output", "run_python", "replay_python", "record_finding")
         if key in job.tools
     }
+    if job.paths.desktop:
+        grants.update(
+            {key: {"approval_mode": "approve"} for key in job.tools if key.startswith("export_")}
+        )
     servers = {"spur": {**mcp(job), "required": True, "enabled_tools": job.tools, "tools": grants}}
     params = {
         "cwd": str(folder),
