@@ -84,6 +84,18 @@ def test_abstract_coverage_counts_all_matching_records_not_pages_or_independent_
     assert not second["has_abstract"] and "abstract_excerpt" not in second
 
 
+def test_ris_may_wrap_a_field_immediately_after_an_empty_tag(paths):
+    record = "TY  - JOUR\r\nTI  -\r\n  Clocks\r\nAB  - \r\n  Station observations\r\n  on site\r\nER  - "
+    job, _, _ = desk(paths, {"notes.ris": record + "\r\n", "raw.bib": "@book{Clocks}\n@book{Station}"})
+    result = invoke(job, "search_literature", terms=["Clocks", "Station"], match="all")
+    assert result["bibliography_hits"] == {"total": 1, "with_abstract": 1, "without_doi": 1}
+    first, raw = result["results"]
+    assert first["title"] == "Clocks" and first["abstract_excerpt"] == "Station observations on site"
+    assert record[first["record_start"] : first["record_end"]] == record
+    assert raw["kind"] == "text" and "record" not in raw
+    assert "BibTeX 按整份文件匹配" in result["limits"]
+
+
 def test_bad_or_empty_exports_are_not_zero_result_searches(paths):
     job, ids, _ = desk(
         paths,

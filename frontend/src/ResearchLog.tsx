@@ -124,7 +124,8 @@ function LiteratureDetail({ desk, log, hit }: { desk: Desk; log: Literature; hit
         return (
           <article className="literature-hit" key={i} ref={selected ? target : undefined} aria-current={selected || undefined}>
             <div className="hint">
-              {selected && "记录所引 · "}第 {query.offset + i + 1} 项 · {item.kind === "bibliography" ? "题录" : "文献文本"}
+              {selected && "记录所引 · "}第 {query.offset + i + 1} 项 ·{" "}
+              {file.name.toLowerCase().endsWith(".bib") ? "BibTeX 原文" : item.kind === "bibliography" ? "题录" : "文献文本"}
               {item.record && "第 " + item.record + " 条"}{item.page && " · 第 " + item.page + " 页"}
               {item.line && " · 第 " + item.line + " 行"}
               {item.has_abstract !== undefined && (item.has_abstract ? " · 含摘要" : " · 无摘要")}

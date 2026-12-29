@@ -23,7 +23,7 @@ class Search(Input):
         description="用数组传 1 至 6 个原词或短语，每项 1 至 80 个字符，忽略大小写。更多词请分批查。",
     )
     match: Literal["any", "all"] = Field(
-        default="any", description="同一条题录或同一页内命中任一词或全部词。"
+        default="any", description="同一条 CSL/RIS 题录、同一 PDF 页或同一份纯文本内命中任一词或全部词。"
     )
     ids: list[Id] = Field(
         default_factory=list, max_length=12, description="限定材料版本。省略时查本轮全部授权。"
@@ -137,7 +137,8 @@ def ris_records(text):
         match = re.match(r"^([A-Z0-9]{2})  -\s?(.*)$", line)
         if not match:
             if record is not None and previous:
-                record[previous].append(line.strip())
+                # Some exports start the value on the line after an empty tag.
+                record.setdefault(previous, []).append(line.strip())
             continue
         tag, value = match.groups()
         previous = fields.get(tag)
@@ -191,7 +192,7 @@ def records(item):
                 {"text": text[marker.end() : end]},
             )
     elif suffix in (".md", ".txt", ".tex", ".bib"):
-        yield {"start": 0, "kind": "bibliography" if suffix == ".bib" else "text"}, {"text": text}
+        yield {"start": 0, "kind": "text"}, {"text": text}
     else:
         raise Problem("不是可检索的文献或文本格式。")
 
@@ -281,5 +282,11 @@ def search(form, sources):
         },
         "results": page,
         "next_offset": form.offset + PAGE_SIZE if form.offset + PAGE_SIZE < len(hits) else None,
-        "limits": "仅搜索所列本机版本。命中按题录、文本或 PDF 页计。同 DOI 保留各版，不同 DOI 不能证明研究相互独立。题录、摘要不能代替全文。",
+        "limits": "仅搜索所列本机版本。命中按 CSL/RIS 题录、文本文件或 PDF 页计。"
+        "同 DOI 保留各版，不同 DOI 不能证明研究相互独立。题录、摘要不能代替全文。"
+        + (
+            "BibTeX 按整份文件匹配，命中词可能来自不同条目。"
+            if any(s["name"].lower().endswith(".bib") for s in scope)
+            else ""
+        ),
     }
