@@ -72,7 +72,31 @@ def test_bad_or_empty_exports_are_not_zero_result_searches(paths):
     assert {s["id"] for s in result["scope"] if s.get("skipped")} == set(ids[:3])
     assert next(s for s in result["scope"] if s["id"] == ids[3])["searched"] == 1
     with transaction(job.path, write=False) as db:
-        assert not db.execute("SELECT 1 FROM events WHERE turn_id=? AND kind='read'", (job.id,)).fetchone()
+        assert not db.execute(
+            "SELECT 1 FROM events WHERE turn_id=? AND kind='read'", (job.id,)
+        ).fetchone()
+
+
+@pytest.mark.parametrize("fmt", ["object", "array", "wrapper", "ris"])
+def test_edition_contains_exact_record_boundaries_with_escapes_and_repeated_titles(paths, fmt):
+    raw = r'{"title":"Count \"signals\"", "abstract":"matched \u793a\u4f8b"}'
+    items = '[  {"title":"🧪", "items": [1,2]},\r\n  ' + raw + "   ]"
+    name = "export.json"
+    if fmt == "object":
+        text = "   " + raw + "\n "
+    elif fmt == "array":
+        text = items
+    elif fmt == "wrapper":
+        text = '{"preview":{"items":' + items + '},"items" : ' + items + ', "name": "a"}'
+    else:
+        name = "export.ris"
+        raw = "TY  - JOUR\r\nTI  - More\r\nAB  - matched\r\n  示例\r\nER  - "
+        text = "TY  - JOUR\r\nTI  - 🧪\r\nER  - \r\n" + raw + "\r\n"
+    job, _, _ = desk(paths, {name: text})
+    result = invoke(job, "search_literature", terms=["示例"])
+    (hit,) = result["results"]
+    assert hit["record_start"] == text.rindex(raw)
+    assert text[hit["record_start"] : hit["record_end"]] == raw
 
 
 def test_original_offsets_and_pagination(paths):

@@ -36,16 +36,44 @@ def doi(value):
     return raw.lower() if re.fullmatch(r"10\.[0-9]{4,9}/\S{1,200}", raw) else ""
 
 
-def csl_records(text):
+def csl_items(text):
+    """Keep offsets in the uploaded text, including escapes and formatting."""
     try:
         data = json.loads(text)
     except (ValueError, RecursionError) as exc:
         raise Problem("不是完整的 JSON。") from exc
+    decoder = json.JSONDecoder()
+    whitespace = re.compile(r"\s*")
+    start = whitespace.match(text).end()
     if isinstance(data, dict):
-        data = data.get("items", [data])
+        if "items" not in data:
+            yield start, len(text.rstrip()), data
+            return
+        data = data["items"]
+        # An export wrapper may itself contain arrays or lookalike strings.
+        # Scan its top-level properties with the JSON decoder, not a substring search.
+        pos = whitespace.match(text, start + 1).end()
+        while text[pos] != "}":
+            key, end = decoder.raw_decode(text, pos)
+            pos = whitespace.match(text, whitespace.match(text, end).end() + 1).end()
+            if key == "items":
+                start = pos
+            _, end = decoder.raw_decode(text, pos)
+            pos = whitespace.match(text, end).end()
+            if text[pos] == ",":
+                pos = whitespace.match(text, pos + 1).end()
     if not isinstance(data, list) or not data or len(data) > MAX_RECORDS:
         raise Problem("需要 1 至 5000 条 CSL JSON 题录。")
+    pos = start + 1
     for item in data:
+        start = whitespace.match(text, pos).end()
+        _, end = decoder.raw_decode(text, start)
+        yield start, end, item
+        pos = whitespace.match(text, end).end() + 1
+
+
+def csl_records(text):
+    for start, end, item in csl_items(text):
         if not isinstance(item, dict) or not string(item.get("title")).strip():
             raise Problem("存在没有标题的记录，未按题录检索。")
         people = item.get("author")
@@ -64,14 +92,18 @@ def csl_records(text):
             if isinstance(parts, list) and parts and isinstance(parts[0], list) and parts[0]
             else ""
         )
-        yield {
-            "title": item["title"],
-            "author": ", ".join(authors),
-            "year": str(date) if type(date) in (int, str) else "",
-            "doi": string(item.get("DOI") or item.get("doi")),
-            "abstract": string(item.get("abstract") or item.get("abstractNote")),
-            "journal": string(item.get("container-title")),
-        }
+        yield (
+            start,
+            end,
+            {
+                "title": item["title"],
+                "author": ", ".join(authors),
+                "year": str(date) if type(date) in (int, str) else "",
+                "doi": string(item.get("DOI") or item.get("doi")),
+                "abstract": string(item.get("abstract") or item.get("abstractNote")),
+                "journal": string(item.get("container-title")),
+            },
+        )
 
 
 def ris_records(text):
@@ -91,7 +123,11 @@ def ris_records(text):
     record = None
     count = 0
     previous = None
-    for line in text.splitlines():
+    start = end = 0
+    for raw in text.splitlines(keepends=True):
+        pos = end
+        end += len(raw)
+        line = raw.rstrip("\r\n")
         if not line.strip():
             continue
         match = re.match(r"^([A-Z0-9]{2})  -\s?(.*)$", line)
@@ -102,6 +138,7 @@ def ris_records(text):
         tag, value = match.groups()
         previous = fields.get(tag)
         if tag == "TY" and record is None:
+            start = pos
             record = {}
         elif record is None or tag == "TY":
             raise Problem("请检查 RIS 的 TY 和 ER 记录边界。")
@@ -109,7 +146,7 @@ def ris_records(text):
             count += 1
             if count > MAX_RECORDS or not record.get("title"):
                 raise Problem("需要带标题的 RIS 题录，最多 5000 条。")
-            yield {key: " ".join(values) for key, values in record.items()}
+            yield start, pos + len(line), {key: " ".join(values) for key, values in record.items()}
             record = None
         elif previous and value.strip():
             record.setdefault(previous, []).append(value.strip())
@@ -125,12 +162,20 @@ def records(item):
         # Validate the entire export before announcing any coverage.
         try:
             bibliography = list(reader(text))
-            for index, fields in enumerate(bibliography, 1):
+            for index, (start, end, fields) in enumerate(bibliography, 1):
                 for value in fields.values():
                     if "\0" in value:
                         raise Problem("题录含无效字符，请检查导出文件。")
                     value.encode()
-                yield {"record": index, "kind": "bibliography"}, fields
+                yield (
+                    {
+                        "record": index,
+                        "record_start": start,
+                        "record_end": end,
+                        "kind": "bibliography",
+                    },
+                    fields,
+                )
         except UnicodeError as exc:
             raise Problem("题录含无效字符，请检查导出文件。") from exc
     elif suffix == ".pdf":
