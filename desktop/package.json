@@ -14,6 +14,7 @@
     "test:installed": "node tests/installed.mjs",
     "test:sandbox": "release\\Spur-win32-x64\\resources\\service\\python.exe -I -B -X utf8 tests/sandbox.py",
     "test:import": "npm run build:ui && node tests/import.cjs",
+    "test:team": "npm run build:ui && node tests/team.cjs",
     "test:window": "npm run build:ui && node tests/window.cjs"
   },
   "engines": { "node": ">=24" },

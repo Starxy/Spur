@@ -3,7 +3,7 @@ import { ArrowUp, AtSign, ChevronDown, FileStack, RotateCcw, Send, X } from "luc
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
-import { commonGrants, useMaterialMentions } from "./MaterialMentions"
+import { commonGrants, useMentions } from "./MaterialMentions"
 import {
   api,
   ApiError,
@@ -229,7 +229,7 @@ export function GroupComposer({
   )
   const locked = !!draft.unsure || action.busy
   const shared = commonGrants(room.members)
-  const mentions = useMaterialMentions({
+  const mentions = useMentions({
     input,
     files: desk.data.materials.filter((m) => shared.includes(m.id)),
     body: draft.body,
@@ -531,6 +531,13 @@ export function AssignDialog({
   )
   const locked = !!unsure || action.busy
   const stale = room.revision !== initial.revision
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const mentions = useMentions({
+    input: editor, body, update: write, locked: locked || stale, files: [],
+    skills: desk.data.skills.filter(s => recipient?.skills.includes(s.id) &&
+      (!prior || prior.session.member.skills.includes(s.id))),
+    canRun: recipient?.tools.includes("run_python"),
+  })
   const answered = kind === "decision" && room.posts.some((p) => p.kind === "decision" && p.reply_to === plan.ref?.id)
   const message = [choice, body.trim()].filter(Boolean).join("\n")
   const tooLong = message.length > 16000
@@ -675,19 +682,28 @@ export function AssignDialog({
               <p>{source(initial, plan.quote)}</p>
             </div>
           )}
-          <label>
-            {plan.report ? "这次要补查什么" : newWork ? "委托内容" : choice ? "补充说明（可选）" : kind === "decision" ? "你的决定" : "跟进内容"}
+          <div className="assignment-message">
+            <div className="line">
+              <label htmlFor="assignment-body" className="grow">
+                {plan.report ? "这次要补查什么" : newWork ? "委托内容" : choice ? "补充说明（可选）" : kind === "decision" ? "你的决定" : "跟进内容"}
+              </label>
+              {mentions.skillButton}
+            </div>
+            {mentions.menu}
             <textarea
+              id="assignment-body"
+              ref={editor}
               required={!choice}
               data-focus={choice ? undefined : true}
               disabled={locked}
               maxLength={16000}
               rows={plan.report || plan.ref?.options ? 3 : example ? 9 : 5}
               value={body}
-              onChange={(e) => write(e.target.value)}
+              {...mentions.field}
+              onKeyDown={mentions.handleKey}
               placeholder={plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}
             />
-          </label>
+          </div>
           {plan.report && recipient && <HandoffPreview selection={selection} locked={locked} />}
           {brief && limits && (!plan.report || handoff) && (
             <div className="expected follow-choice">

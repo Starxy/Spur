@@ -40,7 +40,7 @@ import { AccessEditor, DownloadFile, MaterialLink } from "./Files"
 import { Busy, Confirm, Dialog, ErrorNote, Icon, Start, type Desk } from "./shared"
 import { Exchange, useTranscript } from "./Turn"
 import { Notebook } from "./ResearchLog"
-import { useMaterialMentions } from "./MaterialMentions"
+import { useMentions } from "./MaterialMentions"
 
 type Props = { chat: Conversation; member: Member; desk: Desk; access: () => void; stale: boolean }
 
@@ -197,9 +197,11 @@ function Composer({
     drafts.set(session, value)
     setDraft(value)
   }
-  const mentions = useMaterialMentions({
+  const mentions = useMentions({
     input: editor,
     files: desk.data.materials.filter((file) => chat.materials.includes(file.id)),
+    skills: desk.data.skills.filter(s => member.skills.includes(s.id)),
+    canRun: member.tools.includes("run_python"),
     body: draft.body,
     update: (body) => update({ ...draft, body }),
     locked: stale || action.busy || !!draft.unsure,
@@ -309,6 +311,7 @@ function Composer({
                   {chat.materials.length ? "已授权 " + chat.materials.length + " 份" : "授权材料"}
                 </button>
                 {mentions.button}
+                {mentions.skillButton}
                 <button
                   type="button"
                   className="model-line ellipsis"

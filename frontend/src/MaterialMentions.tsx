@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject } from "react"
-import { Hash } from "lucide-react"
-import { showTime, size, type Material } from "./api"
+import { BookOpenCheck, Hash } from "lucide-react"
+import { showTime, size, type Material, type Skill } from "./api"
 import { FileIcon } from "./Files"
 import { Icon, type Desk } from "./shared"
 
@@ -43,21 +43,27 @@ export function ReferencedText({ body, desk, ids }: { body: string; desk: Desk; 
 type Field = {
   input: RefObject<HTMLTextAreaElement | null>
   files: Material[]
+  skills?: Skill[]
+  canRun?: boolean
   body: string
   update: (value: string) => void
   locked: boolean
   group?: boolean
 }
 
-export function useMaterialMentions({ input, files, body, update, locked, group }: Field) {
+export function useMentions({ input, files, skills = [], canRun, body, update, locked, group }: Field) {
   const id = useId()
   const cursor = useRef<number | null>(null)
-  const [range, setRange] = useState<{ start: number; end: number }>()
+  const [range, setRange] = useState<{ start: number; end: number; picker?: boolean }>()
   const [index, select] = useState(0)
-  const query = range && body.slice(range.start + 1, range.end).toLowerCase()
-  const matches = !range || locked || body[range.start] !== "#" ? [] : files.filter((f) =>
-    !query || f.name.toLowerCase().includes(query) || f.sha256.startsWith(query)
-  )
+  const methods = group ? [] : skills.filter(s => s.slug)
+  const method = range && (range.picker || body[range.start] === "$")
+  const query = range && !range.picker && body.slice(range.start + 1, range.end).toLowerCase()
+  const matches: (Material | Skill)[] = !range || locked ? [] : method
+    ? methods.filter(s => !query || s.name.toLowerCase().includes(query) || s.slug?.toLowerCase().includes(query))
+    : body[range.start] !== "#" ? [] : files.filter(f =>
+        !query || f.name.toLowerCase().includes(query) || f.sha256.startsWith(query)
+      )
   const active = matches[index] ? index : 0
   const open = matches.length > 0
   useLayoutEffect(() => {
@@ -67,8 +73,19 @@ export function useMaterialMentions({ input, files, body, update, locked, group 
     cursor.current = null
   }, [body, input])
   useLayoutEffect(() => {
-    if (open) document.getElementById(id + active)?.scrollIntoView({ block: "nearest" })
-  }, [id, open, active, query])
+    if (!open) return
+    const option = document.getElementById(id + active)
+    const section = input.current?.closest<HTMLElement>(".assignment-message")
+    const reveal = () => {
+      section?.scrollIntoView({ block: "nearest" })
+      option?.scrollIntoView({ block: "nearest" })
+    }
+    reveal()
+    if (!section) return
+    const resize = new ResizeObserver(reveal)
+    resize.observe(section)
+    return () => resize.disconnect()
+  }, [id, open, active, query, input])
 
   function replace(start: number, end: number, value: string) {
     const inputElement = input.current
@@ -78,9 +95,11 @@ export function useMaterialMentions({ input, files, body, update, locked, group 
     cursor.current = start + value.length
     update(next)
   }
-  function choose(file: Material) {
+  function choose(item: Material | Skill) {
     if (!range) return
-    replace(range.start, range.end, token(file) + " ")
+    const gap = range.start && /[a-zA-Z0-9_$-]/.test(body[range.start - 1]) ? " " : ""
+    const text = "size" in item ? token(item) : gap + "$" + item.slug
+    replace(range.start, range.end, text + " ")
     setRange(undefined)
   }
   const field = {
@@ -91,9 +110,12 @@ export function useMaterialMentions({ input, files, body, update, locked, group 
     onClick: () => setRange(undefined),
     onChange: (e: ChangeEvent<HTMLTextAreaElement>) => {
       const { value, selectionStart: end } = e.currentTarget
-      const start = value.lastIndexOf("#", end - 1)
-      if (start >= 0 && !locked && (range?.start === start || !start || /[\s，。；：（(]/.test(value[start - 1])) &&
-        !/^\s|[\r\n]/.test(value.slice(start + 1, end))) {
+      const start = Math.max(value.lastIndexOf("#", end - 1), methods.length ? value.lastIndexOf("$", end - 1) : -1)
+      const query = value.slice(start + 1, end)
+      const valid = value[start] === "$"
+        ? !/\s/.test(query) && (!start || !/[a-zA-Z0-9_$-]/.test(value[start - 1]))
+        : (range?.start === start || !start || /[\s，。；：（(]/.test(value[start - 1])) && !/^\s|[\r\n]/.test(query)
+      if (start >= 0 && end > start && !locked && valid) {
         setRange({ start, end })
         select(0)
       } else setRange(undefined)
@@ -105,7 +127,10 @@ export function useMaterialMentions({ input, files, body, update, locked, group 
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       select((active + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length)
     } else if (e.key === "Enter" && !e.shiftKey) choose(matches[active])
-    else if (e.key === "Escape") setRange(undefined)
+    else if (e.key === "Escape") {
+      e.stopPropagation()
+      setRange(undefined)
+    }
     else {
       if (["ArrowLeft", "ArrowRight", "Home", "End", "Enter", "Tab"].includes(e.key)) setRange(undefined)
       return false
@@ -117,6 +142,19 @@ export function useMaterialMentions({ input, files, body, update, locked, group 
   return {
     field,
     handleKey,
+    skillButton: !!methods.length && (
+      <button type="button" aria-label="点名技能" title="点名技能 ($)" className="skill-trigger"
+        disabled={locked} onMouseDown={e => e.preventDefault()}
+        onClick={() => {
+          const el = input.current!
+          const start = el.selectionEnd
+          el.focus({ preventScroll: true })
+          setRange(method && open ? undefined : { start, end: start, picker: true })
+          select(0)
+        }}>
+        <BookOpenCheck size={16} /><span>技能</span>
+      </button>
+    ),
     button: !!files.length && (
       <Icon label={group ? "引用全组获准的材料" : "引用已授权材料"} className="mention-trigger"
         disabled={locked} onMouseDown={(e) => e.preventDefault()}
@@ -131,16 +169,26 @@ export function useMaterialMentions({ input, files, body, update, locked, group 
       </Icon>
     ),
     menu: open && (
-      <div className="mention-menu" role="listbox" id={id} aria-label={group ? "全组获准材料" : "已授权材料版本"}>
-        <span className="hint">{group ? "仅列全组获准的版本" : "引用本次已授权的版本"} · 按文件名或版本号查找</span>
+      <div className="mention-menu" role="listbox" id={id} aria-label={method ? "可点名的技能" : group ? "全组获准材料" : "已授权材料版本"}>
+        <span className="hint">{method ? "仅列本次已分配的技能 · 输入 $ 和名称可筛选" :
+          (group ? "仅列全组获准的版本" : "引用本次已授权的版本") + " · 按文件名或版本号查找"}</span>
         {matches.map((f, i) => (
           <button type="button" key={f.id} className="file-link" id={id + i} role="option" tabIndex={-1}
             aria-selected={i === active} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(f)}>
-            <FileIcon name={f.name} />
-            <span className="grow">
-              <strong>{f.name}</strong>
-              <span className="hint">{f.sha256.slice(0, 12)}　{size(f.size)}　{showTime(f.created_at, true)}</span>
-            </span>
+            {"size" in f ? <>
+              <FileIcon name={f.name} />
+              <span className="grow">
+                <strong>{f.name}</strong>
+                <span className="hint">{f.sha256.slice(0, 12)}　{size(f.size)}　{showTime(f.created_at, true)}</span>
+              </span>
+            </> : <>
+              <BookOpenCheck size={16} />
+              <span className="grow">
+                <strong>{f.name}</strong> <span className="version">v{f.version}</span>
+                <span className="hint">${f.slug}{f.explicit_only && " · 仅点名"}
+                  {!!f.script_count && !canRun && " · 未授权运行脚本"}</span>
+              </span>
+            </>}
           </button>
         ))}
       </div>
