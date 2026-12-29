@@ -100,6 +100,11 @@ class Revision(Input):
     revision: Positive
 
 
+class VersionRef(Input):
+    id: Id
+    version: Positive
+
+
 class Access(Revision):
     materials: list[Id] = Field(max_length=12)
 
@@ -219,9 +224,17 @@ class Post(Revision):
     supervise: bool = False
     goal: ResearchGoal | None = None
     continuation: ContinueWork | None = None
+    project_question: VersionRef | None = None
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.project_question and (
+            not self.goal
+            or self.kind not in ("brief", "assign_task")
+            or self.reply_to
+            or self.continuation
+        ):
+            raise ValueError("研究计划只能关联新委托。继续研究会沿用原问题。")
         if self.choice and (
             self.kind != "decision" or not self.reply_to or self.body.partition("\n")[0] != self.choice
         ):

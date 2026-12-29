@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from . import (
+    agenda,
     continuation,
     decisions,
     deliverables,
@@ -620,6 +621,7 @@ def send(path: Path, key: str, form: Post):
                             "supervise",
                             "goal",
                             "continuation",
+                            "project_question",
                             "choice",
                         }
                     ).items()
@@ -670,7 +672,17 @@ def send(path: Path, key: str, form: Post):
             group,
             key=form.id,
             root=root,
-            **form.model_dump(exclude={"id", "revision", "goal", "continuation", "supervise", "choice"}),
+            **form.model_dump(
+                exclude={
+                    "id",
+                    "revision",
+                    "goal",
+                    "continuation",
+                    "supervise",
+                    "choice",
+                    "project_question",
+                }
+            ),
         )
         if form.choice:
             decisions.select(db, form)
@@ -678,6 +690,7 @@ def send(path: Path, key: str, form: Post):
             db.execute("INSERT INTO supervised_commissions VALUES (?,1,1)", (form.id,))
         if form.goal:
             goals.register(db, group, form, offer)
+            agenda.link(db, group, form)
         return result
 
 
@@ -789,6 +802,7 @@ def detail(path, key):
         evidence.detail(db, by_post)
         deliverables.detail(db, by_post)
         goals.detail(db, by_post)
+        questions = agenda.detail(db, key, by_post)
         supervision.detail(db, group, by_post)
         if group["stage"] == "active":
             for p in posts:
@@ -872,6 +886,7 @@ def detail(path, key):
             **group,
             "members": members,
             "posts": posts,
+            "questions": questions,
             "example_brief": example["brief"] if example else None,
             "versions": versions,
             "max_deliveries": MAX_DELIVERIES,

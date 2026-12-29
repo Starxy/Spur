@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 
 
 class Problem(Exception):

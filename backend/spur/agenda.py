@@ -1,0 +1,115 @@
+"""Research plans. Saving a question never creates a job or changes access."""
+
+from pydantic import Field
+
+from .db import Problem, now, one, rows, write_scope
+from .models import Id, Revision
+
+
+class Question(Revision):
+    id: Id
+    version: int = Field(ge=0, le=2147483647)
+    title: str = Field(min_length=1, max_length=140, pattern=r"^[^\x00-\x1f]+$")
+    phase: str = Field(default="", max_length=32, pattern=r"^[^\x00-\x1f]*$")
+    owner_id: Id | None = None
+    prompt: str = Field(default="", max_length=4000, pattern=r"^[^\x00]*$")
+    resolution: str = Field(default="", max_length=1500, pattern=r"^[^\x00]*$")
+
+
+def check_idle(db, group, question):
+    from .rooms import terminal
+
+    for row in db.execute(
+        """SELECT p.id FROM question_work w JOIN room_posts p ON p.id=w.root_id
+           WHERE w.question_id=? AND p.room_id=? AND p.epoch=?""",
+        (question, group["id"], group["epoch"]),
+    ):
+        if not terminal(db, row[0]):
+            raise Problem("这项问题已有委托。请在原任务中补充要求或结束委托。")
+
+
+def save(target, key, form: Question):
+    from . import rooms, service
+
+    with write_scope(target) as db:
+        group = rooms.room(db, key)
+        service.check_revision(group, form.revision)
+        if group["kind"] != "project" or group["stage"] == "archived":
+            raise Problem("请在未归档的课题里安排研究问题。")
+        if form.owner_id and not any(
+            m["member_id"] == form.owner_id and not m["disabled"] for m in rooms.roster(db, key)
+        ):
+            raise Problem("请从当前课题选择接手人。")
+        before = db.execute("SELECT * FROM project_questions WHERE id=?", (form.id,)).fetchone()
+        fields = form.model_dump(exclude={"id", "version", "revision"})
+        if (
+            before
+            and before["room_id"] == key
+            and before["version"] == form.version + 1
+            and all(before[k] == v for k, v in fields.items())
+        ):
+            return dict(before)
+        if (before and (before["room_id"] != key or before["version"] != form.version)) or (
+            not before and form.version
+        ):
+            raise Problem("研究问题已变化，请刷新后再编辑。")
+        values = {**fields, "key": key, "id": form.id, "now": now()}
+        if before:
+            check_idle(db, group, form.id)
+            db.execute(
+                """UPDATE project_questions SET title=:title,phase=:phase,owner_id=:owner_id,
+                   prompt=:prompt,resolution=:resolution,version=version+1,updated_at=:now
+                   WHERE id=:id AND room_id=:key""",
+                values,
+            )
+        else:
+            db.execute(
+                """INSERT INTO project_questions VALUES
+                   (:id,:key,1,:title,:phase,:owner_id,:prompt,:resolution,:now,:now)""",
+                values,
+            )
+        return get(db, key, form.id)
+
+
+def get(db, room_id, question_id):
+    return one(db, "SELECT * FROM project_questions WHERE room_id=? AND id=?", (room_id, question_id))
+
+
+def for_work(db, root):
+    row = db.execute("SELECT question_id FROM question_work WHERE root_id=?", (root,)).fetchone()
+    return row[0] if row else None
+
+
+def link(db, group, form):
+    # Continuations follow the issued report, even when the reviewer changes.
+    if form.project_question:
+        q = get(db, group["id"], form.project_question.id)
+        if q["version"] != form.project_question.version:
+            raise Problem("研究问题已更新，请重新查看分工。")
+        if q["owner_id"] and form.recipients != [q["owner_id"]]:
+            raise Problem("接收人与计划不符，请先调整分工。")
+    elif form.continuation:
+        old = one(db, "SELECT root_id FROM room_posts WHERE id=?", (form.continuation.source_report_id,))
+        if not (ref := for_work(db, old["root_id"])):
+            return
+        q = get(db, group["id"], ref)
+    else:
+        return
+    if q["resolution"]:
+        raise Problem("此问题已有结论。请先重新打开问题。")
+    check_idle(db, group, q["id"])
+    db.execute("INSERT INTO question_work VALUES (?,?,?)", (form.id, q["id"], q["version"]))
+
+
+def detail(db, key, posts):
+    items = rows(db, "SELECT * FROM project_questions WHERE room_id=? ORDER BY rowid", (key,))
+    for ref in db.execute(
+        """SELECT w.* FROM question_work w JOIN project_questions q ON q.id=w.question_id
+           WHERE q.room_id=?""",
+        (key,),
+    ):
+        posts[ref["root_id"]]["project_question"] = {
+            "id": ref["question_id"],
+            "version": ref["question_version"],
+        }
+    return items

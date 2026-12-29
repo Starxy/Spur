@@ -13,6 +13,7 @@ from filelock import FileLock
 from starlette.concurrency import run_in_threadpool
 
 from . import (
+    agenda,
     example,
     external,
     goals,
@@ -228,6 +229,10 @@ def create_app(
         result = rooms.change_stage(db, key, form)
         runner.wake.set()
         return result
+
+    @app.post("/api/rooms/{key}/questions")
+    def save_question(key: Id, form: agenda.Question):
+        return agenda.save(db, key, form)
 
     @app.post("/api/rooms/{key}/posts", status_code=202)
     def post_room(key: Id, form: Post):

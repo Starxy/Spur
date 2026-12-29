@@ -502,7 +502,9 @@ def test_schema_upgrade_does_not_replace_data(paths, person, chat_id):
     assert claim(paths).body == "原有消息"
     assert service.overview(path)["rooms"] == []
     with transaction(path, write=False) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 15
+        from spur.db import SCHEMA_VERSION
+
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 

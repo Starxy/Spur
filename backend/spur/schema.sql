@@ -514,4 +514,27 @@ CREATE TABLE IF NOT EXISTS desktop_exports (
     PRIMARY KEY (folder_id,artifact_id)
 ) STRICT;
 
-PRAGMA user_version = 15;
+-- A planned question exists before any model call. Its accepted conclusion
+-- belongs to the researcher, independently of a submitted report.
+CREATE TABLE IF NOT EXISTS project_questions (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms(id),
+    version INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    phase TEXT NOT NULL,
+    owner_id TEXT REFERENCES members(id),
+    prompt TEXT NOT NULL,
+    resolution TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS questions_by_room ON project_questions(room_id);
+
+CREATE TABLE IF NOT EXISTS question_work (
+    root_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    question_id TEXT NOT NULL REFERENCES project_questions(id),
+    question_version INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS question_roots ON question_work(question_id);
+
+PRAGMA user_version = 16;

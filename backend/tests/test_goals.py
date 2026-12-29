@@ -608,7 +608,9 @@ def test_v5_upgrade_keeps_unknown_and_queued_in_place(paths, team):
     init(path)
     assert claim(paths) is None
     with transaction(path, write=False) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 15
+        from spur.db import SCHEMA_VERSION
+
+        assert db.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         assert [tuple(r) for r in db.execute("SELECT * FROM turns ORDER BY seq")] == before
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
     t = [t for p in rooms.detail(path, key)["posts"] for t in p["deliveries"]]
