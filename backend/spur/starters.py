@@ -7,6 +7,10 @@ from .db import Problem
 
 # Keys are stable across releases and independent of translated titles.
 STARTERS = {
+    "evidence": (
+        "evidence-budget",
+        "固定每篇的摘录预算，逐篇对比新增和丢失的证据，定位需要回查的原句。",
+    ),
     "question": ("research-question", "比较两种竞争解释，提出可改变建议的最小验证。"),
     "literature": ("literature-evidence", "合并多份题录，找出摘要不同的版本，逐项核对独立证据。"),
     "coverage": ("sample-coverage", "对齐不同表格中的同次观测，定位未配对、重复和无效的读数。"),
