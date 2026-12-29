@@ -431,6 +431,7 @@ export function GroupComposer({
 }
 
 export type Assignment = {
+  autonomous?: boolean
   question?: ProjectQuestion
   kind: "brief" | "assign_task" | "decision" | "follow_up"
   choice?: string
@@ -467,14 +468,17 @@ export function AssignDialog({
   const [initial] = useState(room)
   const people = initial.members.filter((p) => !p.disabled)
   const [kind, switchTo] = useState(plan.kind)
+  const [autonomous, setAutonomous] = useState(!!plan.autonomous)
   const [choice, choose] = useState(plan.choice || "")
   const [member, select] = useState(plan.target || "")
   const [goal, setGoal] = useState<ResearchGoal>()
   const question = plan.question
   const [memories, chooseNotes] = useState<MemoryNote[]>([])
   const example = plan.kind === "brief" && !plan.quote && !plan.ref && !plan.report && !question ? initial.example_brief : ""
-  const [body, write] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" :
+  const [detailed, editDetails] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" :
     question?.prompt || question?.title || example || "")
+  const [study, changeStudy] = useState(question?.title || initial.goal)
+  const [body, write] = autonomous ? [study, changeStudy] as const : [detailed, editDetails] as const
   function changeAssignment(next: "brief" | "assign_task") {
     if (next === kind) return
     chooseNotes([])
@@ -486,7 +490,7 @@ export function AssignDialog({
   const [review, requireReview] = useState(false)
   const [supervise, allowFollowUp] = useState(false)
   const [isolated, isolate] = useState(false)
-  const expected = files.split(/\r?\n/).map((name) => name.trim()).filter(Boolean)
+  const expected = autonomous ? [] : files.split(/\r?\n/).map((name) => name.trim()).filter(Boolean)
   const fileIssue = expected.length > 12
     ? "每项委托最多约定 12 份文件。"
     : new Set(expected.map((name) => name.toLowerCase())).size < expected.length
@@ -499,7 +503,7 @@ export function AssignDialog({
   const unsupported = expected.filter((name) =>
     !initial.review_formats.some((ext) => name.toLowerCase().endsWith(ext))
   )
-  const reviewIssue = brief && review
+  const reviewIssue = brief && review && !autonomous
     ? initial.review_issue || (unsupported.length ? "无法复核 " + unsupported.join("、") + "。请用 UTF-8 文件或可提取文字的 PDF、DOCX、XLSX、PPTX。" : "")
     : ""
   const target = people.find((p) => p.member_id === (brief ? initial.lead_id : member))
@@ -551,13 +555,25 @@ export function AssignDialog({
   const tooLong = message.length > 16000
   const blocked = action.busy || !message || tooLong || !recipient || (!unsure &&
     (stale || answered || !!fileIssue || !!reviewIssue || (!!plan.report && !handoff?.goal.question.trim())))
-  const label = brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : plan.ref?.can_close ? "发送催交" : "补充要求"
+  const label = autonomous ? "开始自主研究" : brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : plan.ref?.can_close ? "发送催交" : "补充要求"
+  const linked = question && { id: question.id, version: question.version }
+  const canSwitch = brief && !plan.report && !plan.ref && !plan.quote
+  const studyHelp = people.length < 2 ? "当前只有负责人，无法安排同伴调查或复核。" :
+    !recipient?.can_ask ? "负责人可派工，暂未获准咨询同伴，无法发起方案复核。" :
+      "负责人自行分工、调查和汇总。合并多方结果或发现证据缺口时，会请同伴质疑方案并逐条回应。"
   return (
-    <Dialog title={plan.report ? "继续这个问题" : newWork ? "发起委托" : label} close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>
+    <Dialog title={autonomous ? "自主研究" : plan.report ? "继续这个问题" : newWork ? "发起委托" : label} close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
           if (blocked || !recipient) return
+          if (autonomous) {
+            void action.send(unsure || {
+              id: postId(), revision: initial.revision, kind: "brief", recipients: [recipient.member_id],
+              body: message, autonomous: true, project_question: linked,
+            })
+            return
+          }
           void action.send(
             unsure || {
               id: postId(),
@@ -575,7 +591,7 @@ export function AssignDialog({
               isolated_review: brief && review && isolated ? true : undefined,
               goal: handoff?.goal || (goal || question || memories.length
                 ? { ...(goal || blankGoal), question: body.trim() } : undefined),
-              project_question: question && { id: question.id, version: question.version },
+              project_question: linked,
               memories: memories.length ? memories.map(({ id, version }) => ({ id, version })) : undefined,
               continuation: handoff && {
                 source_report_id: handoff.view.source_report_id,
@@ -588,7 +604,7 @@ export function AssignDialog({
       >
         <div className="dialog-body form-body">
           {question && <strong className="pre">{question.title}</strong>}
-          {newWork && initial.lead_id && (!question?.owner_id || question.owner_id === initial.lead_id) && (
+          {!autonomous && newWork && initial.lead_id && (!question?.owner_id || question.owner_id === initial.lead_id) && (
             <div className="segments">
               <button type="button" aria-pressed={brief} disabled={locked} onClick={() => changeAssignment("brief")}>
                 负责人自主协作
@@ -706,9 +722,15 @@ export function AssignDialog({
           <div className="assignment-message">
             <div className="line">
               <label htmlFor="assignment-body" className="grow">
-                {plan.report ? "这次要补查什么" : newWork ? "委托内容" : choice ? "补充说明（可选）" : kind === "decision" ? "你的决定" : "跟进内容"}
+                {autonomous ? "研究问题" : plan.report ? "这次要补查什么" : newWork ? "委托内容" : choice ? "补充说明（可选）" : kind === "decision" ? "你的决定" : "跟进内容"}
               </label>
-              {mentions.skillButton}
+              {canSwitch && <button type="button" className="link small" disabled={locked}
+                onClick={() => {
+                  if (!autonomous && detailed && detailed !== example && detailed !== question?.prompt && study === (question?.title || initial.goal)) changeStudy(detailed)
+                  setAutonomous(!autonomous)
+                  editor.current?.focus()
+                }}>{autonomous ? "改为详细委托" : "只提研究问题"}</button>}
+              {!autonomous && mentions.skillButton}
             </div>
             {mentions.menu}
             <textarea
@@ -718,20 +740,25 @@ export function AssignDialog({
               data-focus={choice ? undefined : true}
               disabled={locked}
               maxLength={16000}
-              rows={plan.report || plan.ref?.options ? 3 : example ? 9 : 5}
+              rows={autonomous ? 4 : plan.report || plan.ref?.options ? 3 : example ? 9 : 5}
               value={body}
               {...mentions.field}
               onKeyDown={mentions.handleKey}
-              placeholder={plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}
+              placeholder={autonomous ? "写下你想解决的研究问题…" : plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}
             />
           </div>
+          {autonomous && <div className="study-scope">
+            <p>{studyHelp}</p>
+            <p className="hint">问题与获准分享的摘要可交给同伴的模型服务。最多 {room.max_deliveries} 轮投递，含至多 {limits.commission} 次跟进提醒。
+              本次不带入旧会话和记忆，不自动确认研究结论。</p>
+          </div>}
           {plan.report && recipient && <HandoffPreview selection={selection} locked={locked} />}
-          {newWork && recipient && (!plan.report || (handoff && !handoff.view.restriction)) && (
+          {!autonomous && newWork && recipient && (!plan.report || (handoff && !handoff.view.restriction)) && (
             <ChooseMemory room={initial} chosen={memories} update={chooseNotes} recipient={recipient.name}
               question={question} locked={locked || stale}
               root={plan.report ? initial.posts.find(p => p.id === plan.report?.root_id) : undefined} />
           )}
-          {brief && limits && (!plan.report || handoff) && (
+          {!autonomous && brief && limits && (!plan.report || handoff) && (
             <div className="expected follow-choice">
               <label className="review-check">
                 <input type="checkbox" disabled={locked || allowance <= 0} checked={supervise && allowance > 0}
@@ -746,7 +773,7 @@ export function AssignDialog({
               </p>
             </div>
           )}
-          {newWork && !plan.report && (
+          {!autonomous && newWork && !plan.report && (
             <div className="expected">
               <label className="review-check">
                 <input type="checkbox" checked={!!goal} disabled={locked}
@@ -756,7 +783,7 @@ export function AssignDialog({
               {goal && <GoalFields goal={goal} set={setGoal} locked={locked} hideQuestion />}
             </div>
           )}
-          {newWork && (
+          {!autonomous && newWork && (
             <details className="expected">
               <summary>
                 约定交回文件{brief && "与复核"}
@@ -802,7 +829,7 @@ export function AssignDialog({
           <ErrorNote message={fileIssue || reviewIssue} />
           {recipient && <Capabilities desk={desk} person={recipient} count={recipient.materials.length + (recipient.library?.length ?? 0)}
             route={solo ? "direct" : "team"} />}
-          {newWork && <p className="hint">
+          {!autonomous && newWork && <p className="hint">
             {brief ? "负责人可向同伴及其模型服务转述委托。最多 " + room.max_deliveries + " 轮投递。" :
               "只发给接手人的模型服务，不允许转派。"}
             {!plan.report && "不附带群聊历史。"}

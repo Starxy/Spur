@@ -140,6 +140,49 @@ class SimulatedConnections(Connections):
 
         data = job.team["data"]
         kind = data["kind"]
+        if study := data.get("study"):
+            if study["role"] == "investigator":
+                deliver(
+                    "submit_result",
+                    "交回合成核对表。样本来源可能重叠。",
+                    task_id=data["task_id"],
+                    limitations="不能判断数据来源是否独立。",
+                    takeaway="来源仍需核对。",
+                )
+            elif study["role"] == "reviewer":
+                deliver(
+                    "reply_message",
+                    "应另找独立样本复验。",
+                    message_id=study["message_id"],
+                    stance="revise",
+                    takeaway="需要独立验证。",
+                )
+            elif study["step"] == "assign":
+                for peer in use("list_members")["members"][:2]:
+                    deliver("assign_task", "请按职责调查并提供反例。", member_id=peer["address"])
+            elif study["step"] == "discuss":
+                peers = [p["address"] for p in use("list_members")["members"]][: study["max_reviewers"]]
+                deliver(
+                    "discuss_plan",
+                    "拟用已有样本验证，请检查来源重叠。",
+                    member_ids=peers,
+                    reason="样本重复会影响结论。",
+                )
+            elif study["step"] == "waiting":
+                return "等待同伴交回。"
+            else:
+                actions = [
+                    {"reply_id": p["reply_id"], "action": "change", "reason": "改用独立样本作为验证集。"}
+                    for p in study["opinions"]
+                ]
+                deliver(
+                    "submit_report",
+                    "建议用不同样本验证。仅作设计建议。",
+                    review_actions=actions,
+                    takeaway="保留独立验证集。",
+                    limitations="尚无验证样本。",
+                )
+            return "已登记研究进度。"
         if kind == "brief" and job.body == "核对工作簿的编号":
             writer = next(p for p in use("list_members")["members"] if "write_output" in p["tools"])
             deliver("assign_task", "交回工作簿", member_id=writer["id"])

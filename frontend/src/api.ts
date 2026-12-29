@@ -172,6 +172,16 @@ export type Attempt = {
     references: { id: string; sha256: string }[]
     discussion_replies?: string[]
     memories?: (VersionRef & { scope: MemoryScope })[]
+    study?: {
+      role: "investigator" | "reviewer" | "lead"
+      step?: "assign" | "waiting" | "discuss" | "report" | "limited"
+      basis?: string[]
+      opinions?: string[]
+      message_id?: string
+      rounds?: number
+      signals?: string[]
+      limits?: string[]
+    }
   }
 }
 export type ResearchRun = {
@@ -433,7 +443,20 @@ export type MemoryDraft = {
   note_id: string | null
   changed: boolean
 }
+export type StudySignal = {
+  kind: "conflict" | "limit" | "untraced" | "objection" | "combine" | "updated"
+  label?: string
+  via: string[]
+}
 export type RoomPost = {
+  autonomous?: boolean
+  plan_review?: { revision: number; reason: string; basis: string[]; signals: StudySignal[] }
+  stance?: "support" | "revise" | "uncertain"
+  plan_report?: {
+    actions: { reply_id: string; action: "change" | "keep" | "open"; reason: string }[]
+    signals: StudySignal[]
+    limits: string[]
+  }
   draft?: MemoryDraft
   project_question?: VersionRef
   memories?: (MemoryNote & { latest_version: number; now_retired: boolean })[]
@@ -509,6 +532,7 @@ export type NewPost = {
   require_review?: boolean
   isolated_review?: boolean
   supervise?: boolean
+  autonomous?: boolean
   goal?: ResearchGoal
   continuation?: Continuation
   project_question?: VersionRef

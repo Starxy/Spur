@@ -19,6 +19,7 @@ import { Notebook, ResearchRecords } from "./ResearchLog"
 import { commonGrants, ReferencedText } from "./MaterialMentions"
 import { Discussions } from "./Discussions"
 import { ReportBody } from "./ReportBody"
+import { StudyReview, stances } from "./StudyReview"
 import {
   active,
   api,
@@ -305,11 +306,11 @@ export function TaskList({ room, assign }: View) {
                   <span className="grow">
                     <strong className="line-clamp">{root.body}</strong>
                     <span className="hint">
-                      {person.name} · {kinds[root.kind]}　{thread.flatMap((p) => p.deliveries).length} 轮投递
+                      {person.name} · {stepTitle(root, room)}　{thread.flatMap((p) => p.deliveries).length} 轮投递
                       {root.research_goal && " · 目标第 " + root.research_goal.versions.at(-1)?.revision + " 版"}
                     </span>
                     <span className="hint">
-                      {showTime(last.created_at, true)}　{stepTitle(last)}
+                      {showTime(last.created_at, true)}　{stepTitle(last, room)}
                       {memoryChanged(root) && <span className="warn-text">　所用记忆有变化</span>}
                     </span>
                   </span>
@@ -326,7 +327,10 @@ export function TaskList({ room, assign }: View) {
 }
 
 const verdict = { verified: "复核通过", changes: "建议修改", uncertain: "尚未核实" }
-function stepTitle(post: RoomPost) {
+function stepTitle(post: RoomPost, room: Room) {
+  if (post.autonomous) return "自主研究"
+  if (post.stance) return "复核意见 · " + stances[post.stance]
+  if (post.discussion_id && room.posts.some(p => p.id === post.discussion_id && p.plan_review)) return "方案复核"
   if (post.discussion_id) return post.kind === "send_message" ? "专题会商" : "会商答复"
   if (post.kind === "supervision") return post.reason === "no_report" ? "自动提醒 · 尚缺报告" : "自动提醒 · 尚未交回"
   if (post.goal_revision && post.kind === "follow_up") return "目标修订 · 第 " + post.goal_revision + " 版"
@@ -713,7 +717,7 @@ function Record({
             )}
             <span className="handoff-kind">
               {isReport && <FileCheck2 size={14} />}
-              {stepTitle(post)}
+              {stepTitle(post, room)}
               {sender && ["assign_task", "send_message"].includes(post.kind) && " #" + post.seq}
             </span>
           </div>
@@ -752,6 +756,8 @@ function Record({
         )}
         <DeliverySummary post={post} room={room} summary={summary} />
         <NumericCheck post={post} room={room} desk={desk} jump={jump} />
+        {(post.autonomous || post.plan_review || post.plan_report) &&
+          <StudyReview room={room} post={post} summary={summary} />}
         {(post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
         {(post.id === root.id || (isReport && memoryChanged(root))) && <SelectedMemory root={root} />}
         {post.id === root.id && <MemoryButton room={room} desk={desk} root={root} label="任务记忆" />}
@@ -950,7 +956,7 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
             {root.body}
           </strong>
           <span className="hint">
-            {turns.length} / {room.max_deliveries} 轮投递 · 仅按委托关系传递
+            {root.autonomous && "自主研究 · "}{turns.length} / {room.max_deliveries} 轮投递 · 仅按委托关系传递
           </span>
         </div>
         <Status room={room} root={root} />

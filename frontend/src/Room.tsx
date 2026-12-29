@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   Archive,
+  ArrowUpRight,
   ChevronRight,
   FileClock,
   FolderUp,
@@ -251,7 +252,13 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
         <Icon label={project ? "课题资料" : "群聊资料"} aria-pressed={panel} onClick={() => show(!panel)}>
           <PanelRight size={19} />
         </Icon>
-        {overview && !!room.goal && <p className="project-aim pre">{room.goal}</p>}
+        {overview && !!room.goal && <div className="project-aim">
+          <p className="pre">{room.goal}</p>
+          {live && lead && <button type="button" className="link study-start"
+            onClick={() => assign({ kind: "brief", autonomous: true })}>
+            自主研究<ArrowUpRight size={15} />
+          </button>}
+        </div>}
       </div>
       <div className="thread-body">
         <div className="chat">

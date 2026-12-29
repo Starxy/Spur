@@ -11,8 +11,10 @@
 .room.overview .room-name h1 { font-size:clamp(22px,1.85vw,28px); font-weight:665; letter-spacing:-.022em;
   overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
 .room.overview .start-task { font-size:14px; padding:8px 15px; font-weight:570; gap:6px; min-height:37px }
-.project-aim { grid-column:1/-1; font-size:15px; line-height:1.8; color:var(--muted); text-wrap:pretty;
+.project-aim { grid-column:1/-1; display:flex; align-items:baseline; gap:12px; font-size:15px; line-height:1.8; color:var(--muted) }
+.project-aim p { min-width:0; text-wrap:pretty;
   max-width:76ch; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3 }
+.project-aim .study-start { flex:none; font-size:14px; gap:3px; padding:4px 5px; font-weight:600 }
 .room.overview .room-tabs { padding:0; margin:10px var(--gutter) 0; gap:30px; min-height:49px }
 .room.overview .room-tabs>button { font-size:14px; padding-inline:2px }
 .room-tabs>button { white-space:nowrap }
@@ -121,7 +123,8 @@
   .room.overview { --page-pad:17px }
   .room.overview>.chat-head { padding:13px 10px 6px 49px; gap:8px 3px }
   .room.overview .room-name h1 { font-size:17px }
-  .room.overview .project-aim { margin-left:calc(var(--page-pad) - 49px); padding-right:7px }
+  .room.overview .project-aim { margin-left:calc(var(--page-pad) - 49px); padding-right:7px; gap:8px; align-items:center }
+  .project-aim .study-start { min-height:36px; padding-inline:8px; border-radius:8px; font-size:13px; background:var(--wash) }
   .room.overview .start-task { padding:7px 10px; font-size:13px; min-height:34px }
   .room.overview .start-task svg { display:none }
   .room.overview .room-tabs,.room .room-tabs { margin-inline:0; padding-inline:14px; align-items:stretch; gap:12px; min-height:44px }
@@ -148,4 +151,23 @@
   .room.overview>.chat-head { padding-block:9px 3px }
   .room.overview>.chat-head>.icon:first-child { top:10px }
   .room.overview .room-tabs { margin-top:0 }
+}
+
+.study-scope,.study-progress,.study-rationale,.study-report { font-size:14px; line-height:1.7; overflow-wrap:anywhere }
+.study-scope p+.hint { margin-top:7px }
+.study-scope p:first-child { color:var(--ink) }
+.study-progress,.study-rationale { background:var(--wash); padding:10px 14px; border-radius:9px; margin:4px 0 12px }
+.study-progress { display:flex; gap:4px 20px; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--muted) }
+.study-rationale p,.study-report p { margin-block:4px }
+.study-rationale .line,.study-report .line { flex-wrap:wrap; gap:4px 12px }
+.study-report { margin-bottom:8px }
+.study-report section { background:var(--wash); padding:11px 15px; border-radius:9px; margin:5px 0 11px }
+.study-response { border-top:1px solid var(--border); margin-top:8px; padding-top:7px }
+.study-response .line { justify-content:space-between }
+.study-report strong,.study-rationale strong { font-weight:600 }
+.study-report .link,.study-rationale .link,.study-progress .link { margin-left:-5px; white-space:normal }
+@media(max-width:450px) {
+  .study-rationale,.study-progress,.study-report section { padding:9px 11px }
+  .study-progress,.study-scope,.study-rationale { font-size:13px }
+  .assign .assignment-message .line { flex-wrap:wrap; gap:2px 8px }
 }
