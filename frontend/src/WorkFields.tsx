@@ -31,6 +31,8 @@ export function environmentTitle(work: WorkPlan) {
 export function scopeText(work: WorkPlan) {
   const capabilities = [
     work.environment === "python" ? "Python 实验" : work.tools.includes("write_output") ? "可保存文件" : "",
+    work.tools.includes("record_finding") ? "可记研究发现" : "",
+    work.tools.includes("convene") && "can_ask" in work && work.can_ask ? "可发起会商" : "",
     work.tools.includes("request_review") ? "可安排复核" : "",
     work.tools.includes("replay_python")
       ? "可复跑交回程序"
@@ -72,7 +74,8 @@ export function Capabilities({
   const runs = person.environment === "python"
   const writes = person.terminal === "write" || person.tools.includes("write_output")
   const replay = person.tools.includes("replay_python")
-  const access = runs ? "Python 实验" : replay ? "可复跑" : writes ? "可保存" : "仅读取"
+  const access = runs ? "Python 实验" : replay ? "可复跑" : writes ? "可保存文件" : "文件只读"
+  const notebook = person.tools.includes("record_finding")
   const missing = configured?.skills.filter((s) => !person.skills.includes(s)) || []
   if (!count) notes.push(single ? "还没授权材料，请在发送栏选择版本。" : "尚未在课题中给这位成员授权材料。")
   if (missing.length)
@@ -84,6 +87,7 @@ export function Capabilities({
     notes.push((writes ? "可保存文件，" : "") + where + "受控 Python。")
   }
   if (replay) notes.push("复跑仅限本次送审的程序，须先读完指定文件。")
+  if (notebook) notes.push("可记录研究发现。你能查看，成员只能回看自己在本会话中的记录。")
   if (person.tools.includes("convene")) {
     notes.push(route === "team" && "can_ask" in person && person.can_ask
       ? "可发起专题会商。每位同伴单独收取同一问题，各占用一问一答的额度。"
@@ -98,6 +102,7 @@ export function Capabilities({
     <details className="capabilities">
       <summary>
         本轮权限 · {count} 份材料 · {person.skills.length} 项技能 · {access}
+        {notebook && " · 可记研究发现"}
         {!!issue && " · 连接待核对"}
       </summary>
       {single && <WorkSummary work={person} data={data} />}
@@ -289,9 +294,10 @@ export function WorkFields({
                   ? "仅可用工具保存输出，不开放命令行。"
                   : has("replay_python")
                     ? "仅复核任务可在独立沙箱复跑收到的原版 Python 文件。"
-                    : "仅读取获准内容，不能运行命令或保存文件。"}
+                    : "工作区文件只读，不能运行命令或保存输出。"}
           </p>
         )}
+        {has("record_finding") && <p>可在工作台保存研究发现，原件和输出文件的权限不变。</p>}
         {!limit && <p>单聊使用个人工具。课题需另行授权，群聊不继承这些设置。</p>}
         {needTerminal && <p>该成员未启用运行工具。使用 Python 环境前需明确允许写入 outputs。</p>}
         {supportsPython && value.terminal === "read" && !needTerminal && (

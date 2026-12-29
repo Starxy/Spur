@@ -13,6 +13,7 @@ import {
   refresh,
   type DecisionOption,
   type NewPost,
+  type Participant,
   type ResearchGoal,
   type Room,
   type RoomDraft,
@@ -489,14 +490,21 @@ export function AssignDialog({
     : ""
   const target = people.find((p) => p.member_id === (brief ? initial.lead_id : member))
   const solo = direct || initial.posts.some((p) => p.id === plan.ref?.root_id && p.kind === "assign_task")
-  const recipient =
-    target && solo
-      ? {
-          ...target,
-          tools: target.tools.filter((t) => !["request_review", "read_artifact", "replay_python"].includes(t)),
-        }
-      : target
-  const scope = brief ? people : recipient ? [recipient] : []
+  // A follow-up resumes the requester's original channel. In particular an
+  // isolated reviewer cannot inherit the project roster's peer contact grant.
+  const prior = plan.ref?.source_turn && kind === "decision"
+    ? initial.posts.flatMap((p) => p.deliveries).find((t) => t.id === plan.ref?.source_turn)
+    : plan.ref?.deliveries[0]
+  function forRequest(person: Participant) {
+    const tools = person.tools.filter((t) => {
+      if (prior && !prior.session.member.tools.includes(t)) return false
+      if (t === "convene") return !solo && person.can_ask
+      return !solo || !["request_review", "read_artifact", "replay_python"].includes(t)
+    })
+    return { ...person, tools }
+  }
+  const recipient = target && forRequest(target)
+  const scope = brief ? people.map(forRequest) : recipient ? [recipient] : []
   const selection = useContinuation(initial, plan.report, recipient?.member_id, brief)
   const handoff = selection.draft
   const limits = initial.supervision_limits
@@ -620,9 +628,9 @@ export function AssignDialog({
             <Capabilities desk={desk} person={recipient} count={recipient.materials.length}
               route={solo ? "direct" : "team"} />
           )}
-          {brief && people.some((p) => p.terminal !== "off" || p.tools.length > 0) && (
+          {brief && scope.some((p) => p.terminal !== "off" || p.tools.length > 0) && (
             <div className="work-brief">
-              {people
+              {scope
                 .filter((p) => p.terminal !== "off" || p.tools.length > 0)
                 .map((p) => (
                   <div key={p.member_id}>

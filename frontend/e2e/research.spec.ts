@@ -380,3 +380,36 @@ test("另一窗口已经答复请示时保留未发送的手写决定", async ({
   await expect(p.locator(".official .markdown").first()).toContainText("改查失访原因")
   await expect(p.locator(".proposals .selected")).toHaveCount(0)
 })
+
+test("文件只读时仍说明研究记录权限，会商仅在有咨询权的自主委托中显示", async ({ page: p }) => {
+  const members = []
+  const tools = ["record_finding", "convene"]
+  for (const name of ["组织讨论", "独自核查", "查看题录"]) {
+    const member = await create<Member>(p, "members", {
+      name, role: "文献", tools, runtime: "codex", model: "gpt-6.2-sol",
+    })
+    members.push({ member_id: member.id, revision: member.revision, tools, can_ask: name === "组织讨论" })
+  }
+  const lead = members[0].member_id
+  const chat = await create<Conversation>(p, "chats", { member_id: lead })
+  await p.goto("/#chat/" + chat.id)
+  const access = p.locator(".capabilities")
+  await expect(access.locator("summary")).toContainText("文件只读 · 可记研究发现")
+  await access.locator("summary").click()
+  await expect(access).toContainText("可记录研究发现")
+  await expect(access).not.toContainText("发起专题会商")
+  const project = await create<Room>(p, "rooms", {
+    kind: "project", title: "咨询权限", goal: "比较证据", lead_id: lead, members,
+  })
+  await p.goto("/#room/" + project.id)
+  await p.getByRole("button", { name: "发起委托" }).click()
+  const d = p.getByRole("dialog")
+  await expect(d.locator(".recipient")).toContainText("发起专题会商")
+  await expect(d.locator(".work-brief>div").filter({ hasText: "独自核查" })).not.toContainText("可发起会商")
+  await d.getByRole("button", { name: "直接指派" }).click()
+  await d.getByLabel("接手人").selectOption(lead)
+  await expect(d.locator(".recipient")).toContainText("研究记录")
+  await expect(d.locator(".recipient")).not.toContainText("发起专题会商")
+  await expect(d.locator(".capabilities summary")).toContainText("文件只读 · 可记研究发现")
+  for (const width of [1440, 1280, 390, 320]) await fit(p, width)
+})
