@@ -118,3 +118,42 @@ def test_does_not_propagate_metadata_permissions_to_native_files(paths):
     dest = next(iter(resources.skill_files(workspace(paths, job.session), job.member)))
     assert "allowed-tools" not in dest.read_text("utf-8")
     assert job.member["terminal"] == "off"
+
+
+def test_script_run_uses_signed_off_bytes_and_existing_execution_permission(paths, monkeypatch):
+    from spur import experiments
+    from spur.materials import digest
+
+    script = b"print('approved')\r\n"
+    skill = install(paths, {**FILES, "scripts/verify.py": script})
+    job = ask(paths, skill, environment="python", tools=["run_python", "write_output"])
+    submitted = []
+
+    def fake_execute(_paths, _folder, frozen, tick):
+        tick(None)
+        submitted.append(frozen.read_bytes())
+        return {"exit_code": 0, "stdout": "approved", "stderr": ""}
+
+    monkeypatch.setenv("SPUR_EXEC_HOME", str(paths.codex))
+    monkeypatch.setattr(experiments, "execute", fake_execute)
+    (paths.skills / "sample-review/scripts/verify.py").write_bytes(b"changed")
+    args = {"skill_id": skill["id"], "name": "scripts/verify.py", "request_id": "once"}
+    for bad in [
+        {"skill_id": new_id()},
+        {"name": "assets/tables/sample.csv"},
+        {"name": "scripts/../script.py"},
+        {"name": "scripts/missing.py"},
+        {"args": []},
+    ]:
+        assert "error" in invoke(job, "run_python", **{**args, **bad})
+    assert "error" in invoke(job, "run_python", name=args["name"], request_id="without-version")
+    result = invoke(job, "run_python", **args)
+    assert result["sha256"] == digest(script) and result["path"] == args["name"]
+    assert result["skill_id"] == skill["id"]
+    assert invoke(job, "run_python", **args)["duplicate"]
+    assert submitted == [script]
+    with transaction(paths.database, write=False) as db:
+        commands = rows(db, "SELECT title,detail FROM events WHERE kind='command'")
+        assert any(
+            "synthetic-review v1" in r["title"] and digest(script) in r["detail"] for r in commands
+        )

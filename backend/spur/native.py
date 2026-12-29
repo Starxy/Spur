@@ -166,6 +166,11 @@ def prompt(job: Job, records: list):
         )
         if "run_python" in job.tools:
             text += "请优先用 write_output 保存 .py 脚本，再用 run_python 执行，依据真实回执判断。"
+            if any("package" in skill for skill in job.skills):
+                text += (
+                    "使用技能自带的 Python 脚本时，先查看源码，确认适用后直接用 run_python 的"
+                    " skill_id、name（如 scripts/check.py）和 request_id 执行原版，无需抄写程序。"
+                )
         if job.member["terminal"] == "write":
             text += (
                 "如需用原生终端运行，用 PowerShell 的 & '"

@@ -5,7 +5,7 @@ import os
 import time
 from pathlib import Path
 
-from . import codex, handoffs, python_env
+from . import codex, handoffs, python_env, resources
 from .config import Paths
 from .db import Problem, encode, event, new_id, now, one, transaction
 from .materials import digest, safe_name
@@ -90,6 +90,7 @@ def run(path, ticket, args, *, tool="run_python"):
         raise Problem("没有连接专用实验环境。")
     paths = Paths(path.parent, Path(home))
     replay = tool == "replay_python"
+    skill_id = args.get("skill_id")
     task, artifact, request = args.get("task_id"), args.get("artifact_id"), args["request_id"]
     key = new_id()
     with transaction(path) as db:
@@ -98,14 +99,27 @@ def run(path, ticket, args, *, tool="run_python"):
         if replay:
             source, expected = handoffs.replay_source(db, who, task, artifact)
             name, data = source["name"], source["data"]
+            origin = "交回件 " + artifact
         else:
             name = args["name"]
-            if json.loads(identity["member_json"]).get("environment") != "python":
+            member = json.loads(identity["member_json"])
+            if member.get("environment") != "python":
                 raise Problem("未授权 Python 环境。")
-            if not safe_name(name) or Path(name).suffix.lower() != ".py":
-                raise Problem("只接受 outputs 下的单个 .py 文件名。")
             folder = workspace(paths, sid)
-            data = file_bytes(folder, name)
+            if skill_id is not None:
+                if skill_id not in member.get("skills", []):
+                    raise Problem("这项技能不在本轮授权中。")
+                skill, files = resources.skill_snapshot(db, skill_id)
+                if not name.startswith("scripts/") or not name.endswith(".py") or name not in files:
+                    raise Problem("只能执行本版技能 scripts 中列出的 .py 文件。")
+                data = files[name]
+                origin = f"技能 {skill['name']} v{skill['version']} · {name}"
+                name = f"{skill_id}/{name}"
+            else:
+                if not safe_name(name) or Path(name).suffix.lower() != ".py":
+                    raise Problem("只接受 outputs 下的单个 .py 文件名。")
+                data = file_bytes(folder, name)
+                origin = "outputs/" + name
         checksum = digest(data)
         old = previous_run(db, sid, request, checksum, name, task, artifact)
         if old:
@@ -133,12 +147,11 @@ def run(path, ticket, args, *, tool="run_python"):
         )
         if replay:
             db.execute("INSERT INTO experiment_replays VALUES (?,?,?)", (key, task, artifact))
-        origin = "交回件 " + artifact if replay else "outputs/" + name
         event(
             db,
             tid,
             "command",
-            ("复跑交回程序 · " if replay else "运行 Python · ") + name,
+            "运行" + origin if skill_id else ("复跑交回程序 · " if replay else "运行 Python · ") + name,
             f"python -I -B -S -X utf8 experiments/{script.name}\n来源 {origin} · SHA-256 {checksum}\nWindows 沙箱 · 30 秒",
         )
 
@@ -175,6 +188,7 @@ def run(path, ticket, args, *, tool="run_python"):
     result = {
         "id": key,
         "name": name,
+        **({"skill_id": skill_id, "path": args["name"]} if skill_id else {}),
         "sha256": checksum,
         "duration_ms": round((time.monotonic() - started) * 1000),
         **receipt,

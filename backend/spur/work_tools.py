@@ -21,8 +21,11 @@ INPUTS = {
         {"name": "单个文件名，如 run.py。", "text": "完整文件正文。"},
     ),
     "run_python": (
-        "在本会话的独立 Windows 沙箱运行一个 outputs 中的 Python 程序。工作目录是工作区根目录，结果存到 outputs，限 30 秒。",
-        {"name": "已保存的程序文件名，如 run.py。", "request_id": "每次实验自定唯一编号，重试须复用。"},
+        "在本会话的 Windows 沙箱运行一个 Python 程序。工作目录是工作区根目录，结果存到 outputs，限 30 秒。",
+        {
+            "name": "outputs 中的文件名，或指定 skill_id 时的 scripts/xxx.py。",
+            "request_id": "每次实验自定唯一编号，重试须复用。",
+        },
     ),
     "replay_python": (
         "仅限本次复核。读完并核查全部指定文件后，在独立沙箱复跑收到的 .py，比较生成文件与其他交回件的原始字节。限 30 秒。",
@@ -63,6 +66,9 @@ def describe(db, tool):
     if tool == "read_skill":
         props["path"] = {"type": "string", "description": "清单中的相对路径。", "maxLength": 160}
         props["offset"] = {"type": "integer", "minimum": 0, "description": "文件内的起始字符位置。"}
+    if tool == "run_python":
+        props["name"]["maxLength"] = 160
+        props["skill_id"] = {"type": "string", "description": "执行技能包原版脚本时填写授予的技能 id。"}
     if tool == "read_artifact":
         props["offset"] = {"type": "integer", "minimum": 0}
         props["task_id"] = {
@@ -110,6 +116,10 @@ def authorize(db, ticket, tool):
 def validate(tool, args):
     fields = INPUTS[tool][1]
     optional = {"offset", "task_id"} if tool == "read_artifact" else set()
+    if tool == "run_python" and "skill_id" in args:
+        optional = {"skill_id"}
+        if not isinstance(args["skill_id"], str) or len(args["skill_id"]) != 32:
+            raise Problem("请指定本轮获准的技能 id。")
     if tool == "read_skill":
         optional = {"path", "offset"}
         offset = args.get("offset", 0)
@@ -121,7 +131,8 @@ def validate(tool, args):
         not isinstance(args[k], str)
         or not args[k].strip()
         or "\0" in args[k]
-        or len(args[k]) > (64000 if k == "text" else 128)
+        or len(args[k])
+        > (64000 if k == "text" else 160 if k == "name" and tool == "run_python" else 128)
         for k in fields
     ):
         raise Problem("工具参数无效，请核对字段和内容长度。")
