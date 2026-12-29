@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import (
     agenda,
+    discovery,
     example,
     external,
     goals,
@@ -146,6 +147,10 @@ def create_app(
     @app.get("/api/methods")
     def research_methods():
         return resources.methods()
+
+    @app.post("/api/discovery")
+    def lookup_literature(form: discovery.Lookup):
+        return discovery.preview(form)
 
     @app.get("/api/example")
     def preview_example():
