@@ -11,7 +11,8 @@ from . import resources
 from . import skill_packages as packages
 from .db import Problem, rows, transaction
 from .models import Skill
-from .starters import STARTERS
+from .starters import STARTERS as STARTERS
+from .starters import catalog
 from .starters import package as starter_package
 
 
@@ -96,8 +97,7 @@ def scan(paths):
                     )
                     found.append({"slug": item.name, "state": "error", "error": reason})
     found.sort(key=lambda x: x["slug"].casefold())
-    starters = {key: {"slug": slug, "description": info} for key, (slug, info) in STARTERS.items()}
-    return {"root": str(root), "items": found, "omitted": omitted, "starters": starters}
+    return {"root": str(root), "items": found, "omitted": omitted, "starters": catalog()}
 
 
 def review(paths, slug, *, checksum=None, previous=None, save=False):

@@ -394,7 +394,7 @@ export function WorkFields({
             <div className="line">
               <button type="button" className="link" disabled={full} onClick={() => create("method")}>
                 <BookOpen size={14} />
-                从科研方法选择
+                {desktop ? "从技能目录选择" : "从科研方法选择"}
               </button>
               <button type="button" className="link" disabled={full} onClick={() => create("skill")}>
                 <Plus size={14} />
@@ -517,7 +517,7 @@ export function WorkFields({
       </div>
       {add === "skill" && <SkillEditor close={() => create(undefined)} saved={(s) => assign(s.family, s.id)} />}
       {add === "method" && (
-        <Dialog title="科研方法" close={() => create(undefined)} className="skill-editor">
+        <Dialog title={desktop ? "从技能目录选择" : "科研方法"} close={() => create(undefined)} className="skill-editor">
           <div className="dialog-body">
             <MethodLibrary desk={desk} saved={(s) => {
               assign(s.family, s.id)

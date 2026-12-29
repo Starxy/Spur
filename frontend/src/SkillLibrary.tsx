@@ -7,7 +7,7 @@ import {
 import type { Member, Skill } from "./api"
 import { SearchBox } from "./Members"
 
-const symbols: Record<string, LucideIcon> = {
+export const skillIcons: Record<string, LucideIcon> = {
   question: Microscope, literature: BookOpenText, coverage: ListChecks, evidence: ChartNoAxesCombined,
   experiment: FlaskConical, brief: Presentation, writing: FilePenLine, decide: Scale, deliver: CheckCheck,
   schedule: CalendarRange, summary: Table2, compare: FileDiff, quantity: Ruler, contrast: GitCompare, claim: Quote,
@@ -52,7 +52,7 @@ export function SkillLibrary({ skills, members, show }: {
       </div>
       <div className="list resource-list">
         {matches.map(({ skill: s, group, owners }) => {
-          const Glyph = symbols[s.starter || ""] || BookOpen
+          const Glyph = skillIcons[s.starter || ""] || BookOpen
           return (
             <button key={s.id} type="button" className="list-row skill-row" onClick={() => show(s)}>
               <span className={"skill-symbol " + group}><Glyph size={19} /></span>

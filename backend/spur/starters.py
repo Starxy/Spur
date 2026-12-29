@@ -45,3 +45,19 @@ def package(key):
 def by_checksum():
     """Label only byte-identical versions, never a personal edit with the same slug."""
     return {package(key).checksum: key for key in STARTERS}
+
+
+@cache
+def catalog():
+    """Describe all restorable folders, including the ones without a web template."""
+    entries = {}
+    for key, (slug, description) in STARTERS.items():
+        bundle = package(key)
+        entries[key] = {
+            "name": bundle.method.name,
+            "slug": slug,
+            "description": description,
+            "category": "general" if key in GENERAL else "research",
+            "scripts": sum(f.startswith("scripts/") and f.endswith(".py") for f in bundle.files),
+        }
+    return entries

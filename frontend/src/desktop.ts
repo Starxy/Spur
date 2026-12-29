@@ -25,7 +25,7 @@ export type SkillDirectory = {
   root: string
   items: (WorkingCopy | { slug: string; state: "error"; error: string })[]
   omitted: number
-  starters: Record<string, { slug: string; description: string }>
+  starters: Record<string, { name: string; slug: string; description: string; category: "general" | "research"; scripts: number }>
 }
 type Method = Pick<SavedSkill, "name" | "description" | "body">
 

@@ -1,19 +1,11 @@
 import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
-import {
-  ArrowRight, BookOpenText, Check, ClipboardCheck, FilePenLine, FlaskConical, FolderInput,
-  FolderOpen, FolderSync, ListChecks, Microscope, Plus, Presentation, RefreshCw,
-} from "lucide-react"
-import { api, useAction, type Skill } from "./api"
+import { ArrowRight, Check, ClipboardCheck, FolderInput, FolderOpen, FolderSync, Plus, RefreshCw } from "lucide-react"
+import { useAction, type Skill } from "./api"
 import { desktop, local } from "./desktop"
 import { Busy, ErrorNote, Icon, type Desk } from "./shared"
 import { PackageReview } from "./SkillFiles"
-
-const methodIcons = {
-  question: Microscope, literature: BookOpenText, coverage: ListChecks,
-  experiment: FlaskConical, brief: Presentation, writing: FilePenLine,
-}
-type Method = { key: keyof typeof methodIcons; name: string; description: string; tools: string[] }
+import { skillIcons } from "./SkillLibrary"
 
 export function DesktopSkills({ desk, saved, children }: {
   desk: Desk; saved?: (skill: Skill) => void; children?: ReactNode
@@ -25,12 +17,11 @@ export function DesktopSkills({ desk, saved, children }: {
     queryKey: ["desktop-skills"], queryFn: () => local(desktop!.scanSkills()), retry: false,
     refetchOnWindowFocus: "always",
   })
-  const methods = useQuery({ queryKey: ["methods"], queryFn: () => api<Method[]>("/methods"), staleTime: Infinity })
   const changes = dir.data?.items.filter(x => x.state !== "same" || saved)
   const entries = new Set(dir.data?.items.map(x => x.slug))
-  const starters = methods.data?.filter(m => {
-    const starter = dir.data?.starters[m.key]
-    return starter && !entries.has(starter.slug)
+  const starters = Object.entries(dir.data?.starters ?? {}).filter(([, m]) => {
+    const stored = desk.data.skills.find(s => s.slug === m.slug)
+    return !entries.has(m.slug) && (!stored || stored.starter)
   })
   function added(value: { slug: string; ignored?: number } | null) {
     if (!value) return
@@ -83,30 +74,27 @@ export function DesktopSkills({ desk, saved, children }: {
         ))}
       </section>}
       {children}
-      <ErrorNote message={methods.error?.message}>
-        <button type="button" className="link" onClick={() => methods.refetch()}>重试读取方法</button>
-      </ErrorNote>
-      {!!starters?.length && (
+      {!!starters.length && (
         <section className="starter-methods">
-          <h3>科研技能包</h3>
+          <h3>可添加到目录的内置技能</h3>
           <p className="hint">先添加到技能目录，查看方法、参考资料和模板，再保存版本。工具权限另选。</p>
           <div className="starter-grid">
-            {starters.map(m => {
-              const Glyph = methodIcons[m.key] || ClipboardCheck
+            {starters.map(([key, m]) => {
+              const Glyph = skillIcons[key] || ClipboardCheck
               return (
-                <article key={m.key}>
+                <article key={key}>
                   <div className="line">
-                    <span className={"skill-symbol " + m.key}><Glyph size={19} /></span>
+                    <span className={"skill-symbol " + m.category}><Glyph size={19} /></span>
                     <strong className="grow">{m.name}</strong>
                     <button type="button" className="link small" aria-label={"添加 " + m.name} disabled={action.busy}
-                      onClick={() => action.run(() => local(desktop!.addStarter(m.key)), added)}>
+                      onClick={() => action.run(() => local(desktop!.addStarter(key)), added)}>
                       <Plus size={14} />添加
                     </button>
                   </div>
-                  <p>{dir.data?.starters[m.key].description}</p>
+                  <p>{m.description}</p>
                   <span className="hint">
-                    {["literature", "experiment", "coverage"].includes(m.key) && <span className="version">含 Python 脚本　</span>}
-                    {m.tools.map(t => desk.data.tools.find(v => v.id === t)?.label ?? t).join("、")}
+                    {m.category === "general" ? "通用" : "科研"} · ${m.slug}
+                    {m.scripts > 0 && <span className="version"> · {m.scripts} 份 Python 脚本</span>}
                   </span>
                 </article>
               )

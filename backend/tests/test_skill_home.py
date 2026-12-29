@@ -103,6 +103,9 @@ def test_starters_have_their_own_guide_and_template_without_assigning_members(pa
     slug = index[key]["slug"]
     assert request(paths, "starter", key=key) == {"slug": slug}
     info = request(paths, "review", slug=slug)
+    assert index[key]["name"] == info["name"]
+    assert index[key]["scripts"] == info["scripts"]
+    assert index[key]["category"] in ("general", "research")
     entry = next(f["text"] for f in info["files"] if f["path"] == "SKILL.md")
     assert info["name"] in entry
     for kind in ("references/", "assets/"):

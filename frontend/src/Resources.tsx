@@ -206,7 +206,7 @@ export function SkillEditor({
 
 export function MethodLibrary({ desk, saved }: { desk: Desk; saved?: (skill: Skill) => void }) {
   const [chosen, choose] = useState<Method>()
-  const query = useQuery({ queryKey: ["methods"], queryFn: () => api<Method[]>("/methods"), staleTime: Infinity })
+  const query = useQuery({ queryKey: ["methods"], queryFn: () => api<Method[]>("/methods"), staleTime: Infinity, enabled: !desktop })
   if (desktop) return <DesktopSkills desk={desk} saved={saved} />
   return (
     <section className="methods" aria-label="科研方法">
