@@ -10,6 +10,34 @@ from . import skill_packages as packages
 from .db import Problem, rows, transaction
 from .models import Skill
 
+STARTERS = {
+    "question": ("research-question", "比较两种竞争解释，提出可改变建议的最小验证。"),
+    "brief": ("meeting-brief", "梳理判据、分歧、前次决定与本次证据的变化。"),
+    "writing": ("manuscript-review", "把每条审稿意见对应到原句、证据和可替换的正文。"),
+}
+
+
+def starter(paths, key):
+    if key not in STARTERS:
+        raise Problem("未找到这份科研技能包。")
+    slug, guide = STARTERS[key]
+    source = next(m for m in resources.methods() if m["key"] == key)
+    base = Path(__file__).with_name("methods") / key
+    files = {
+        f.relative_to(base).as_posix(): f.read_bytes()
+        for f in sorted(base.rglob("*"))
+        if f.is_file() and packages.valid_name(f.relative_to(base).as_posix())
+    }
+    appendix = "\n\n## 配套文件\n\n" + guide + "\n\n"
+    appendix += "请按任务选读参考资料，结合原件核实。交回时按需使用模板，删掉未用的占位符。\n\n"
+    appendix += "\n".join(f"- [{p}]({p})" for p in files)
+    method = Skill(
+        name=source["name"], description=source["description"], body=source["body"] + appendix
+    )
+    files[packages.ENTRY] = method_file(slug, method)
+    packages.write_new(paths, slug, files)
+    return {"slug": slug}
+
 
 def normalized(value):
     return unicodedata.normalize("NFKC", value).casefold()
@@ -84,7 +112,8 @@ def scan(paths):
                     )
                     found.append({"slug": item.name, "state": "error", "error": reason})
     found.sort(key=lambda x: x["slug"].casefold())
-    return {"root": str(root), "items": found, "omitted": omitted}
+    starters = {key: {"slug": slug, "description": info} for key, (slug, info) in STARTERS.items()}
+    return {"root": str(root), "items": found, "omitted": omitted, "starters": starters}
 
 
 def review(paths, slug, *, checksum=None, previous=None, save=False):
@@ -145,6 +174,8 @@ def command(paths, msg):
         return {"slug": source.slug, "ignored": source.ignored}
     if action == "copy":
         return copy_saved(paths, msg["key"], slug)
+    if action == "starter":
+        return starter(paths, msg["key"])
     if action == "review":
         return review(paths, slug)
     if action == "save":

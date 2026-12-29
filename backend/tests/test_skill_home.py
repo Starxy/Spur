@@ -95,3 +95,20 @@ def test_import_is_a_copy_and_cannot_select_other_folders(paths):
     with pytest.raises(Problem):
         request(paths, "import", directory=str(source))
     assert skill_home.scan(paths)["items"][0]["state"] == "new"
+
+
+@pytest.mark.parametrize("key", skill_home.STARTERS)
+def test_starters_have_their_own_guide_and_template_without_assigning_members(paths, key):
+    index = request(paths, "scan")["starters"]
+    slug = index[key]["slug"]
+    assert request(paths, "starter", key=key) == {"slug": slug}
+    info = request(paths, "review", slug=slug)
+    entry = next(f["text"] for f in info["files"] if f["path"] == "SKILL.md")
+    assert info["name"] in entry
+    for kind in ("references/", "assets/"):
+        assert any(f["path"].startswith(kind) and f["path"] in entry for f in info["files"])
+    with transaction(paths.database, write=False) as db:
+        assert not resources.catalog(db)["skills"]
+        assert not db.execute("SELECT count(*) FROM members").fetchone()[0]
+    with pytest.raises(Problem, match="不会覆盖"):
+        request(paths, "starter", key=key)
