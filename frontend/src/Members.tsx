@@ -469,13 +469,14 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
     instructions: draft.instructions.trim(),
   }
   const warning = unavailable(actual, check, data.runtimes.codex)
-  const affects =
-    current &&
-    (data.chats.some((c) => c.member_id === current.id) ||
-      data.rooms.some((r) => r.member_ids.includes(current.id))) &&
-    (Object.keys(actual) as (keyof Setup)[]).some(
-      (k) => k !== "color" && JSON.stringify(actual[k]) !== JSON.stringify(current[k])
-    )
+  const changes = current ? (Object.keys(actual) as (keyof Setup)[]).filter(
+    (k) => k !== "color" && JSON.stringify(actual[k]) !== JSON.stringify(current[k])
+  ) : []
+  const onlyAddedSkills = current && changes.length === 1 && changes[0] === "skills" &&
+    actual.skills.length > current.skills.length && current.skills.every(id => actual.skills.includes(id))
+  const inRooms = data.rooms.filter(r => r.member_ids.includes(current?.id || ""))
+  const affects = changes.length > 0 &&
+    (data.chats.some(c => c.member_id === current?.id) || (!onlyAddedSkills && inRooms.length > 0))
   const update = (values: Partial<Setup>) => {
     setDraft({ ...draft, ...values })
     action.setError("")
@@ -622,10 +623,23 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           </button>
         </div>
       </form>
-      {confirm && (
+      {confirm && onlyAddedSkills ? (
+        <Confirm
+          title="给单聊新增技能？"
+          label="新增并收回单聊材料"
+          close={() => setConfirm(false)}
+          onConfirm={async () => {
+            await submit()
+            close()
+          }}
+        >
+          <p>该成员的单聊将取消排队、请求中断进行中的工作，并从新会话开始。已有记录可回看，材料需重新授权。</p>
+          <p>群聊和课题继续原有安排。要在课题中使用新技能，请另行勾选委托权限。</p>
+        </Confirm>
+      ) : confirm && (
         <Confirm
           title={
-            data.rooms.some((r) => r.member_ids.includes(current?.id || ""))
+            inRooms.length
               ? "更改成员的工作设置？"
               : "更改所有单聊的成员设置？"
           }
@@ -638,13 +652,10 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
         >
           <p>将收回该成员已有的材料与课题工作权限，取消排队并请求中断正在进行的工作。旧会话保留给你回看。</p>
           <p>之后从独立的新会话开始，需要重新选择可分享的材料。</p>
-          {data.rooms.some((r) => r.member_ids.includes(current?.id || "")) && (
+          {inRooms.length > 0 && (
             <p>
               同时停止所在群聊和课题的现有安排，收回该成员的负责人权限。涉及{" "}
-              {data.rooms
-                .filter((r) => r.member_ids.includes(current?.id || ""))
-                .map((r) => r.title)
-                .join("、")}
+              {inRooms.map((r) => r.title).join("、")}
               。
             </p>
           )}

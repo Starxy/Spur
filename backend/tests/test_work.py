@@ -427,6 +427,41 @@ def test_project_revocation_cancels_runner_and_expires_tool_ticket(paths, lab, m
     fresh.finish("done")
 
 
+def test_adding_personal_skills_isolates_chats_without_changing_team_work(paths, lab):
+    from spur.models import Access, Chat, EditMember
+
+    path = paths.database
+    key, form, lead, writer, *_ = lab
+    extra = skill(path, name="辅助计算")
+    chat = service.create_chat(path, Chat(member_id=writer))
+    chat = service.set_access(
+        path, chat["id"], Access(revision=chat["revision"], materials=form.members[1].materials)
+    )
+    task, work = begin(paths, lab)
+    for who in (writer, lead):
+        with transaction(path, write=False) as db:
+            profile = service.member(db, who)
+        update = {k: profile[k] for k in EditMember.model_fields}
+        update.update(disabled=False, color="leaf", skills=[*profile["skills"], extra["id"]])
+        assert extra["id"] in service.save_member(path, EditMember(**update), who)["skills"]
+    with transaction(path, write=False) as db:
+        assert not service.grants(db, chat["id"])
+        assert service.chat(db, chat["id"])["session_id"] != chat["session_id"]
+    room = rooms.detail(path, key)
+    assert room["revision"] == 1 and room["lead_id"] == lead
+    assert room["members"][1]["materials"] == form.members[1].materials
+    assert room["members"][1]["skills"] == form.members[1].skills
+    assert not work.stopping()
+    assert invoke(work, "read_skill", id=extra["id"]).get("error")
+    assert invoke(work, "read_skill", id=form.members[1].skills[0])["version"] == 1
+    assert submit(work, "submit_result", task_id=task)["state"] == "queued"
+    work.finish("done")
+    report = start(paths, lead)
+    assert "read_skill" not in report.tools
+    assert submit(report, "submit_report")["state"] == "submitted"
+    report.finish("done")
+
+
 def test_new_skill_version_does_not_change_live_grants_or_overwrite_a_method(paths, lab):
     from spur.db import Problem
     from spur.models import EditMember

@@ -166,7 +166,14 @@ def save_member(path: WriteTarget, form: Member, key: str | None = None):
                     reason = "成员已停用" if form.disabled else "成员已恢复"
                 from .rooms import member_changed
 
-                member_changed(db, key, reason)
+                # A larger personal catalog cannot widen a room's fixed subset.
+                # Replacing a version or withdrawing a skill still invalidates
+                # those grants. Direct chats inherit the entire new catalog.
+                only_added_skills = changes <= {"skills", "color"} and set(previous["skills"]) < set(
+                    form.skills
+                )
+                if not only_added_skills:
+                    member_changed(db, key, reason)
                 for item in rows(
                     db,
                     "SELECT * FROM chats WHERE member_id=? AND NOT EXISTS "
