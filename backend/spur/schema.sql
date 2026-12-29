@@ -603,4 +603,32 @@ CREATE TABLE IF NOT EXISTS memory_drafts (
     FOREIGN KEY(note_id,edition) REFERENCES memories(id,version)
 ) STRICT;
 
-PRAGMA user_version = 20;
+-- A research question has its own channels and explicit follow-up authority.
+-- Plan reviews group ordinary, independently delivered consultations. They
+-- never qualify as a file review or a decision taken by the researcher.
+CREATE TABLE IF NOT EXISTS autonomous_commissions (
+    root_id TEXT PRIMARY KEY REFERENCES supervised_commissions(root_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS plan_reviews (
+    discussion_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    revision INTEGER NOT NULL,
+    request_sha256 TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    basis_json TEXT NOT NULL,
+    signals_json TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS plan_opinions (
+    reply_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    stance TEXT NOT NULL CHECK(stance IN ('support','revise','uncertain'))
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS plan_reports (
+    report_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    actions_json TEXT NOT NULL,
+    signals_json TEXT NOT NULL,
+    limits_json TEXT NOT NULL
+) STRICT;
+
+PRAGMA user_version = 21;

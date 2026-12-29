@@ -54,6 +54,15 @@ def begin(db, job, row):
         scope["materials"] = [m for m in scope["materials"] if m["id"] not in library]
     if data.get("also_received"):
         scope["discussion_replies"] = [data["id"], *(r["id"] for r in data["also_received"])]
+    if study := data.get("study"):
+        scope["study"] = {
+            key: study[key]
+            for key in ("role", "step", "basis", "message_id", "rounds", "limits")
+            if key in study
+        }
+        if "signals" in study:
+            scope["study"]["signals"] = [s["kind"] for s in study["signals"]]
+            scope["study"]["opinions"] = [r["reply_id"] for r in study["opinions"]]
     if data.get("selected_memories"):
         scope["memories"] = [
             {"id": m["id"], "version": m["version"], "scope": m["scope"]}

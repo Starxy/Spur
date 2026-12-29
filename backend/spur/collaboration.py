@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import (
+    autonomy,
     decisions,
     deliverables,
     desktop_folders,
@@ -32,11 +33,16 @@ FIELDS = {
     "request_id": "自行生成的操作号。新操作用新值，仅重试相同内容时复用。",
     "task_id": "本人收到的原委派 id，不是当轮消息编号。",
     "message_id": "本人收到的原问题 id。",
+    "reason": "为什么需要复核，什么证据会改变方案。只留给研究者，给同伴的完整问题写在 body。",
 }
 
 TOOLS = {
     "list_members": ("查询课题可联系的同伴、职责和可用状态。", ()),
     "list_tasks": ("查询本次委托与自己直接相关的待处理工作和剩余额度。", ()),
+    "discuss_plan": (
+        "收到调查交回后，请同伴质疑候选方案。body 写可共享的提案、关键分歧与要核查的反例，不转发原件。按 study.max_reviewers 选人。",
+        ("member_ids", "body", "reason", "request_id"),
+    ),
     "convene": (
         "围绕同一研究问题同时咨询 2 至 4 位同伴，每人预留一问一答。连续待发的同题答复可一起送达。不代替派工或独立复核。",
         ("member_ids", "body", "request_id"),
@@ -74,6 +80,7 @@ TITLES = {
     "list_members": "查询课题名册",
     "list_tasks": "核对待处理工作",
     "convene": "发起专题会商",
+    "discuss_plan": "发起方案复核",
     "assign_task": "发出委派",
     "remind_task": "催交原请求",
     "close_task": "结束等待未交回的请求",
@@ -100,7 +107,7 @@ def describe(tool):
                 key: {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 8000 if key == "body" else 128,
+                    "maxLength": 8000 if key == "body" else 900 if key == "reason" else 128,
                     "description": FIELDS[key],
                 }
                 for key in keys
@@ -112,10 +119,10 @@ def describe(tool):
     if tool == "request_decision":
         props["options"] = decisions.field()
     files = {"type": "array", "maxItems": 12, "items": {"type": "string"}}
-    if tool == "convene":
+    if tool in ("convene", "discuss_plan"):
         props["member_ids"] = {
             "type": "array",
-            "minItems": 2,
+            "minItems": 2 if tool == "convene" else 1,
             "maxItems": 4,
             "items": {"type": "string"},
             "description": "从 list_members 复制不同同伴的 address 或完整 id，重试时保持顺序。",
@@ -146,12 +153,24 @@ def describe(tool):
     if tool in ("submit_result", "submit_report", "reply_message"):
         props.update(evidence.fields())
         props.update(drafts.fields())
+    if tool == "reply_message":
+        props["stance"] = {
+            "type": "string",
+            "enum": list(autonomy.STANCES),
+            "description": "仅方案复核必填。support 支持，revise 建议修改，uncertain 证据不足。在正文说明理由。",
+        }
     if tool in ("submit_result", "submit_report"):
         props["files"] = {
             **files,
             "description": '可选。本人交回的输出文件名列表，相对于 outputs，例如 ["run.py","result.csv"]。只写实际存在的文件。',
         }
     if tool == "submit_report":
+        props["review_actions"] = {
+            "type": "array",
+            "maxItems": 8,
+            "items": autonomy.Response.model_json_schema(),
+            "description": "有方案复核时，逐项回应 study.opinions。填写 reply_id、action（change 修改、keep 保留、open 未决）与具体 reason。",
+        }
         props["citations"] = {
             "type": "array",
             "maxItems": 12,
@@ -183,6 +202,7 @@ class Actor:
     turn: str
     isolated: bool
     supervised: bool
+    autonomous: bool
 
     @property
     def tools(self):
@@ -202,6 +222,8 @@ class Actor:
             if self.people[self.member_id]["can_ask"]:
                 names.append("send_message")
             if self.member_id == self.group["lead_id"]:
+                if self.autonomous and "send_message" in names:
+                    names.append("discuss_plan")
                 return [*names, "assign_task", "close_task", "submit_report"]
         return [*names, "submit_result"]
 
@@ -235,6 +257,7 @@ def actor(db, turn_id):
         turn_id,
         isolated,
         bool(supervision.setting(db, root["id"])),
+        autonomy.enabled(db, root["id"]),
     )
 
 
@@ -300,6 +323,8 @@ def tasks(db, who):
         result["handoffs"] = receipts
     if not who.isolated and (topics := discussions.inbox(db, who)):
         result["discussions"] = topics
+    if who.autonomous and not who.isolated:
+        result["study"] = autonomy.status(db, who, result)
     if "submit_report" in who.tools:
         opinions = evidence.reviews(db, who)
         if opinions:
@@ -472,9 +497,9 @@ def validate(who, tool, args):
     optional = {
         "request_decision": {"options"},
         "assign_task": {"expected_files", "additional_to"},
-        "reply_message": {"facts", "limitations"},
+        "reply_message": {"facts", "limitations", "stance"},
         "submit_result": {"files", "verdict", "facts", "limitations"},
-        "submit_report": {"files", "facts", "citations", "limitations", "resolutions"},
+        "submit_report": {"files", "facts", "citations", "limitations", "resolutions", "review_actions"},
     }.get(tool, set())
     if tool in ("submit_result", "submit_report", "reply_message"):
         optional.update({"takeaway", "source_ids"})
@@ -486,12 +511,17 @@ def validate(who, tool, args):
         if name == "options":
             continue  # Parsed as structured options before accepting or replaying a request.
         if name == "member_ids":
+            minimum = 1 if tool == "discuss_plan" else 2
             if (
                 not isinstance(value, list)
-                or not 2 <= len(value) <= 4
+                or not minimum <= len(value) <= 4
                 or not all(isinstance(v, str) and 0 < len(v) <= 128 for v in value)
             ):
-                raise Problem("会商需要 2 至 4 位不同同伴的 address 或完整 id 数组。")
+                raise Problem(f"会商需要 {minimum} 至 4 位不同同伴的 address 或完整 id 数组。")
+            continue
+        if name == "review_actions":
+            if not isinstance(value, list) or len(value) > 8 or (value and not who.autonomous):
+                raise Problem("仅自主研究可以逐项回应复核意见，最多 8 项。")
             continue
         if name == "source_ids":
             if (
@@ -515,7 +545,7 @@ def validate(who, tool, args):
         if name in ("files", "artifact_ids"):
             handoffs.validate_list(value)
             continue
-        limit = {"body": 8000, "limitations": 1500, "takeaway": 600}.get(name, 128)
+        limit = {"body": 8000, "limitations": 1500, "takeaway": 600, "reason": 900}.get(name, 128)
         if not isinstance(value, str) or not value.strip() or "\x00" in value or len(value) > limit:
             raise Problem(f"{name} 须为非空文本，最多 {limit} 个字符。可选参数不用时请省略。")
 
@@ -539,7 +569,7 @@ def route(db, who, tool, args, base=None):
     # verdict applies. Treat it as absent before checking idempotency. A
     # review still needs its verdict and a pending conflict still needs a reason.
     optional_text = {
-        "reply_message": ("limitations", "takeaway"),
+        "reply_message": ("limitations", "takeaway", "stance"),
         "submit_result": ("limitations", "verdict", "takeaway"),
         "submit_report": ("limitations", "takeaway"),
         "assign_task": ("additional_to",),
@@ -559,10 +589,17 @@ def route(db, who, tool, args, base=None):
         return contacts(db, who)
     if tool == "list_tasks":
         return tasks(db, who)
-    if tool == "convene":
-        return discussions.convene(
-            db, who, args, member_addresses(who), lambda message: route(db, who, "send_message", message)
-        )
+    if tool in ("convene", "discuss_plan"):
+
+        def send(message):
+            return route(db, who, "send_message", message)
+
+        if tool == "discuss_plan":
+            return autonomy.discuss(db, who, args, member_addresses(who), send, tasks(db, who)["study"])
+        result = discussions.convene(db, who, args, member_addresses(who), send)
+        if result.get("duplicate") and autonomy.is_review(db, result["id"]):
+            raise Problem("该操作号已用于方案复核。")
+        return result
     sender, root = who.member_id, who.root["id"]
     # A fresh reviewer cannot know which operation ids its other sessions used.
     request = args["request_id"]
@@ -719,6 +756,11 @@ def route(db, who, tool, args, base=None):
             raise Problem("有新的答复或补充要求正在排队。请结束本轮，等后台投递后再提交。")
     if recipients and rooms.usage(db, root) >= rooms.MAX_DELIVERIES:
         raise Problem("已达到本次委托的投递上限，请研究者处理。")
+    plan_report = None
+    if tool == "reply_message":
+        autonomy.check_reply(db, ref, args)
+    if tool == "submit_report" and who.autonomous:
+        plan_report = autonomy.report(tasks(db, who)["study"], args)
     review_result = (
         handoffs.review(db, who, ref, args.get("verdict")) if tool == "submit_result" else None
     )
@@ -732,7 +774,7 @@ def route(db, who, tool, args, base=None):
     if tool in ("submit_report", "submit_result") or (
         tool == "reply_message"
         and (
-            {"facts", "limitations", "takeaway", "source_ids"}.intersection(args)
+            {"facts", "limitations", "takeaway", "source_ids", "stance"}.intersection(args)
             or evidence.conflicts(db, who, ref)
         )
     ):
@@ -755,10 +797,17 @@ def route(db, who, tool, args, base=None):
     handoffs.link(db, saved["id"], files, review_result)
     if options:
         decisions.save(db, saved["id"], options)
+    if tool == "reply_message" and args.get("stance"):
+        db.execute("INSERT INTO plan_opinions VALUES (?,?)", (saved["id"], args["stance"]))
+    if plan_report:
+        db.execute(
+            "INSERT INTO plan_reports VALUES (?,?,?,?)", (saved["id"], *(encode(v) for v in plan_report))
+        )
     if proof:
         evidence.save(db, saved["id"], args, proof)
         if (
             tool != "reply_message"
+            or args.get("stance")
             or args.get("takeaway")
             or args.get("source_ids")
             or proof["facts"]

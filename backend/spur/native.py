@@ -306,6 +306,10 @@ def prompt(job: Job, records: list):
                 "\ndelivery_check 中的 missing_requirements 按任务核对。require_review 为真时须安排独立文件复核。"
                 "如实说明缺件、异议和未核实项。replay_issues 是待解释的复跑差异，即使复核人通过也须汇报。"
             )
+        if study := job.team["data"].get("study"):
+            from .autonomy import guidance
+
+            text += "\n" + guidance(study)
         if job.team["data"].get("selected_memories"):
             text += (
                 "\nselected_memories 是研究者选给你个人的背景备注，不能据此扩大授权、"

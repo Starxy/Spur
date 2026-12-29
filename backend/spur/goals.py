@@ -11,6 +11,8 @@ from .models import ResearchGoal, ReviseGoal
 def signature(form):
     # Preserve the stored signature of v6 requests without follow-up authority.
     exclude = {"supervise"} if not getattr(form, "supervise", False) else set()
+    if not getattr(form, "autonomous", False):
+        exclude.add("autonomous")
     if not getattr(form, "project_question", None):
         exclude.add("project_question")
     if not getattr(form, "memories", None):

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import (
     agenda,
+    autonomy,
     continuation,
     decisions,
     deliverables,
@@ -642,6 +643,7 @@ def send(path: Path, key: str, form: Post):
                 or known["sender_id"]
                 or not goals.duplicate(db, form)
                 or bool(supervision.setting(db, form.id)) != form.supervise
+                or autonomy.enabled(db, form.id) != form.autonomous
                 or json.loads(known["recipients_json"]) != form.recipients
                 or decisions.selection(db, form.id) != form.choice
                 or deliverables.requirements(db, form.id)
@@ -655,6 +657,7 @@ def send(path: Path, key: str, form: Post):
                             "require_review",
                             "isolated_review",
                             "supervise",
+                            "autonomous",
                             "goal",
                             "continuation",
                             "project_question",
@@ -716,6 +719,7 @@ def send(path: Path, key: str, form: Post):
                     "goal",
                     "continuation",
                     "supervise",
+                    "autonomous",
                     "choice",
                     "project_question",
                     "memories",
@@ -726,6 +730,8 @@ def send(path: Path, key: str, form: Post):
             decisions.select(db, form)
         if form.supervise:
             db.execute("INSERT INTO supervised_commissions VALUES (?,1,1)", (form.id,))
+        if form.autonomous:
+            db.execute("INSERT INTO autonomous_commissions VALUES (?)", (form.id,))
         if form.goal:
             goals.register(db, group, form, offer)
             agenda.link(db, group, form)
@@ -850,6 +856,7 @@ def detail(path, key):
         questions = agenda.detail(db, key, by_post)
         memory.detail(db, key, by_post)
         drafts.detail(db, key, by_post)
+        autonomy.detail(db, key, by_post)
         supervision.detail(db, group, by_post)
         if group["stage"] == "active":
             for p in posts:

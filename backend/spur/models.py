@@ -243,6 +243,7 @@ class Post(Revision):
     require_review: bool = False
     isolated_review: bool = False
     supervise: bool = False
+    autonomous: bool = False
     goal: ResearchGoal | None = None
     continuation: ContinueWork | None = None
     project_question: VersionRef | None = None
@@ -250,6 +251,13 @@ class Post(Revision):
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.autonomous:
+            if self.kind != "brief" or self.reply_to or self.continuation:
+                raise ValueError("自主研究只能由负责人从一个新问题发起。")
+            if self.goal and self.goal.question != self.body:
+                raise ValueError("请用同一个问题发起自主研究。")
+            self.goal = self.goal or ResearchGoal(question=self.body)
+            self.supervise = True
         if self.memories and (not self.goal or len({m.id for m in self.memories}) != len(self.memories)):
             raise ValueError("仅新委托可使用记忆，同一条只能选择一个版本。")
         if self.project_question and (

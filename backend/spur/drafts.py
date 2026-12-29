@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from . import agenda, memory
+from . import agenda, evidence, memory
 from .db import Problem, encode, new_id, now, one, rows, transaction
 from .materials import digest
 from .models import Id, Input, Positive
@@ -49,21 +49,6 @@ def fields():
     }
 
 
-def received(db, who):
-    """Only inbound work actually delivered to this native session, including a batch."""
-    return rows(
-        db,
-        """SELECT p.id,p.seq,p.sender_id,p.kind,p.source_turn,p.reply_to,p.body
-           FROM room_posts p LEFT JOIN discussion_batches b ON b.reply_id=p.id
-           JOIN room_deliveries d ON d.post_id=coalesce(b.first_reply_id,p.id)
-           JOIN turns t ON t.id=d.turn_id JOIN turns me ON me.id=? AND me.session_id=t.session_id
-           WHERE p.root_id=? AND d.member_id=? AND p.kind IN ('submit_result','reply_message')
-           AND (t.id=me.id OR (t.seq<me.seq AND t.sent_at IS NOT NULL AND t.status='done'))
-           ORDER BY p.seq""",
-        (who.turn, who.root["id"], who.member_id),
-    )
-
-
 def sources(db, who, args, body, proof):
     # Being present in this turn does not mean a record supports a claim.
     # Preserve that distinction even if the model supplies no citations.
@@ -73,8 +58,9 @@ def sources(db, who, args, body, proof):
         re.findall(r"(?<![a-f0-9])[a-f0-9]{32}(?![a-f0-9])", body + "\n" + args.get("takeaway", ""))
     )
     cited.update(f["via"] for f in proof["facts"] if "via" in f)
+    cited.update(a["reply_id"] for a in args.get("review_actions", []))
     links = {}
-    for post in received(db, who):
+    for post in evidence.delivered(db, who):
         key = post["id"]
         links[key] = {
             "id": key,

@@ -232,7 +232,16 @@ def same_request(db, prior, args):
     if old:
         return old[0] == signature(args)
     return prior["body"] == args["body"] and not set(args).intersection(
-        {"facts", "citations", "limitations", "resolutions", "takeaway", "source_ids"}
+        {
+            "facts",
+            "citations",
+            "limitations",
+            "resolutions",
+            "takeaway",
+            "source_ids",
+            "stance",
+            "review_actions",
+        }
     )
 
 
@@ -311,6 +320,21 @@ def simple_return(db, files, body):
                 }
             ]
     return []
+
+
+def delivered(db, who):
+    """Only inbound work actually delivered to this native session, including a batch."""
+    return rows(
+        db,
+        """SELECT p.id,p.seq,p.sender_id,p.kind,p.source_turn,p.reply_to,p.body
+           FROM room_posts p LEFT JOIN discussion_batches b ON b.reply_id=p.id
+           JOIN room_deliveries d ON d.post_id=coalesce(b.first_reply_id,p.id)
+           JOIN turns t ON t.id=d.turn_id JOIN turns me ON me.id=? AND me.session_id=t.session_id
+           WHERE p.root_id=? AND d.member_id=? AND p.kind IN ('submit_result','reply_message')
+           AND (t.id=me.id OR (t.seq<me.seq AND t.sent_at IS NOT NULL AND t.status='done'))
+           ORDER BY p.seq""",
+        (who.turn, who.root["id"], who.member_id),
+    )
 
 
 def incoming(db, who):
