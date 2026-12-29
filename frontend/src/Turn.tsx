@@ -1,4 +1,4 @@
-import { memo, useState } from "react"
+import { memo, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -136,7 +136,7 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
       </summary>
       <div className="events-body">
         <div className="event-config">
-          <strong>{names[member.runtime]}</strong> {member.model}
+          <strong>{names[member.runtime]}</strong> 预设模型 {member.model}
           {"　"}
           <WorkSummary data={desk.data} work={member} />
           <span className="hint">
@@ -297,6 +297,63 @@ export function Controls({
   )
 }
 
+// Keep the last message in view through a resize, but leave readers of older turns where they are.
+export function useTranscript() {
+  const scroller = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+  const [below, setBelow] = useState(false)
+  const viewport = useRef({ width: 0, height: 0 })
+  function onScroll() {
+    const el = scroller.current
+    // A reflow can dispatch scroll before the observer sees the new viewport.
+    if (!el || el.clientWidth !== viewport.current.width || el.clientHeight !== viewport.current.height) return
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    setBelow(!stick.current)
+  }
+  function latest() {
+    const el = scroller.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+    stick.current = true
+    setBelow(false)
+  }
+  useLayoutEffect(() => {
+    const el = scroller.current!
+    const measure = () => { viewport.current = { width: el.clientWidth, height: el.clientHeight } }
+    measure()
+    const observer = new ResizeObserver(() => {
+      measure()
+      if (stick.current) el.scrollTop = el.scrollHeight
+      else onScroll()
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  return { scroller, onScroll, stick, below, latest }
+}
+
+export function ResearcherMessage({ time, to, children, actions }: {
+  time: string
+  to?: string
+  children: ReactNode
+  actions?: ReactNode
+}) {
+  return (
+    <div className="me">
+      <Avatar size={36} />
+      <div className="grow">
+        <div className="author-line">
+          <strong>我</strong>
+          {to && <span className="post-line">{to}</span>}
+          <time dateTime={time} title={showTime(time, true)}>{showTime(time)}</time>
+          {actions && <div className="message-tools">{actions}</div>}
+        </div>
+        <div className="me-text">{children}</div>
+      </div>
+    </div>
+  )
+}
+
 export function Exchange({
   turn,
   desk,
@@ -314,21 +371,22 @@ export function Exchange({
   const cited = turn.quote_id && chat.turns.find((t) => t.id === turn.quote_id)
   return (
     <article className="exchange" tabIndex={-1} aria-label={"消息 " + turn.seq} id={"turn-" + turn.id}>
-      <div className="me">
-        <div className="me-text">
-          {cited && (
-            <button
-              className="quote"
-              onClick={() => document.getElementById("turn-" + cited.id)?.scrollIntoView({ block: "center" })}
-            >
-              <CornerUpLeft size={13} />
-              <span className="ellipsis">{cited.answer}</span>
-            </button>
-          )}
-          <div className="pre">{turn.body}</div>
-        </div>
-        <time dateTime={turn.created_at}>{showTime(turn.created_at)}</time>
-      </div>
+      <ResearcherMessage time={turn.created_at}>
+        {cited && (
+          <button
+            className="quote"
+            onClick={() => {
+              const target = document.getElementById("answer-" + cited.id)
+              target?.scrollIntoView({ block: "center" })
+              target?.focus({ preventScroll: true })
+            }}
+          >
+            <CornerUpLeft size={13} />
+            <span className="ellipsis">{cited.answer}</span>
+          </button>
+        )}
+        <div className="pre">{turn.body}</div>
+      </ResearcherMessage>
       <Answer
         turn={turn}
         desk={desk}
@@ -361,15 +419,16 @@ export function Answer({
   const member = session.member
   const pending = active(turn.status)
   const last = turn.events.at(-1)
+  const model = turn.attempts?.at(-1)?.actual_model
   const completed = turn.status === "done"
   return (
     <div className="answer" id={"answer-" + turn.id} tabIndex={-1}>
-      <Avatar color={member.color} working={pending} size={34} />
+      <Avatar color={member.color} working={pending} size={36} />
       <div className="grow">
-        <div className="answer-head">
+        <div className="author-line answer-head">
           <strong>{member.name}</strong>
-          <span>{session.actual_model || member.model}</span>
-          <time dateTime={turn.updated_at}>{showTime(turn.updated_at)}</time>
+          <time dateTime={turn.updated_at} title={showTime(turn.updated_at, true)}>{showTime(turn.updated_at)}</time>
+          {model && <span className="ellipsis" title={model}>{model}</span>}
         </div>
         {pending && !turn.answer && (
           <div className="pending" role="status">

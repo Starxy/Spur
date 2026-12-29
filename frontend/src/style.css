@@ -26,7 +26,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 .rs-avatar { display:inline-flex; flex-shrink:0; align-items:center; justify-content:center; border-radius:34%; position:relative; vertical-align:middle }
 .rs-avatar svg { width:100%; height:100% }
-.rs-avatar.person {color:white;font-size:11px;border-radius:50%;background:#3c5163;font-weight:600}
+.rs-avatar.person { border-radius:50%; overflow:hidden }
 .rs-avatar.working i {display:block;width:11px;height:11px;border-radius:50%;position:absolute;right:-2px;bottom:-1px;background:#0ca88b;border:2px solid white}
 
 /* Layout and shared interaction */

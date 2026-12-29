@@ -38,7 +38,7 @@ import {
 } from "./api"
 import { AccessEditor, DownloadFile, MaterialLink } from "./Files"
 import { Busy, Confirm, Dialog, ErrorNote, Icon, Start, type Desk } from "./shared"
-import { Exchange } from "./Turn"
+import { Exchange, useTranscript } from "./Turn"
 import { Notebook } from "./ResearchLog"
 
 type Props = { chat: Conversation; member: Member; desk: Desk; access: () => void; stale: boolean }
@@ -385,9 +385,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
   const [panel, setPanel] = useState(wide)
   const [pop, setPop] = useState<"rename" | "access" | { reset: number }>()
   const [quote, setQuote] = useState<Turn>()
-  const scroller = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
-  const [below, setBelow] = useState(false)
+  const { scroller, stick, below, onScroll, latest: newMessages } = useTranscript()
   const latest = chat.turns.at(-1)
   const session = chat.sessions.find((s) => s.id === chat.session_id)!
   const member = { ...session.member, color: chat.member.color }
@@ -424,12 +422,6 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
     const el = scroller.current!
     if (stick.current) el.scrollTop = el.scrollHeight
   }, [latest?.answer, latest?.status, latest?.id, latest?.events.length, chat.session_id, quote])
-  function newMessages() {
-    const el = scroller.current!
-    el.scrollTop = el.scrollHeight
-    stick.current = true
-    setBelow(false)
-  }
   return (
     <div className="thread">
       <div className="chat-head">
@@ -460,11 +452,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
             className="transcript"
             tabIndex={0}
             aria-label="单聊消息"
-            onScroll={(e) => {
-              const el = e.currentTarget
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-              setBelow(!stick.current)
-            }}
+            onScroll={onScroll}
           >
             <div className="transcript-width">
               {chat.turns.map((t, i) => {

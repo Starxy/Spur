@@ -14,7 +14,7 @@ import {
 } from "lucide-react"
 import { ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
-import { Answer, Controls, Events, Markdown, RunHistory, ToolRecord } from "./Turn"
+import { Answer, Controls, Events, Markdown, ResearcherMessage, RunHistory, ToolRecord, useTranscript } from "./Turn"
 import { Notebook, ResearchRecords } from "./ResearchLog"
 import {
   active,
@@ -121,22 +121,12 @@ export function GroupFeed({
   const project = room.kind === "project"
   const live = room.stage === "active"
   const [quote, setQuote] = useState<RoomDraft["quote"]>()
-  const scroller = useRef<HTMLDivElement>(null)
-  const stick = useRef(true)
-  const [below, showBelow] = useState(false)
+  const { scroller, stick, onScroll, below, latest } = useTranscript()
   const tail = posts.at(-1)
   const lastChange = posts
     .flatMap((p) => p.deliveries.map((t) => t.updated_at))
     .sort()
     .at(-1)
-  function latest() {
-    const el = scroller.current
-    if (el) {
-      el.scrollTop = el.scrollHeight
-      stick.current = true
-      showBelow(false)
-    }
-  }
   useLayoutEffect(() => {
     if (stick.current) latest()
   }, [tail?.id, lastChange, room.epoch])
@@ -148,11 +138,7 @@ export function GroupFeed({
         ref={scroller}
         tabIndex={0}
         aria-label="群聊记录"
-        onScroll={(e) => {
-          const el = e.currentTarget
-          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 85
-          showBelow(!stick.current)
-        }}
+        onScroll={onScroll}
       >
         <div className="transcript-width group-feed">
           {posts.map((p, i) => (
@@ -164,36 +150,30 @@ export function GroupFeed({
                 <div className="separator">已按新安排开始讨论</div>
               )}
               <article id={"post-" + p.id} tabIndex={-1} className="group-post">
-                <div className="me">
-                  <div className="me-text">
-                    <div className="post-line">
-                      {p.kind === "message"
-                        ? p.recipients.map((mid) => "@" + historical(room, p, mid)?.name).join("　")
-                        : kinds[p.kind]}
-                    </div>
-                    <Quotation post={p} room={room} />
-                    <p className="pre">{p.body}</p>
-                  </div>
-                  <div className="line">
-                    {current(room, p) && (
+                <ResearcherMessage
+                  time={p.created_at}
+                  to={p.kind === "message"
+                    ? p.recipients.map((mid) => "@" + historical(room, p, mid)?.name).join("　")
+                    : kinds[p.kind]}
+                  actions={current(room, p) && (
+                    <>
                       <button className="quiet small" onClick={() => setQuote({ post: p.id })}>
                         <CornerUpLeft size={13} />
                         引用
                       </button>
-                    )}
-                    {current(room, p) && project && !!people.length && (
-                      <button
-                        className="quiet small"
-                        onClick={() =>
+                      {project && !!people.length && (
+                        <button className="quiet small" onClick={() =>
                           assign({ kind: room.lead_id ? "brief" : "assign_task", quote: { post: p.id } })
-                        }
-                      >
-                        转为委托
-                      </button>
-                    )}
-                    <time dateTime={p.created_at}>{showTime(p.created_at)}</time>
-                  </div>
-                </div>
+                        }>
+                          转为委托
+                        </button>
+                      )}
+                    </>
+                  )}
+                >
+                  <Quotation post={p} room={room} />
+                  <p className="pre">{p.body}</p>
+                </ResearcherMessage>
                 {p.deliveries.map((t) => (
                   <Answer
                     key={t.id}

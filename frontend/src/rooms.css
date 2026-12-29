@@ -61,18 +61,15 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .room-tabs button[aria-current]::after { content:""; height:2px; background:var(--teal); position:absolute; bottom:-1px; left:0; right:0 }
 .room-tabs button span { background:var(--wash); padding:1px 5px; font-size:11px; border-radius:5px; font-variant-numeric:tabular-nums }
 .room-tabs button .attention { background:#fff1d9; color:var(--amber) }
+.room-tabs .notebook-button { margin-left:auto; align-self:center }
+.room-tabs .notebook-button span { background:none; font-size:13px; padding:0 }
 .state-line,.activity-strip { padding:5px 26px; background:var(--wash); display:flex; gap:12px; border-radius:0; align-items:center; font-size:13px; text-align:left; flex:none; min-height:40px }
 .state-line { color:var(--amber); background:#fff5e2 }
 .activity-strip { color:var(--quiet); font-size:12px }
 .activity-strip>span:first-child { color:var(--teal); font-weight:600; flex:none }
 .welcome-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:20px }
 .chat-welcome .welcome-actions button { margin-top:0; font-size:13px }
-.group-post .me { gap:1px; margin-bottom:13px }
-.group-post .me .line { flex-wrap:wrap; gap:3px }
-.group-post .answer+.answer { margin-top:24px }
-.group-post .post-line { font-size:12px; line-height:1.7; margin-bottom:4px; color:var(--teal); overflow-wrap:anywhere }
-.group-post .me-text { min-width:0; max-width:90%; overflow-wrap:anywhere }
-.group-post .me .quote { max-width:100%; width:auto }
+.group-post .answer+.answer { margin-top:20px }
 .mentions { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
 .chip { font-size:12px; display:inline-flex; gap:5px; padding:4px 8px; min-height:30px; border-radius:7px; background:var(--wash); color:var(--muted); border:1px solid transparent }
 .chip .ellipsis { max-width:7em }

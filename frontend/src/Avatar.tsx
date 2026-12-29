@@ -23,7 +23,18 @@ export function Avatar({
   if (!color)
     return (
       <span className="rs-avatar person" aria-hidden style={{ width: size, height: size }}>
-        我
+        <svg viewBox="0 0 40 40">
+          <circle cx="20" cy="20" r="20" fill="#f9e6d2" />
+          <path d="M6 34q3-8 14-8t14 8a20 20 0 0 1-28 0" fill="#b66141" />
+          <path d="M14 26q6-3 12 0l-6 7Z" fill="#fffaf3" />
+          <rect x="9" y="7" width="22" height="21" rx="10" fill="#ffbf89" />
+          <path d="M9 18C4 6 19 1 25 6c7 0 9 8 6 13l-4-7c-3 3-9 4-14 3l-4 5Z" fill="#583d35" />
+          <g fill="#ffefdb" stroke="#4c3630" strokeWidth="1.7">
+            <circle cx="15" cy="20" r="4" />
+            <circle cx="25" cy="20" r="4" />
+            <path d="M19 20h2" />
+          </g>
+        </svg>
       </span>
     )
   const [bg, fill, ink] = paints[color]

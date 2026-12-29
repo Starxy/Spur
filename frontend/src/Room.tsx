@@ -229,7 +229,7 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
             </span>
           </button>
         </div>
-        <Notebook room={room} desk={desk} />
+        {!project && <Notebook room={room} desk={desk} />}
         {project && live && !!people.length && (
           <button className="primary start-task" onClick={() => assign({ kind: lead ? "brief" : "assign_task" })}>
             发起委托
@@ -266,6 +266,7 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
                   !!reports.length && <span>{reports.length}</span>
                 )}
               </button>
+              <Notebook room={room} desk={desk} />
             </div>
           )}
           {!live && (
