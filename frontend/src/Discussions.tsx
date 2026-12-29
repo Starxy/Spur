@@ -1,0 +1,81 @@
+import { useState } from "react"
+import { ChevronRight, MessagesSquare } from "lucide-react"
+import { goRoom, historical, labels, showTime, type Room, type RoomPost } from "./api"
+import { Avatar } from "./Avatar"
+import { Dialog } from "./shared"
+import { Markdown } from "./Turn"
+
+function responseState(question: RoomPost, reply?: RoomPost) {
+  if (!reply) {
+    if (question.failure) return "已结束等待，未答复"
+    const turn = question.deliveries[0]
+    if (!turn) return "没有投递记录"
+    if (turn.status === "done") return "本轮结束，未正式答复"
+    return "问题 · " + labels[turn.status]
+  }
+  const receipt = reply.deliveries[0]
+  if (!receipt) return "答复无投递记录"
+  if (receipt.status === "done") return "已送达发起人"
+  if (receipt.status === "running") return "发起人正在处理"
+  return "答复回送 · " + labels[receipt.status]
+}
+
+export function Discussions({ room, root, reveal }: { room: Room; root: RoomPost; reveal: (id: string) => void }) {
+  const [open, show] = useState(false)
+  const posts = room.posts.filter((p) => p.root_id === root.id && p.discussion_id)
+  const questions = posts.filter((p) => p.kind === "send_message")
+  if (!questions.length) return null
+  const replies = new Map(posts.filter((p) => p.kind === "reply_message").map((p) => [p.reply_to, p]))
+  const topics = questions.filter((p) => p.discussion_id === p.id)
+  function visit(post: RoomPost) {
+    show(false)
+    requestAnimationFrame(() => {
+      if (document.getElementById("post-" + post.id)) reveal(post.id)
+      else goRoom(room.id, "tasks", root.id, post.id)
+    })
+  }
+  return (
+    <>
+      <button type="button" className="link discussion-link" onClick={() => show(true)}>
+        <MessagesSquare size={16} />
+        查看会商 · 已答复 {replies.size}/{questions.length}
+        <ChevronRight size={14} />
+      </button>
+      {open && (
+        <Dialog title="专题会商" close={() => show(false)} className="drawer research-detail discussions">
+          <div className="dialog-body">
+            <p className="hint">同一问题分别发送。这里只汇集正式答复，发起人是否采纳请看报告。</p>
+            {topics.map((first) => {
+              const author = historical(room, first, first.sender_id)
+              const group = questions.filter((q) => q.discussion_id === first.id)
+              return (
+                <section key={first.id}>
+                  <div className="hint">{author?.name} 发起 · {showTime(first.created_at, true)} · {group.length} 位同伴</div>
+                  <h3 className="pre">{first.body}</h3>
+                  {group.map((q) => {
+                    const person = historical(room, q, q.recipients[0])
+                    const reply = replies.get(q.id)
+                    return (
+                      <article key={q.id}>
+                        <div className="line">
+                          <Avatar size={28} color={person?.color} />
+                          <strong>{person?.name}</strong>
+                          <span className="hint">{responseState(q, reply)}</span>
+                        </div>
+                        {reply && <Markdown text={reply.body} />}
+                        <div className="line">
+                          <button className="link small" onClick={() => visit(q)}>查看提问 #{q.seq}</button>
+                          {reply && <button className="link small" onClick={() => visit(reply)}>查看答复 #{reply.seq}</button>}
+                        </div>
+                      </article>
+                    )
+                  })}
+                </section>
+              )
+            })}
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}

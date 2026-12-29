@@ -33,6 +33,12 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 .notebook-entry .research-link { margin-top:6px }
 .notebook-button { flex:none; color:var(--muted); min-height:34px }
 .notebook-link { margin:8px 0 3px -5px }
+.discussion-link { margin:8px 10px 3px -5px }
+.discussions section { margin-top:20px }
+.discussions h3.pre { margin-top:5px; font-size:16px }
+.discussions article { padding:14px 0 10px; border-top:1px solid var(--border) }
+.discussions .markdown { margin-block:8px }
+.discussions article .line:last-child { margin:4px 0 0 -6px; gap:0 7px }
 .research-filter { display:grid; padding:17px 22px 10px; gap:11px; border-bottom:1px solid var(--border) }
 .research-filter .search { max-width:none; width:100%; margin:0 }
 .research-filter .segments { justify-self:start }

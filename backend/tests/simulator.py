@@ -122,6 +122,19 @@ class SimulatedConnections(Connections):
 
         data = job.team["data"]
         kind = data["kind"]
+        if kind == "brief" and job.body == "模拟专题会商":
+            peers = use("list_members")["members"]
+            deliver("convene", "是否建议共用结果？", member_ids=[p["address"] for p in peers])
+            return "已请两位同伴分别答复。"
+        if kind == "send_message" and data.get("discussion"):
+            view = "只有题录，需补全文。" if job.member["role"] == "文献" else "有一组访视不能配对。"
+            deliver("reply_message", view, message_id=data["message_id"])
+            return "已交回会商意见。"
+        if kind == "reply_message" and data.get("discussions"):
+            if any(r["status"] != "delivered" for r in data["discussions"][0]["responses"]):
+                return "等待另一份意见。"
+            deliver("submit_report", "两项限制尚未排除，暂不共用。")
+            return "正式报告已交回。"
         if (
             kind == "follow_up"
             and data.get("research_goal")

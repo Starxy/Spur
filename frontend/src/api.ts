@@ -548,6 +548,10 @@ export function readRoute(): Route {
   return { page: "members" }
 }
 
+export function historical(room: Room, p: RoomPost, id?: string | null) {
+  return room.versions.find((v) => v.revision === p.revision)?.settings.members.find((m) => m.member_id === id)
+}
+
 export function goRoom(id: string, tab?: RoomTab, task?: string, anchor?: string) {
   location.hash = "room/" + id + (tab ? "/" + tab : "") + (task ? "/" + task : "") + (anchor ? "/" + anchor : "")
 }

@@ -259,3 +259,45 @@ test("群引用只显示所有成员共同获准的版本，公告不启动成�
   expect(updated.posts).toHaveLength(1)
   expect(updated.posts[0].deliveries).toEqual([])
 })
+
+test("按同题会商比较两份正式答复，从报告定位相关投递再返回", async ({ page: p }) => {
+  const members = []
+  for (const role of ["统筹", "文献", "数据"]) {
+    const lead = role === "统筹"
+    const tools = lead ? ["convene"] : []
+    const member = await create<Member>(p, "members", {
+      name: "会商" + role, role, tools, runtime: "codex", model: "gpt-6.2-sol",
+    })
+    members.push({ member_id: member.id, revision: member.revision, tools, can_ask: lead })
+  }
+  const room = await create<Room>(p, "rooms", {
+    kind: "project", title: "会商意见", goal: "复查对齐条件", members, lead_id: members[0].member_id,
+  })
+  await p.goto("/#room/" + room.id)
+  await p.getByRole("button", { name: "发起委托" }).click()
+  const form = p.getByRole("dialog")
+  await form.getByLabel("委托内容").fill("模拟专题会商")
+  await form.getByRole("button", { name: "交给负责人" }).click()
+  await expect(p.locator(".official .markdown").first()).toContainText("暂不共用", { timeout: 18000 })
+  await p.getByRole("button", { name: /报告与决定/ }).click()
+  const open = p.locator(".report-list").getByRole("button", { name: /查看会商 · 已答复 2\/2/ })
+  await open.press("Enter")
+  const review = p.getByRole("dialog", { name: "专题会商" })
+  await expect(review.locator("section")).toHaveCount(1)
+  await expect(review.getByText("已送达发起人")).toHaveCount(2)
+  await expect(review.locator("article").filter({ hasText: "会商文献" })).toContainText("需补全文")
+  await expect(review.locator("article").filter({ hasText: "会商数据" })).toContainText("访视不能配对")
+  await expect(review).not.toContainText("已交回会商意见")
+  for (const width of [1440, 1280, 390, 320]) await fit(p, width)
+  await p.keyboard.press("Escape")
+  await expect(open).toBeFocused()
+  await open.press("Enter")
+  await review.locator("article").filter({ hasText: "会商数据" }).getByRole("button", { name: /查看答复/ }).press("Enter")
+  await expect(p.locator(".handoff:focus")).toContainText("访视不能配对")
+  await p.goBack()
+  await expect(open).toBeVisible()
+  const detail: Room = await (await p.request.get("/api/rooms/" + room.id, { headers })).json()
+  expect(detail.posts.map((post) => post.kind)).toEqual([
+    "brief", "send_message", "send_message", "reply_message", "reply_message", "submit_report",
+  ])
+})

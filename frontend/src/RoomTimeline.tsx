@@ -17,11 +17,13 @@ import { Avatar } from "./Avatar"
 import { Answer, Controls, Events, Markdown, ResearcherMessage, RunHistory, ToolRecord, useTranscript } from "./Turn"
 import { Notebook, ResearchRecords } from "./ResearchLog"
 import { commonGrants, ReferencedText } from "./MaterialMentions"
+import { Discussions } from "./Discussions"
 import {
   active,
   api,
   goRoom,
   goPost,
+  historical,
   labels,
   names,
   problem,
@@ -56,9 +58,6 @@ const kinds = {
 }
 
 const current = (r: Room, p: RoomPost) => p.epoch === r.epoch && r.stage === "active"
-export function historical(room: Room, p: RoomPost, id?: string | null) {
-  return room.versions.find((v) => v.revision === p.revision)?.settings.members.find((m) => m.member_id === id)
-}
 export const answered = (room: Room, p: RoomPost) =>
   room.posts.some((x) => x.reply_to === p.id && ["decision", "submit_result", "reply_message"].includes(x.kind))
 export const finished = (room: Room, root: RoomPost) =>
@@ -755,6 +754,7 @@ function Record({
           </p>
         )}
         <Evidence post={post} room={room} desk={desk} />
+        {(post.id === root.id || isReport || need) && <Discussions room={room} root={root} reveal={jump} />}
         {isReport && <Notebook room={room} root={root.id} desk={desk} />}
         {isReport && <ToolEvidence steps={room.posts.filter((p) => p.root_id === root.id)} />}
         {post.deliveries.map((t) => (
