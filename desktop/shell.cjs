@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, Tray, dialog, protocol, session, shell } = require("electron")
 const path = require("node:path")
 const { Backend, route, isApp, externalLink, ROOT } = require("./host.cjs")
+const { register } = require("./actions.cjs")
 
 protocol.registerSchemesAsPrivileged([{
   scheme: "spur", privileges: { standard: true, secure: true, supportFetchAPI: true },
@@ -167,11 +168,13 @@ function launch(options) {
       width: 1320, height: 864, minWidth: 320, minHeight: 520, backgroundColor: "#fcfcfd",
       title: "Spur", show: false, icon, autoHideMenuBar: true,
       webPreferences: {
+        preload: path.join(__dirname, "preload.cjs"),
         contextIsolation: true, nodeIntegration: false, sandbox: true,
         webSecurity: true, devTools: !app.isPackaged, webviewTag: false,
       },
     })
     secureWindow(main)
+    register(main, msg => service.send(msg))
     main.on("close", event => {
       if (!exiting) {
         event.preventDefault()

@@ -25,6 +25,15 @@ async function run() {
     await expect(page.getByText("组建你的科研团队")).toBeVisible()
     expect(page.url()).toBe("spur://desk/")
     expect(await page.evaluate(() => [typeof process, typeof require])).toEqual(["undefined", "undefined"])
+    const starter = await page.evaluate(async () => {
+      const api = window.spur
+      const { value: initial } = await api.scanSkills()
+      const { value } = await api.addStarter("coverage")
+      const review = await api.reviewSkill(value.slug)
+      const bad = await api.openSkills("..")
+      return { count: initial.items.length, files: review.value.count, error: bad.error }
+    })
+    expect(starter).toMatchObject({ count: 0, files: 4, error: expect.stringContaining("技能列表") })
     await page.getByRole("button", { name: /Nora.*统计方法审查/ }).click()
     await page.getByRole("dialog").getByRole("button", { name: "创建成员" }).click()
     await page.locator(".person-heading button").click()
