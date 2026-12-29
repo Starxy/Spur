@@ -217,6 +217,9 @@ dependencies:
       value: not_authorized
 """
     skill = install(paths, {**FILES, "agents/openai.yaml": config})
+    with transaction(paths.database, write=False) as db:
+        entry = resources.catalog(db)["skills"][0]
+        assert entry["explicit_only"] and "starter" not in entry
     job = ask(paths, skill, body=text)
     native = next(iter(resources.skill_files(workspace(paths, job.session), job.member)))
     assert "dependencies" not in (native.parent / "agents/openai.yaml").read_text()

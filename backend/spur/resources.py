@@ -6,6 +6,7 @@ The database only contains Spur resources. Never scan the user's app directories
 import json
 import re
 import unicodedata
+from functools import lru_cache
 
 from . import desktop_folders, research_tools, skill_packages, starters
 from .db import Problem, WriteTarget, encode, new_id, now, one, rows, transaction, write_scope
@@ -74,9 +75,37 @@ def methods():
     return examples
 
 
+@lru_cache(maxsize=128)
+def manual_invocation(data):
+    try:
+        return skill_packages.invocation({skill_packages.AGENTS: data})["explicit_only"]
+    except Problem:
+        # The catalog remains accessible if a stored copy breaks. Loading the
+        # affected version still requires its full integrity and policy checks.
+        return True
+
+
 def catalog(db):
+    skills = rows(db, SKILL_INFO + " ORDER BY rowid DESC")
+    manual = {
+        record["skill_id"]
+        for record in db.execute(
+            "SELECT skill_id,data FROM skill_package_files WHERE path=?", (skill_packages.AGENTS,)
+        )
+        if manual_invocation(record["data"])
+    }
+    for skill in skills:
+        if skill["id"] in manual:
+            skill["explicit_only"] = True
+        key = starters.by_checksum().get(skill["sha256"])
+        if key:
+            skill.update(
+                starter=key,
+                category="general" if key in starters.GENERAL else "research",
+                short_description=starters.STARTERS[key][1],
+            )
     return {
-        "skills": rows(db, SKILL_INFO + " ORDER BY rowid DESC"),
+        "skills": skills,
         "tools": [
             *[
                 {"id": key, "label": label, "description": detail}

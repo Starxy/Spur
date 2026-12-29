@@ -18,6 +18,9 @@ def test_startup_and_opening_a_second_time_do_not_start_the_brief(paths):
             state = client.get("/api/state").json()
             assert len(state["members"]) == 3 and len(state["rooms"]) == 1
             assert len(state["skills"]) == len(starters.STARTERS)
+            general = {s["starter"] for s in state["skills"] if s["category"] == "general"}
+            assert general == starters.GENERAL
+            assert all(s["short_description"] for s in state["skills"])
             assert not state["chats"]
             key = client.post("/api/reading-example", json={}).json()["room_id"]
             assert state["rooms"][0]["id"] == key
@@ -67,6 +70,9 @@ def test_no_implicit_enrollment_or_execution_of_user_skill(paths):
     user.parent.mkdir(parents=True)
     user.write_text("do not touch", encoding="utf-8")
     assert welcome.install(paths)["room_id"] is None
+    assert "starter" not in next(
+        s for s in service.overview(paths.database)["skills"] if s["id"] == private["id"]
+    )
     assert user.read_text() == "do not touch"
     key = welcome.install(paths, request_team=True, python=False, mixed=False, runtime="agy")["room_id"]
     project = rooms.detail(paths.database, key)

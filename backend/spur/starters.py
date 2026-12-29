@@ -1,5 +1,6 @@
 """Curated, standalone Agent Skills folders. Never load personal configuration."""
 
+from functools import cache
 from pathlib import Path
 
 from . import skill_packages
@@ -24,8 +25,16 @@ STARTERS = {
     "writing": ("manuscript-review", "把每条审稿意见对应到原句、证据和可替换的正文。"),
 }
 
+GENERAL = {"decide", "deliver", "summary", "compare", "schedule"}
+
 
 def package(key):
     if key not in STARTERS:
         raise Problem("未找到这份技能包。")
     return skill_packages.load(Path(__file__).with_name("methods") / STARTERS[key][0])
+
+
+@cache
+def by_checksum():
+    """Label only byte-identical versions, never a personal edit with the same slug."""
+    return {package(key).checksum: key for key in STARTERS}
