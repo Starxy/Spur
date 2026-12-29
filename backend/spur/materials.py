@@ -30,6 +30,7 @@ TEXT_FORMATS = {
     ".ts",
     ".toml",
     ".bib",
+    ".ris",
 }
 OUTPUT_FORMATS = TEXT_FORMATS | {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".xlsx"}
 CHUNK = 16000

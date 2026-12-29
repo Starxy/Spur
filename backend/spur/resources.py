@@ -7,12 +7,14 @@ import json
 import unicodedata
 from pathlib import Path
 
+from . import research_tools
 from .db import Problem, encode, new_id, now, one, rows, transaction
 from .materials import digest
 from .models import Skill, Work
 from .workspace import directory, regular
 
 BUILTINS = {
+    **{key: (label, info) for key, (label, info, _, _) in research_tools.TOOLS.items()},
     "search_material": ("检索材料", "在已授权版本中查找原文片段。"),
     "write_output": ("保存文件", "在自己的 outputs 保存 UTF-8 文本、程序或数据。"),
     "run_python": ("运行 Python", "使用 Spur 专用 Codex 的 Windows 沙箱执行脚本，单次最多 30 秒。"),

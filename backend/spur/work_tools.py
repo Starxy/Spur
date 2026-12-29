@@ -2,7 +2,7 @@
 
 import json
 
-from . import collaboration, handoffs, resources
+from . import collaboration, handoffs, research_tools, resources
 from .db import Problem, event, one, transaction
 from .materials import digest, original, ticket_identity
 from .workspace import directory, write_text
@@ -37,6 +37,8 @@ INPUTS = {
 
 
 def describe(db, tool):
+    if tool in research_tools.TOOLS:
+        return research_tools.describe(tool)
     if tool in collaboration.TOOLS:
         return collaboration.describe(tool)
     if tool not in INPUTS:
@@ -167,6 +169,8 @@ def invoke(path, ticket, tool, args):
     try:
         with transaction(path) as db:
             identity, who = authorize(db, ticket, tool)
+            if tool in research_tools.TOOLS:
+                return research_tools.invoke(db, identity, tool, args)
             if tool in INPUTS:
                 validate(tool, args)
                 if tool not in ("run_python", "replay_python"):

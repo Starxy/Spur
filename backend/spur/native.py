@@ -125,6 +125,11 @@ def instructions(person: dict, team=None, *, legacy=False):
 
 def prompt(job: Job, records: list):
     text = "本轮授权材料清单（仅限下列版本）\n" + encode(records)
+    if "search_literature" in job.tools:
+        text += (
+            "\n查先例可用 search_literature，terms 填原词数组。区分题录、摘要与正文，"
+            "引用请注明版本、条目或页码，按需用 read_material 从 start 偏移复查。说明未覆盖的资料与相反证据。"
+        )
     if job.skills:
         text += (
             "\n本轮技能清单。方法适用时请用 read_skill 按完整 id 查阅该版本正文，再开展工作。\n"

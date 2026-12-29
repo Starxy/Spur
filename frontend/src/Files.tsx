@@ -32,7 +32,7 @@ import {
 import { SearchBox } from "./Members"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 
-const accepted = ".pdf,.md,.txt,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.py,.r,.jl,.js,.ts,.tex,.bib,.sql,.toml"
+const accepted = ".pdf,.md,.txt,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.py,.r,.jl,.js,.ts,.tex,.bib,.ris,.sql,.toml"
 const limit = "支持可提取文字的 PDF、UTF-8 文本、表格和代码。单份最多 8 MiB。"
 
 export function FileIcon({ name }: { name: string }) {
