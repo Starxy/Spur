@@ -3,6 +3,7 @@ import { Check, Eye, FileStack, FolderPlus, MessagesSquare, ShieldCheck, UserPlu
 import { ProjectAccess, scopeText } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import { Example, ReadingExample } from "./Example"
+import { EnginePicker } from "./EnginePicker"
 import { FileIcon, Import } from "./Files"
 import { SearchBox } from "./Members"
 import { RoomList } from "./RoomList"
@@ -119,13 +120,13 @@ export function RoomsPage({ desk }: { desk: Desk }) {
   )
 }
 
-type Choice = WorkPlan & Pick<Participant, "member_id" | "revision" | "duty" | "can_ask" | "materials" | "library">
+type Choice = WorkPlan & Pick<Participant, "member_id" | "revision" | "duty" | "can_ask" | "materials" | "library" | "engine">
 function choose(person: Member): Choice {
   return { member_id: person.id, revision: person.revision, duty: "", can_ask: false, materials: [], ...emptyPlan }
 }
 function original(p: Participant): Choice {
   const { member_id, revision, duty, can_ask, materials, library } = p
-  return { member_id, revision, duty, can_ask, materials, library: library ?? [], ...plan(p) }
+  return { member_id, revision, duty, can_ask, materials, library: library ?? [], engine: p.engine ?? null, ...plan(p) }
 }
 
 function MaterialPicker({
@@ -265,6 +266,8 @@ export function RoomEditor({
     })),
   }
   const missingSearch = choices.filter(p => p.library?.length && !p.tools.includes("search_material"))
+  const modelChanges = choices.filter(p => p.engine?.runtime !== initial?.members.find(m => m.member_id === p.member_id)?.engine?.runtime ||
+    p.engine?.model !== initial?.members.find(m => m.member_id === p.member_id)?.engine?.model)
   const invalid = !data.title || (project ? !data.goal : choices.length < 2) || choices.length > 16 || stale || !!missingSearch.length
   const scopeChanged =
     !!initial &&
@@ -348,7 +351,7 @@ export function RoomEditor({
                     value={m.id}
                     disabled={choices.length >= 16 && !choices.some((p) => p.member_id === m.id)}
                   >
-                    {m.name} · {names[m.runtime]}
+                    {m.name} · {names[choices.find(p => p.member_id === m.id)?.engine?.runtime ?? m.runtime]}
                   </option>
                 ))}
               </select>
@@ -417,7 +420,7 @@ export function RoomEditor({
                           {m.name}
                           {lead === m.id && <span className="lead-tag">负责人</span>}
                           <span className="hint">
-                            {names[m.runtime]} · {m.model}
+                            {selected?.engine ? names[selected.engine.runtime] + " · " + selected.engine.model : names[m.runtime] + " · " + m.model}
                           </span>
                         </span>
                       </label>
@@ -435,6 +438,9 @@ export function RoomEditor({
                     </div>
                     {selected && (
                       <div className="participant-settings">
+                        <EnginePicker desk={desk} name={m.name} defaultEngine={m} value={selected.engine}
+                          terminal={selected.terminal !== "off"} locked={action.busy}
+                          onChange={engine => update(m.id, { engine: engine ?? null })} />
                         <input
                           maxLength={160}
                           value={selected.duty}
@@ -493,6 +499,7 @@ export function RoomEditor({
             <ShieldCheck size={16} />
             <div>
               {project ? "群聊关闭终端。每份委托按成员权限分配独立工作区。" : "每人使用独立会话，终端关闭。"}
+              <p>所选模型只用于本{project ? "课题" : "群聊"}，不改变成员的单聊或其他课题。</p>
               <p>名称、目标和分工对成员可见。材料按人授权，回答中引用的内容可能随消息传给同伴。只用合成材料。</p>
             </div>
           </div>
@@ -515,7 +522,7 @@ export function RoomEditor({
       {working && (
         <ProjectAccess
           desk={desk}
-          person={working}
+          person={{ ...working, ...choices.find(p => p.member_id === working.id)?.engine }}
           lead={lead === working.id}
           initial={data.members.find((p) => p.member_id === working.id)!}
           close={() => permissions(undefined)}
@@ -540,6 +547,14 @@ export function RoomEditor({
       )}
       {confirm && (
         <Confirm title="按新安排继续？" label="确认更改" close={() => ask(false)} onConfirm={save}>
+          {!!modelChanges.length && <p>
+            后续消息和获准内容可发给以下模型服务。材料授权按本次选择保留。
+            {modelChanges.map(p => {
+              const m = people.find(person => person.id === p.member_id)
+              const engine = p.engine ?? m
+              return m && engine && <span className="hint" key={m.id}>{m.name}　{names[engine.runtime]} · {engine.model}</span>
+            })}
+          </p>}
           <p>
             将取消这个{initial?.kind === "project" ? "课题" : "群聊"}
             的旧队列，请求中断在途工作，并为成员启用新会话。历史记录仅供你查看。

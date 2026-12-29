@@ -8,7 +8,7 @@ from pydantic import Field
 from . import materials, research_case, resources, rooms, service
 from .config import DEFAULT_MODELS
 from .db import Problem, encode, transaction
-from .models import Input, Member, Participant, Room, Runtime, Skill
+from .models import Engine, Input, Member, Participant, Room, Runtime, Skill
 
 KEY = "station_clocks"
 TITLE = "台站时钟能否精简 · 组会示例"
@@ -21,10 +21,20 @@ BRIEF = research_case.QUESTION + (
 )
 
 
-class Selection(Input):
+class EngineSelection(Input):
+    engines: dict[str, Engine] = Field(default_factory=dict, max_length=3)
+
+
+class Selection(EngineSelection):
     version: str = Field(pattern="^[a-f0-9]{64}$")
     lead: Runtime
     mixed: bool
+
+
+def selected(engines, names):
+    if set(engines) - set(names):
+        raise Problem("示例成员已变化，请重新预览后逐人选择模型。")
+    return {name: engine.model_dump() for name, engine in engines.items()}
 
 
 def unused(base, names):
@@ -102,6 +112,7 @@ def create(path, form: Selection):
             return example
         if example["version"] != form.version:
             raise Problem("示例或同名记录已变化，请重新预览。")
+        engines = selected(form.engines, [m["name"] for m in example["members"]])
         files = {
             name: materials.upload(db, name, text.encode())["id"]
             for name, text in example["sources"].items()
@@ -117,8 +128,7 @@ def create(path, form: Selection):
                     name=item["name"],
                     role=item["role"],
                     color=item["color"],
-                    runtime=runtime,
-                    model=DEFAULT_MODELS[runtime],
+                    **engines.get(item["name"], dict(runtime=runtime, model=DEFAULT_MODELS[runtime])),
                     **policy,
                 ),
             )

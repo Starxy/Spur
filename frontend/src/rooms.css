@@ -9,9 +9,9 @@
 .rooms .heading>.line { flex:none }
 .rooms .heading { margin-bottom:12px }
 .room-examples { flex-wrap:wrap; gap:4px 13px; margin:0 0 24px -5px }
-.room-examples button { font-size:13px }
-.room-examples button:not(:first-child) { color:var(--muted); font-weight:450 }
-.room-examples button:not(:first-child) svg { display:none }
+.room-examples>button { font-size:13px }
+.room-examples>button:not(:first-child) { color:var(--muted); font-weight:450 }
+.room-examples>button:not(:first-child) svg { display:none }
 .reading-example .dialog-body>p.hint { margin:6px 0 14px }
 .reading-example .example-member .grow { overflow-wrap:anywhere }
 .welcome-lead .line { gap:14px }
@@ -46,6 +46,19 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .participant-settings input:not([type="checkbox"]):not([type="file"]) { min-height:34px; padding:6px 9px; margin:0; font-size:13px }
 .participant-settings label { font-size:12px; font-weight:500; cursor:pointer }
 .participant-settings .hint { grid-column:1/-1 }
+.engine-picker { min-width:0; grid-column:1/-1 }
+.engine-picker label { display:flex; align-items:center; gap:10px; font-size:13px; white-space:nowrap; color:var(--muted) }
+.engine-picker label select { flex:1; margin:0; min-width:0; width:0; min-height:34px; padding:5px 8px; font-size:13px; color:var(--ink); text-overflow:ellipsis }
+.engine-picker .hint { white-space:normal; overflow-wrap:anywhere }
+.engine-picker .engine-selected { display:none }
+.example-member .engine-picker { margin:7px 0 9px }
+.candidate label.line.grow .hint { overflow-wrap:anywhere }
+.candidate .engine-picker label { cursor:auto }
+.candidate .engine-picker label select { cursor:pointer }
+@media(max-width:560px) {
+  .engine-picker label select { min-height:38px }
+  .example .engine-picker .engine-selected { display:block; margin-top:3px; font-size:12px }
+}
 .team-picker .access-files { max-height:42dvh }
 .team-picker .segments { width:fit-content; margin-bottom:9px }
 .team-picker .segments button { padding-inline:10px }

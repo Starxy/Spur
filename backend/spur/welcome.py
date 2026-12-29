@@ -20,7 +20,7 @@ from . import (
 from .config import DEFAULT_MODELS
 from .db import Problem, encode, transaction
 from .materials import digest
-from .models import Input, Member, Participant, Room
+from .models import Member, Participant, Room
 
 LOG = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ TEAM = {
 }
 
 
-class Selection(Input):
+class Selection(example.EngineSelection):
     version: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
 
 
@@ -175,7 +175,7 @@ def preview(paths, case=reading_case):
         return describe(db, *inventory(db), *settings(), case)
 
 
-def team(db, skills, runtime, mixed, python, case):
+def team(db, skills, runtime, mixed, python, case, engines):
     files = {
         name: materials.upload(db, name, data.encode())["id"] for name, data in case.sources().items()
     }
@@ -195,8 +195,7 @@ def team(db, skills, runtime, mixed, python, case):
                 color=role["color"],
                 role=role["role"],
                 instructions=role["instructions"],
-                runtime=provider,
-                model=DEFAULT_MODELS[provider],
+                **engines.get(label, dict(runtime=provider, model=DEFAULT_MODELS[provider])),
                 **{**work, "skills": [*work["skills"], *personal]},
             ),
         )
@@ -229,7 +228,15 @@ def team(db, skills, runtime, mixed, python, case):
 
 
 def install(
-    paths, *, request_team=False, runtime=None, mixed=None, python=None, version=None, case=reading_case
+    paths,
+    *,
+    request_team=False,
+    runtime=None,
+    mixed=None,
+    python=None,
+    version=None,
+    case=reading_case,
+    engines=None,
 ):
     """Seed a new account once. Existing rosters enroll only at the user's request."""
     options = settings(runtime, mixed, python)
@@ -240,10 +247,17 @@ def install(
         skills, additions = inventory(db)
         if version is not None and describe(db, skills, additions, *options, case)["version"] != version:
             raise Problem("成员、技能或运行环境已变化，请重新预览示例。")
+        selections = {}
+        if engines:
+            if not request_team or version is None:
+                raise Problem("请先预览示例和分工，再指定模型。")
+            selections = example.selected(
+                Selection(engines=engines).engines, [entry[2] for entry in roster(db, *options, case)]
+            )
         for key, bundle in additions.items():
             skills[key] = resources.create_skill(db, bundle.method, package=bundle)["id"]
         if not room and (request_team or not db.execute("SELECT 1 FROM members LIMIT 1").fetchone()):
-            room = team(db, skills, *options, case)
+            room = team(db, skills, *options, case, selections)
     # Editing a home copy must never affect the version just granted. An
     # unavailable home directory should not make existing work inaccessible.
     for bundle in additions.values():

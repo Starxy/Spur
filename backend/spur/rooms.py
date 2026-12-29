@@ -44,7 +44,11 @@ def roster(db, key):
     for p in people:
         p["materials"] = json.loads(p.pop("materials_json"))
         p["can_ask"] = bool(p["can_ask"])
-    return [resources.with_work({"library": [], **p}) for p in people]
+    result = [resources.with_work({"library": [], "engine": None, **p}) for p in people]
+    for p in result:
+        if p["engine"]:
+            p.update(p["engine"])
+    return result
 
 
 def snapshot(db, key, reason):
@@ -133,6 +137,8 @@ def member_changed(db, member_id, reason):
 
 def participant_settings(p):
     settings = resources.policy(p)
+    if p.get("engine"):
+        settings["engine"] = p["engine"]
     if p.get("library"):
         settings["library"] = sorted(p["library"])
     return settings
@@ -152,6 +158,8 @@ def save(path: WriteTarget, form: Room, key=None):
             person = service.member(db, p.member_id)
             service.check_enabled(person)
             service.check_revision(person, p.revision)
+            if p.engine and p.engine.runtime == "agy" and p.terminal != "off":
+                raise Problem("Antigravity 不开放原生终端。")
             resources.validate(db, p, person)
             if "request_review" in p.tools and p.member_id != form.lead_id:
                 raise Problem("只有当前负责人可以获得安排文件复核的权限。")

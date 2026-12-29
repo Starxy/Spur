@@ -167,7 +167,12 @@ def create_app(
 
     @app.post("/api/reading-example")
     def reading_example(form: welcome.Selection | None = None):
-        return welcome.install(paths, request_team=True, version=form.version if form else None)
+        return welcome.install(
+            paths,
+            request_team=True,
+            version=form.version if form else None,
+            engines=form.engines if form else None,
+        )
 
     @app.get("/api/design-example")
     def preview_design_example():
@@ -177,7 +182,9 @@ def create_app(
     def install_design_example(form: welcome.Selection):
         if not form.version:
             raise Problem("请先预览示例和分工。")
-        return welcome.install(paths, request_team=True, version=form.version, case=design_case)
+        return welcome.install(
+            paths, request_team=True, version=form.version, case=design_case, engines=form.engines
+        )
 
     @app.post("/api/skill-import")
     def import_skills(form: skill_import.Request):

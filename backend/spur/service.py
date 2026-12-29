@@ -84,6 +84,10 @@ def new_session(db, item, reason):
                 {"settings_json": channel["settings_json"] if channel["scope"] else None}
             )
         )
+        # Apply the room's model to its own conversations only. Revisions
+        # preserve the resolved pair even if the directory changes later.
+        if engine := json.loads(channel["settings_json"] or "{}").get("engine"):
+            person.update(engine)
     # Freeze the cross-version tool with this commission's grants. A single
     # direct attachment still uses only the existing in-file search.
     if (

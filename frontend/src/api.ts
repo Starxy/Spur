@@ -69,6 +69,7 @@ export type Member = Setup & {
   created_at: string
   updated_at: string
 }
+export type Engine = Pick<Setup, "runtime" | "model">
 export type Check = {
   models: { id: string; name: string; default: boolean; effort?: string | null }[]
   terminal: Mode[]
@@ -254,6 +255,7 @@ export type Participant = WorkPlan &
     duty: string
     materials: string[]
     library?: string[]
+    engine?: Engine | null
     can_ask: boolean
   }
 export type RoomConfig = {

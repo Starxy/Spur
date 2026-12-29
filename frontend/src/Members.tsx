@@ -564,7 +564,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
                   }}
                 >
                   <option value="codex">Codex</option>
-                  <option value="agy">Antigravity</option>
+                  <option value="agy">Antigravity (agy)</option>
                 </select>
               </label>
               <label>

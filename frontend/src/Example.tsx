@@ -2,6 +2,7 @@ import { useState } from "react"
 import { createPortal } from "react-dom"
 import { BookOpenCheck, FlaskConical } from "lucide-react"
 import { Avatar } from "./Avatar"
+import { changeEngine, EnginePicker, type Engines } from "./EnginePicker"
 import { api, emptyPlan, goRoom, names, unavailable, useAction, type Color, type Runtime } from "./api"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { toolLabels } from "./WorkFields"
@@ -38,13 +39,17 @@ type ReadingPlan = Pick<Plan, "version" | "title" | "goal" | "brief" | "sources"
 export function ReadingExample({ desk, design = false }: { desk: Desk; design?: boolean }) {
   const path = design ? "/design-example" : "/reading-example"
   const [preview, show] = useState<ReadingPlan>()
+  const [engines, choose] = useState<Engines>({})
   const action = useAction()
   function open() {
     void action.run(
       () => api<ReadingPlan | Created>(path),
       result => {
         if ("room_id" in result) goRoom(result.room_id)
-        else show(result)
+        else {
+          choose({})
+          show(result)
+        }
       }
     )
   }
@@ -83,8 +88,11 @@ export function ReadingExample({ desk, design = false }: { desk: Desk; design?: 
               <section className="example-member" key={person.name}>
                 <Avatar color={person.color} size={36} />
                 <div className="grow">
-                  <strong>{person.name}</strong>　<span className="hint">{names[person.runtime]} · {person.model}</span>
+                  <strong>{person.name}</strong>
                   <p>{person.duty}</p>
+                  <EnginePicker example desk={desk} name={person.name} defaultEngine={person}
+                    value={engines[person.name]} locked={action.busy}
+                    onChange={engine => choose(changeEngine(engines, person.name, engine))} />
                   <p className="hint">课题技能　{person.skills.join("、") || "无"}</p>
                   <details>
                     <summary>查看权限和 {person.files.length} 份原件</summary>
@@ -117,7 +125,7 @@ export function ReadingExample({ desk, design = false }: { desk: Desk; design?: 
           <div className="actions">
             <button type="button" className="secondary" disabled={action.busy} onClick={close}>取消</button>
             <button type="button" className="primary" disabled={action.busy} onClick={() => action.run(
-              () => api<Created>(path, "POST", { version: preview.version }),
+              () => api<Created>(path, "POST", { version: preview.version, engines }),
               result => { close(); goRoom(result.room_id) }
             )}>
               {action.busy && <Busy />}创建课题，暂不发送
@@ -153,16 +161,25 @@ export function Example({ desk }: { desk: Desk }) {
 }
 
 function Setup({ desk, plan, close }: { desk: Desk; plan: Plan; close: () => void }) {
-  function issue(runtime: Runtime) {
-    return unavailable({ ...emptyPlan, model: plan.models[runtime] }, desk.data.runtimes[runtime])
+  function issue(runtime: Runtime, model = plan.models[runtime]) {
+    return unavailable({ ...emptyPlan, model }, desk.data.runtimes[runtime])
   }
+  const [engines, update] = useState<Engines>({})
   const [lead, choose] = useState<Runtime>(() => issue("codex") && !issue("agy") ? "agy" : "codex")
   const [mixed, mix] = useState(() => !issue("codex") && !issue("agy"))
   const action = useAction()
-  const missing = (["codex", "agy"] as Runtime[]).filter((r) => (mixed || lead === r) && issue(r))
+  function defaultEngine(p: Plan["members"][number]) {
+    const runtime = mixed && p.runtime ? p.runtime : lead
+    return { runtime, model: plan.models[runtime] }
+  }
+  const missing = plan.members.flatMap(p => {
+    const {runtime, model} = engines[p.name] ?? defaultEngine(p)
+    const warning = issue(runtime, model)
+    return warning ? [p.name + " · " + names[runtime] + " · " + warning] : []
+  })
   function create() {
     void action.run(
-      () => api<Created>("/example", "POST", { version: plan.version, lead, mixed }),
+      () => api<Created>("/example", "POST", { version: plan.version, lead, mixed, engines }),
       (result) => {
         close()
         goRoom(result.room_id)
@@ -187,23 +204,27 @@ function Setup({ desk, plan, close }: { desk: Desk; plan: Plan; close: () => voi
             两位同伴使用不同模型
           </label>
         </div>
+        <p className="hint">上方设置决定预设模型。下方可为每位成员单独选择。</p>
         {missing.length > 0 && (
           <div className="warning note">
-            {missing.map((r) => <p key={r}>{names[r]} · {issue(r)}</p>)}
+            {missing.map((r) => <p key={r}>{r}</p>)}
             <button className="link" onClick={desk.connections}>检查运行连接</button>
           </div>
         )}
         {plan.members.map((p) => {
-          const runtime = mixed && p.runtime ? p.runtime : lead
+          const active = engines[p.name] ?? defaultEngine(p)
           return (
             <section className="example-member" key={p.name}>
               <Avatar color={p.color} size={36} />
               <div className="grow">
                 <div className="line">
                   <strong>{p.name}</strong>
-                  <span className="hint">{names[runtime]} · {plan.models[runtime]}</span>
+                  <span className="hint">{names[active.runtime]} · {active.model}</span>
                 </div>
                 <p>{p.role}</p>
+                <EnginePicker example desk={desk} name={p.name} defaultEngine={defaultEngine(p)}
+                  value={engines[p.name]} locked={action.busy}
+                  onChange={engine => update(changeEngine(engines, p.name, engine))} />
                 <p className="hint">{p.skill.name}　{toolLabels({ ...emptyPlan, tools: p.tools }, desk.data).join("、")}</p>
                 <details>
                   <summary>查看方法{p.files.length ? "与 " + p.files.length + " 份材料" : " · 无原件"}</summary>

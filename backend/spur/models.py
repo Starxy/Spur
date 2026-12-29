@@ -7,6 +7,9 @@ from .materials import OUTPUT_FORMATS, safe_name
 
 Id = Annotated[str, StringConstraints(pattern="^[a-f0-9]{32}$")]
 Runtime = Literal["codex", "agy"]
+ModelId = Annotated[
+    str, StringConstraints(min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9:._/-]*$")
+]
 Color = Literal["jade", "gold", "sky", "indigo", "rose", "plum", "clay", "leaf"]
 Positive = Annotated[int, Field(ge=1, le=2147483647)]
 
@@ -67,12 +70,17 @@ class MCPTool(MCPServer):
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class Engine(Input):
+    runtime: Runtime
+    model: ModelId
+
+
 class Member(Work):
     name: str = Field(min_length=1, max_length=32, pattern=r"^[^\x00-\x1f\x7f]+$")
     role: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f\x7f]+$")
     instructions: str = Field(default="", max_length=8000, pattern=r"^[^\x00]*$")
     runtime: Runtime
-    model: str = Field(min_length=1, max_length=120, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9:._/-]*$")
+    model: ModelId
     color: Color = "jade"
 
     @model_validator(mode="after")
@@ -118,13 +126,16 @@ class Message(Revision):
 class Participant(Work):
     member_id: Id
     revision: Positive
+    engine: Engine | None = None
     duty: str = Field(default="", max_length=160, pattern=r"^[^\x00-\x1f\x7f]*$")
     can_ask: bool = False
     materials: list[Id] = Field(default_factory=list, max_length=12)
     library: list[Id] = Field(default_factory=list, max_length=256)
 
     @model_validator(mode="after")
-    def search_scope(self) -> Self:
+    def compatible(self) -> Self:
+        if self.engine and self.engine.runtime == "agy" and self.terminal != "off":
+            raise ValueError("请关闭课题终端后再改用 Antigravity。")
         if self.library and "search_material" not in self.tools:
             raise ValueError("资料集需要授权检索材料。")
         if len(set(self.library)) != len(self.library) or set(self.library).intersection(self.materials):
