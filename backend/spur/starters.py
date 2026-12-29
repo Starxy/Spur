@@ -7,6 +7,8 @@ from .db import Problem
 
 # Keys are stable across releases and independent of translated titles.
 STARTERS = {
+    "decide": ("decision-matrix", "先筛硬条件，再比较多项指标，明确缺值和需要权衡的方案。"),
+    "deliver": ("check-delivery", "交回前按清单核对文件、行数、字数和字面要求，列出遗漏。"),
     "summary": ("summarize-table", "逐组计算合计和均值，分别列出缺失、无效与无法分组的行。"),
     "compare": ("compare-revisions", "标出两份文件的改动位置，区分措辞、数值和适用范围的变化。"),
     "schedule": ("work-schedule", "按工作日和任务依赖计算最早交期，找出不能延迟的环节。"),
