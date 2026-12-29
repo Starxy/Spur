@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { WorkFields, skillLabels, toolLabels, environmentTitle } from "./WorkFields"
 import { Avatar } from "./Avatar"
+import { Example } from "./Example"
 import { Research } from "./Research"
 import { RoomList } from "./RoomList"
 import {
@@ -60,7 +61,8 @@ const templates: Partial<Setup>[] = [
   },
 ]
 
-function Welcome({ edit }: Pick<Desk, "edit">) {
+function Welcome({ desk }: { desk: Desk }) {
+  const { edit } = desk
   return (
     <div className="welcome">
       <div className="welcome-lead">
@@ -71,10 +73,13 @@ function Welcome({ edit }: Pick<Desk, "edit">) {
             <br className="desktop-break" />
             就能直接单聊、一起核对材料。
           </p>
-          <button className="primary" onClick={() => edit({})}>
-            <UserPlus size={17} />
-            创建成员
-          </button>
+          <div className="line">
+            <button className="primary" onClick={() => edit({})}>
+              <UserPlus size={17} />
+              创建成员
+            </button>
+            <Example desk={desk} />
+          </div>
         </div>
         <Research />
       </div>
@@ -239,7 +244,7 @@ export function Members({ desk }: { desk: Desk }) {
   if (!data.members.length)
     return (
       <div className="page-scroll welcome-page">
-        <Welcome edit={edit} />
+        <Welcome desk={desk} />
       </div>
     )
   return (

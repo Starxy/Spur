@@ -467,7 +467,14 @@ export function AssignDialog({
   const [choice, choose] = useState(plan.choice || "")
   const [member, select] = useState(plan.target || "")
   const [goal, setGoal] = useState<ResearchGoal>()
-  const [body, write] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" : "")
+  const example = plan.kind === "brief" && !plan.quote && !plan.ref ? initial.example_brief : ""
+  const [body, write] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" : example || "")
+  function changeAssignment(next: "brief" | "assign_task") {
+    if (next === kind) return
+    if (example && next === "assign_task" && body === example) write("")
+    if (example && next === "brief" && !body) write(example)
+    switchTo(next)
+  }
   const [files, setFiles] = useState("")
   const [review, requireReview] = useState(false)
   const [supervise, allowFollowUp] = useState(false)
@@ -564,10 +571,10 @@ export function AssignDialog({
         <div className="dialog-body form-body">
           {newWork && initial.lead_id && (
             <div className="segments">
-              <button type="button" aria-pressed={brief} disabled={locked} onClick={() => switchTo("brief")}>
+              <button type="button" aria-pressed={brief} disabled={locked} onClick={() => changeAssignment("brief")}>
                 负责人自主协作
               </button>
-              <button type="button" aria-pressed={direct} disabled={locked} onClick={() => switchTo("assign_task")}>
+              <button type="button" aria-pressed={direct} disabled={locked} onClick={() => changeAssignment("assign_task")}>
                 直接指派
               </button>
             </div>
@@ -675,7 +682,7 @@ export function AssignDialog({
               data-focus={choice ? undefined : true}
               disabled={locked}
               maxLength={16000}
-              rows={plan.report || plan.ref?.options ? 3 : 5}
+              rows={plan.report || plan.ref?.options ? 3 : example ? 9 : 5}
               value={body}
               onChange={(e) => write(e.target.value)}
               placeholder={plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}

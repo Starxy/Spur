@@ -6,7 +6,20 @@
 .faces-line .rs-avatar { margin-left:-6px; box-shadow:0 0 0 2px white }
 .room-start .faces-line,.chat-welcome .faces-line { padding-block:7px }
 .room-start .rs-avatar + .rs-avatar,.chat-welcome .faces-line .rs-avatar + .rs-avatar { margin-left:3px }
-.rooms .heading .line { flex:none }
+.rooms .heading>.line { flex:none }
+.welcome-lead .line { gap:14px }
+dialog.example { width:min(620px,calc(100% - 32px)) }
+.example-models { margin:15px 0; gap:12px 24px }
+.example-models label { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.example-models select { width:auto; margin:0 }
+.example-member { display:flex; align-items:flex-start; gap:12px; padding:13px 0; border-block-start:1px solid var(--border) }
+.example-member p { font-size:13px }
+.example-member p+p { margin-top:2px }
+.example summary { color:var(--teal); cursor:pointer; font-size:13px; padding-block:3px; width:fit-content }
+.example .pre,.example pre { background:var(--wash); padding:12px; margin:6px 0; font-size:13px; border-radius:8px }
+.example pre { max-height:220px; overflow:auto }
+.example-brief { border-top:1px solid var(--border); padding-block:10px }
+.example .dialog-inner>.error { margin:6px 18px }
 .room-list .list-row { min-height:82px }
 .room-list .grow .hint { display:block }
 dialog.room-editor { width:min(660px,calc(100% - 36px)) }
@@ -150,6 +163,7 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .report-list .record-actions { margin-top:9px }
 @media(max-width:760px) {
   .rooms .heading { flex-wrap:wrap; gap:16px }
+  .welcome-lead .line { justify-content:center }
   .rooms .heading>.line { flex-shrink:1 }
   .room-list .faces-line { display:none }
   .task-head { padding-inline:10px; gap:7px }

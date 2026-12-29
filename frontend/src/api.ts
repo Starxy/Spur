@@ -407,6 +407,7 @@ export type RoomPost = {
   }
 }
 export type Room = RoomInfo & {
+  example_brief?: string | null
   members: Participant[]
   posts: RoomPost[]
   max_deliveries: number
