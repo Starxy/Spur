@@ -139,6 +139,17 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
         with transaction(db, write=False) as conn:
             return resources.skill_record(conn, key)
 
+    @app.get("/api/skills/{key}/files/{index}")
+    def skill_file(key: Id, index: int):
+        from .skill_packages import text
+
+        with transaction(db, write=False) as conn:
+            skill, files = resources.skill_snapshot(conn, key)
+        if not 0 <= index < len(files):
+            raise Problem("此技能版本没有该文件。", 404)
+        item = skill["files"][index]
+        return {**item, "text": text(files[item["path"]])}
+
     @app.post("/api/mcp/inspect")
     def inspect_mcp(form: MCPServer):
         return {"tools": external.inspect(form.port)}
