@@ -37,6 +37,7 @@ export type Skill = {
   default_prompt?: string
   display_name?: string
   short_description?: string
+  related_slugs?: string[]
 }
 // A local display-name takes precedence. Codex labels never change the stored
 // name, version family, or the command inserted into a message.

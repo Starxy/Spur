@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type Keyboa
 import { BookOpenCheck, Hash } from "lucide-react"
 import { showTime, size, skillTitle, type Material, type Skill } from "./api"
 import { FileIcon } from "./Files"
-import { Icon, type Desk } from "./shared"
+import { Dialog, Icon, type Desk } from "./shared"
 
 // The message remains ordinary editable text. Only link a token that resolves inside
 // the original grants. Pasting text cannot grant access to a material.
@@ -40,6 +40,71 @@ export function ReferencedText({ body, desk, ids }: { body: string; desk: Desk; 
   return <div className="pre">{content}{body.slice(end)}</div>
 }
 
+function relatedMethods(skills: Skill[], body: string) {
+  if (!body.includes("$") || !skills.some(s => s.related_slugs?.length)) return
+  const named = new Set<string>()
+  const links = new Set<string>()
+  let end = 0
+  for (const s of skills) {
+    if (!s.slug) continue
+    // Slugs contain letters, digits, underscores or hyphens. Match the same
+    // command boundaries used by the tool's per-turn manual dispatch check.
+    const match = new RegExp("(?<![a-zA-Z0-9_$-])\\$" + s.slug + "(?![a-zA-Z0-9_-])").exec(body)
+    if (!match) continue
+    named.add(s.slug)
+    if (s.related_slugs?.length) {
+      end = Math.max(end, match.index + match[0].length)
+      for (const slug of s.related_slugs) links.add(slug)
+    }
+  }
+  const options = skills.filter(s => s.slug && links.has(s.slug) && !named.has(s.slug))
+  if (options.length) return { end, options }
+}
+
+function RelatedMethods({ options, remaining, insert }: {
+  options: Skill[]
+  remaining: number
+  insert: (value: string) => void
+}) {
+  const [selected, set] = useState<string[]>()
+  const names = options.filter(s => selected?.includes(s.id)).map(s => " $" + s.slug).join("")
+  return (
+    <>
+      <button className="link small related-picker" type="button" onClick={() => set([])}>
+        点名关联技能（{options.length}）
+      </button>
+      {selected && (
+        <Dialog title="点名关联技能" close={() => set(undefined)} className="related-methods">
+          <div className="dialog-body form-body">
+            <p className="hint">只列本轮已授权、尚未点名的关联技能。选中的命令会插入草稿。</p>
+            <button type="button" className="link small" data-focus
+              onClick={() => set(selected.length === options.length ? [] : options.map(s => s.id))}>
+              {selected.length === options.length ? "清空选择" : "全选"}
+            </button>
+            {options.map(s => (
+              <label className="related-choice" key={s.id}>
+                <input type="checkbox" checked={selected.includes(s.id)} onChange={e =>
+                  set(e.target.checked ? [...selected, s.id] : selected.filter(id => id !== s.id))} />
+                <span className="grow">
+                  <strong>{skillTitle(s)}</strong> <span className="version">v{s.version}</span>
+                  <span className="hint">{s.name !== s.slug || s.display_name ? "$" + s.slug + " · " : ""}
+                    {s.explicit_only && "仅点名 · "}{s.short_description || s.description}</span>
+                </span>
+              </label>
+            ))}
+            {names.length > remaining && <p role="alert">草稿空间不足，请减少选择或缩短正文。</p>}
+          </div>
+          <div className="actions">
+            <button type="button" className="secondary" onClick={() => set(undefined)}>取消</button>
+            <button type="button" className="primary" disabled={!names || names.length > remaining}
+              onClick={() => { set(undefined); insert(names) }}>插入 {selected.length} 项</button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
 type Field = {
   input: RefObject<HTMLTextAreaElement | null>
   files: Material[]
@@ -66,6 +131,7 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
       )
   const active = matches[index] ? index : 0
   const open = matches.length > 0
+  const related = !open && !locked ? relatedMethods(methods, body) : undefined
   useLayoutEffect(() => {
     if (cursor.current === null) return
     input.current?.focus({ preventScroll: true })
@@ -168,7 +234,11 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
         <Hash size={17} />
       </Icon>
     ),
-    menu: open && (
+    menu: related ? (
+      <RelatedMethods options={related.options} key={related.options.map(s => s.id).join(":")}
+        remaining={(input.current?.maxLength ?? 32000) - body.length}
+        insert={names => replace(related.end, related.end, names)} />
+    ) : open && (
       <div className="mention-menu" role="listbox" id={id} aria-label={method ? "可点名的技能" : group ? "全组获准材料" : "已授权材料版本"}>
         <span className="hint">{method ? "仅列本次已分配的技能 · 输入 $ 和名称可筛选" :
           (group ? "仅列全组获准的版本" : "引用本次已授权的版本") + " · 按文件名或版本号查找"}</span>

@@ -6,12 +6,25 @@ const os = require("node:os")
 const fs = require("node:fs/promises")
 const { execFileSync } = require("node:child_process")
 
-async function codexPackage(page, root) {
-  const folder = path.join(root, "check-source")
+async function codexPackage(app, page, root) {
+  const group = path.join(root, "packages")
+  const folder = path.join(group, "check-source")
+  const links = []
+  const labels = ["原文核查", "判断口径", "资料版本", "证据边界", "复核结果", "澄清问题", "未授权模块"]
+  for (const [i, label] of labels.entries()) {
+    const slug = "reading-review-" + (i + 1)
+    const child = path.join(group, slug)
+    await fs.mkdir(path.join(child, "agents"), { recursive: true })
+    await fs.writeFile(path.join(child, "SKILL.md"),
+      "---\nname: " + slug + "\ndescription: 核对给定的摘录和原文，保留条件与反例。\n---\nRead the text.")
+    await fs.writeFile(path.join(child, "agents/openai.yaml"),
+      "interface:\n  display_name: " + label + "\npolicy:\n  allow_implicit_invocation: false\n")
+    links.push("[" + label + "](../" + slug + "/SKILL.md)")
+  }
   await fs.mkdir(path.join(folder, "assets"), { recursive: true })
   await fs.mkdir(path.join(folder, "agents"))
   await fs.writeFile(path.join(folder, "SKILL.md"),
-    "---\nname: check-source\ndescription: Check an excerpt.\n---\nRead the source first.")
+    "---\nname: check-source\ndescription: Check an excerpt.\n---\nRead first.\n" + links.join("\n"))
   await fs.writeFile(path.join(folder, "assets/icon.svg"),
     '<svg xmlns="http://www.w3.org/2000/svg"><title>合成图标</title></svg>')
   await fs.writeFile(path.join(folder, "agents/openai.yaml"),
@@ -21,12 +34,12 @@ async function codexPackage(page, root) {
   const button = name => page.getByRole("button", { name, exact: true })
   await button("导入技能包").click()
   const dialog = page.getByRole("dialog", { name: "导入技能包" })
-  await dialog.getByLabel("选择技能文件夹").setInputFiles(folder)
+  await dialog.getByLabel("选择技能文件夹").setInputFiles(group)
   await expect(dialog.getByLabel("选择 核对摘录")).toBeChecked()
   await dialog.getByRole("button", { name: /assets\/icon.svg/ }).click()
   await expect(dialog.getByLabel("assets/icon.svg 文件内容")).toContainText("<title>合成图标</title>")
   await expect(dialog.locator("pre svg")).toHaveCount(0)
-  await button("保存 1 项技能").click()
+  await button("保存 8 项技能").click()
   await button("完成").click()
   const row = page.locator(".skill-row").filter({ hasText: "核对摘录" })
   await expect(row).toContainText("对照摘录和原句")
@@ -47,9 +60,10 @@ async function codexPackage(page, root) {
       if (!res.ok) throw Error("setup: " + name + " " + await res.text())
       return res.json()
     }
-    const skill = (await api("state")).skills.find(s => s.slug === "check-source")
+    const skills = (await api("state")).skills.filter(s =>
+      s.slug === "check-source" || /^reading-review-[1-6]$/.test(s.slug))
     const m = await api("members", { name: "文稿员", role: "校对", runtime: "codex",
-      model: "gpt-6.2-sol", skills: [skill.id] })
+      model: "gpt-6.2-sol", skills: skills.map(s => s.id) })
     return (await api("chats", { member_id: m.id })).id
   })
   await page.evaluate(id => location.hash = "chat/" + id, cid)
@@ -61,6 +75,33 @@ async function codexPackage(page, root) {
   await expect(menu).toContainText("仅点名")
   await input.press("Enter")
   await expect(input).toHaveValue("请用 $check-source ")
+  const related = button("点名关联技能（6）")
+  await related.press("Enter")
+  const picker = page.getByRole("dialog", { name: "点名关联技能" })
+  await expect(picker.getByRole("checkbox")).toHaveCount(6)
+  await expect(picker).not.toContainText("未授权模块")
+  await expect(button("插入 0 项")).toBeDisabled()
+  await page.keyboard.press("Escape")
+  await expect(related).toBeFocused()
+  await expect(input).toHaveValue("请用 $check-source ")
+  await related.click()
+  await button("全选").press("Enter")
+  await expect(button("插入 6 项")).toBeEnabled()
+  await verifyWidths(app, page, "related")
+  await button("清空选择").click()
+  await picker.getByRole("checkbox", { name: /原文核查/ }).press("Space")
+  await button("插入 1 项").press("Enter")
+  await expect(input).toBeFocused()
+  await expect(input).toHaveValue("请用 $check-source $reading-review-1 ")
+  await button("点名关联技能（5）").click()
+  await expect(picker).not.toContainText("原文核查")
+  await button("全选").press("Enter")
+  await button("插入 5 项").press("Enter")
+  await expect(page.locator(".related-picker")).toHaveCount(0)
+  const text = await input.inputValue()
+  expect(text.match(/\$reading-review-\d/g).sort()).toEqual([1,2,3,4,5,6].map(n => "$reading-review-" + n))
+  await input.fill("不要误识别 $check-source-other ")
+  await expect(page.locator(".related-picker")).toHaveCount(0)
   console.log("OK: Codex metadata, SVG as text, command search, manual skill mention by display name")
 }
 
@@ -184,7 +225,7 @@ async function run() {
     await expect(importer.getByText("已保存", { exact:true })).toBeVisible()
     await expect(button("保存 0 项技能")).toBeDisabled()
     await page.keyboard.press("Escape")
-    await codexPackage(page, root)
+    await codexPackage(app, page, root)
     await officePreview(app, page, root)
     expect(errors).toEqual([])
     console.log("OK: editor, bad ZIP recovery, two folders, selected script, ZIP round-trip, four widths")

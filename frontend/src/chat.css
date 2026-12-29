@@ -111,6 +111,12 @@
 .compose-bar .attach:hover { background:var(--aqua) }
 .compose-bar .mention-trigger { border-radius:50%; flex:none }
 .skill-trigger { flex:none; gap:5px; color:var(--teal); padding:6px 8px; font-size:13px; min-height:32px; border-radius:16px }
+.related-picker { align-self:flex-start; padding:3px; min-height:30px }
+.related-methods .form-body { gap:8px }
+.related-methods .form-body>.link { align-self:flex-start }
+.related-methods .related-choice { display:flex; align-items:flex-start; gap:10px; padding:7px 0; cursor:pointer; line-height:1.55; overflow-wrap:anywhere }
+.related-choice input { margin-top:3px }
+.related-methods .related-choice .hint:not(.line) { display:block; margin-top:3px }
 .assignment-message { scroll-margin-block:10px }
 .assignment-message .mention-menu { position:static; margin-top:6px; width:100%; box-shadow:none; max-height:min(200px,26dvh) }
 .assignment-message:has(.mention-menu) textarea { max-height:min(132px,18dvh) }
