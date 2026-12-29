@@ -36,7 +36,7 @@ npm --prefix desktop run test:installed -- --archive
 
 - `test:window` 使用真实 Electron 窗口和临时 Python 服务，模拟模型、登录确认和文件选择。验证四种宽度、键盘返回、保留未发送草稿、断线恢复、原件另存、技能版本冲突、目录用途和撤权。
 - `test:team` 验证空名册、已有成员、重新打开示例、按成员分配、单聊和课题的 `$` 选择器、键盘返回与草稿保留。`test:import` 核对文件夹、多技能 ZIP、错误恢复、原包导出与重导入，以及 Office 文件的提取和版本核对。二者均覆盖 320、390、1280 与 1440 像素宽度。
-- `test:sandbox` 需要本机 Codex 命令行及可用的 Windows 沙箱。用独立空配置和打包的 Python 运行三份仓库自带的技能脚本，核对工具进程写入前后的字节、重复调用和撤权。已有 Spur 专用登录时，`npm --prefix desktop run test:sandbox -- --connected` 还会通过受控 Python 生成并回读 Word 和 Excel 文件。以上测试只执行本地命令，不创建模型对话。
+- `test:sandbox` 需要本机 Codex 命令行及可用的 Windows 沙箱。用独立空配置和打包的 Python 运行四份仓库自带的技能脚本，覆盖样本对齐、题录去重、配对实验与共同人数检查，核对工具进程写入前后的字节、重复调用和撤权。已有 Spur 专用登录时，`npm --prefix desktop run test:sandbox -- --connected` 还会通过受控 Python 生成并回读 Word 和 Excel 文件。以上测试只执行本地命令，不创建模型对话。
 - `archive` 验证 ZIP 内每个文件并生成 SHA-256。最后一项检查把生成的压缩包解压到含中文和空格的路径，用精简的 PATH 和临时用户目录两次启动 `Spur.exe`。仅在此测试进程显式启用临时调试端口，核对桌面窗口、单实例、技能持久化和脚本启停。省略 `-- --archive` 可直接测试发布目录。
 
 ### 后台与网页兼容入口
@@ -51,7 +51,9 @@ npm run check --prefix frontend
 npm run test:e2e --prefix frontend
 ```
 
-Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967、18968、18969 和 18970 跑单聊、团队、环境与科研协作四组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
+Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18971 跑单聊、团队、环境、科研协作和研究计划五组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
+
+单独复验课题概览可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=planning`。从调研示例核对进度、待办与分工，模拟保存失败、结论重开、记忆变更、题录断线和切换来源。浏览器测试用替代的题录响应。要取桌面截图，可把 `SPUR_TEST_SHOTS` 环境变量设为已存在的临时绝对目录，运行 `npm --prefix desktop run test:team`，再恢复原环境。见[界面设计与验证](../docs/科研工作台界面设计与验证.md)。
 
 单独复验科研协作可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=research`。用两段单聊验证筛选、草稿和返回。给同名原件不同内容，验证输入 `#` 后按版本选择、定位和逐层退出。群公告只能提示全组共同获准的原件。对照每份材料的版本、摘要和精确位置，检查检索失败后重试、缺失读数、成员笔记和同题会商。打开记录之前和返回之后核对投递数。
 
@@ -106,6 +108,7 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967、18968�
 - `frontend/src/main.tsx` 管连接和路由。`Navigation.tsx` 组织会话列表与工作入口，`Example.tsx` 预览示例。成员设置、材料权限和单聊分别位于 `Members.tsx`、`Files.tsx` 和 `Chat.tsx`，消息与工作记录在 `Turn.tsx`。
 - `MaterialMentions.tsx` 插入已授权版本，`ResearchLog.tsx` 展示检索与对表记录，`Discussions.tsx` 汇集同题答复，`ReportBody.tsx` 在报告正文定位来源。
 - `Rooms.tsx` 管课题和群聊设置，`Room.tsx` 管资料栏和切换，`RoomMessages.tsx` 管发送，`RoomTimeline.tsx` 展示消息、委派、报告与决定。
+- `ProjectOverview.tsx` 与 `QuestionEditor.tsx` 展示研究进度、分工和问题版本，`Memory.tsx` 管团队、课题与任务笔记，`Discovery.tsx` 预览公开题录。后端分别见 `backend/spur/agenda.py`、`memory.py`、`discovery.py`。
 - `Resources.tsx` 管技能版本和本机 MCP 服务，`WorkFields.tsx` 复用成员设置和课题内授权。`backend/spur/resources.py` 校验权限，`external.py` 连接指定的本机工具。
 - `backend/spur/rooms.py` 保存课题、分工、群历史、委托和投递。`collaboration.py` 核对成员身份、权限和工作关系，处理协作工具。
 - `backend/spur/service.py` 负责成员与授权版本。`jobs.py` 在数据库事务中领取和记录工作，`worker.py` 分配后台执行并核对缺失回执。
