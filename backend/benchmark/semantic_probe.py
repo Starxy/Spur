@@ -32,7 +32,7 @@ HARD = (
 )
 
 
-def main(folder, encoder):
+def load_encoder(folder, encoder):
     # No remote model code, pickle or network fallback. The optional heavy
     # dependencies are never imported by the workbench.
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -40,13 +40,14 @@ def main(folder, encoder):
     from transformers import AutoModel, AutoTokenizer
 
     torch.set_num_threads(min(4, torch.get_num_threads()))
-    start = time.perf_counter()
     tok = AutoTokenizer.from_pretrained(folder, local_files_only=True, trust_remote_code=False)
     model = AutoModel.from_pretrained(
         folder, local_files_only=True, trust_remote_code=False, use_safetensors=True
     ).eval()
 
-    def embed(texts):
+    def embed(texts, *, query=False):
+        if query and encoder == "bge-instruct":
+            texts = ["为这个句子生成表示以用于检索相关文章：" + q for q in texts]
         parts = []
         with torch.inference_mode():
             for i in range(0, len(texts), 64):
@@ -62,12 +63,19 @@ def main(folder, encoder):
                 parts.append(torch.nn.functional.normalize(vector, dim=-1))
         return torch.cat(parts)
 
+    return embed
+
+
+def main(folder, encoder):
+    import torch
+
+    start = time.perf_counter()
+    embed = load_encoder(folder, encoder)
+
     n = len(PROBES)
     docs = [x[0] for x in PROBES] + [f"会议纪要附件 {i}" for i in range(2000)] + list(HARD)
     qs = [x[2] for x in PROBES] + list(UNKNOWN)
-    if encoder == "bge-instruct":
-        qs = ["为这个句子生成表示以用于检索相关文章：" + q for q in qs]
-    scores = embed(qs) @ embed(docs).T
+    scores = embed(qs, query=True) @ embed(docs).T
     results = {
         "encoder": encoder,
         "weights": folder.name,
