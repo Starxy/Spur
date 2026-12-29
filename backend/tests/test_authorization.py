@@ -74,6 +74,11 @@ def test_version_check_and_chunks(paths, chat_id):
     key = file["id"]
     assert read_material(job.path, job.ticket, {"id": key})["nextOffset"] == 16000
     assert read_material(job.path, job.ticket, {"id": key, "offset": 16000})["text"] == "合" * 5
+    piece = read_material(job.path, job.ticket, {"id": key, "offset": 123, "length": 3})
+    assert piece["text"] == "合合合" and piece["nextOffset"] == 126
+    assert read_material(job.path, job.ticket, {"id": key, "length": 16005})["nextOffset"] == 16000
+    for length in [0, -1, False, True, "1", 1.5, 10**9, None]:
+        assert "error" in read_material(job.path, job.ticket, {"id": key, "length": length})
     assert "error" in read_material(job.path, job.ticket, {"id": key, "offset": -1})
     with transaction(job.path) as db:
         db.execute("UPDATE materials SET data=? WHERE id=?", (b"changed", key))

@@ -466,7 +466,7 @@ def test_antigravity_guide_and_unchanged_legacy_role(paths, lab):
     j = lab_start(paths, reviewer)
     specs = bridge.handle(j.path, j.ticket, "tools/list", {})["tools"]
     guide = antigravity.tool_guide(j)
-    assert "read_material(id, offset?)" in guide and "read_skill(id)" in guide
+    assert "read_material(id, offset?, length?)" in guide and "read_skill(id)" in guide
     assert all(s["name"] + "(" in guide for s in specs)
     assert "read_artifact" not in guide and "assign_task" not in guide
     assert "run_python" not in guide and "request_review" not in guide

@@ -141,11 +141,14 @@ def read_material(path: Path, ticket: str, args: dict):
         actor = ticket_identity(db, ticket)
         key = args.get("id")
         offset = args.get("offset", 0)
+        length = args.get("length", CHUNK)
         if (
             actor["status"] == "preparing"
-            or set(args) - {"id", "offset"}
+            or set(args) - {"id", "offset", "length"}
             or type(offset) is not int
             or not 0 <= offset <= MAX_TEXT + 10000
+            or type(length) is not int
+            or not 1 <= length <= MAX_TEXT + 10000
             or not isinstance(key, str)
             or key not in json.loads(actor["materials_json"])
             or not db.execute(
@@ -165,7 +168,7 @@ def read_material(path: Path, ticket: str, args: dict):
                 (actor["chat_id"], actor["materials_json"]),
             )
             return {
-                "error": "请从 authorized 复制完整的 32 位 id，核对 offset 后重新读取。"
+                "error": "请从 authorized 复制完整的 32 位 id。offset 为非负整数，length 为正整数。"
                 "参数错误不能判定材料缺失。",
                 "authorized": authorized,
             }
@@ -175,7 +178,7 @@ def read_material(path: Path, ticket: str, args: dict):
             event(db, actor["id"], "denied", "材料校验失败", material_id=key)
             return {"error": "原件已无法核对。"}
         text = item["extracted"]
-        chunk = text[offset : offset + CHUNK]
+        chunk = text[offset : offset + min(length, CHUNK)]
         end = offset + len(chunk)
         detail = f"第 {offset + 1}–{end} 个字符，共 {len(text)} 个字符" if chunk else "已到文末"
         event(db, actor["id"], "read", "读取 " + item["name"], detail, key)

@@ -11,17 +11,21 @@ if __name__ == "__main__":
 
 from spur import collaboration, work_tools
 from spur.db import Problem, encode, transaction
-from spur.materials import read_material, ticket_identity
+from spur.materials import CHUNK, MAX_TEXT, read_material, ticket_identity
 
 READER = {
     "name": "read_material",
-    "description": "读取本轮获准材料的文字。只接受明列的 id。按 nextOffset 继续读取较长文件。",
+    "description": f"读取本轮获准材料的文字。用 offset 和 length 定位片段，单次最多 {CHUNK} 字符。按需从 nextOffset 继续。",
     "annotations": {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False},
     "inputSchema": {
         "type": "object",
         "required": ["id"],
         "additionalProperties": False,
-        "properties": {"id": {"type": "string"}, "offset": {"type": "integer", "minimum": 0}},
+        "properties": {
+            "id": {"type": "string"},
+            "offset": {"type": "integer", "minimum": 0, "maximum": MAX_TEXT + 10000},
+            "length": {"type": "integer", "minimum": 1, "maximum": MAX_TEXT + 10000},
+        },
     },
 }
 
