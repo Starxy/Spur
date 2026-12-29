@@ -18,7 +18,7 @@ class Input(BaseModel):
 class Work(Input):
     terminal: Literal["off", "read", "write"] = "off"
     environment: Literal["standard", "python"] = "standard"
-    skills: list[Id] = Field(default_factory=list, max_length=8)
+    skills: list[Id] = Field(default_factory=list, max_length=24)
     tools: list[Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,48}$")]] = Field(
         default_factory=list, max_length=16
     )

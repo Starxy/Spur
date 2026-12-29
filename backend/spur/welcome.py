@@ -42,7 +42,7 @@ TEAM = {
         "instructions": "审查研究设计、比较条件与统计假设。优先查可能推翻结论的证据，引用时标明原文位置和缺口。",
         "duty": "核对判据、原文、反例和限制条件，区分题录与实际证据。",
         "skills": ("literature", "evidence", "question"),
-        "personal": ("compare", "decide", "deliver"),
+        "personal": ("compare", "decide", "deliver", "quantity"),
         "tools": ["search_material", "search_literature", "record_finding"],
         "files": (
             "组会约定.md",
@@ -59,7 +59,7 @@ TEAM = {
         "instructions": "核对输入版本、配对键与分母。优先用可复算程序检查数字并举反例。交回时给出计算依据、产物和限制。",
         "duty": "独立复算两份选句表的逐篇变化与复测覆盖，保留计算结果。",
         "skills": ("coverage", "experiment", "evidence"),
-        "personal": ("summary", "decide", "schedule", "deliver", "compare"),
+        "personal": ("summary", "decide", "schedule", "deliver", "compare", "quantity"),
         "tools": ["inspect_tables", "record_finding", "write_output", "read_output", "run_python"],
         "files": ("组会约定.md", "标注判据.csv", "邻近五句.csv", "回引五句.csv"),
     },

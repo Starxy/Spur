@@ -1,7 +1,7 @@
 import { useState } from "react"
 import {
   BookOpen, BookOpenText, CalendarRange, ChartNoAxesCombined, CheckCheck, ChevronRight, CodeXml,
-  FileDiff, FilePenLine, FlaskConical, ListChecks, Microscope, Presentation, Scale, Table2,
+  FileDiff, FilePenLine, FlaskConical, ListChecks, Microscope, Presentation, Ruler, Scale, Table2,
   type LucideIcon,
 } from "lucide-react"
 import type { Member, Skill } from "./api"
@@ -10,7 +10,7 @@ import { SearchBox } from "./Members"
 const symbols: Record<string, LucideIcon> = {
   question: Microscope, literature: BookOpenText, coverage: ListChecks, evidence: ChartNoAxesCombined,
   experiment: FlaskConical, brief: Presentation, writing: FilePenLine, decide: Scale, deliver: CheckCheck,
-  schedule: CalendarRange, summary: Table2, compare: FileDiff,
+  schedule: CalendarRange, summary: Table2, compare: FileDiff, quantity: Ruler,
 }
 const labels = { all: "全部", general: "通用", research: "科研", personal: "个人" }
 type Group = keyof typeof labels

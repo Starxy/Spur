@@ -16,6 +16,9 @@ import {
 } from "./api"
 import { Dialog, Icon, type Desk } from "./shared"
 import { MethodLibrary, SkillEditor, SkillView, RegisterTool } from "./Resources"
+import { SearchBox } from "./Members"
+
+const skillLimit = 24
 
 export function skillLabels(work: WorkPlan, data: Workbench) {
   return data.skills.filter((s) => work.skills.includes(s.id)).map((s) => s.name + " v" + s.version)
@@ -136,6 +139,7 @@ export function WorkFields({
   const { data } = desk
   const [add, create] = useState<"skill" | "tool" | "method">()
   const [preview, show] = useState<Skill>()
+  const [skillFilter, setSkillFilter] = useState("")
   const check = data.runtimes.codex
   const python = value.environment === "python"
   const tools = data.tools.filter(
@@ -146,7 +150,18 @@ export function WorkFields({
   const destinations = tools.filter(t => t.destination && (!t.revoked || value.tools.includes(t.id)))
   const regularCount = value.tools.filter(t => !t.startsWith("export_")).length
   const deliveryCount = value.tools.length - regularCount
-  const families = [...new Set(skills.map((s) => s.family))]
+  const families = [...new Set(skills.map(s => s.family))].map(family => {
+    const versions = skills.filter(s => s.family === family)
+    const selected = versions.find(s => value.skills.includes(s.id))
+    return { family, versions, selected, skill: selected || versions[0] }
+  })
+  const terms = skillFilter.toLowerCase().split(/\s+/).filter(Boolean)
+  const visible = families.length <= 6 || !terms.length ? families : families.filter(({ selected, skill: s }) => {
+    const description = [s.name, s.description, s.slug && "$" + s.slug, s.short_description,
+      s.explicit_only && "仅点名", selected && "已选"].filter(Boolean).join(" ").toLowerCase()
+    return terms.every(term => description.includes(term))
+  })
+  const full = value.skills.length >= skillLimit
   const capable = runtime === "codex" && (!limit || limit.terminal !== "off")
   const supportsPython = !limit || limit.environment === "python"
   const pythonTools = ["write_output", "run_python"]
@@ -330,10 +345,14 @@ export function WorkFields({
             技能 Skills <span className="grow" />
             <span>{value.skills.length ? "已选 " + value.skills.length : "未分配"}</span>
           </summary>
-          {families.map((family) => {
-            const versions = skills.filter((s) => s.family === family)
-            const selected = versions.find((s) => value.skills.includes(s.id))
-            const s = selected || versions[0]
+          {families.length > 6 && (
+            <div onKeyDown={e => { if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault() }}>
+              <SearchBox value={skillFilter} set={setSkillFilter} hint="查找技能、命令或用途" />
+            </div>
+          )}
+          {full && <p className="hint">已选满 {skillLimit} 项，取消一项后可以继续添加。</p>}
+          {!!families.length && !visible.length && <p className="hint">没有匹配的技能。</p>}
+          {visible.map(({ family, versions, selected, skill: s }) => {
             return (
               <div className="permission-row" key={family}>
                 <label className="grow">
@@ -341,12 +360,12 @@ export function WorkFields({
                     type="checkbox"
                     aria-label={"分配技能 " + s.name}
                     checked={!!selected}
-                    disabled={!selected && value.skills.length >= 8}
+                    disabled={!selected && full}
                     onChange={(e) => assign(family, e.target.checked ? s.id : "")}
                   />
                   <span className="grow">
                     {s.name}　<span className="version">v{s.version}</span>
-                    <span className="hint">{s.description}</span>
+                    <span className="hint">{s.explicit_only && "仅点名 · "}{s.short_description || s.description}</span>
                   </span>
                 </label>
                 {selected && versions.length > 1 && (
@@ -373,11 +392,11 @@ export function WorkFields({
           )}
           {!limit && (
             <div className="line">
-              <button type="button" className="link" disabled={value.skills.length >= 8} onClick={() => create("method")}>
+              <button type="button" className="link" disabled={full} onClick={() => create("method")}>
                 <BookOpen size={14} />
                 从科研方法选择
               </button>
-              <button type="button" className="link" disabled={value.skills.length >= 8} onClick={() => create("skill")}>
+              <button type="button" className="link" disabled={full} onClick={() => create("skill")}>
                 <Plus size={14} />
                 新建并分配技能
               </button>

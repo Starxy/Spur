@@ -1,10 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
 
+import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from spur import api, reading_case, resources, rooms, service, skill_home, starters, welcome
-from spur.db import transaction
-from spur.models import Member, Skill, Stage
+from spur.db import new_id, transaction
+from spur.models import Member, Skill, Stage, Work
 from spur.worker import Worker
 
 from .simulator import SimulatedConnections
@@ -50,7 +52,8 @@ def test_first_start_installs_reusable_versions_without_dispatch(paths):
         for participant in project["members"]:
             member = service.member(db, participant["member_id"])
             assert set(participant["skills"]) < set(member["skills"])
-            assert 4 <= len(member["skills"]) <= 8
+            role = welcome.TEAM[member["name"]]
+            assert len(member["skills"]) == len(role["skills"]) + len(role["personal"])
             assert not any(tool.startswith("export_") for tool in member["tools"])
         assert all(resources.skill_snapshot(db, i)[1] for p in project["members"] for i in p["skills"])
         assert db.execute("SELECT count(*) FROM materials").fetchone()[0] == 6
@@ -60,6 +63,15 @@ def test_first_start_installs_reusable_versions_without_dispatch(paths):
     assert welcome.install(paths) == {"room_id": key, "added": 0}
     assert file.read_text() == "raise RuntimeError"
     assert rooms.detail(paths.database, key)["stage"] == "archived"
+
+
+def test_can_grant_additional_packs_without_dropping_default_methods():
+    keys = [new_id() for _ in range(24)]
+    assert Work(skills=keys).skills == sorted(keys)
+    with pytest.raises(ValidationError):
+        Work(skills=keys + [new_id()])
+    with pytest.raises(ValidationError):
+        Work(skills=keys[:-1] + [keys[0]])
 
 
 def test_no_implicit_enrollment_or_execution_of_user_skill(paths):

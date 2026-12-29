@@ -35,6 +35,7 @@ dialog.skill-editor,dialog.work-access { width:min(580px,calc(100% - 30px)) }
 .work-pickers details[open] { padding-bottom:10px }
 .work-pickers summary:hover { color:var(--teal); background:var(--wash) }
 .work-pickers details>p { padding:2px 4px 6px }
+.work-pickers .search { width:100%; margin:2px 0 6px }
 .permission-row { display:flex; align-items:center; gap:8px; padding:7px 4px }
 .permission-row .grow.hint,.permission-row label span.hint { display:block; font-size:12px }
 .permission-row label.grow { display:flex; align-items:flex-start; gap:10px; cursor:pointer }
