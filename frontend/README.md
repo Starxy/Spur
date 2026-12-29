@@ -25,6 +25,8 @@ npm ci --prefix desktop
 ```powershell
 npm --prefix desktop test
 npm --prefix desktop run test:window
+npm --prefix desktop run test:team
+npm --prefix desktop run test:import
 uv python install 3.12 --no-bin
 npm --prefix desktop run package
 npm --prefix desktop run test:sandbox
@@ -33,7 +35,8 @@ npm --prefix desktop run test:installed -- --archive
 ```
 
 - `test:window` 使用真实 Electron 窗口和临时 Python 服务，模拟模型、登录确认和文件选择。验证四种宽度、键盘返回、保留未发送草稿、断线恢复、原件另存、技能版本冲突、目录用途和撤权。
-- `test:sandbox` 需要本机 Codex 命令行及可用的 Windows 沙箱。用独立空配置和打包的 Python 运行三份仓库自带的技能脚本，核对工具进程写入前后的字节、重复调用和撤权。它只执行本地命令，不创建模型对话。
+- `test:team` 验证空名册、已有成员、重新打开示例、按成员分配、单聊和课题的 `$` 选择器、键盘返回与草稿保留。`test:import` 核对文件夹、多技能 ZIP、错误恢复、原包导出与重导入，以及 Office 文件的提取和版本核对。二者均覆盖 320、390、1280 与 1440 像素宽度。
+- `test:sandbox` 需要本机 Codex 命令行及可用的 Windows 沙箱。用独立空配置和打包的 Python 运行三份仓库自带的技能脚本，核对工具进程写入前后的字节、重复调用和撤权。已有 Spur 专用登录时，`npm --prefix desktop run test:sandbox -- --connected` 还会通过受控 Python 生成并回读 Word 和 Excel 文件。以上测试只执行本地命令，不创建模型对话。
 - `archive` 验证 ZIP 内每个文件并生成 SHA-256。最后一项检查把生成的压缩包解压到含中文和空格的路径，用精简的 PATH 和临时用户目录两次启动 `Spur.exe`。仅在此测试进程显式启用临时调试端口，核对桌面窗口、单实例、技能持久化和脚本启停。省略 `-- --archive` 可直接测试发布目录。
 
 ### 后台与网页兼容入口
