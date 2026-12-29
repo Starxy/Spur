@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import sqlite3
 import time
 from contextlib import closing
@@ -21,6 +22,16 @@ from .study import drain
 
 LIMIT = 5
 ENGINES = {"Miles": "codex", "Nora": "agy", "Zoe": "codex"}
+COMMON_TOOLS = {
+    "read_material",
+    "search_material",
+    "read_skill",
+    "list_tasks",
+    "request_decision",
+    "list_members",
+    "reply_message",
+}
+LEAD_TOOLS = {"send_message", "assign_task", "close_task", "submit_report", "convene"}
 DUTIES = {
     "Miles": "先发起一次同题会商，收到两人意见后检查有分歧的原句，提交正式答案。",
     "Nora": "独立查最直接的论文依据，注意作者归属、范围和否定。",
@@ -126,13 +137,17 @@ def review(db, protocol, qid, prompt, key):
         posts[0]["body"] == protocol["brief"] + prompt and posts[0]["kind"] == "brief", "委托有变化。"
     )
     lead = project["lead_id"]
-    peers = {x[0] for x in db.execute("SELECT id FROM members")} - {lead}
-    require(len(peers) == 2, "成员数错误。")
+    roster = dict(db.execute("SELECT id,name FROM members"))
+    require(
+        len(roster) == 3 and set(roster.values()) == set(ENGINES) and roster.get(lead) == "Miles",
+        "成员或负责人不符。",
+    )
+    peers = roster.keys() - {lead}
     reports = [p for p in posts if p["kind"] == "submit_report" and p["sender_id"] == lead]
     responses = rows(
         db,
         """
-        SELECT a.sender_id, a.source_turn, q.discussion_id, t.seq, t.sent_at, d.member_id
+        SELECT a.sender_id, a.source_turn, q.discussion_id, t.seq, t.sent_at, d.member_id, p.body
         FROM discussion_questions q JOIN room_posts p ON p.id=q.question_id
         JOIN room_posts a ON a.reply_to=p.id AND a.kind='reply_message'
         LEFT JOIN discussion_batches b ON b.reply_id=a.id
@@ -144,20 +159,25 @@ def review(db, protocol, qid, prompt, key):
     turns = rows(
         db,
         """
-        SELECT t.seq,t.id,t.status,t.sent_at,t.session_id,m.name,c.scope_json,c.actual_model,
+        SELECT t.seq,t.id,t.status,t.sent_at,t.session_id,m.name,m.id AS member_id,
+               c.sent_at AS received_at,c.scope_json,c.actual_model,
                c.effort,c.outcome,c.usage_json,c.ended_at
         FROM turns t JOIN room_deliveries d ON d.turn_id=t.id JOIN members m ON m.id=d.member_id
         LEFT JOIN context_receipts c ON c.turn_id=t.id ORDER BY t.seq""",
     )
     require(
         0 < len(turns) <= LIMIT
-        and all(t["status"] == t["outcome"] == "done" and t["sent_at"] for t in turns),
+        and all(
+            t["status"] == t["outcome"] == "done" and t["sent_at"] and t["sent_at"] == t["received_at"]
+            for t in turns
+        ),
         "有未完成投递，未自动补发。",
     )
     token_totals = {}
     for t in turns:
         engine = protocol["engines"][t["name"]]
         scope = json.loads(t["scope_json"])
+        allowed = COMMON_TOOLS | (LEAD_TOOLS if t["member_id"] == lead else {"submit_result"})
         require(
             t["actual_model"] == protocol["models"][engine]
             and t["effort"] == protocol["effort"]
@@ -166,7 +186,7 @@ def review(db, protocol, qid, prompt, key):
             and scope["environment"] == "standard"
             and [i["sha256"] for i in scope["materials"]] == [checksum]
             and [i["sha256"] for i in scope["skills"]] == [protocol["skills"]["claim"]]
-            and not {"run_python", "write_output", "replay_python"}.intersection(scope["tools"]),
+            and set(scope["tools"]) == allowed,
             "模型、原件或授权回执不符。",
         )
         # Codex reports cumulative thread totals. Each Antigravity reader has one delivery.
@@ -177,14 +197,18 @@ def review(db, protocol, qid, prompt, key):
             "SELECT DISTINCT turn_id FROM events WHERE kind='read' AND material_id=?", (source["id"],)
         )
     }
+    authors = {t["id"]: t["member_id"] for t in turns}
     delivered = bool(
         len(reports) == 1
+        and authors.get(reports[0]["source_turn"]) == lead
         and len(responses) == 2
         and {r["sender_id"] for r in responses} == peers
         and len({r["discussion_id"] for r in responses}) == 1
         and all(
             r["member_id"] == lead
             and r["sent_at"]
+            and prompt in r["body"]
+            and authors.get(r["source_turn"]) == r["sender_id"]
             and r["source_turn"] in read_turns
             and any(t["id"] == reports[0]["source_turn"] and t["seq"] >= r["seq"] for t in turns)
             for r in responses
@@ -210,6 +234,25 @@ def check(folder, protocol, qid, prompt, key):
         return review(db, protocol, qid, prompt, key)
 
 
+def verify(directory, cache=CACHE):
+    """Recheck every scheduled paper before returning any rows. Do not contact a model."""
+    prior = read(directory / "plan.json")
+    split = prior["split"]
+    questions, keys, meta = qasper.tasks(cache, split)
+    protocol = plan(meta, prior["schedule"], split)
+    require(all(v == prior[k] for k, v in protocol.items() if k != "code"), "原计划或输入有变。")
+    results = []
+    for qid in prior["schedule"]:
+        folder = directory / qid
+        value = check(folder, prior, qid, questions[qid][0], keys[qid])
+        score = read(folder / "score.json")
+        require(value == score["grade"], f"{qid} 重判不符。")
+        duration = score["seconds"]
+        require(math.isfinite(duration) and duration > 0, f"{qid} 耗时无效。")
+        results.append({**value, "seconds": duration, "question_sha256": meta[qid]["sha256"]})
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=CACHE)
@@ -219,19 +262,13 @@ def main():
     action.add_argument("--live", action="store_true")
     action.add_argument("--verify", type=Path, help="只读复核整个批次，不调用模型")
     args = parser.parse_args()
-    prior = read(args.verify / "plan.json") if args.verify else None
-    split = prior["split"] if prior else args.split
-    questions, keys, meta = qasper.tasks(args.cache, split)
-    ids = prior["schedule"] if prior else args.ids or list(questions)
-    protocol = plan(meta, ids, split)
     if args.verify:
-        require(all(v == prior[k] for k, v in protocol.items() if k != "code"), "原计划或输入有变。")
-        for qid in ids:
-            folder = args.verify / qid
-            value = check(folder, prior, qid, questions[qid][0], keys[qid])
-            require(value == read(folder / "score.json")["grade"], "重判不符。")
+        for value in verify(args.verify, args.cache):
             print(json.dumps(value))
         return
+    questions, keys, meta = qasper.tasks(args.cache, args.split)
+    ids = args.ids or list(questions)
+    protocol = plan(meta, ids, args.split)
     if not args.live:
         print(json.dumps(protocol, ensure_ascii=False, indent=2))
         return

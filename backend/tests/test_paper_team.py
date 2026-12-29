@@ -1,6 +1,7 @@
 import pytest
 
 from benchmark import paper_team as team
+from benchmark.run import write
 from spur.config import EFFORT, Paths
 from spur.db import new_id, transaction
 from spur.jobs import claim
@@ -22,11 +23,12 @@ def next_member(paths):
 
 
 @pytest.mark.parametrize("read_both", [True, False])
-def test_only_after_both_read_and_reply_and_formal_report(tmp_path, read_both):
-    paths = Paths(tmp_path, tmp_path / "account")
+def test_only_after_both_read_and_reply_and_formal_report(tmp_path, read_both, monkeypatch):
+    qid = "qasper-test"
+    paths = Paths(tmp_path / qid, tmp_path / "account")
+    paths.root.mkdir()
     paper = "[1] Sample.\n[2] This is a synthetic test."
     question = "Is this synthetic?"
-    qid = "qasper-test"
     key = {"answer": True, "count": 2, "references": [[2]]}
     meta = {qid: {"sha256": digest(question.encode()), "files": {"paper.md": digest(paper.encode())}}}
     protocol = team.plan(meta, [qid], "reserve")
@@ -50,14 +52,29 @@ def test_only_after_both_read_and_reply_and_formal_report(tmp_path, read_both):
     assert owner.member["name"] == "Miles"
     submit(owner, "submit_report", '{"answer":true,"evidence":[2]}')
     owner.finish("done", answer="not the formal report")
-    result = team.check(tmp_path, protocol, qid, question, key)
+    result = team.check(paths.root, protocol, qid, question, key)
     assert result["turns"] == 4 and result["reported"]
     assert result["tokens"] == 200
     assert result["pass"] is read_both and result["consulted"] is read_both
+    write(tmp_path / "plan.json", protocol)
+    write(tmp_path / qid / "score.json", {"grade": result, "seconds": 7.5})
+    monkeypatch.setattr(team.qasper, "tasks", lambda *_: ({qid: (question, {})}, {qid: key}, meta))
+    (row,) = team.verify(tmp_path)
+    assert row == {**result, "seconds": 7.5, "question_sha256": meta[qid]["sha256"]}
+    write(tmp_path / qid / "score.json", {"grade": result, "seconds": -1})
+    with pytest.raises(ValueError, match="耗时"):
+        team.verify(tmp_path)
+    with transaction(paths.database) as db:
+        db.execute("UPDATE room_posts SET body='different question' WHERE kind='send_message'")
+    assert not team.check(paths.root, protocol, qid, question, key)["consulted"]
+    with transaction(paths.database) as db:
+        db.execute("UPDATE context_receipts SET scope_json=json_insert(scope_json,'$.tools[#]','extra')")
+    with pytest.raises(ValueError, match="授权"):
+        team.check(paths.root, protocol, qid, question, key)
     with transaction(paths.database) as db:
         db.execute("UPDATE materials SET data=x'0001'")
     with pytest.raises(ValueError, match="原件"):
-        team.check(tmp_path, protocol, qid, question, key)
+        team.check(paths.root, protocol, qid, question, key)
 
 
 def test_invalid_schedule_rejected():
