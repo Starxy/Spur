@@ -154,6 +154,10 @@ def prompt(job: Job, records: list):
             "\n本轮技能清单。方法适用时请用 read_skill 按完整 id 查阅该版本正文，再开展工作。\n"
             + encode(job.skills)
         )
+        if any(s.get("requested") for s in job.skills):
+            text += (
+                "\nrequested 标出了本条消息明确点名的 $技能。请优先读这些版本，按要求使用，不扩大授权。"
+            )
         if any("package" in skill for skill in job.skills):
             text += (
                 "\n技能包按需读取。先用 read_skill(id) 查看正文和 files 清单，再用同一 id 加 path"

@@ -1,4 +1,4 @@
-"""Bounded, text-only Agent Skills bundles. Discovery never executes files."""
+"""Bounded Agent Skills bundles. Discovery never executes files."""
 
 import os
 import re
@@ -11,16 +11,43 @@ import yaml
 from pydantic import ValidationError
 
 from .db import Problem, encode
-from .materials import TEXT_FORMATS, digest, safe_name
+from .materials import TEXT_FORMATS, digest, pdf_text, safe_name
 from .models import Skill
 from .workspace import regular
 
 ENTRY = "SKILL.md"
-FOLDERS = {"assets", "references", "scripts"}
-FORMATS = TEXT_FORMATS | {".sh", ".ps1", ".rst", ".xml", ".ini", ".css", ".html"}
+AGENTS = "agents/openai.yaml"
+FOLDERS = {"assets", "references", "scripts", "agents"}
+ROOT_FILES = {ENTRY, "LICENSE", "LICENSE.txt", "LICENSE.md", "NOTICE", "NOTICE.txt"}
+FORMATS = TEXT_FORMATS | {
+    ".sh",
+    ".ps1",
+    ".rst",
+    ".xml",
+    ".ini",
+    ".css",
+    ".html",
+    ".mjs",
+    ".cjs",
+    ".tsx",
+    ".jsx",
+}
+BINARY = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx", ".pptx", ".xlsx"}
 MAX_FILES = 64
 MAX_FILE = 256 * 1024
-MAX_TOTAL = 2 * 1024 * 1024
+MAX_BINARY = 4 * 1024 * 1024
+MAX_TOTAL = 6 * 1024 * 1024
+
+
+def standard_slug(name):
+    return bool(
+        valid_slug(name)
+        and "_" not in name
+        and "--" not in name
+        and not name.startswith("-")
+        and not name.endswith("-")
+        and name == name.lower()
+    )
 
 
 def valid_slug(value):
@@ -30,15 +57,18 @@ def valid_slug(value):
 def valid_name(name: str):
     if not isinstance(name, str):
         return False
-    if name == ENTRY:
+    if name in ROOT_FILES or name == AGENTS:
         return True
     parts = name.split("/")
     return (
         len(name) <= 160
         and 2 <= len(parts) <= 5
-        and parts[0] in FOLDERS
+        and parts[0] in FOLDERS - {"agents"}
         and all(safe_name(p) for p in parts)
-        and Path(name).suffix.lower() in FORMATS
+        and (
+            Path(name).suffix.lower() in FORMATS
+            or (parts[0] in {"references", "assets"} and Path(name).suffix.lower() in BINARY)
+        )
         and parts[-1].lower() != "skill.md"
     )
 
@@ -95,6 +125,37 @@ def text(data: bytes):
     return value
 
 
+def contents(name, data):
+    suffix = Path(name).suffix.lower()
+    if suffix == ".pdf":
+        return pdf_text(data)
+    if suffix in BINARY:
+        raise Problem("这是二进制资源。可用技能脚本按相对路径读取，或导出原包查看。")
+    return text(data)
+
+
+def preview(name, data):
+    try:
+        value = contents(name, data)
+        if len(value) > MAX_FILE:
+            return value[:MAX_FILE] + "\n〔长文件仅预览前 256 Ki 个字符〕"
+        return value
+    except Problem as exc:
+        if Path(name).suffix.lower() in BINARY:
+            return str(exc)
+        raise
+
+
+def validate_data(name, data):
+    suffix = Path(name).suffix.lower()
+    if len(data) > (MAX_BINARY if suffix in BINARY else MAX_FILE):
+        raise Problem("文件超出大小限制。文本最多 256 KiB，二进制资源最多 4 MiB。")
+    if suffix not in BINARY:
+        text(data)
+    elif suffix == ".pdf" and not data.startswith(b"%PDF-"):
+        raise Problem("文件头与 PDF 不符。")
+
+
 class Metadata(yaml.BaseLoader):
     """No type coercion, object constructors, aliases or ambiguous duplicate keys."""
 
@@ -110,7 +171,7 @@ class Metadata(yaml.BaseLoader):
         return result
 
 
-def parse(data: bytes) -> Skill:
+def frontmatter(data: bytes):
     source = text(data).replace("\r\n", "\n").replace("\r", "\n")
     matched = re.match(r"^---[ \t]*\n(.{1,8192}?)\n---[ \t]*\n(.*)$", source, re.S)
     if not matched:
@@ -123,6 +184,11 @@ def parse(data: bytes) -> Skill:
         isinstance(meta.get(k), str) for k in ("name", "description")
     ):
         raise Problem("请在 SKILL.md 开头填写 name 和 description。")
+    return meta, matched[2]
+
+
+def parse(data: bytes) -> Skill:
+    meta, body = frontmatter(data)
     display = meta.get("metadata")
     title = display.get("display-name") if isinstance(display, dict) else None
     if not meta["name"].strip() or len(meta["name"]) > 64:
@@ -131,10 +197,32 @@ def parse(data: bytes) -> Skill:
         return Skill(
             name=title or meta["name"],
             description=" ".join(meta["description"].split()),
-            body=matched[2],
+            body=body,
         )
     except ValidationError:
         raise Problem("请核对技能名称、适用场景和正文，最多分别为 64、1024 和 24000 个字符。") from None
+
+
+def invocation(files):
+    if AGENTS not in files:
+        return {}
+    data = files[AGENTS]
+    if len(data) > 32768:
+        raise Problem("agents/openai.yaml 不能超过 32 KiB。")
+    try:
+        doc = yaml.load(text(data), Loader=Metadata)
+        interface = doc.get("interface", {})
+        implicit = doc.get("policy", {}).get("allow_implicit_invocation", "true").lower()
+        if implicit not in ("true", "false"):
+            raise ValueError
+        result = {"explicit_only": implicit == "false"}
+        for key in ("display_name", "short_description", "default_prompt"):
+            value = interface.get(key)
+            if isinstance(value, str) and value.strip():
+                result[key] = value.strip()[:500]
+        return result
+    except (yaml.YAMLError, RecursionError, TypeError, ValueError, AttributeError, Problem):
+        raise Problem("请核对 agents/openai.yaml 的界面和调用策略。") from None
 
 
 @dataclass(frozen=True)
@@ -154,6 +242,18 @@ class Package:
     @property
     def checksum(self):
         return digest(encode([self.slug, self.manifest]).encode())
+
+    @property
+    def notes(self):
+        meta, _ = frontmatter(self.files[ENTRY])
+        notes = []
+        if not standard_slug(meta["name"]) or self.slug != meta["name"]:
+            notes.append(
+                "按本机兼容格式处理。标准 name 需与目录名相同，使用小写字母、数字和单个连字符。"
+            )
+        if "allowed-tools" in meta or AGENTS in self.files:
+            notes.append("保留元数据。工具声明和外部依赖不会自动授权或安装。")
+        return notes
 
 
 def load(folder: Path):
@@ -176,7 +276,7 @@ def load(folder: Path):
                 if entry.name.startswith(".") or entry.name == "__pycache__":
                     ignored += 1
                     continue
-                if here == folder and name not in {ENTRY, *FOLDERS}:
+                if here == folder and name not in ROOT_FILES | FOLDERS:
                     ignored += 1
                     continue
                 if file.is_symlink() or file.is_junction():
@@ -192,17 +292,18 @@ def load(folder: Path):
                 if len(files) >= MAX_FILES:
                     raise Problem("每包最多 64 份文件。")
                 try:
-                    data = read_bytes(file)
-                    text(data)
+                    data = read_bytes(file, MAX_BINARY if file.suffix.lower() in BINARY else MAX_FILE)
+                    validate_data(name, data)
                 except Problem as exc:
                     raise Problem(f"{name}：{exc}") from None
                 total += len(data)
                 if total > MAX_TOTAL:
-                    raise Problem("技能包总大小不能超过 2 MiB。")
+                    raise Problem("技能包总大小不能超过 6 MiB。")
                 files[name] = data
                 seen.add(normalized)
     if ENTRY not in files:
         raise Problem("缺少 SKILL.md。")
+    invocation(files)
     return Package(folder.name, files, parse(files[ENTRY]), ignored)
 
 

@@ -14,7 +14,7 @@ from . import (
     skill_packages,
 )
 from .db import Problem, event, one, transaction
-from .materials import CHUNK, TEXT_FORMATS, digest, original, safe_name, ticket_identity
+from .materials import CHUNK, MAX_TEXT, TEXT_FORMATS, digest, original, safe_name, ticket_identity
 from .workspace import directory, file_bytes, write_text
 
 INPUTS = {
@@ -172,7 +172,7 @@ def validate(tool, args):
         offset = args.get("offset", 0)
         if (
             ("path" in args or "offset" in args) and not skill_packages.valid_name(args.get("path"))
-        ) or (type(offset) is not int or not 0 <= offset <= skill_packages.MAX_FILE):
+        ) or (type(offset) is not int or not 0 <= offset <= MAX_TEXT):
             raise Problem("请使用技能文件清单里的相对路径和有效起始位置。")
     if set(args) - optional != set(fields) or any(
         not isinstance(args[k], str)
@@ -193,12 +193,12 @@ def use(db, identity, who, tool, args, base):
     if tool == "read_skill":
         if key not in json.loads(identity["member_json"]).get("skills", []):
             raise Problem("这项技能不在本轮授权中。")
-        item, files = resources.skill_snapshot(db, key)
+        item, files = resources.skill_for_turn(db, key, tid)
         if "path" in args:
             path = args["path"]
             if path not in files:
                 raise Problem("指定的文件不在本次技能版本内。")
-            text = skill_packages.text(files[path])
+            text = skill_packages.contents(path, files[path])
             start = args.get("offset", 0)
             if start > len(text):
                 raise Problem("起始位置超出技能文件范围。")

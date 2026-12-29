@@ -138,7 +138,7 @@ def test_outputs_exclude_links_and_input_changes(paths, chat_id):
         prepare_files(paths, job.session, [file["id"]], True)
 
 
-def test_pdf_page_numbers_and_original_bytes(paths):
+def synthetic_pdf():
     from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
     target = io.BytesIO()
@@ -158,6 +158,11 @@ def test_pdf_page_numbers_and_original_bytes(paths):
     content.set_data(b"BT /F1 11 Tf 15 140 Td (Synthetic record Q48) Tj ET")
     page[NameObject("/Contents")] = content
     writer.write(target)
+    return target
+
+
+def test_pdf_page_numbers_and_original_bytes(paths):
+    target = synthetic_pdf()
     record = upload(paths.database, "example.pdf", target.getvalue())
     with transaction(paths.database, write=False) as db:
         material = db.execute(

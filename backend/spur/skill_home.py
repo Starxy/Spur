@@ -62,6 +62,8 @@ def summary(package, saved):
         "count": len(package.files),
         "ignored": package.ignored,
         "scripts": sum(p.startswith("scripts/") for p in package.files),
+        "notes": package.notes,
+        **packages.invocation(package.files),
         "previous": previous,
         "state": "new" if not previous else "same" if previous["sha256"] == checksum else "changed",
     }
@@ -121,7 +123,7 @@ def review(paths, slug, *, checksum=None, previous=None, save=False):
             path = item["path"]
             original = before.pop(path, None)
             state = "new" if not original else "same" if original == item["sha256"] else "changed"
-            files.append({**item, "state": state, "text": packages.text(package.files[path])})
+            files.append({**item, "state": state, "text": packages.preview(path, package.files[path])})
         return {**row, "files": files, "removed": sorted(before)}
 
 

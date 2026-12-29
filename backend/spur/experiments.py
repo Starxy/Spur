@@ -110,7 +110,7 @@ def run(path, ticket, args, *, tool="run_python"):
             if skill_id is not None:
                 if skill_id not in member.get("skills", []):
                     raise Problem("这项技能不在本轮授权中。")
-                skill, files = resources.skill_snapshot(db, skill_id)
+                skill, files = resources.skill_for_turn(db, skill_id, tid)
                 if not name.startswith("scripts/") or not name.endswith(".py") or name not in files:
                     raise Problem("只能执行本版技能 scripts 中列出的 .py 文件。")
                 data = files[name]

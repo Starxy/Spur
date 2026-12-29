@@ -166,14 +166,14 @@ def create_app(
 
     @app.get("/api/skills/{key}/files/{index}")
     def skill_file(key: Id, index: int):
-        from .skill_packages import text
+        from .skill_packages import preview
 
         with transaction(db, write=False) as conn:
             skill, files = resources.skill_snapshot(conn, key)
         if not 0 <= index < len(files):
             raise Problem("此技能版本没有该文件。", 404)
         item = skill["files"][index]
-        return {**item, "text": text(files[item["path"]])}
+        return {**item, "text": preview(item["path"], files[item["path"]])}
 
     @app.post("/api/mcp/inspect")
     def inspect_mcp(form: MCPServer):

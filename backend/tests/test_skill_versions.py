@@ -21,7 +21,7 @@ def install(paths, files=FILES, slug="sample-review", previous=None):
     return resources.create_skill(paths.database, form, package=package)
 
 
-def ask(paths, skill, **kw):
+def ask(paths, skill, body="找出访视条件", **kw):
     person = service.save_member(
         paths.database,
         Member(
@@ -34,7 +34,7 @@ def ask(paths, skill, **kw):
         ),
     )
     chat = service.create_chat(paths.database, Chat(member_id=person["id"]))
-    service.send(paths.database, chat["id"], Message(revision=1, id=new_id(), body="找出访视条件"))
+    service.send(paths.database, chat["id"], Message(revision=1, id=new_id(), body=body))
     return start(paths, person["id"])
 
 
@@ -199,3 +199,55 @@ def test_skill_argv_sibling_import_and_relative_assets_are_reproducible(paths, m
     assert invoke(job, "run_python", **args)["duplicate"]
     for bad in (["later"], [None], {"key": "later"}, ["a"] * 33, ["a" * 513], ["\0"]):
         assert "error" in invoke(job, "run_python", **{**args, "argv": bad})
+
+
+@pytest.mark.parametrize(
+    "text, selected",
+    [("请核对", False), ("$sample-review-more", False), ("请用 $sample-review 核查。", True)],
+)
+def test_explicit_only_must_be_mentioned_and_dependencies_are_inert(paths, text, selected):
+    config = b"""interface:
+  display_name: Review
+  default_prompt: Use $sample-review
+policy:
+  allow_implicit_invocation: false
+dependencies:
+  tools:
+    - type: mcp
+      value: not_authorized
+"""
+    skill = install(paths, {**FILES, "agents/openai.yaml": config})
+    job = ask(paths, skill, body=text)
+    native = next(iter(resources.skill_files(workspace(paths, job.session), job.member)))
+    assert "dependencies" not in (native.parent / "agents/openai.yaml").read_text()
+    assert "not_authorized" not in job.tools
+    result = invoke(job, "read_skill", id=skill["id"])
+    if selected:
+        assert result["explicit_only"] and result["display_name"] == "Review"
+        assert job.skills[0]["requested"]
+        assert result["default_prompt"] == "Use $sample-review"
+    else:
+        assert "明确点名" in result["error"] and not job.skills
+
+
+def test_readable_pdf_and_opaque_assets_keep_their_own_checksums(paths):
+    from .test_authorization import synthetic_pdf
+
+    pdf = synthetic_pdf().getvalue()
+    skill = install(
+        paths,
+        {
+            **FILES,
+            "references/article.pdf": pdf,
+            "assets/letter.docx": b"PK\x03\x04\x00",
+            "LICENSE.txt": b"Synthetic",
+        },
+    )
+    job = ask(paths, skill)
+    record = invoke(job, "read_skill", id=skill["id"], path="references/article.pdf")
+    assert "Synthetic record Q48" in record["text"] and "第 1 页" in record["text"]
+    assert "二进制" in invoke(job, "read_skill", id=skill["id"], path="assets/letter.docx")["error"]
+    with transaction(paths.database, write=False) as db:
+        assert resources.skill_snapshot(db, skill["id"])[1]["references/article.pdf"] == pdf
+        info = resources.catalog(db)["skills"][0]
+        assert info["asset_count"] == info["reference_count"] == 2 and info["script_count"] == 1

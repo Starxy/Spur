@@ -4,6 +4,7 @@ The database only contains Spur resources. Never scan the user's app directories
 """
 
 import json
+import re
 import unicodedata
 
 from . import desktop_folders, research_tools, skill_packages, starters
@@ -34,7 +35,13 @@ BUILTINS = {
     ),
 }
 SKILL_INFO = """SELECT id,family,version,name,description,sha256,created_at,
-    (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id) AS file_count FROM skills s"""
+    (SELECT slug FROM skill_sources m WHERE m.family=s.family AND EXISTS(
+      SELECT 1 FROM skill_package_files WHERE skill_id=s.id)) AS slug,
+    (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id) AS file_count,
+    (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id AND path LIKE 'references/%') AS reference_count,
+    (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id AND path LIKE 'scripts/%.py') AS script_count,
+    (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id AND path LIKE 'assets/%') AS asset_count
+    FROM skills s"""
 MCP_INFO = "id,label,port,name,description,sha256,created_at"
 LEVELS = ("off", "read", "write")
 
@@ -178,7 +185,14 @@ def skill_snapshot(db, key):
         skill[k] != getattr(method, k) for k in ("name", "description", "body")
     ):
         raise Problem("技能版本已损坏，无法继续。")
-    return {**skill, "files": package.manifest, "file_count": len(files), "slug": package.slug}, files
+    return {
+        **skill,
+        "files": package.manifest,
+        "file_count": len(files),
+        "slug": package.slug,
+        "notes": package.notes,
+        **skill_packages.invocation(files),
+    }, files
 
 
 def skill_record(db, key):
@@ -187,6 +201,21 @@ def skill_record(db, key):
 
 def skill_name(key):
     return "spur-" + key[:16]
+
+
+def mentioned(body, slug):
+    return bool(
+        slug and re.search(r"(?<![A-Za-z0-9_$-])\$" + re.escape(slug) + r"(?![a-zA-Z0-9_-])", body)
+    )
+
+
+def skill_for_turn(db, key, turn):
+    info, files = skill_snapshot(db, key)
+    if info.get("explicit_only") and not mentioned(
+        one(db, "SELECT body FROM turns WHERE id=?", (turn,))["body"], info["slug"]
+    ):
+        raise Problem("这项技能需在当前消息中用 $" + info["slug"] + " 明确点名。")
+    return info, files
 
 
 def skill_files(folder, member):
@@ -207,6 +236,10 @@ def prepare_skills(job, folder):
             # Only our generated header configures the native runtime. Keep the
             # original document for inspection, never activate metadata as policy.
             for relative, data in {**bundle, skill_packages.ENTRY: body.encode()}.items():
+                if relative == skill_packages.AGENTS:
+                    if not skill.get("explicit_only"):
+                        continue
+                    data = b"policy:\n  allow_implicit_invocation: false\n"
                 target = dest.parent / relative
                 directory(folder, *target.parent.relative_to(folder).parts)
                 if target.exists():
@@ -219,6 +252,9 @@ def prepare_skills(job, folder):
                 else:
                     with target.open("xb") as stream:
                         stream.write(data)
+            explicit = mentioned(job.body, skill.get("slug"))
+            if skill.get("explicit_only") and not explicit:
+                continue
             job.skills.append(
                 {
                     "id": key,
@@ -226,10 +262,12 @@ def prepare_skills(job, folder):
                     "version": skill["version"],
                     "description": skill["description"],
                     "skill": name,
+                    **({"requested": True} if explicit else {}),
+                    **({"explicit_only": True} if skill.get("explicit_only") else {}),
                     **({"package": skill["slug"], "files": len(bundle)} if bundle else {}),
                 }
             )
-    if files:
+    if job.skills:
         job.note(
             "skill", "已装入授权技能", "、".join(f"{s['name']} v{s['version']}" for s in job.skills)
         )
