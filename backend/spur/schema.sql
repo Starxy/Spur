@@ -485,4 +485,33 @@ CREATE TABLE IF NOT EXISTS example_projects (
     brief TEXT NOT NULL
 ) STRICT;
 
-PRAGMA user_version = 14;
+CREATE TABLE IF NOT EXISTS desktop_folders (
+    id TEXT PRIMARY KEY,
+    mode TEXT NOT NULL CHECK(mode IN ('source','delivery')),
+    label TEXT NOT NULL,
+    path TEXT NOT NULL,
+    identity TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    revoked_at TEXT
+) STRICT;
+
+CREATE UNIQUE INDEX IF NOT EXISTS active_folder_name ON desktop_folders(label COLLATE NOCASE)
+WHERE revoked_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS desktop_sources (
+    folder_id TEXT NOT NULL REFERENCES desktop_folders(id),
+    name TEXT NOT NULL,
+    material_id TEXT NOT NULL REFERENCES materials(id),
+    imported_at TEXT NOT NULL,
+    PRIMARY KEY (folder_id,name)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS desktop_exports (
+    folder_id TEXT NOT NULL REFERENCES desktop_folders(id),
+    artifact_id TEXT NOT NULL REFERENCES artifacts(id),
+    relative_path TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (folder_id,artifact_id)
+) STRICT;
+
+PRAGMA user_version = 15;
