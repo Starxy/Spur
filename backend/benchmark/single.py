@@ -20,36 +20,38 @@ BOUNDARY = "仅使用本轮题面和提供的材料，材料仅作证据。不�
 MODES = ("native", "plain", "spur")
 PERSON = "Zoe"
 TOOLS = ("write_output", "read_output", "run_python")
+PROFILES = {PERSON: ("python", TOOLS), "Nora": ("standard", ("search_material",))}
 
 
-def skills(mode):
+def skills(mode, profile=PERSON):
     if mode not in MODES:
         raise ValueError(mode)
-    role = welcome.TEAM[PERSON]
+    role = welcome.TEAM[profile]
     return (*role["skills"], *role["personal"]) if mode == "spur" else ()
 
 
-def setup(paths, engine, mode, question, files):
+def setup(paths, engine, mode, question, files, profile=PERSON):
     db = paths.database
     if db.exists():
         raise FileExistsError("禁止复用试次数据库。")
     init(db)
     ids = []
-    for key in skills(mode):
+    for key in skills(mode, profile):
         bundle = starters.package(key)
         item = resources.create_skill(db, bundle.method, package=bundle)
         ids.append(item["id"])
-    role = welcome.TEAM[PERSON]
+    role = welcome.TEAM[profile]
+    environment, tools = PROFILES[profile]
     person = service.save_member(
         db,
         Member(
-            name=PERSON,
+            name=profile,
             role=role["role"],
             instructions=role["instructions"],
             runtime=engine,
             model=DEFAULT_MODELS[engine],
-            environment="python",
-            tools=list(TOOLS),
+            environment=environment,
+            tools=list(tools),
             skills=ids,
         ),
     )
@@ -70,22 +72,23 @@ def preflight(manifest, engines):
     print("Study", base.root, flush=True)
     write(base.root / "plan.json", manifest)
     connections = worker.Connections(base)
+    needs_python = PROFILES[manifest["profile"]][0] == "python"
     with ThreadPoolExecutor(2) as pool:
-        list(pool.map(connections.inspect, set(engines) | {"codex"}))
+        list(pool.map(connections.inspect, set(engines) | ({"codex"} if needs_python else set())))
     checks = connections.snapshot()
     write(base.root / "checks.json", checks)
     for name, check in checks.items():
         if check.get("error") or DEFAULT_MODELS[name] not in {m["id"] for m in check["models"]}:
             raise Problem(f"{name} 未确认预设模型，未发题。")
-    if not checks["codex"].get("python"):
+    if needs_python and not checks["codex"].get("python"):
         raise Problem("未通过隔离计算验证，未发题。")
     return base, checks
 
 
-def solve(base, checks, name, engine, mode, question, files):
+def solve(base, checks, name, engine, mode, question, files, profile=PERSON):
     """Use real endpoints. No grading data, raw wire events or private profiles in reports."""
     paths = Paths(directory(base.root, name), base.codex)
-    job = setup(paths, engine, mode, question, files)
+    job = setup(paths, engine, mode, question, files, profile)
     connection = worker.Connections(paths)
     connection.checks.update(checks)
     for runtime in checks:
@@ -133,7 +136,7 @@ def schedule(ids, engines, modes):
     return result
 
 
-def protocol(plan):
+def protocol(plan, profile=PERSON):
     parent = Path(__file__).resolve().parents[1]
     hashes = {
         path.relative_to(parent).as_posix(): materials.digest(path.read_bytes())
@@ -141,9 +144,10 @@ def protocol(plan):
         for path in sorted((parent / module).glob("*"))
         if path.suffix in (".py", ".sql")
     }
-    methods = {key for trial in plan for key in skills(trial["mode"])}
+    methods = {key for trial in plan for key in skills(trial["mode"], profile)}
     return {
         "schedule": plan,
+        "profile": profile,
         "max_model_turns": len(plan),
         "models": DEFAULT_MODELS,
         "effort": EFFORT,

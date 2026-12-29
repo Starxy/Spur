@@ -13,7 +13,7 @@ from pathlib import Path
 
 from spur.materials import digest
 
-from . import check_answers, office_grade, single
+from . import check_answers, office_grade, qasper, single
 from .office_cases import CASES
 from .public_sources import CACHE
 from .public_tasks import tasks
@@ -78,7 +78,8 @@ def verify_attempt(directory, spec, plan, prompt, key):
             "模型、会话或用量回执不符",
         )
         scope = json.loads(receipt["scope_json"])
-        tools = {"read_material", *single.TOOLS}
+        environment, grants = single.PROFILES[plan.get("profile", single.PERSON)]
+        tools = {"read_material", *grants}
         skills = plan["skills"] if mode == "spur" else {}
         if skills:
             tools.add("read_skill")
@@ -86,7 +87,7 @@ def verify_attempt(directory, spec, plan, prompt, key):
             scope == turn["scope"]
             and scope["runtime"] == engine
             and scope["terminal"] == "off"
-            and scope["environment"] == "python"
+            and scope["environment"] == environment
             and set(scope["tools"]) == tools
             and sorted(s["sha256"] for s in scope["skills"]) == sorted(skills.values()),
             "工具或技能授权不符",
@@ -121,11 +122,12 @@ def verify_attempt(directory, spec, plan, prompt, key):
             "SELECT count(*) FROM events WHERE kind='skill' AND title LIKE '读取技能%'"
         ).fetchone()[0]
 
-    grade = (
-        office_grade.grade(qid, turn["answer"], outputs)
-        if question["group"] == "office"
-        else check_answers.grade(key, turn["answer"])
-    )
+    if question["group"] == "office":
+        grade = office_grade.grade(qid, turn["answer"], outputs)
+    elif question["group"] == "qasper":
+        grade = qasper.grade(key, turn["answer"])
+    else:
+        grade = check_answers.grade(key, turn["answer"])
     require(score == {**spec, "status": "done", "grade": grade}, "重判与原始评分不符")
     seconds = turn["seconds"]
     require(seconds > 0 and math.isfinite(seconds), "耗时无效")
@@ -137,6 +139,11 @@ def verify_attempt(directory, spec, plan, prompt, key):
         "runtime_version": turn["runtime_version"],
         "effort": turn["effort"],
         "pass": grade["pass"],
+        **(
+            {k: grade[k] for k in ("format", "answer_pass", "evidence_f1")}
+            if "evidence_f1" in grade
+            else {}
+        ),
         "seconds": seconds,
         "tokens": (turn["usage"] or {}).get("totalTokens"),
         "skill_reads": reads,
@@ -161,7 +168,14 @@ def verify(directory, cache=CACHE):
         "计划缺少配对或包含重复试次",
     )
     groups = {q["group"] for q in plan["questions"].values()}
-    if groups == {"office"}:
+    if groups == {"qasper"}:
+        questions, keys, meta = qasper.tasks(cache, plan["split"])
+        require(
+            plan.get("profile") == "Nora" and all(meta[k] == v for k, v in plan["questions"].items()),
+            "论文原件与题目不符",
+        )
+        prompts = {k: q[0] for k, q in questions.items()}
+    elif groups == {"office"}:
         prompts = {k: t.ask for k, t in CASES.items()}
         keys = {}
         for qid, info in plan["questions"].items():
@@ -194,6 +208,15 @@ def summarize(rows):
             "mode": mode,
             "n": len(items),
             "passed": sum(i["pass"] for i in items),
+            **(
+                {
+                    "valid": sum(i["format"] for i in items),
+                    "answer_passed": sum(i["answer_pass"] for i in items),
+                    "evidence_f1": round(statistics.mean(i["evidence_f1"] for i in items), 4),
+                }
+                if group == "qasper"
+                else {}
+            ),
             "median_s": round(statistics.median(i["seconds"] for i in items), 3),
             "tokens": sum(tokens) if None not in tokens else None,
             "skill_reads": sum(i["skill_reads"] for i in items),
