@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Download,
   FileUp,
+  FolderOpen,
   Plus,
   Plug,
   SquareTerminal,
@@ -14,8 +15,9 @@ import {
 } from "lucide-react"
 import { api, navigate, showTime, useAction, type Skill, type Tool } from "./api"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
+import { desktop, local, type SavedSkill as FullSkill } from "./desktop"
+import { FolderName, PackageFiles, SkillCopy } from "./SkillFiles"
 
-type FullSkill = Skill & { body: string }
 type Method = Pick<FullSkill, "name" | "description" | "body"> & { key: string; tools: string[] }
 type Close = { close: () => void }
 
@@ -86,6 +88,8 @@ export function SkillEditor({
   const [name, setName] = useState(draft?.name || "")
   const [description, describe] = useState(draft?.description || "")
   const [body, change] = useState(draft?.body || "")
+  const fromHome = !initial && desktop
+  const [slug, setSlug] = useState(method?.key || "")
   const action = useAction()
   const title = initial ? "保存新版本" : method ? "另存为技能" : "新建技能"
   async function load(file: File) {
@@ -99,7 +103,7 @@ export function SkillEditor({
       if (text.length > 24000 || text.includes("\0")) throw Error()
       if (parts) {
         setName(field(parts[1], "name").slice(0, 64))
-        describe(field(parts[1], "description").slice(0, 240))
+        describe(field(parts[1], "description").slice(0, 1024))
       }
       change(text)
       action.setError("")
@@ -112,7 +116,8 @@ export function SkillEditor({
       <div className="dialog-body form-body">
         <div className="line">
           <span className="hint grow">
-            {method ? "可按课题修改。保存技能不会授权工具。" : "只保存工作方法。导入后请核对名称、说明和正文。"}
+            {fromHome ? "创建可编辑的 SKILL.md。保存技能不会授权工具。" :
+              method ? "可按课题修改。保存技能不会授权工具。" : "只保存工作方法。导入后请核对名称、说明和正文。"}
           </span>
           <label className="import secondary small">
             <FileUp size={15} />
@@ -128,6 +133,7 @@ export function SkillEditor({
             />
           </label>
         </div>
+        {fromHome && <FolderName value={slug} set={setSlug} />}
         <label>
           技能名称
           <input
@@ -142,7 +148,7 @@ export function SkillEditor({
           适用场景
           <input
             value={description}
-            maxLength={240}
+            maxLength={1024}
             onChange={(e) => describe(e.target.value)}
             placeholder="说明遇到什么任务时使用"
           />
@@ -170,10 +176,12 @@ export function SkillEditor({
         <button
           type="button"
           className="primary"
-          disabled={action.busy || !name.trim() || !description.trim() || !body.trim()}
+          disabled={action.busy || !name.trim() || !description.trim() || !body.trim() || (!!fromHome && !slug.trim())}
           onClick={() =>
             action.run(
-              () => api<Skill>("/skills", "POST", { name, description, body, previous: initial?.id }),
+              () => fromHome
+                ? local(fromHome.createSkill(slug.trim(), { name, description, body }))
+                : api<Skill>("/skills", "POST", { name, description, body, previous: initial?.id }),
               (s) => {
                 saved?.(s)
                 close()
@@ -223,11 +231,13 @@ export function SkillView({
 }: { desk: Desk; skill: Skill; editable?: boolean } & Close) {
   const [id, choose] = useState(skill.id)
   const [edit, open] = useState<FullSkill>()
+  const [copy, setCopy] = useState<FullSkill>()
+  const folder = useAction()
   const versions = desk.data.skills.filter((s) => s.family === skill.family)
   const selected = versions.find((s) => s.id === id) || skill
   const result = useQuery({ queryKey: ["skill", id], queryFn: () => api<FullSkill>("/skills/" + id) })
   return (
-    <Dialog title={selected.name} close={close} className="skill-editor">
+    <Dialog title={selected.name} close={close} className={selected.file_count ? "skill-package" : "skill-editor"}>
       <div className="dialog-body form-body">
         <div className="line">
           {editable ? (
@@ -250,26 +260,42 @@ export function SkillView({
             重试
           </button>
         </ErrorNote>
-        <div className="skill-content pre">{result.data?.body}</div>
+        {result.data?.files?.length
+          ? <PackageFiles key={id} files={result.data.files} id={id} />
+          : <div className="skill-content pre">{result.data?.body}</div>}
         {editable && <Owners desk={desk} id={id} field="skills" />}
-        {result.data && (
-          <button type="button" className="link small export-skill" onClick={() => exportSkill(result.data)}>
-            <Download size={14} />
-            导出 SKILL.md
-          </button>
-        )}
+        {result.data && <div className="line">
+          {desktop && editable && (
+            <button type="button" className="link small" onClick={() => setCopy(result.data)}>
+              <FolderOpen size={14} />写入技能目录
+            </button>
+          )}
+          {!result.data.files && (
+            <button type="button" className="link small export-skill" onClick={() => exportSkill(result.data)}>
+              <Download size={14} />导出 SKILL.md
+            </button>
+          )}
+        </div>}
+        <ErrorNote message={folder.error} />
       </div>
       <div className="actions">
         <button type="button" className="secondary" onClick={close}>
           返回
         </button>
-        {editable && id === versions[0].id && (
+        {editable && desktop && result.data?.slug && (
+          <button type="button" className="primary" disabled={folder.busy}
+            onClick={() => folder.run(() => local(desktop!.openSkills(result.data!.slug)))}>
+            打开工作副本
+          </button>
+        )}
+        {editable && !selected.file_count && id === versions[0]?.id && (
           <button type="button" className="primary" onClick={() => open(result.data)} disabled={!result.data}>
             编辑为新版本
           </button>
         )}
       </div>
       {edit && <SkillEditor initial={edit} close={() => open(undefined)} saved={(s) => choose(s.id)} />}
+      {copy && <SkillCopy skill={copy} close={() => setCopy(undefined)} />}
     </Dialog>
   )
 }

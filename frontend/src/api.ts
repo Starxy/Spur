@@ -24,6 +24,7 @@ export type Skill = {
   description: string
   sha256: string
   created_at: string
+  file_count?: number
 }
 export type Tool = {
   id: string

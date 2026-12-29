@@ -1,0 +1,36 @@
+dialog.skill-package { width:min(970px,95vw) }
+.skill-package .actions { flex-wrap:wrap }
+.package-browser {
+  display:grid; grid-template-columns:minmax(180px,25%) minmax(0,1fr);
+  border:1px solid var(--border); overflow:hidden; border-radius:10px;
+}
+.skill-tree { background:#f7f8fa; border-right:1px solid var(--border); padding:10px 7px; max-height:52dvh; overflow:auto }
+.skill-tree button {
+  display:flex; width:100%; gap:8px; padding:10px 8px; color:#425462; font-size:13px;
+  align-items:flex-start; margin-bottom:3px; min-height:36px;
+}
+.skill-tree button[aria-pressed=true] { background:#e6e9ff; color:#3d459d; font-weight:600 }
+.skill-tree button svg { margin-top:1px }
+.skill-tree button small { color:var(--amber) }
+.source-reader { min-width:0; display:flex; flex-direction:column; max-height:52dvh }
+.source-reader header { padding:11px 16px; font-size:13px; border-bottom:1px solid var(--border) }
+.source-reader header .grow { flex:1 1 auto }
+.source-reader pre {
+  margin:0; padding:14px 17px; font:13px/1.75 var(--mono); color:#223844; overflow:auto;
+  min-height:145px; height:42dvh; tab-size:4; scrollbar-gutter:stable;
+}
+.source-reader pre:focus-visible { outline-offset:-3px }
+.skill-package .form-body>p { overflow-wrap:anywhere }
+@media (max-width:680px) {
+  .package-browser { display:flex; flex-direction:column }
+  .skill-tree { max-height:19dvh; padding:5px 7px; border-right:0; border-bottom:1px solid var(--border) }
+  .skill-tree button { padding:8px 6px; margin:0; min-height:32px; font-size:12px }
+  .source-reader header { padding:8px 11px; gap:4px }
+  .source-reader pre { height:31dvh; font-size:12px; padding:12px }
+  .skill-package .actions { gap:6px }
+  .skill-package .actions button { padding-inline:9px; font-size:13px }
+}
+@media (max-width:360px) {
+  .skill-package .actions { padding-inline:8px }
+  .skill-package .actions button { padding-inline:7px }
+}

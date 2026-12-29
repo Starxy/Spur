@@ -37,6 +37,7 @@ import "./chat.css"
 import "./rooms.css"
 import "./resources.css"
 import { latestConversation, Mark, Navigation } from "./Navigation"
+import { desktop } from "./desktop"
 
 // Keep the conversation viewer and Markdown parser out of the first load.
 function ReloadPage() {
@@ -197,6 +198,7 @@ function App() {
   const drafts = useRef(new Map<string, Draft>())
   const roomDrafts = useRef(new Map<string, RoomDraft>())
   const main = useRef<HTMLElement>(null)
+  useEffect(() => desktop?.onReconnect(() => void client.invalidateQueries()), [])
   const state = useQuery({
     queryKey: ["state"],
     queryFn: () => api<Workbench>("/state"),
