@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import deliverables, evidence, resources, supervision
+from . import deliverables, evidence, notebook, resources, supervision
 from .db import Problem, encode, one, rows
 from .materials import TEXT_FORMATS, digest
 
@@ -126,6 +126,7 @@ def notes(db, root, recipient):
             (root["room_id"], root["epoch"], root["quote_post"]),
         )
         items = [*cited, *items]
+    items.extend(notebook.handoff(db, root, recipient))
     for item in items:
         item["sha256"] = checksum(item["body"])
     return items

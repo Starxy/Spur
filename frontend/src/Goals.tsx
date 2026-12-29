@@ -73,7 +73,12 @@ export function useContinuation(room: Room, report: RoomPost | undefined, recipi
     if (key) api<Preview>(key).then((view) => {
       if (!stale) set({
         view, key, goal: view.goal || blankGoal,
-        carry: { report: !!view.report, notes: view.notes.map((n) => n.id), files: [], material_refs: [] },
+        carry: {
+          report: !!view.report,
+          notes: view.notes.filter((n) => n.kind !== "finding").slice(0, 16).map((n) => n.id),
+          files: [],
+          material_refs: [],
+        },
       })
     }).catch((e) => { if (!stale) fail(e.message) })
     return () => { stale = true }
@@ -83,6 +88,7 @@ export function useContinuation(room: Room, report: RoomPost | undefined, recipi
 
 const verdicts: Record<string, string> = { verified: "复核通过", changes: "建议修改", uncertain: "尚未核实" }
 const noteKinds: Record<string, string> = {
+  finding: "本人研究记录",
   decision: "研究决定", follow_up: "补充要求", message: "原委托引用的消息", note: "原委托引用的公告",
 }
 
@@ -142,9 +148,14 @@ export function HandoffPreview({ selection, locked }: {
           </p>}
         </div>
       )}
+      {view.notes.some(n => n.kind === "finding") && (
+        <p className="hint">原接收人最近 16 条研究记录可选。只带入勾选的文字和来源说明。</p>
+      )}
+      {carry.notes.length >= 16 && <p className="warn-text">已选 16 条记录。可取消一条再选择其他记录。</p>}
       {view.notes.map((n) => (
         <label className="source-choice" key={n.id}>
-          <input type="checkbox" checked={carry.notes.includes(n.id)} disabled={locked}
+          <input type="checkbox" checked={carry.notes.includes(n.id)}
+            disabled={locked || (carry.notes.length >= 16 && !carry.notes.includes(n.id))}
             onChange={() => toggle("notes", n.id)} />
           <span className="grow">{n.verdict ? verdicts[n.verdict] : noteKinds[n.kind]} · {showTime(n.created_at, true)}
             <span className="hint pre">{n.body}</span>
@@ -201,6 +212,8 @@ export function GoalHistory({ room, root, desk }: { room: Room; root: RoomPost; 
   if (!goal || !current) return null
   const source = room.posts.find((p) => p.id === goal.source_report_id)
   const selectedNotes = room.posts.filter((p) => goal.selection.notes?.includes(p.id))
+  const selectedFindings = room.posts.flatMap(p => p.deliveries.flatMap(t =>
+    (t.findings ?? []).filter(f => goal.selection.notes?.includes(f.id)).map(f => ({ p, f }))))
   const selectedFiles = room.posts
     .filter((p) => p.root_id === source?.root_id && p.kind === "submit_result")
     .flatMap((p) => p.files.filter((f) => goal.selection.files?.includes(f.id)).map((f) => ({ p, f })))
@@ -222,6 +235,11 @@ export function GoalHistory({ room, root, desk }: { room: Room; root: RoomPost; 
           <button className="link small" key={p.id}
             onClick={() => p.root_id === p.id ? goPost(room.id, p.id) : goRoom(room.id, "tasks", p.root_id, p.id)}>
             {p.review ? verdicts[p.review.verdict] : noteKinds[p.kind]} · {showTime(p.created_at, true)}
+          </button>
+        ))}
+        {selectedFindings.map(({ p, f }) => (
+          <button className="link small" key={f.id} onClick={() => goRoom(room.id, "tasks", p.root_id, p.id)}>
+            本人研究记录　{f.body}
           </button>
         ))}
         {selectedFiles.map(({ p, f }) => (

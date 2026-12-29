@@ -423,4 +423,20 @@ CREATE TABLE IF NOT EXISTS research_runs (
     UNIQUE(turn_id,tool,sha256)
 ) STRICT;
 
-PRAGMA user_version = 8;
+CREATE TABLE IF NOT EXISTS findings (
+    id TEXT PRIMARY KEY,
+    turn_id TEXT NOT NULL REFERENCES turns(id),
+    session_id TEXT NOT NULL REFERENCES sessions,
+    request_id TEXT NOT NULL,
+    request_sha256 TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('finding','counterexample','negative','gap')),
+    body TEXT NOT NULL,
+    limits TEXT NOT NULL,
+    next_step TEXT NOT NULL,
+    source_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(session_id,request_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS findings_by_turn ON findings(turn_id);
+
+PRAGMA user_version = 9;

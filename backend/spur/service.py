@@ -4,8 +4,8 @@ import json
 import unicodedata
 from pathlib import Path
 
+from . import notebook, resources
 from . import receipts as runtime_receipts
-from . import resources
 from .db import Problem, encode, event, new_id, now, one, rows, transaction
 from .models import Access, Chat, EditMember, Member, Message
 
@@ -398,6 +398,12 @@ def attach_runs(db, turns):
     # Pass the turn IDs as one parameter even in a long-running project.
     keys = encode(list(turns))
     runtime_receipts.attach(db, turns, keys)
+    for row in db.execute(
+        f"""SELECT {notebook.INFO} FROM findings
+        WHERE turn_id IN (SELECT value FROM json_each(?)) ORDER BY rowid""",
+        (keys,),
+    ):
+        turns[row["turn_id"]].setdefault("findings", []).append(notebook.unpack(row))
     for row in db.execute(
         """SELECT id,turn_id,tool,summary,sha256,created_at FROM research_runs
         WHERE turn_id IN (SELECT value FROM json_each(?)) ORDER BY rowid""",

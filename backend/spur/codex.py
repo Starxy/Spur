@@ -258,7 +258,7 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
     # Never expand the terminal policy or approve a server-wide category.
     grants = {
         key: {"approval_mode": "approve"}
-        for key in ("write_output", "run_python", "replay_python")
+        for key in ("write_output", "run_python", "replay_python", "record_finding")
         if key in job.tools
     }
     servers = {"spur": {**mcp(job), "required": True, "enabled_tools": job.tools, "tools": grants}}

@@ -149,6 +149,28 @@ export type Attempt = {
     references: { id: string; sha256: string }[]
   }
 }
+export type ResearchRun = {
+  id: string
+  turn_id: string
+  tool: "search_literature" | "inspect_tables"
+  summary: string
+  sha256: string
+  created_at: string
+}
+export type Finding = {
+  id: string
+  turn_id: string
+  kind: "finding" | "counterexample" | "negative" | "gap"
+  body: string
+  limits: string
+  next_step: string
+  created_at: string
+  source:
+    | ({ type: "research"; hit?: number } & Omit<ResearchRun, "created_at">)
+    | { type: "material"; id: string; name: string; sha256: string; start: number; excerpt: string }
+    | { type: "experiment"; id: string; turn_id: string; script: string; sha256: string; error: string | null; exit_code: number | null }
+    | null
+}
 export type Turn = {
   id: string
   seq: number
@@ -159,6 +181,8 @@ export type Turn = {
   status: Status
   answer: string
   attempts?: Attempt[]
+  research?: ResearchRun[]
+  findings?: Finding[]
   error: string
   sent_at: string | null
   created_at: string

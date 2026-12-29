@@ -2,7 +2,7 @@
 
 import json
 
-from . import collaboration, handoffs, research_tools, resources
+from . import collaboration, handoffs, notebook, research_tools, resources
 from .db import Problem, event, one, transaction
 from .materials import digest, original, ticket_identity
 from .workspace import directory, write_text
@@ -37,6 +37,8 @@ INPUTS = {
 
 
 def describe(db, tool):
+    if tool in notebook.TOOLS:
+        return notebook.describe(tool)
     if tool in research_tools.TOOLS:
         return research_tools.describe(tool)
     if tool in collaboration.TOOLS:
@@ -91,7 +93,10 @@ def authorize(db, ticket, tool):
     who = collaboration.actor(db, identity["id"])
     if identity["status"] == "preparing" or tool not in names(identity, who):
         raise Problem("本轮未授权这项工具或尚未发送。")
-    if who and (tool in ("write_output", "run_python", "replay_python") or tool.startswith("ext_")):
+    if who and (
+        tool in ("write_output", "run_python", "replay_python", "record_finding")
+        or tool.startswith("ext_")
+    ):
         goals.ensure_current(db, identity["id"])
     return identity, who
 
@@ -170,6 +175,8 @@ def invoke(path, ticket, tool, args):
         research = tool in research_tools.TOOLS
         with transaction(path, write=not research) as db:
             identity, who = authorize(db, ticket, tool)
+            if tool in notebook.TOOLS:
+                return notebook.invoke(db, identity, tool, args)
             if research:
                 form, result = research_tools.evaluate(db, identity, tool, args)
             if tool in INPUTS:

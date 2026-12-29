@@ -15,6 +15,10 @@ from .workspace import directory, regular
 
 BUILTINS = {
     **{key: (label, info) for key, (label, info, _, _) in research_tools.TOOLS.items()},
+    "record_finding": (
+        "研究记录",
+        "保存发现、反例和缺口。研究者可查阅，成员仅能回看本人在同一会话的记录。后续交接需另选。",
+    ),
     "search_material": ("检索材料", "在已授权版本中查找原文片段。"),
     "write_output": ("保存文件", "在自己的 outputs 保存 UTF-8 文本、程序或数据。"),
     "run_python": ("运行 Python", "使用 Spur 专用 Codex 的 Windows 沙箱执行脚本，单次最多 30 秒。"),
@@ -159,6 +163,8 @@ def optional_tools(person, team):
     tools = list(person.get("tools", ()))
     if person.get("skills"):
         tools.append("read_skill")
+    if "record_finding" in tools:
+        tools.append("recall_findings")
     if not team or not team["tools"]:
         tools = [
             name for name in tools if name not in ("request_review", "read_artifact", "replay_python")
