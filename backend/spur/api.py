@@ -18,6 +18,7 @@ from . import (
     external,
     goals,
     materials,
+    memory,
     research_tools,
     resources,
     rooms,
@@ -229,6 +230,18 @@ def create_app(
         result = rooms.change_stage(db, key, form)
         runner.wake.set()
         return result
+
+    @app.post("/api/memories/search")
+    def memory_search(form: memory.Search):
+        return memory.search(db, form)
+
+    @app.post("/api/memories")
+    def memory_save(form: memory.Note):
+        return memory.save(db, form)
+
+    @app.get("/api/memories/{key}")
+    def memory_history(key: Id, room_id: Id | None = None):
+        return memory.history(db, key, room_id)
 
     @app.post("/api/rooms/{key}/questions")
     def save_question(key: Id, form: agenda.Question):

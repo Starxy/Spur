@@ -12,6 +12,7 @@ from . import (
     evidence,
     goals,
     handoffs,
+    memory,
     resources,
     service,
     supervision,
@@ -622,6 +623,7 @@ def send(path: Path, key: str, form: Post):
                             "goal",
                             "continuation",
                             "project_question",
+                            "memories",
                             "choice",
                         }
                     ).items()
@@ -681,6 +683,7 @@ def send(path: Path, key: str, form: Post):
                     "supervise",
                     "choice",
                     "project_question",
+                    "memories",
                 }
             ),
         )
@@ -691,6 +694,7 @@ def send(path: Path, key: str, form: Post):
         if form.goal:
             goals.register(db, group, form, offer)
             agenda.link(db, group, form)
+            memory.attach(db, group, form, offer)
         return result
 
 
@@ -803,6 +807,7 @@ def detail(path, key):
         deliverables.detail(db, by_post)
         goals.detail(db, by_post)
         questions = agenda.detail(db, key, by_post)
+        memory.detail(db, key, by_post)
         supervision.detail(db, group, by_post)
         if group["stage"] == "active":
             for p in posts:

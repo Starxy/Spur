@@ -225,9 +225,12 @@ class Post(Revision):
     goal: ResearchGoal | None = None
     continuation: ContinueWork | None = None
     project_question: VersionRef | None = None
+    memories: list[VersionRef] = Field(default_factory=list, max_length=6)
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.memories and (not self.goal or len({m.id for m in self.memories}) != len(self.memories)):
+            raise ValueError("仅新委托可使用记忆，同一条只能选择一个版本。")
         if self.project_question and (
             not self.goal
             or self.kind not in ("brief", "assign_task")

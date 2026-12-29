@@ -537,4 +537,33 @@ CREATE TABLE IF NOT EXISTS question_work (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS question_roots ON question_work(question_id);
 
-PRAGMA user_version = 16;
+-- Researcher-authored notes are private until selected for an assignment.
+-- Immutable editions keep the exact wording of earlier handoffs auditable.
+CREATE TABLE IF NOT EXISTS memories (
+    id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    room_id TEXT REFERENCES rooms(id),
+    epoch INTEGER,
+    question_id TEXT REFERENCES project_questions(id),
+    root_id TEXT REFERENCES room_posts(id),
+    source_post TEXT REFERENCES room_posts(id),
+    body TEXT NOT NULL,
+    retired INTEGER NOT NULL CHECK(retired IN (0,1)),
+    created_at TEXT NOT NULL,
+    CHECK((room_id IS NULL) = (epoch IS NULL)),
+    CHECK(room_id IS NOT NULL OR (question_id IS NULL AND root_id IS NULL AND source_post IS NULL)),
+    CHECK(question_id IS NULL OR root_id IS NULL),
+    PRIMARY KEY(id,version)
+) STRICT;
+CREATE INDEX IF NOT EXISTS memory_room ON memories(room_id,created_at);
+CREATE VIRTUAL TABLE IF NOT EXISTS memory_search USING fts5(id UNINDEXED, body, tokenize='trigram');
+
+CREATE TABLE IF NOT EXISTS selected_memories (
+    root_id TEXT NOT NULL REFERENCES room_posts(id),
+    id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    PRIMARY KEY(root_id,id),
+    FOREIGN KEY(id,version) REFERENCES memories(id,version)
+) STRICT;
+
+PRAGMA user_version = 17;

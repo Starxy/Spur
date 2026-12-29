@@ -5,7 +5,7 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
-from . import collaboration, desktop_folders, goals, receipts, resources, rooms, supervision
+from . import collaboration, desktop_folders, goals, memory, receipts, resources, rooms, supervision
 from .config import DEFAULT_MODELS, EFFORT, Paths
 from .db import Problem, event, now, one, transaction
 from .materials import digest
@@ -90,7 +90,7 @@ class Job:
         # No automatic retry past this commit, even if the provider response is lost.
         with transaction(self.path) as db:
             rooms.check_delivery(db, self.id)
-            if goals.changed(db, self.id):
+            if goals.changed(db, self.id) or memory.changed(db, self):
                 raise GoalChanged
             at = now()
             count = db.execute(
@@ -173,7 +173,7 @@ class Job:
             receipts.finish(db, self, status)
             db.execute("UPDATE chats SET updated_at=? WHERE id=?", (now(), current["chat_id"]))
             if status == "queued":
-                event(db, self.id, "queue", "投递前目标已修订，重新组装本轮依据")
+                event(db, self.id, "queue", "投递前目标或记忆已更新，重新核对本轮依据")
             elif status == "cancelled":
                 event(db, self.id, "stop", "已确认中断" if self.sent else "投递前已取消")
             elif status == "unknown":

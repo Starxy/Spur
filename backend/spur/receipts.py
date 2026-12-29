@@ -51,6 +51,11 @@ def begin(db, job, row):
     }
     if data.get("also_received"):
         scope["discussion_replies"] = [data["id"], *(r["id"] for r in data["also_received"])]
+    if data.get("selected_memories"):
+        scope["memories"] = [
+            {"id": m["id"], "version": m["version"], "scope": m["scope"]}
+            for m in data["selected_memories"]
+        ]
     return db.execute(
         "INSERT INTO context_receipts(turn_id,claimed_at,scope_json) VALUES (?,?,?)",
         (job.id, now(), encode(scope)),

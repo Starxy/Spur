@@ -2,7 +2,7 @@
 
 import json
 
-from . import continuation
+from . import continuation, memory
 from .db import Problem, encode, new_id, now, one, rows, transaction
 from .materials import digest
 from .models import ResearchGoal, ReviseGoal
@@ -13,6 +13,8 @@ def signature(form):
     exclude = {"supervise"} if not getattr(form, "supervise", False) else set()
     if not getattr(form, "project_question", None):
         exclude.add("project_question")
+    if not getattr(form, "memories", None):
+        exclude.add("memories")
     return digest(encode(form.model_dump(exclude=exclude)).encode())
 
 
@@ -190,6 +192,8 @@ def context(db, who):
         },
     }
     link = one(db, "SELECT * FROM goal_commissions WHERE root_id=?", (who.root["id"],))
+    if who.post["id"] == who.root["id"] and (notes := memory.context(db, who.root["id"])):
+        data["selected_memories"] = notes
     if link["source_report_id"]:
         data.update(continuation.context(db, link, who.member_id))
     return data
