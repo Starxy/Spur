@@ -25,6 +25,16 @@ async function run() {
     await expect(page.getByText("组建你的科研团队")).toBeVisible()
     expect(page.url()).toBe("spur://desk/")
     expect(await page.evaluate(() => [typeof process, typeof require])).toEqual(["undefined", "undefined"])
+    await instance.evaluate(({ dialog }) => {
+      const original = dialog.showMessageBox
+      let step = 0
+      dialog.showMessageBox = async () => {
+        if (step === 1) dialog.showMessageBox = original
+        return { response: step++ }
+      }
+    })
+    expect(await page.evaluate(() => window.spur.loginCodex())).toEqual({ value: false })
+    expect(await page.evaluate(() => window.spur.loginCodex())).toEqual({ value: true })
     const starter = await page.evaluate(async () => {
       const api = window.spur
       const { value: initial } = await api.scanSkills()

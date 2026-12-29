@@ -61,6 +61,18 @@ class Server(uvicorn.Server):
         return self.signal.exists() or await super().on_tick(counter)
 
 
+def login(paths: Paths, *, console=False):
+    paths.prepare()
+    env = profile_env(paths, create=True)
+    print("请在浏览器中登录 Spur 专用 Codex。")
+    return subprocess.run(
+        ["codex", "-c", 'cli_auth_credentials_store="file"', "login"],
+        cwd=paths.root,
+        env=env,
+        creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if console else 0,
+    ).returncode
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
@@ -71,11 +83,7 @@ def main():
     paths = Paths.local()
     paths.prepare()
     if args.action == "login":
-        env = profile_env(paths, create=True)
-        print("请在浏览器中登录 Spur 专用 Codex。")
-        return subprocess.run(
-            ["codex", "-c", 'cli_auth_credentials_store="file"', "login"], cwd=paths.root, env=env
-        ).returncode
+        return login(paths)
     if args.action == "check":
         ok = True
         for name, runtime in RUNTIMES.items():

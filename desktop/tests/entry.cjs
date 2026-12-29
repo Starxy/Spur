@@ -10,4 +10,5 @@ launch({
   args: [base],
   userData: base,
   hidden: true,
+  login: async () => true,
 })

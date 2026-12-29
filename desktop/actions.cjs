@@ -2,7 +2,7 @@ const { ipcMain, dialog, shell } = require("electron")
 const { isApp } = require("./host.cjs")
 const { randomUUID } = require("node:crypto")
 
-function register(win, send) {
+function register(win, send, login) {
   function handle(name, action) {
     ipcMain.handle(name, async (event, ...args) => {
       if (win.isDestroyed() || event.sender !== win.webContents ||
@@ -16,6 +16,24 @@ function register(win, send) {
       }
     })
   }
+
+  let signingIn = false
+  handle("codex:login", async () => {
+    if (signingIn) throw new Error("请先完成已打开的登录。")
+    signingIn = true
+    try {
+      const result = await dialog.showMessageBox(win, {
+        type: "question", title: "运行连接", message: "打开 Codex 登录窗口？",
+        detail: "浏览器会打开官方登录页。请为 Spur 选择账号，完成后自动重新检查。更换账号会影响旧会话的接续。",
+        buttons: ["取消", "继续登录"], defaultId: 0, cancelId: 0, noLink: true,
+      })
+      if (result.response !== 1) return false
+      if ((await send({ op: "activity" })).active !== 0) throw new Error("请在当前任务完成后再登录。")
+      return await login()
+    } finally {
+      signingIn = false
+    }
+  })
 
   async function skills(action, params = {}) {
     const result = await send({ op: "skills", action, ...params })

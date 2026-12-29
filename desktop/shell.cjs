@@ -186,7 +186,7 @@ function launch(options) {
       },
     })
     secureWindow(main)
-    register(main, msg => service.send(msg))
+    register(main, msg => service.send(msg), options.login || (() => service.login()))
     main.on("close", event => {
       if (!exiting) {
         event.preventDefault()

@@ -37,7 +37,7 @@ import "./chat.css"
 import "./rooms.css"
 import "./resources.css"
 import { latestConversation, Mark, Navigation } from "./Navigation"
-import { desktop } from "./desktop"
+import { desktop, local } from "./desktop"
 
 // Keep the conversation viewer and Markdown parser out of the first load.
 function ReloadPage() {
@@ -115,11 +115,22 @@ function Connections({ desk, close }: { desk: Desk; close: () => void }) {
                       )}
                       {check.python_error && <p className="warning note">{check.python_error}</p>}
                       {check.terminal_error && <p className="warning note">{check.terminal_error}</p>}
-                      {check.error && (
+                      {check.error && (desktop ? (
+                        <button
+                          className="secondary small"
+                          disabled={action.busy}
+                          onClick={() => action.run(async () => {
+                            if (desktop && await local(desktop.loginCodex()))
+                              await api("/runtimes/codex/check", "POST")
+                          })}
+                        >
+                          登录 Spur 专用 Codex
+                        </button>
+                      ) : (
                         <p>
                           在 V2 目录登录后，点击重新检查。<code>.\\Start-SpurV2.ps1 -Login</code>
                         </p>
-                      )}
+                      ))}
                     </>
                   ) : (
                     <p>

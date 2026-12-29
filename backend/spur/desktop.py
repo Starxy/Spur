@@ -19,7 +19,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from spur import desktop_folders, skill_home
-from spur.__main__ import running, stop
+from spur.__main__ import login, running, stop
 from spur.api import create_app
 from spur.config import PORT, Paths
 from spur.db import Problem, encode, new_id, transaction
@@ -149,7 +149,10 @@ async def serve(paths, incoming, outgoing, *, worker=None, takeover=None):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--take-over")
+    parser.add_argument("--login", action="store_true")
     args = parser.parse_args()
+    if args.login:
+        raise SystemExit(login(Paths.local(), console=True))
     outgoing = sys.stdout.buffer
     sys.stdout = sys.stderr  # Reserve stdout for the wire, including during legacy shutdown.
     try:

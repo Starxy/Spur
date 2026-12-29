@@ -38,6 +38,7 @@ export type FolderReview = {
 declare global {
   interface Window {
     spur?: {
+      loginCodex(): Response<boolean>
       scanSkills(): Response<SkillDirectory>
       reviewSkill(slug: string): Response<SkillReview>
       openSkills(slug?: string): Response<void>

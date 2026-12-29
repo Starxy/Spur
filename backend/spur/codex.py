@@ -16,7 +16,7 @@ from .native import Cancellation, instructions, mcp, prompt, require, version
 from .wire import Connection, environment
 from .workspace import directory, workspace
 
-NO_LOGIN = "未连接 Spur 专用 Codex。请运行 .\\Start-SpurV2.ps1 -Login 完成独立登录。"
+NO_LOGIN = "未连接 Spur 专用 Codex。请在运行连接中完成独立登录。"
 
 
 def profile_env(paths: Paths, *, create=False):

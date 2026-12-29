@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require("electron")
 
 // Each function has a fixed purpose. File system paths never come from the page.
 contextBridge.exposeInMainWorld("spur", {
+  loginCodex: () => ipcRenderer.invoke("codex:login"),
   scanSkills: () => ipcRenderer.invoke("skills:scan"),
   openSkills: slug => ipcRenderer.invoke("skills:open", slug),
   importSkill: () => ipcRenderer.invoke("skills:import"),

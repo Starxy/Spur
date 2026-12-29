@@ -13,7 +13,7 @@ import uvicorn
 from filelock import FileLock
 
 from spur import desktop
-from spur.__main__ import Server, running
+from spur.__main__ import Server, login, running
 from spur.api import create_app
 from spur.db import Problem, encode, new_id
 from spur.worker import Worker
@@ -61,6 +61,22 @@ def test_no_network_database_survives_desktop_close(paths, monkeypatch):
         results = desktop_round(paths, call(4, "state"), {"id": 2, "op": "activity"}, run=loop.run)
     assert results[4]["data"]["members"][0]["id"] == person
     assert results[2]["active"] == 0
+
+
+def test_login_runs_only_the_dedicated_provider_command(paths, monkeypatch):
+    import subprocess
+
+    def pretend(command, *, cwd, env, creationflags):
+        assert command == ["codex", "-c", 'cli_auth_credentials_store="file"', "login"]
+        assert cwd == paths.root and env["CODEX_HOME"] == str(paths.codex)
+        assert "OPENAI_API_KEY" not in env
+        assert creationflags == getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only")
+    monkeypatch.setattr(subprocess, "run", pretend)
+    assert login(paths, console=True) == 0
+    assert paths.codex.is_dir()
 
 
 def test_upload_download_and_concurrent_responses(paths):
