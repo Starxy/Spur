@@ -733,7 +733,12 @@ def summaries(db):
             FROM room_posts p
             JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id GROUP BY p.room_id
         )
+        , plans AS (
+            SELECT room_id, count(*) AS questions, sum(resolution<>'') AS resolved,
+                max(updated_at) AS latest FROM project_questions GROUP BY room_id
+        )
         SELECT r.*,coalesce(w.active,0) AS active,
+            coalesce(plans.questions,0) AS question_count,coalesce(plans.resolved,0) AS resolved_count,
             coalesce(
                 (SELECT json_extract(s.member_json,'$.name') || ' · ' || substr(t.answer,1,160)
                  FROM room_deliveries d JOIN turns t ON t.id=d.turn_id JOIN sessions s ON s.id=t.session_id
@@ -742,7 +747,8 @@ def summaries(db):
                 substr(shared.body,1,160)
             ) AS preview,
             (SELECT json_group_array(root_id) FROM attention WHERE room_id=r.id) AS unresolved,
-            max(r.updated_at,coalesce(w.latest,r.updated_at)) AS latest,coalesce(w.working,'[]') AS working,
+            max(r.updated_at,coalesce(w.latest,r.updated_at),coalesce(plans.latest,r.updated_at)) AS latest,
+            coalesce(w.working,'[]') AS working,
             (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id AND p.kind='submit_report') AS reports,
             (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id
              AND p.kind='submit_result' AND p.reply_to=p.root_id) AS results,
@@ -753,7 +759,7 @@ def summaries(db):
              AND p.kind IN ('brief','assign_task') AND p.root_id=p.id AND p.stopped_at IS NULL
              AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.root_id=p.id AND
                 (a.kind='submit_report' OR (a.kind='submit_result' AND a.reply_to=p.id)))) AS pending
-        FROM rooms r LEFT JOIN work w ON w.room_id=r.id
+        FROM rooms r LEFT JOIN work w ON w.room_id=r.id LEFT JOIN plans ON plans.room_id=r.id
         -- Shared conversation only. Never surface a delegate's draft, private commission or earlier scope.
         LEFT JOIN room_posts shared ON shared.id=(
             SELECT p.id FROM room_posts p

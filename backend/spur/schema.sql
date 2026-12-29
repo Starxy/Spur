@@ -530,6 +530,13 @@ CREATE TABLE IF NOT EXISTS project_questions (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS questions_by_room ON project_questions(room_id);
 
+CREATE TABLE IF NOT EXISTS question_revisions (
+    question_id TEXT NOT NULL REFERENCES project_questions(id),
+    version INTEGER NOT NULL,
+    snapshot_json TEXT NOT NULL,
+    PRIMARY KEY (question_id,version)
+);
+
 CREATE TABLE IF NOT EXISTS question_work (
     root_id TEXT PRIMARY KEY REFERENCES room_posts(id),
     question_id TEXT NOT NULL REFERENCES project_questions(id),
@@ -566,4 +573,4 @@ CREATE TABLE IF NOT EXISTS selected_memories (
     FOREIGN KEY(id,version) REFERENCES memories(id,version)
 ) STRICT;
 
-PRAGMA user_version = 17;
+PRAGMA user_version = 18;

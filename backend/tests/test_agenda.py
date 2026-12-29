@@ -4,7 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from spur import agenda, rooms
-from spur.db import Problem, new_id
+from spur.db import Problem, new_id, transaction
 from spur.models import Post, Stage
 
 from .test_goals import continue_form, offer
@@ -31,6 +31,30 @@ def request(q, owner):
         project_question={"id": q["id"], "version": q["version"]},
         goal={"question": q["title"]},
     )
+
+
+def test_reopen_keeps_decision_and_summary_without_publishing_private_text(team):
+    path, key, _, _, *_ = team
+    q = add(team)
+
+    def update(n, text):
+        return agenda.save(
+            path,
+            key,
+            agenda.Question(id=q["id"], revision=1, version=n, title=q["title"], resolution=text),
+        )
+
+    closed = update(1, "尚未获准")
+    with transaction(path, write=False) as db:
+        row = next(r for r in rooms.summaries(db) if r["id"] == key)
+        assert row["question_count"] == row["resolved_count"] == 1 and not row["preview"]
+    reopened = update(2, "")
+    assert reopened == update(2, "")
+    with transaction(path, write=False) as db:
+        assert agenda.history(db, key, q["id"]) == [reopened, closed, q]
+        with pytest.raises(Problem):
+            agenda.history(db, new_id(), q["id"])
+        assert not next(r for r in rooms.summaries(db) if r["id"] == key)["resolved_count"]
 
 
 def test_plan_does_not_send_then_link_to_root_and_followup(paths, team):

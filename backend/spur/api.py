@@ -263,6 +263,11 @@ def create_app(
     def save_question(key: Id, form: agenda.Question):
         return agenda.save(db, key, form)
 
+    @app.get("/api/rooms/{key}/questions/{question}")
+    def question_history(key: Id, question: Id):
+        with transaction(db, write=False) as conn:
+            return agenda.history(conn, key, question)
+
     @app.post("/api/rooms/{key}/posts", status_code=202)
     def post_room(key: Id, form: Post):
         result = rooms.send(db, key, form)

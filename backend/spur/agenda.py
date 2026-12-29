@@ -1,8 +1,10 @@
 """Research plans. Saving a question never creates a job or changes access."""
 
+import json
+
 from pydantic import Field
 
-from .db import Problem, now, one, rows, write_scope
+from .db import Problem, encode, now, one, rows, write_scope
 from .models import Id, Revision
 
 
@@ -57,6 +59,10 @@ def save(target, key, form: Question):
         if before:
             check_idle(db, group, form.id)
             db.execute(
+                "INSERT INTO question_revisions VALUES (?,?,?)",
+                (form.id, form.version, encode(dict(before))),
+            )
+            db.execute(
                 """UPDATE project_questions SET title=:title,phase=:phase,owner_id=:owner_id,
                    prompt=:prompt,resolution=:resolution,version=version+1,updated_at=:now
                    WHERE id=:id AND room_id=:key""",
@@ -73,6 +79,15 @@ def save(target, key, form: Question):
 
 def get(db, room_id, question_id):
     return one(db, "SELECT * FROM project_questions WHERE room_id=? AND id=?", (room_id, question_id))
+
+
+def history(db, room_id, question_id):
+    current = get(db, room_id, question_id)
+    records = db.execute(
+        "SELECT snapshot_json FROM question_revisions WHERE question_id=? ORDER BY version DESC",
+        (question_id,),
+    )
+    return [current, *(json.loads(r[0]) for r in records)]
 
 
 def for_work(db, root):
