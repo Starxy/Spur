@@ -44,6 +44,11 @@ def test_first_start_installs_reusable_versions_without_dispatch(paths):
     assert all(item["state"] == "same" for item in skill_home.scan(paths)["items"])
     with transaction(paths.database, write=False) as db:
         assert not db.execute("SELECT 1 FROM turns").fetchone()
+        for participant in project["members"]:
+            member = service.member(db, participant["member_id"])
+            assert set(participant["skills"]) < set(member["skills"])
+            assert 4 <= len(member["skills"]) <= 8
+            assert not any(tool.startswith("export_") for tool in member["tools"])
         assert all(resources.skill_snapshot(db, i)[1] for p in project["members"] for i in p["skills"])
         assert db.execute("SELECT count(*) FROM materials").fetchone()[0] == 6
     file = paths.skills / "evidence-budget/scripts/audit.py"
