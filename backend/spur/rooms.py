@@ -363,6 +363,8 @@ def enqueue(
             if match:
                 scope = match["scope"]
         item = channel(db, group, scope, people[mid])
+        if kind == "reply_message" and discussions.share_delivery(db, key, item):
+            continue
         tid = new_id()
         db.execute(
             """INSERT INTO turns(id,chat_id,session_id,revision,body,status,created_at,updated_at)

@@ -182,9 +182,11 @@ def prompt(job: Job, records: list):
         if "convene" in job.tools:
             text += (
                 "\n一个问题需要多方意见时，可用 convene，member_ids 取 2 至 4 位同伴的地址，"
-                "body 会分别发给每个人，只写允许共同分享的问题。每人至少占一问一答的额度。"
+                "body 会分别发给每个人，只写允许共同分享的问题。每人预留一问一答的额度。"
                 "从 list_tasks.discussions 查已送达的答复，未收到的等待自动投递。会商不等同独立复核。"
             )
+        if job.team["data"].get("also_received"):
+            text += "\n本轮同时送达同题会商的多份答复。also_received 中是其他成员各自的完整答复，和本轮消息一起核对。"
         if "assign_task" in job.tools:
             if any(p.get("active_assignee") for p in job.team["data"].get("pending", [])):
                 text += (
@@ -192,7 +194,7 @@ def prompt(job: Job, records: list):
                     "同一问题请等候，不改写重派。仅另有不同的工作时才用 additional_to 指明原委派 id。"
                 )
             text += (
-                "\n同一委托的多条交回逐次送达。list_tasks.handoffs 中 returning 表示同伴已交回、"
+                "\n同题会商的连续答复可能一起送达。list_tasks.handoffs 中 returning 表示同伴已交回、"
                 "正文将在下一轮送达，delivered 表示已经送达。不要因待办消失而重派或推断系统重启。"
                 "需要互补资料或独立验证时，尽早并行委派，约定可合并的摘要、单位和反例，汇报前复查差异。"
                 "同伴已交回的 reported_values 可按标签引用。遇到不同值，核对口径后用 citations 指明"

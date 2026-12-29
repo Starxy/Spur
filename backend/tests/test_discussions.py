@@ -6,8 +6,8 @@ import pytest
 
 from spur import materials, native, resources, rooms, service
 from spur.db import init, new_id, transaction
-from spur.jobs import claim
-from spur.models import Chat, Member, Participant, Post, Room
+from spur.jobs import claim, recover
+from spur.models import Chat, Member, Participant, Post, Room, Stage
 
 from .test_teams import invoke, submit
 from .test_work import start
@@ -57,7 +57,7 @@ def ask(job, members, request="first"):
     return submit(job, "convene", "同一口径能比较吗？", request, member_ids=members)
 
 
-def test_replies_are_separate_deliveries_and_not_visible_in_advance(paths):
+def test_a_claimed_reply_is_frozen_and_cannot_see_a_later_reply_in_advance(paths):
     room, (lead, reader, analyst, _), job = commission(paths)
     assert "convene" in job.tools and "convene" in native.prompt(job, [])
     roster = {p["id"]: p["address"] for p in invoke(job, "list_members")["members"]}
@@ -77,10 +77,10 @@ def test_replies_are_separate_deliveries_and_not_visible_in_advance(paths):
     second = start(paths, analyst)
     assert second.materials and second.team["data"]["message_id"] == q2
     assert "论文缺少" not in str(second.team)
+    owner = start(paths, lead)
+    assert owner.session == job.session and "also_received" not in owner.team["data"]
     submit(second, "reply_message", "只可对齐四条记录", message_id=q2)
     second.finish("done")
-    owner = start(paths, lead)
-    assert owner.session == job.session
     topics = invoke(owner, "list_tasks")["discussions"]
     assert [r["status"] for r in topics[0]["responses"]] == ["delivered", "returning"]
     assert "论文缺少" in str(topics) and "只可对齐" not in str(topics)
@@ -99,6 +99,191 @@ def test_replies_are_separate_deliveries_and_not_visible_in_advance(paths):
         "reply_message",
     ]
     assert claim(paths) is None
+
+
+def together(paths, count=2):
+    room, (lead, *members), asker = commission(paths)
+    result = ask(asker, members[:count])
+    asker.finish("done")
+    answers = []
+    for i, question in enumerate(result["questions"]):
+        peer = start(paths, members[i])
+        args = {
+            "request_id": "answer",
+            "body": "核查" + str(i) + "。" * 450 + f"末尾{i}",
+            "message_id": question["message_id"],
+        }
+        assert "末尾" not in str(peer.team)
+        answer = submit(peer, "reply_message", **args)
+        assert submit(peer, "reply_message", **args)["duplicate"]
+        answers.append(answer["id"])
+        peer.finish("done")
+    return room, lead, answers
+
+
+@pytest.mark.parametrize("count", [2, 3])
+def test_unclaimed_consecutive_replies_keep_every_author_with_one_real_delivery(paths, count):
+    room, lead, answers = together(paths, count)
+    path = paths.database
+    before = rooms.detail(path, room)["posts"]
+    posts = [p for p in before if p["kind"] == "reply_message"]
+    assert [p["id"] for p in posts] == answers
+    assert all(p["delivered_with"] == answers[0] and not p["deliveries"] for p in posts[1:])
+    with transaction(path, write=False) as db:
+        assert rooms.usage(db, before[0]["id"]) == count + 2
+        assert not rooms.pending(db, before[0]["id"])
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+    assert service.overview(path)["rooms"][0]["active"] == 1
+    init(path)
+    owner = start(paths, lead)
+    assert not claim(paths)
+    data = owner.team["data"]
+    assert owner.body == posts[0]["body"]
+    assert [r["id"] for r in data["also_received"]] == answers[1:]
+    assert [r["author"] for r in data["also_received"]] == ["数据员", "方法员"][: count - 1]
+    assert all(f"末尾{i}" in native.prompt(owner, []) for i in range(count))
+    tasks = invoke(owner, "list_tasks")
+    assert [h["status"] for h in tasks["handoffs"]] == ["delivered"] * count
+    assert [r["reply_id"] for r in tasks["discussions"][0]["responses"]] == answers
+    decision = submit(owner, "request_decision", "请确认范围")["id"]
+    owner.finish("done")
+    rooms.send(
+        path,
+        room,
+        Post(
+            id=new_id(),
+            revision=1,
+            kind="decision",
+            body="按现状汇报",
+            reply_to=decision,
+            recipients=[lead],
+        ),
+    )
+    later = start(paths, lead)
+    assert "also_received" not in later.team["data"] and "末尾" not in native.prompt(later, [])
+    assert [h["status"] for h in invoke(later, "list_tasks")["handoffs"]] == ["delivered"] * count
+    assert submit(later, "submit_report")["state"] == "submitted"
+    later.finish("done")
+    settled = rooms.detail(path, room)["posts"]
+    first = next(p for p in settled if p["id"] == answers[0])
+    assert first["deliveries"][0]["attempts"][0]["scope"]["discussion_replies"] == answers
+    assert claim(paths) is None
+
+
+@pytest.mark.parametrize("action", ["pause", "stop", "unknown", "recover"])
+def test_batch_has_one_interruption_and_recovery_boundary(paths, action):
+    path = paths.database
+    room, lead, answers = together(paths)
+    root = rooms.detail(path, room)["posts"][0]["id"]
+    if action == "stop":
+        rooms.stop_commission(path, room, root, 1)
+        assert claim(paths) is None
+        first = rooms.detail(path, room)["posts"][-2]
+        assert first["deliveries"][0]["status"] == "cancelled"
+        return
+    if action == "pause":
+        rooms.change_stage(path, room, Stage(revision=1, stage="paused"))
+        assert not claim(paths)
+        rooms.change_stage(path, room, Stage(revision=2, stage="active"))
+    if action == "unknown":
+        sent = start(paths, lead)
+        recover(paths)
+        assert not claim(paths)
+        first = rooms.detail(path, room)["posts"][-2]
+        assert first["deliveries"][0]["id"] == sent.id
+        assert first["deliveries"][0]["status"] == "unknown"
+        assert service.overview(path)["rooms"][0]["issues"] == 1
+        return
+    if action == "recover":
+        preparing = claim(paths)
+        recover(paths)
+    job = start(paths, lead)
+    if action == "recover":
+        assert preparing.id == job.id
+    assert job.team["data"]["also_received"][0]["id"] == answers[1]
+    job.finish("done")
+    assert not claim(paths)
+
+
+def test_retry_keeps_exact_input_after_a_failed_first_connection(paths):
+    _, (lead, a, b, _), asker = commission(paths)
+    q1, q2 = ask(asker, [a, b])["questions"]
+    asker.finish("done")
+    first = start(paths, a)
+    submit(first, "reply_message", "甲的答复", message_id=q1["message_id"])
+    first.finish("done")
+    second = start(paths, b)
+    attempt = claim(paths)
+    attempt.finish("blocked", error="模拟连接失败")
+    service.action(paths.database, attempt.id, "retry")
+    submit(second, "reply_message", "乙的答复", message_id=q2["message_id"])
+    second.finish("done")
+    retry = start(paths, lead)
+    assert retry.id == attempt.id and "乙的答复" not in native.prompt(retry, [])
+    retry.finish("done")
+    last = start(paths, lead)
+    assert last.body == "乙的答复"
+    last.finish("done")
+
+
+def test_queued_batch_has_no_early_preview_in_the_askers_active_turn(paths):
+    _, (lead, a, b, _), asker = commission(paths)
+    q1, q2 = ask(asker, [a, b])["questions"]
+    peers = [start(paths, mid) for mid in (a, b)]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(
+            pool.map(
+                lambda pair: submit(
+                    pair[0], "reply_message", "尚未送达" + pair[0].id, message_id=pair[1]["message_id"]
+                ),
+                zip(peers, [q1, q2], strict=True),
+            )
+        )
+    assert all(r["state"] == "queued" for r in results)
+    for peer in peers:
+        peer.finish("done")
+    earlier = invoke(asker, "list_tasks")
+    assert [s["status"] for s in earlier["handoffs"]] == ["returning", "returning"]
+    assert "尚未送达" not in str(earlier)
+    assert not claim(paths)
+    assert "error" in submit(asker, "submit_report")
+    asker.finish("done")
+    owner = start(paths, lead)
+    assert all("尚未送达" + p.id in native.prompt(owner, []) for p in peers)
+    owner.finish("done")
+    assert not claim(paths)
+
+
+def test_an_intervening_human_instruction_keeps_its_position(paths):
+    room, (lead, a, b, _), asker = commission(paths)
+    q1, q2 = ask(asker, [a, b])["questions"]
+    asker.finish("done")
+    first = start(paths, a)
+    submit(first, "reply_message", "第一份", message_id=q1["message_id"])
+    first.finish("done")
+    root = rooms.detail(paths.database, room)["posts"][0]["id"]
+    rooms.send(
+        paths.database,
+        room,
+        Post(
+            id=new_id(),
+            revision=1,
+            kind="follow_up",
+            body="保留预先约定",
+            reply_to=root,
+            recipients=[lead],
+        ),
+    )
+    second = start(paths, b)
+    submit(second, "reply_message", "第二份", message_id=q2["message_id"])
+    second.finish("done")
+    for message in ("第一份", "保留预先约定", "第二份"):
+        owner = start(paths, lead)
+        assert owner.body == message and "also_received" not in owner.team["data"]
+        if message != "第二份":
+            assert "第二份" not in native.prompt(owner, [])
+        owner.finish("done")
+    assert not claim(paths)
 
 
 @pytest.mark.parametrize("kwargs", [{"can_ask": False}, {"enable": False}, {"kind": "assign_task"}])

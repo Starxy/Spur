@@ -49,6 +49,8 @@ def begin(db, job, row):
         "source_report_id": prior.get("report_id"),
         "references": prior.get("references", []),
     }
+    if data.get("also_received"):
+        scope["discussion_replies"] = [data["id"], *(r["id"] for r in data["also_received"])]
     return db.execute(
         "INSERT INTO context_receipts(turn_id,claimed_at,scope_json) VALUES (?,?,?)",
         (job.id, now(), encode(scope)),

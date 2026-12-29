@@ -27,7 +27,7 @@ TOOLS = {
     "list_members": ("查询课题可联系的同伴、职责和可用状态。", ()),
     "list_tasks": ("查询本次委托与自己直接相关的待处理工作和剩余额度。", ()),
     "convene": (
-        "围绕同一研究问题同时咨询 2 至 4 位同伴，每人分别回答你。每位至少需要两次投递，不代替派工或独立复核。",
+        "围绕同一研究问题同时咨询 2 至 4 位同伴，每人预留一问一答。连续待发的同题答复可一起送达。不代替派工或独立复核。",
         ("member_ids", "body", "request_id"),
     ),
     "assign_task": ("负责人委派工作。登记后等待同伴异步提交。", ("member_id", "body", "request_id")),
@@ -236,7 +236,8 @@ def return_status(db, who):
         FROM room_posts p JOIN turns src ON src.id=p.source_turn
         JOIN room_deliveries d ON d.post_id=p.id
         JOIN room_posts a ON a.reply_to=p.id AND a.kind IN ('submit_result','reply_message')
-        JOIN room_deliveries r ON r.post_id=a.id JOIN turns t ON t.id=r.turn_id
+        LEFT JOIN discussion_batches b ON b.reply_id=a.id
+        JOIN room_deliveries r ON r.post_id=coalesce(b.first_reply_id,a.id) JOIN turns t ON t.id=r.turn_id
         JOIN turns me ON me.id=? AND me.session_id=t.session_id AND me.session_id=src.session_id
         WHERE p.root_id=? AND p.sender_id=? AND p.kind IN ('assign_task','send_message')
         ORDER BY p.seq""",
@@ -331,6 +332,8 @@ def context(db, turn_id):
         ).fetchone()
     ):
         data["discussion"] = "专题会商，只需用 reply_message 回答发起人。不要向其他人转发。"
+    if post["kind"] == "reply_message" and (others := discussions.also_received(db, post["id"])):
+        data["also_received"] = others
     if post["kind"] == "submit_result":
         published = evidence.public_summary(db, post["id"])
         if published:

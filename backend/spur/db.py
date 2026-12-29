@@ -34,7 +34,7 @@ def init(path: Path):
         db.commit()
         db.execute("PRAGMA journal_mode = WAL")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in range(12):
+        if version not in range(13):
             raise RuntimeError("此数据目录由另一个版本创建，已停止启动。")
         schema = Path(__file__).with_name("schema.sql").read_text("utf-8")
         db.executescript("BEGIN IMMEDIATE;\n" + schema)

@@ -445,6 +445,15 @@ CREATE TABLE IF NOT EXISTS discussion_questions (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS questions_in_discussion ON discussion_questions(discussion_id);
 
+-- Additional, individually authored replies included in an unclaimed delivery.
+-- Only the first post owns the actual turn, budget charge and receipt.
+CREATE TABLE IF NOT EXISTS discussion_batches (
+    reply_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    first_reply_id TEXT NOT NULL REFERENCES room_posts(id),
+    CHECK (reply_id<>first_reply_id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS batch_by_first_reply ON discussion_batches(first_reply_id);
+
 -- An answer is linked only if the researcher explicitly selected a proposal.
 CREATE TABLE IF NOT EXISTS decision_options (
     question_id TEXT NOT NULL REFERENCES room_posts(id),
@@ -457,4 +466,4 @@ CREATE TABLE IF NOT EXISTS decision_options (
     UNIQUE(question_id,label)
 ) STRICT;
 
-PRAGMA user_version = 11;
+PRAGMA user_version = 12;
