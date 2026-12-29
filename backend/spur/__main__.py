@@ -23,9 +23,11 @@ def running(paths: Paths):
     except Timeout:
         try:
             data = json.loads((paths.root / "server.json").read_text("utf-8"))
-            if re.fullmatch(r"[0-9a-f]{32}", data["instance"]) and isinstance(data["port"], int):
+            if re.fullmatch(r"[0-9a-f]{32}", data["instance"]) and (
+                data.get("desktop") is True or isinstance(data.get("port"), int)
+            ):
                 return data
-        except (OSError, ValueError, KeyError):
+        except (OSError, ValueError, KeyError, TypeError):
             pass
         raise Problem("V2 后台正在启动或关闭，请稍后重试。") from None
 
@@ -93,6 +95,9 @@ def main():
                 ok = False
         return 0 if ok else 1
     info = running(paths)
+    if info and info.get("desktop"):
+        print("Spur 桌面版正在运行。请从系统托盘打开或退出。")
+        return 0
     if args.action == "stop":
         if info:
             stop(paths, info)
