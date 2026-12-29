@@ -21,6 +21,7 @@ from . import (
     resources,
     rooms,
     service,
+    skill_import,
     supervision,
     welcome,
 )
@@ -96,7 +97,8 @@ def create_app(
             ):
                 return error("请从本机 V2 页面访问。", 403)
             if request.method != "GET":
-                limit = materials.MAX_BYTES if request.url.path == "/api/materials" else 256 * 1024
+                uploading = request.url.path in {"/api/materials", "/api/skill-import"}
+                limit = materials.MAX_BYTES if uploading else 256 * 1024
                 size = headers.get("content-length", "")
                 if (
                     not size.isdigit()
@@ -154,6 +156,14 @@ def create_app(
     @app.post("/api/reading-example")
     def reading_example():
         return welcome.install(paths, request_team=True)
+
+    @app.post("/api/skill-import")
+    def import_skills(form: skill_import.Request):
+        return skill_import.submit(paths, form)
+
+    @app.get("/api/skills/{key}/archive")
+    def export_skill(key: Id):
+        return Response(skill_import.export(db, key), media_type="application/zip")
 
     @app.post("/api/skills")
     def create_skill(form: Skill):

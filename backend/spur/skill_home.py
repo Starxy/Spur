@@ -105,26 +105,30 @@ def review(paths, slug, *, checksum=None, previous=None, save=False):
         raise Problem("无效的技能目录名。")
     package = packages.load(packages.home(paths) / slug)
     with transaction(paths.database, write=save) as db:
-        row = summary(package, latest(db))
-        prior = row["previous"]
-        if save:
-            if checksum != row["sha256"]:
-                raise Problem("预览后文件有变化，请重新核对版本。")
-            if prior and row["state"] == "same":
-                return resources.skill_record(db, prior["id"])
-            if previous != (prior["id"] if prior else None):
-                raise Problem("预览后技能已有更新，请重新核对版本。")
-            form = package.method.model_copy(update={"previous": previous})
-            return resources.create_skill(db, form, package=package)
-        old = resources.skill_record(db, prior["id"]) if prior else {}
-        before = {f["path"]: f["sha256"] for f in old.get("files", [])}
-        files = []
-        for item in package.manifest:
-            path = item["path"]
-            original = before.pop(path, None)
-            state = "new" if not original else "same" if original == item["sha256"] else "changed"
-            files.append({**item, "state": state, "text": packages.preview(path, package.files[path])})
-        return {**row, "files": files, "removed": sorted(before)}
+        return inspect_package(db, package, checksum=checksum, previous=previous, save=save)
+
+
+def inspect_package(db, package, *, checksum=None, previous=None, save=False):
+    row = summary(package, latest(db))
+    prior = row["previous"]
+    if save:
+        if checksum != row["sha256"]:
+            raise Problem("预览后文件有变化，请重新核对版本。")
+        if prior and row["state"] == "same":
+            return resources.skill_record(db, prior["id"])
+        if previous != (prior["id"] if prior else None):
+            raise Problem("预览后技能已有更新，请重新核对版本。")
+        form = package.method.model_copy(update={"previous": previous})
+        return resources.create_skill(db, form, package=package)
+    old = resources.skill_record(db, prior["id"]) if prior else {}
+    before = {f["path"]: f["sha256"] for f in old.get("files", [])}
+    files = []
+    for item in package.manifest:
+        path = item["path"]
+        original = before.pop(path, None)
+        state = "new" if not original else "same" if original == item["sha256"] else "changed"
+        files.append({**item, "state": state, "text": packages.preview(path, package.files[path])})
+    return {**row, "files": files, "removed": sorted(before)}
 
 
 def copy_saved(paths, key, slug):
