@@ -97,6 +97,16 @@ export function HandoffPreview({ selection, locked }: {
   if (!draft) return <Busy>正在核对接收人和来源…</Busy>
   const { view, carry } = draft
   const check = view.report?.delivery_check
+  const limits = check?.limited_posts?.filter(id => id !== view.source_report_id).length ?? 0
+  const gaps = check?.incomplete ? [
+    ...check.missing_files.map(n => "缺少 " + n),
+    ...check.unreviewed_files.map(n => "未复核 " + n),
+    ...check.changes_requested.map(n => "建议修改 " + n),
+    ...check.uncertain_files.map(n => "未核实 " + n),
+    ...check.replay_issues.map(n => "复跑待核对 " + n.name),
+    ...(check.require_review && !check.review_count && !check.unreviewed_files.length ? ["未收到复核意见"] : []),
+    ...(limits ? ["有 " + limits + " 份同伴交回仍有限制"] : []),
+  ] : []
   function toggle(type: "notes" | "files" | "material_refs", id: string) {
     if (!draft) return
     const values = carry[type]
@@ -118,14 +128,17 @@ export function HandoffPreview({ selection, locked }: {
           </label>
           <p className="hint">{showTime(view.report.created_at, true)} · 正文 {view.report.sha256.slice(0, 8)}</p>
           <div className="source-text" tabIndex={0}><Markdown text={view.report.body} /></div>
-          {check?.incomplete && <p className="warn-text">上次仍有待核对项
-            {[
-              ...check.missing_files.map((n) => "缺少 " + n),
-              ...check.unreviewed_files.map((n) => "未复核 " + n),
-              ...check.changes_requested.map((n) => "建议修改 " + n),
-              ...check.uncertain_files.map((n) => "未核实 " + n),
-              ...check.replay_issues.map((n) => "复跑待核对 " + n.name),
-            ].map((s, i) => <span className="hint" key={i}>{s}</span>)}
+          {view.report.limitations && <p className="warn-text">上次报告的限制　{view.report.limitations}</p>}
+          {!!view.report.needs_recheck?.length && (
+            <p className="warn-text">上次仍需核对新版　{view.report.needs_recheck.join("、")}</p>
+          )}
+          {view.report.values?.map(v => (
+            <p key={v.label} className={v.needs_recheck ? "warn-text" : "hint"}>
+              {v.label} = {v.value} {v.unit} · {v.needs_recheck ? "同名原件有新版，需重新核对" : "上次核对的数字"}
+            </p>
+          ))}
+          {!!gaps.length && <p className="warn-text">上次仍有待核对项
+            {gaps.map((s, i) => <span className="hint" key={i}>{s}</span>)}
           </p>}
         </div>
       )}

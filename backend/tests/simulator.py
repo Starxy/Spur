@@ -109,6 +109,30 @@ class SimulatedConnections(Connections):
             return "已派工。"
         if kind == "assign_task" and job.body == "仅口头答复":
             return "本轮完成，尚未提交。"
+        if kind == "supervision" and data["reason"] == "missing_return":
+            task = next(p["id"] for p in data["pending"] if p.get("can_remind"))
+            deliver("remind_task", "请交回原表和合计。", task_id=task)
+            return "已催交。"
+        if kind == "reminder":
+            use("write_output", name="测量.csv", text="value\n10\n20\n")
+            deliver(
+                "submit_result",
+                "合计={{合计}}",
+                task_id=data["in_reply_to"]["id"],
+                files=["测量.csv"],
+                facts=[{"label": "合计", "source": "测量.csv", "column": "value", "op": "sum"}],
+            )
+            return "已交回测量值。"
+        if kind == "submit_result" and job.body == "合计=30":
+            rejected = handle(
+                job.path,
+                job.ticket,
+                "tools/call",
+                {"name": "submit_report", "arguments": {"request_id": new_id(), "body": "合计=300"}},
+            )
+            assert "数字冲突" in json.loads(rejected["content"][0]["text"])["error"]
+            deliver("submit_report", "样本合计={{合计}}。", limitations="校准记录待补，暂缓外推。")
+            return "已更正合计并注明限制。"
         if kind == "follow_up" and job.body == "请正式交回":
             deliver("submit_result", "现正式交回。", task_id=data["in_reply_to"]["id"])
             return "已补交。"

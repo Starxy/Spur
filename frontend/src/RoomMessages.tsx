@@ -437,6 +437,7 @@ export function AssignDialog({
   const [body, write] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" : "")
   const [files, setFiles] = useState("")
   const [review, requireReview] = useState(false)
+  const [supervise, allowFollowUp] = useState(false)
   const [isolated, isolate] = useState(false)
   const expected = files.split(/\r?\n/).map((name) => name.trim()).filter(Boolean)
   const fileIssue = expected.length > 12
@@ -466,6 +467,9 @@ export function AssignDialog({
   const scope = brief ? people : recipient ? [recipient] : []
   const selection = useContinuation(initial, plan.report, recipient?.member_id, brief)
   const handoff = selection.draft
+  const limits = initial.supervision_limits
+  const previous = handoff?.view.goal_follow_ups_used || 0
+  const allowance = limits && Math.min(limits.commission, limits.goal - previous)
   const quoteFrom = plan.quote?.turn
     ? initial.posts.find((p) => p.id === plan.quote!.post)?.deliveries.find((t) => t.id === plan.quote?.turn)
         ?.session.member.name
@@ -501,6 +505,7 @@ export function AssignDialog({
               quote_turn: plan.quote?.turn,
               expected_files: newWork && expected.length ? expected : undefined,
               require_review: brief && review ? true : undefined,
+              supervise: brief && supervise && allowance > 0 ? true : undefined,
               isolated_review: brief && review && isolated ? true : undefined,
               goal: handoff?.goal || (goal && { ...goal, question: body.trim() }),
               continuation: handoff && {
@@ -615,6 +620,22 @@ export function AssignDialog({
             />
           </label>
           {plan.report && recipient && <HandoffPreview selection={selection} locked={locked} />}
+          {brief && limits && (!plan.report || handoff) && (
+            <div className="expected follow-choice">
+              <label className="review-check">
+                <input type="checkbox" disabled={locked || allowance <= 0} checked={supervise && allowance > 0}
+                  onChange={(e) => allowFollowUp(e.target.checked)} aria-describedby="follow-budget" />
+                允许自动跟进
+              </label>
+              <p className="hint" id="follow-budget">
+                {previous > 0 && <>同一目标已用 {previous} 轮。</>}
+                {allowance > 0 ? <>
+                  团队停下仍缺交回或报告时，提醒原请求人或负责人。提醒和成员催交本次最多 {allowance} 轮，
+                  计入 {room.max_deliveries} 轮投递上限。同一目标累计最多 {limits.goal} 轮。
+                </> : "自动跟进额度已用完，仍可手动催交。"}
+              </p>
+            </div>
+          )}
           {newWork && !plan.report && (
             <div className="expected">
               <label className="review-check">

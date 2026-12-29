@@ -32,6 +32,7 @@ import {
 import { Back, Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
 import { GroupComposer, isTask, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { GoalHistory } from "./Goals"
+import { FollowUp, NumericCheck } from "./ResearchChecks"
 
 export type View = { room: Room; desk: Desk; assign: (p: Assignment) => void }
 const kinds = {
@@ -48,6 +49,8 @@ const kinds = {
   follow_up: "补充要求",
   delivery_failure: "未交回通知",
   task_closed: "结束等待",
+  supervision: "自动提醒",
+  reminder: "成员催交",
 }
 
 const current = (r: Room, p: RoomPost) => p.epoch === r.epoch && r.stage === "active"
@@ -344,6 +347,7 @@ export function TaskList({ room, assign }: View) {
 
 const verdict = { verified: "复核通过", changes: "建议修改", uncertain: "尚未核实" }
 function stepTitle(post: RoomPost) {
+  if (post.kind === "supervision") return post.reason === "no_report" ? "自动提醒 · 尚缺报告" : "自动提醒 · 尚未交回"
   if (post.goal_revision && post.kind === "follow_up") return "目标修订 · 第 " + post.goal_revision + " 版"
   if (post.review) return "复核意见"
   if (post.kind === "assign_task" && post.files.length) return "请同伴复核"
@@ -462,6 +466,14 @@ function DeliverySummary({ post, room, summary }: { post: RoomPost; room: Room; 
       {!!check.unreviewed_files.length && <p>尚无复核意见　{check.unreviewed_files.join("、")}</p>}
       {!!check.uncertain_files.length && <p>未能核实　{check.uncertain_files.join("、")}</p>}
       {!!check.changes_requested.length && <p>建议修改　{check.changes_requested.join("、")}</p>}
+      {check.limited_posts?.filter(id => id !== post.id).map(id => {
+        const source = room.posts.find(p => p.id === id)
+        return source && <p key={id}>交回仍有限制　
+          <button className="link small" onClick={() => summary ? goRoom(room.id, "tasks", post.root_id, id) : jump(id)}>
+            <CornerUpLeft size={13} />查看{historical(room, source, source.sender_id)?.name}的说明
+          </button>
+        </p>
+      })}
       {check.replay_issues.map((issue) => (
         <p key={issue.run_id + issue.name}>
           {replayProblem[issue.reason]}　{issue.name} · 运行 {issue.run_id.slice(0, 8)} {taskLink(issue.task_id)}
@@ -674,6 +686,7 @@ function Record({
   const canContinue = isReport && !continued && room.stage === "active" && room.members.some((p) => !p.disabled)
   const [editing, edit] = useState(false)
   const notice = post.kind === "delivery_failure"
+  const system = notice || post.kind === "supervision"
   const closedByMember = post.kind === "task_closed"
   const [closing, close] = useState<{ revision: number; instruction: string }>()
   const noticeId = post.failure?.notice_id
@@ -693,10 +706,10 @@ function Record({
         (check?.incomplete ? " incomplete" : check && !check.submitted ? " text-only" : "")}
     >
       <div className="handoff-head">
-        {sender ? <Avatar size={31} color={sender.color} /> : <span className="researcher">{notice ? "!" : "我"}</span>}
+        {sender ? <Avatar size={31} color={sender.color} /> : <span className="researcher">{system ? "!" : "我"}</span>}
         <div className="grow">
           <div className="line">
-            <strong>{notice ? "Spur" : sender?.name || "我"}</strong>
+            <strong>{system ? "Spur" : sender?.name || "我"}</strong>
             {!closedByMember && (target || sender) && (
               <>
                 <ArrowRight size={13} />
@@ -739,8 +752,10 @@ function Record({
           </div>
         )}
         <DeliverySummary post={post} room={room} summary={summary} />
+        <NumericCheck post={post} room={room} desk={desk} jump={jump} />
         {(post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
         {sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
+        {post.id === root.id && <FollowUp root={root} room={room} />}
         {post.failure && !notice && !closedByMember && (
           <p className="hint warn-text">
             {post.failure.status === "done" ? "已结束等待" : post.deliveries[0]?.sent_at ? labels[post.failure.status] : "投递前已取消"}，未正式交回。
@@ -891,6 +906,11 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
           </span>
         </div>
         <Status room={room} root={root} />
+        {!closed && !!root.supervision?.version && (
+          <button className="link small" onClick={() => jump(root.id)}>
+            {root.supervision.enabled ? "跟进记录" : "跟进已暂停"}
+          </button>
+        )}
         {closed &&
           (last.kind === "submit_report" || (last.kind === "submit_result" && last.reply_to === root.id)) && (
             <button className="link small" onClick={() => jump(last.id)}>

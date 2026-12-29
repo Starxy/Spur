@@ -230,6 +230,19 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .goal-history details .link { display:flex; white-space:normal; text-align:left }
 .goal-version { border-left:2px solid #92bbb1; padding-left:12px; margin:8px 0 12px }
 .goal-version p { margin:4px 0 }
+.follow-choice label { margin-top:0 }
+.supervision,.numeric-check,.evidence-limit { margin:7px 0 10px; line-height:1.7; font-size:13px; overflow-wrap:anywhere }
+.supervision,.numeric-check { color:var(--muted) }
+.supervision strong,.measurement strong { color:var(--ink) }
+.supervision .line { gap:3px 12px }
+.numeric-check summary { padding:4px 0; cursor:pointer; color:var(--teal); font-weight:580 }
+.numeric-check .hint { margin:2px 0 8px }
+.measurement { padding-left:12px; border-left:2px solid #92bbb1; margin-top:9px }
+.measurement .link { padding-left:0; text-align:left; white-space:normal; max-width:100%; overflow-wrap:anywhere }
+.measurement .link svg { flex:none }
+@media(max-width:620px) {
+  .numeric-check summary,.supervision .link,.measurement .link { min-height:36px }
+}
 @media(max-width:480px) {
   .assign .segments button { padding-inline:9px }
 }

@@ -248,6 +248,44 @@ export type PostKind =
   | "follow_up"
   | "delivery_failure"
   | "task_closed"
+  | "supervision"
+  | "reminder"
+export type Supervision = {
+  enabled: boolean
+  version: number
+  used: number
+  limit: number
+  goal_used: number
+  goal_limit: number
+  remaining: number
+  status: "ended" | "paused" | "receipt" | "decision" | "working" | "manual" | "budget" | "no_progress" | "ready"
+  subject?: string
+  recipient?: string
+  reason?: "missing_return" | "no_report"
+}
+export type EvidenceSource = { kind: "artifact" | "material"; id: string; name: string; sha256: string }
+type Measurement = { label: string; value: string; unit: string }
+export type ReportEvidence = {
+  status: "limited" | "partial" | "unchecked"
+  facts: (Measurement & {
+    source: EvidenceSource
+    dependencies: EvidenceSource[]
+    column: string
+    rows: number[]
+    count?: number
+    digits?: number
+    precise_values?: string[]
+    op: "cell" | "sum" | "min" | "max" | "mean" | "count"
+    via?: string
+    choice?: string
+    other_returns?: { via: string; value: string; unit: string }[]
+    inherited_from?: string
+  })[]
+  corrections: { label: string; reported: string; value: string; corrected: boolean }[]
+  limitations: string
+  needs_recheck: string[]
+  resolutions: { objection_id: string; review_id: string; reason: string }[]
+}
 export type DeliveryCheck = {
   expected_files: string[]
   require_review: boolean
@@ -264,6 +302,7 @@ export type DeliveryCheck = {
   unreviewed_files: string[]
   uncertain_files: string[]
   changes_requested: string[]
+  limited_posts?: string[]
   incomplete: boolean
 }
 export type ResearchGoal = { question: string; criteria: string; scope: string; stop_when: string }
@@ -281,9 +320,18 @@ export type Preview = {
   source_report_id: string
   recipient: string
   goal_revision: number
+  goal_follow_ups_used: number
   goal: ResearchGoal | null
   restriction: string
-  report: { body: string; created_at: string; sha256: string; delivery_check: DeliveryCheck } | null
+  report: {
+    body: string
+    created_at: string
+    sha256: string
+    delivery_check: DeliveryCheck
+    limitations?: string
+    needs_recheck?: string[]
+    values?: (Measurement & { needs_recheck: boolean })[]
+  } | null
   notes: { id: string; body: string; kind: string; verdict: string | null; created_at: string }[]
   files: StoredFile[]
   materials: string[]
@@ -315,6 +363,9 @@ export type RoomPost = {
   can_close?: boolean
   can_follow_up?: boolean
   delivery_check?: DeliveryCheck
+  supervision?: Supervision
+  evidence?: ReportEvidence
+  reason?: "missing_return" | "no_report" | "remind"
   continued_by?: string
   goal_revision?: number
   research_goal?: {
@@ -328,6 +379,7 @@ export type Room = RoomInfo & {
   members: Participant[]
   posts: RoomPost[]
   max_deliveries: number
+  supervision_limits: { commission: number; goal: number }
   review_issue: string
   review_formats: string[]
   versions: {
@@ -350,6 +402,7 @@ export type NewPost = {
   expected_files?: string[]
   require_review?: boolean
   isolated_review?: boolean
+  supervise?: boolean
   goal?: ResearchGoal
   continuation?: Continuation
 }
