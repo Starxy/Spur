@@ -5,7 +5,11 @@ import io
 import math
 from collections import defaultdict
 
-from benchmark import research_case
+import pytest
+
+from benchmark import research, research_case
+from spur import service
+from spur.jobs import claim
 
 from .test_literature import desk
 from .test_teams import invoke
@@ -54,3 +58,32 @@ def test_synthetic_exports_and_table_totals_via_runtime_tools(paths):
     assert table["measurements"]["missing_keys"] == 2
     assert table["measurements"]["nonnumeric_keys"] == 1
     job.finish("done")
+
+
+@pytest.mark.parametrize("mode", research.MODES)
+def test_research_probe_only_exposes_requested_tools_and_preserves_follow_up(paths, mode):
+    db = paths.database
+    chat = research.setup(db, "agy", mode)
+    research.ask(db, chat["id"], research_case.QUESTION, research_case.sources())
+    first = claim(paths)
+    allowed = {"read_material"}
+    if mode == "methods":
+        allowed |= {
+            "read_skill",
+            "inspect_tables",
+            "search_literature",
+            "record_finding",
+            "recall_findings",
+        }
+    assert set(first.tools) == allowed
+    assert len(first.materials) == 6
+    first.connected("synthetic", "agy", first.member["model"], "start", "high")
+    first.sending()
+    first.accepted("synthetic")
+    first.finish("done", answer="等待补交。")
+    research.ask(db, chat["id"], research_case.FOLLOW_UP, {"人工复核.csv": research_case.PATCH})
+    second = claim(paths)
+    assert second.session == first.session
+    assert second.native == "synthetic"
+    assert len(second.materials) == 7 and set(first.materials) < set(second.materials)
+    assert len(service.conversation(db, chat["id"])["turns"]) == 2
