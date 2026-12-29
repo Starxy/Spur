@@ -300,6 +300,15 @@ def create_app(
             record = materials.original(conn, key)
             return {"text": record["extracted"], "sha256": record["sha256"]}
 
+    @app.get("/api/artifacts/{key}/preview")
+    def preview_document(key: Id):
+        with transaction(db, write=False) as conn:
+            record = one(conn, "SELECT data,name,sha256 FROM artifacts WHERE id=?", (key,))
+        if materials.digest(record["data"]) != record["sha256"]:
+            raise Problem("文件版本不符，已停止预览。")
+        text = materials.document_text(Path(record["name"]).suffix.lower(), record["data"])
+        return {"text": text, "sha256": record["sha256"]}
+
     @app.get("/api/{kind}/{key}/file")
     def file(kind: Literal["materials", "artifacts"], key: Id):
         with transaction(db, write=False) as conn:

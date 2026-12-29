@@ -11,7 +11,7 @@ import yaml
 from pydantic import ValidationError
 
 from .db import Problem, encode
-from .materials import TEXT_FORMATS, digest, pdf_text, safe_name
+from .materials import DOCUMENT_FORMATS, TEXT_FORMATS, digest, document_text, safe_name
 from .models import Skill
 from .workspace import regular
 
@@ -32,7 +32,7 @@ FORMATS = TEXT_FORMATS | {
     ".tsx",
     ".jsx",
 }
-BINARY = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".docx", ".pptx", ".xlsx"}
+BINARY = DOCUMENT_FORMATS | {".png", ".jpg", ".jpeg", ".webp"}
 MAX_FILES = 64
 MAX_FILE = 256 * 1024
 MAX_BINARY = 4 * 1024 * 1024
@@ -127,8 +127,8 @@ def text(data: bytes):
 
 def contents(name, data):
     suffix = Path(name).suffix.lower()
-    if suffix == ".pdf":
-        return pdf_text(data)
+    if suffix in DOCUMENT_FORMATS:
+        return document_text(suffix, data)
     if suffix in BINARY:
         raise Problem("这是二进制资源。可用技能脚本按相对路径读取，或导出原包查看。")
     return text(data)

@@ -7,6 +7,7 @@ import re
 import time
 from pathlib import Path
 
+from . import office_text
 from .db import Problem, WriteTarget, event, new_id, now, one, rows, transaction, write_scope
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -32,7 +33,9 @@ TEXT_FORMATS = {
     ".bib",
     ".ris",
 }
-OUTPUT_FORMATS = TEXT_FORMATS | {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".xlsx"}
+DOCUMENT_FORMATS = {".pdf"} | office_text.FORMATS
+INPUT_FORMATS = TEXT_FORMATS | DOCUMENT_FORMATS
+OUTPUT_FORMATS = INPUT_FORMATS | {".png", ".jpg", ".jpeg", ".webp", ".svg"}
 CHUNK = 16000
 
 
@@ -80,14 +83,22 @@ def pdf_text(data: bytes) -> str:
     return "\n\n".join(parts)
 
 
+def document_text(ext, data):
+    if ext == ".pdf":
+        return pdf_text(data)
+    if ext in office_text.FORMATS:
+        return office_text.extract(ext, data, MAX_TEXT)
+    raise Problem("无法预览这种文件，请下载原件。", 415)
+
+
 def upload(path: WriteTarget, name: str, data: bytes):
     if not safe_name(name):
         raise Problem("请使用有效文件名，不含路径，最多 110 个字符。", 422)
     if len(data) > MAX_BYTES:
         raise Problem("每份材料最多 8 MiB。", 413)
     ext = Path(name).suffix.lower()
-    if ext == ".pdf":
-        text = pdf_text(data)
+    if ext in DOCUMENT_FORMATS:
+        text = document_text(ext, data)
     elif ext in TEXT_FORMATS:
         try:
             text = data.decode("utf-8-sig")
@@ -98,7 +109,7 @@ def upload(path: WriteTarget, name: str, data: bytes):
         if len(text) > MAX_TEXT:
             raise Problem("文本最多 2097152 个字符，请拆分后导入。", 413)
     else:
-        raise Problem("支持可提取文字的 PDF、UTF-8 文本、表格和代码文件。", 415)
+        raise Problem("支持可提取文字的 PDF、DOCX、XLSX、PPTX，以及 UTF-8 文本、表格和代码。", 415)
     checksum = digest(data)
     with write_scope(path) as db:
         db.execute(

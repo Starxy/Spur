@@ -65,7 +65,7 @@ def current(item):
 
 
 def allowed(name):
-    return materials.safe_name(name) and Path(name).suffix.lower() in (materials.TEXT_FORMATS | {".pdf"})
+    return materials.safe_name(name) and Path(name).suffix.lower() in materials.INPUT_FORMATS
 
 
 def source_file(folder, name):

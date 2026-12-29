@@ -22,7 +22,7 @@ BUILTINS = {
     ),
     "search_material": ("检索材料", "在已授权版本中查找原文片段。"),
     "write_output": ("保存文件", "在自己的 outputs 保存 UTF-8 文本、程序或数据。"),
-    "read_output": ("回读输出", "按文件名读取自己本会话的文本草稿和程序结果，可核对修改前后的版本。"),
+    "read_output": ("回读输出", "核对本人本会话内的文本、Office、PDF 文字与文件版本。"),
     "run_python": ("运行 Python", "使用 Spur 专用 Codex 的 Windows 沙箱执行脚本，单次最多 30 秒。"),
     "read_artifact": ("读取交回件", "仅可读取本人收到的交回件或复核文件。"),
     "replay_python": (

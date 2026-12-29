@@ -14,7 +14,7 @@ from . import (
     skill_packages,
 )
 from .db import Problem, event, one, transaction
-from .materials import CHUNK, MAX_TEXT, TEXT_FORMATS, digest, original, safe_name, ticket_identity
+from .materials import CHUNK, INPUT_FORMATS, MAX_TEXT, digest, original, safe_name, ticket_identity
 from .workspace import directory, file_bytes, write_text
 
 INPUTS = {
@@ -31,7 +31,7 @@ INPUTS = {
         {"name": "单个文件名，如 run.py。", "text": "完整文件正文。"},
     ),
     "read_output": (
-        "回读本会话 outputs 下的一份 UTF-8 文本。续读须传上次的 sha256 和 nextOffset 作为 offset。",
+        "回读本人 outputs 下的文本、Office 或 PDF 文字。续读须传上次的 sha256 和 nextOffset 作为 offset。",
         {"name": "单个输出文件名，如 summary.json。"},
     ),
     "run_python": (
@@ -315,14 +315,14 @@ def use(db, identity, who, tool, args, base):
         return {"name": item["name"], "sha256": item["sha256"], "matches": matches, "nextOffset": more}
     if tool == "read_output":
         name = args["name"]
-        if not safe_name(name) or Path(name).suffix.lower() not in TEXT_FORMATS:
-            raise Problem("仅可回读 outputs 内单个文本文件。")
+        if not safe_name(name) or Path(name).suffix.lower() not in INPUT_FORMATS:
+            raise Problem("仅可回读 outputs 内单个文本或文档文件。")
         data = file_bytes(directory(base, "work", identity["session_id"], "workspace"), name)
         checksum = digest(data)
         if args.get("sha256", checksum) != checksum:
             raise Problem("输出文件有变化，请从头重新读取。")
         start = args.get("offset", 0)
-        text = skill_packages.text(data)
+        text = skill_packages.contents(name, data)
         if start > len(text):
             raise Problem("位置超出输出文件范围。")
         end = min(len(text), start + CHUNK)
