@@ -1,8 +1,10 @@
-[CmdletBinding(DefaultParameterSetName = "Run")]
+[CmdletBinding(DefaultParameterSetName = "Desktop")]
 param(
-    [Parameter(ParameterSetName = "Run")][ValidateRange(1024, 65535)][int]$Port = 8865,
-    [Parameter(ParameterSetName = "Run")][switch]$Background,
-    [Parameter(ParameterSetName = "Run")][switch]$SkipBuild,
+    [Parameter(ParameterSetName = "Desktop")][switch]$Rebuild,
+    [Parameter(ParameterSetName = "Web")][switch]$Web,
+    [Parameter(ParameterSetName = "Web")][ValidateRange(1024, 65535)][int]$Port = 8865,
+    [Parameter(ParameterSetName = "Web")][Parameter(ParameterSetName = "Desktop")][switch]$Background,
+    [Parameter(ParameterSetName = "Web")][switch]$SkipBuild,
     [Parameter(Mandatory, ParameterSetName = "Stop")][switch]$Stop,
     [Parameter(Mandatory, ParameterSetName = "Status")][switch]$Status,
     [Parameter(Mandatory, ParameterSetName = "Login")][switch]$Login,
@@ -12,6 +14,48 @@ $ErrorActionPreference = "Stop"
 $backend = Join-Path $PSScriptRoot "backend"
 $frontend = Join-Path $PSScriptRoot "frontend"
 $python = Join-Path $backend ".venv\Scripts\python.exe"
+$desktop = Join-Path $PSScriptRoot "desktop"
+$package = Join-Path $desktop "release\Spur-win32-x64"
+$executable = Join-Path $package "Spur.exe"
+$runtime = Join-Path $package "resources\service\python.exe"
+
+function Initialize-SpurPackages([string]$Directory) {
+    $source = (Get-FileHash -LiteralPath (Join-Path $Directory "package-lock.json")).Hash
+    $stamp = Join-Path $Directory "node_modules\.spur-lock"
+    if (!(Test-Path -LiteralPath $stamp) -or (Get-Content -LiteralPath $stamp -Raw).Trim() -ne $source) {
+        & npm.cmd --prefix $Directory ci --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw "Unable to install packages in $Directory." }
+        Set-Content -LiteralPath $stamp -Value $source
+    }
+}
+
+if ($PSCmdlet.ParameterSetName -eq "Desktop") {
+    if ($Rebuild -or !(Test-Path -LiteralPath $executable) -or !(Test-Path -LiteralPath $runtime)) {
+        & uv python install 3.12 --no-bin
+        if ($LASTEXITCODE -ne 0) { throw "Python 3.12 setup failed." }
+        Initialize-SpurPackages $frontend
+        Initialize-SpurPackages $desktop
+        & npm.cmd --prefix $desktop run package
+        if ($LASTEXITCODE -ne 0) { throw "Spur desktop build failed." }
+    }
+    if ($Background) {
+        Start-Process -FilePath $executable -WorkingDirectory $package -WindowStyle Hidden -ArgumentList "--background"
+    } else {
+        Start-Process -FilePath $executable -WorkingDirectory $package
+    }
+    return
+}
+
+if (($Status -or $Stop -or $Check -or $Login) -and (Test-Path -LiteralPath $runtime)) {
+    $info = Join-Path $env:LOCALAPPDATA "SpurV2\server.json"
+    if ($Stop -and (Test-Path -LiteralPath $info) -and (Get-Content -LiteralPath $info -Raw | ConvertFrom-Json).desktop) {
+        Start-Process -FilePath $executable -WorkingDirectory $package -WindowStyle Hidden -ArgumentList "--quit" -Wait
+        return
+    }
+    & $runtime -I -B -X utf8 -m spur $PSCmdlet.ParameterSetName.ToLowerInvariant()
+    if ($LASTEXITCODE -ne 0 -and !($Status -and $LASTEXITCODE -eq 3)) { throw "Spur command failed." }
+    return
+}
 
 # No global PATH, CODEX_HOME or service changes. Only V2's own instance file can stop it.
 Push-Location -LiteralPath $backend
@@ -43,13 +87,7 @@ try {
     if (!$SkipBuild) {
         Push-Location -LiteralPath $frontend
         try {
-            $source = (Get-FileHash -LiteralPath "package-lock.json").Hash
-            $stamp = Join-Path $frontend "node_modules\.spur-lock"
-            if (!(Test-Path -LiteralPath $stamp) -or (Get-Content -LiteralPath $stamp -Raw).Trim() -ne $source) {
-                & npm.cmd ci --no-audit --no-fund
-                if ($LASTEXITCODE -ne 0) { throw "V2 UI setup failed." }
-                Set-Content -LiteralPath $stamp -Value $source
-            }
+            Initialize-SpurPackages $frontend
             & npm.cmd run build
             if ($LASTEXITCODE -ne 0) { throw "V2 build failed." }
         } finally { Pop-Location }

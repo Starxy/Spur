@@ -3,17 +3,22 @@ import base64
 import io
 import json
 import socket
+import threading
+import time
 from urllib.parse import quote
 
+import httpx2
 import pytest
+import uvicorn
 from filelock import FileLock
 
 from spur import desktop
-from spur.__main__ import running
+from spur.__main__ import Server, running
+from spur.api import create_app
 from spur.db import Problem, encode, new_id
 from spur.worker import Worker
 from tests.simulator import SimulatedConnections
-from tests.test_api import MEMBER
+from tests.test_api import HEADERS, MEMBER, create_chat, wait_for
 
 
 def call(index, path, method="GET", body=None, **extra):
@@ -24,11 +29,11 @@ def call(index, path, method="GET", body=None, **extra):
     return packet
 
 
-def desktop_round(paths, *messages, run=asyncio.run):
+def desktop_round(paths, *messages, run=asyncio.run, takeover=None):
     source = io.BytesIO(b"".join(encode(m).encode() + b"\n" for m in messages))
     results = io.BytesIO()
     worker = Worker(paths, SimulatedConnections(paths))
-    run(desktop.serve(paths, source, results, worker=worker))
+    run(desktop.serve(paths, source, results, worker=worker, takeover=takeover))
     ready, *rest = map(json.loads, results.getvalue().splitlines())
     assert ready == {"event": "ready"}
     assert running(paths) is None
@@ -102,6 +107,40 @@ def test_legacy_only_hands_over_the_confirmed_idle_instance(paths, monkeypatch):
         with pytest.raises(Problem, match="托盘"):
             desktop.acquire(paths, instance)
         assert stopped == [instance]
+
+
+def test_confirmed_handover_keeps_a_real_server_conversation_once(paths):
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+        app = create_app(paths, port, worker=Worker(paths, SimulatedConnections(paths)))
+        server = Server(uvicorn.Config(app, access_log=False, log_level="error", ws="none"), paths.root)
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(200):
+                if (paths.root / "server.json").exists():
+                    break
+                time.sleep(0.02)
+            with httpx2.Client(
+                base_url=f"http://127.0.0.1:{port}", headers=HEADERS, trust_env=False
+            ) as api:
+                url = create_chat(api)
+                payload = {"id": new_id(), "revision": 1, "body": "核对样本"}
+                api.post(url + "/messages", json=payload).raise_for_status()
+                answer = wait_for(api, url, "done")
+                offer = desktop.acquire(paths, None)
+                assert offer["active"] == 0 and offer["event"] == "occupied"
+                assert api.get(url).status_code == 200
+            replies = desktop_round(
+                paths, call(1, url.removeprefix("/api/")), takeover=offer["instance"]
+            )
+            assert replies[1]["data"]["turns"] == [answer]
+            assert not server.signal.exists()
+        finally:
+            server.should_exit = True
+            thread.join(timeout=6)
+        assert not thread.is_alive()
 
 
 def test_handover_backs_up_the_old_database_including_wal_before_upgrading(paths):

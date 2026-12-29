@@ -1,7 +1,7 @@
 // Exercise the actual portable folder. No development PATH, personal profile
 // or installed provider executables. DevTools transport exists only for this test.
 import assert from "node:assert/strict"
-import { spawn } from "node:child_process"
+import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
 import { cp, mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -11,10 +11,11 @@ import { getCurrentFuseWire, FuseV1Options as Fuse, FuseState } from "@electron/
 import { chromium } from "../../frontend/node_modules/playwright/index.mjs"
 
 const base = await mkdtemp(join(tmpdir(), "spur-release-"))
-const folder = join(base, "桌面 版")
+const distribution = join(base, "桌面 版")
+const folder = join(distribution, "desktop/release/Spur-win32-x64")
 const profile = join(base, "profile")
 const data = join(profile, "SpurV2")
-const session = join(base, "window")
+const session = join(data, "window")
 const executable = join(folder, "Spur.exe")
 const { SYSTEMDRIVE, SYSTEMROOT, WINDIR, COMSPEC, PATHEXT } = process.env
 const env = {
@@ -23,7 +24,7 @@ const env = {
 }
 
 function start(...args) {
-  const proc = spawn(executable, ["--user-data-dir=" + session, ...args], {
+  const proc = spawn(executable, args, {
     cwd: base, env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"],
   })
   proc.stderr.on("data", data => { proc.diagnostics = ((proc.diagnostics || "") + data.toString()).slice(-1800) })
@@ -71,9 +72,19 @@ async function verify(restart) {
     await stat(join(profile, ".spur/skills/sample-coverage/scripts/pair_audit.py"))
     await browser.close()
     const stopped = once(proc, "exit", { signal: AbortSignal.timeout(20000) })
-    const quit = start("--quit")
-    const [code] = await once(quit, "exit", { signal: AbortSignal.timeout(10000) })
-    assert.equal(code, 0)
+    if (restart) {
+      const ps = join(SYSTEMROOT, "System32/WindowsPowerShell/v1.0/powershell.exe")
+      const command = option => execFileSync(ps,
+        ["-NoProfile", "-File", join(distribution, "Start-SpurV2.ps1"), option],
+        { cwd: base, env, timeout: 15000, windowsHide: true })
+      command("-Status")
+      command("-Background")
+      command("-Stop")
+    } else {
+      const quit = start("--quit")
+      const [code] = await once(quit, "exit", { signal: AbortSignal.timeout(10000) })
+      assert.equal(code, 0)
+    }
     const [status] = await stopped
     assert.equal(status, 0)
     await assert.rejects(stat(join(data, "server.json")), { code: "ENOENT" })
@@ -86,6 +97,7 @@ async function verify(restart) {
 try {
   await mkdir(profile)
   await cp(resolve(import.meta.dirname, "../release/Spur-win32-x64"), folder, { recursive: true })
+  await cp(resolve(import.meta.dirname, "../../Start-SpurV2.ps1"), join(distribution, "Start-SpurV2.ps1"))
   const wire = await getCurrentFuseWire(executable)
   assert.equal(wire[Fuse.EnableEmbeddedAsarIntegrityValidation], FuseState.ENABLE)
   assert.equal(wire[Fuse.OnlyLoadAppFromAsar], FuseState.ENABLE)
