@@ -9,8 +9,8 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deliverables, goals, handoffs, rooms
-from .db import Problem, encode, event, new_id, one, transaction
+from . import deliverables, goals, handoffs, rooms, supervision
+from .db import Problem, encode, event, new_id, one, rows, transaction
 from .materials import digest, ticket_identity
 from .models import valid_expected_files
 from .workspace import directory
@@ -27,6 +27,10 @@ TOOLS = {
     "list_members": ("查询课题可联系的同伴、职责和可用状态。", ()),
     "list_tasks": ("查询本次委托与自己直接相关的待处理工作和剩余额度。", ()),
     "assign_task": ("负责人委派工作。登记后等待同伴异步提交。", ("member_id", "body", "request_id")),
+    "remind_task": (
+        "仅对本人发出的 can_remind 请求催交一次，沿用原任务和会话。占一次跟进和一次投递。",
+        ("task_id", "body", "request_id"),
+    ),
     "close_task": (
         "结束等待本人发出的未交回请求。仅限 list_tasks 标明 can_close 的工作。写明原因，之后可用新操作号改派或说明限制。",
         ("task_id", "body", "request_id"),
@@ -51,6 +55,7 @@ TITLES = {
     "list_members": "查询课题名册",
     "list_tasks": "核对待处理工作",
     "assign_task": "发出委派",
+    "remind_task": "催交原请求",
     "close_task": "结束等待未交回的请求",
     "request_review": "请同伴复核文件",
     "send_message": "咨询同伴",
@@ -91,9 +96,19 @@ def describe(tool):
             "minItems": 1,
             "description": "交回件 files 中选定的完整 id 列表。",
         }
+    if tool == "remind_task":
+        props["task_id"]["description"] = "本人发出、can_remind 为真的请求 id。"
     if tool == "close_task":
         props["task_id"]["description"] = "本人发出、已停止执行并且 can_close 为真的请求 id。"
     if tool == "assign_task":
+        props["additional_to"] = {
+            "type": "string",
+            "maxLength": 128,
+            "description": (
+                "仅向 pending 中 active_assignee 仍在工作的同伴追加不同任务时，"
+                "填这位同伴原委派的 id。同一问题等待自动交回，勿改写重派。其他情况省略。"
+            ),
+        }
         props["expected_files"] = {
             **files,
             "description": "可选。与接手人约定的交回文件名，须相对于 outputs。无文件要求时省略。",
@@ -121,6 +136,7 @@ class Actor:
     member_id: str
     turn: str
     isolated: bool
+    supervised: bool
 
     @property
     def tools(self):
@@ -131,6 +147,12 @@ class Actor:
             return [*names, "submit_result"]
         if self.root["kind"] == "brief":
             names.extend(["list_members", "reply_message"])
+            if self.supervised and (
+                self.member_id == self.group["lead_id"] or self.people[self.member_id]["can_ask"]
+            ):
+                names.append("remind_task")
+                if self.member_id != self.group["lead_id"]:
+                    names.append("close_task")
             if self.people[self.member_id]["can_ask"]:
                 names.append("send_message")
             if self.member_id == self.group["lead_id"]:
@@ -158,7 +180,36 @@ def actor(db, turn_id):
         raise Problem("当前成员不在有效名册中。")
     root = rooms.post_record(db, group, delivery["root_id"])
     isolated = bool(delivery["scope"] and delivery["scope"] != root["id"])
-    return Actor(group, people, dict(delivery), root, delivery["member_id"], turn_id, isolated)
+    return Actor(
+        group,
+        people,
+        dict(delivery),
+        root,
+        delivery["member_id"],
+        turn_id,
+        isolated,
+        bool(supervision.setting(db, root["id"])),
+    )
+
+
+def return_status(db, who):
+    # Include only requests from this channel and only the delivery state,
+    # never the answer, attachment metadata or verdict of an unseen return.
+    return rows(
+        db,
+        """
+        SELECT p.id AS task_id,d.member_id AS recipient,
+               CASE WHEN t.id=me.id OR (t.sent_at IS NOT NULL AND t.seq<=me.seq AND t.status='done')
+                    THEN 'delivered' WHEN t.status='queued' THEN 'returning' ELSE 'check_receipt' END AS status
+        FROM room_posts p JOIN turns src ON src.id=p.source_turn
+        JOIN room_deliveries d ON d.post_id=p.id
+        JOIN room_posts a ON a.reply_to=p.id AND a.kind IN ('submit_result','reply_message')
+        JOIN room_deliveries r ON r.post_id=a.id JOIN turns t ON t.id=r.turn_id
+        JOIN turns me ON me.id=? AND me.session_id=t.session_id AND me.session_id=src.session_id
+        WHERE p.root_id=? AND p.sender_id=? AND p.kind IN ('assign_task','send_message')
+        ORDER BY p.seq""",
+        (who.turn, who.root["id"], who.member_id),
+    )
 
 
 def tasks(db, who):
@@ -182,9 +233,14 @@ def tasks(db, who):
         if p["origin_chat"] == who.post["chat_id"] or p["id"] in received
     ]
     closable = rooms.stalled(db, root) if "close_task" in who.tools else {}
+    active = supervision.active_assignments(db, who, waiting)
     for p in visible:
+        if p["id"] in active:
+            p["active_assignee"] = who.people[active[p["id"]]]["name"]
         if p["id"] in closable and p["sender_id"] == who.member_id:
             p["can_close"] = True
+            if "remind_task" in who.tools and supervision.can_remind(db, root, p["id"], waiting):
+                p["can_remind"] = True
         if p["kind"] == "assign_task":
             p["expected_files"] = deliverables.requirements(db, p["id"])["expected_files"]
     result = {
@@ -193,7 +249,11 @@ def tasks(db, who):
         "remaining": rooms.MAX_DELIVERIES - rooms.usage(db, root),
         "available_for_new_work": rooms.available(db, root, waiting),
     }
+    if not who.isolated and (receipts := return_status(db, who)):
+        result["handoffs"] = receipts
     if who.root["kind"] == "brief" and who.member_id == who.group["lead_id"]:
+        if who.supervised:
+            result["follow_up_budget"] = supervision.budget(db, root)
         result["delivery_check"] = deliverables.check(db, root, root, who.turn)
         result["isolated_review"] = deliverables.isolated(db, root)
     elif who.isolated:
@@ -240,6 +300,16 @@ def context(db, turn_id):
     else:
         data.update(tasks(db, who))
         data.update(goals.context(db, who))
+        if reason := supervision.reason(db, post["id"]):
+            if reason == "remind":
+                data["kind"] = "reminder"
+                # Resume the original assignment. Its already delivered file
+                # versions still require a full read and a review verdict.
+                data.update(handoffs.attach_context(db, ref))
+                data["task_id" if ref["kind"] == "assign_task" else "message_id"] = ref["id"]
+            else:
+                data.update(kind="supervision", reason=reason)
+                data["from"] = "Spur"
         for failure in data["failures"]:
             if failure["notice_id"] == post["id"]:
                 data.update({"kind": "delivery_failure", "from": "Spur", "failure": failure})
@@ -315,7 +385,7 @@ def validate(who, tool, args):
     ):
         raise Problem("本轮未授权这项协作操作。")
     optional = {
-        "assign_task": {"expected_files"},
+        "assign_task": {"expected_files", "additional_to"},
         "submit_result": {"files", "verdict"},
         "submit_report": {"files"},
     }.get(tool, set())
@@ -357,6 +427,8 @@ def cycle(open_items, sender, target):
 
 
 def route(db, who, tool, args, base=None):
+    if tool == "assign_task" and isinstance(args, dict) and args.get("additional_to") == "":
+        args = {k: v for k, v in args.items() if k != "additional_to"}
     validate(who, tool, args)
     is_review = tool == "request_review"
     if is_review:
@@ -374,19 +446,22 @@ def route(db, who, tool, args, base=None):
         "SELECT * FROM room_posts WHERE root_id=? AND sender_id=? AND request_id=?",
         (root, sender, request),
     ).fetchone()
-    if tool == "close_task":
+    if tool in ("close_task", "remind_task"):
         post = rooms.post_record(db, who.group, args["task_id"])
         if post["root_id"] != root or post["sender_id"] != sender:
-            raise Problem("只能结束本人在本次委托中发出的请求。")
+            raise Problem("只能处理本人在本次委托中发出的请求。")
         if known:
             if (
                 known["kind"] != "follow_up"
                 or known["reply_to"] != post["id"]
                 or known["body"] != args["body"]
+                or (supervision.reason(db, known["id"]) == "remind") != (tool == "remind_task")
             ):
                 raise Problem("该操作号已用于不同内容。")
             return {"id": known["id"], "duplicate": True}
         goals.ensure_current(db, who.turn)
+        if tool == "remind_task":
+            return supervision.remind(db, who, post, request, args["body"])
         return rooms.close_stalled(db, who.group, post, actor=who, request=request, reason=args["body"])
     ref = args.get("task_id") or args.get("message_id")
     target = args.get("member_id")
@@ -452,6 +527,20 @@ def route(db, who, tool, args, base=None):
             raise Problem("你已交回本次收到的工作，不能再发起新请求。")
         if target and cycle(waiting, sender, target):
             raise Problem("这会导致互相等待，请先答复已有问题或请研究者决定。")
+        if (
+            target
+            and not is_review
+            and any(
+                r["status"] == "returning"
+                and r["recipient"] == target
+                and db.execute(
+                    "SELECT 1 FROM room_posts WHERE id=? AND kind=? AND body=?",
+                    (r["task_id"], tool, args["body"]),
+                ).fetchone()
+                for r in return_status(db, who)
+            )
+        ):
+            raise Problem("同一请求的答复已在投递中。请结束本轮等待，不要重复派工。")
         if any(
             p["origin_chat"] == who.post["chat_id"]
             and p["target"] == target
@@ -460,6 +549,20 @@ def route(db, who, tool, args, base=None):
             for p in waiting
         ):
             raise Problem("已有相同的待办，不要重复发送。")
+        if tool == "assign_task" and not is_review:
+            active = supervision.active_assignments(db, who, waiting)
+            outstanding = [key for key, mid in active.items() if mid == target]
+            # This is an enqueue precondition, not a reply. Keep the original
+            # return open and let an accepted operation replay after it closes.
+            if "additional_to" in args and args["additional_to"] not in outstanding:
+                raise Problem(
+                    "原委派状态或接收人已变。请查 list_tasks，不能用过期的 additional_to 追加。"
+                )
+            if outstanding and "additional_to" not in args:
+                raise Problem(
+                    f"未发出。该成员仍在处理原委派 {outstanding[-1]}，交回时会自动通知你。"
+                    "同一问题请结束本轮等待。仅追加不同的工作时，才在 additional_to 填原委派 id。"
+                )
         if rooms.available(db, root, waiting) < len(recipients) + 1:
             raise Problem("本次委托的剩余额度只够接收答复。请说明限制并收束工作。")
     if tool in ("submit_report", "submit_result", "reply_message"):

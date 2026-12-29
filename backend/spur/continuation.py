@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import deliverables, resources
+from . import deliverables, resources, supervision
 from .db import Problem, encode, one, rows
 from .materials import TEXT_FORMATS, digest
 
@@ -108,6 +108,7 @@ def notes(db, root, recipient):
            LEFT JOIN review_results r ON r.post_id=p.id
            WHERE p.root_id=? AND d.member_id=? AND c.scope=p.root_id AND t.sent_at IS NOT NULL
            AND ((p.sender_id IS NULL AND p.kind IN ('decision','follow_up')
+               AND NOT EXISTS (SELECT 1 FROM supervision_events s WHERE s.post_id=p.id)
                AND NOT EXISTS (SELECT 1 FROM task_failures f WHERE f.notice_id=p.id)
                AND NOT EXISTS (SELECT 1 FROM goal_revisions g WHERE g.post_id=p.id))
                OR r.post_id IS NOT NULL)
@@ -192,6 +193,7 @@ def preview(db, group, report_id, recipient, *, team):
         "source_root_id": root["id"],
         "revision": group["revision"],
         "goal_revision": head,
+        "goal_follow_ups_used": supervision.budget(db, root["id"])["goal_used"],
         "recipient": recipient,
         "kind": "brief" if team else "assign_task",
         "restriction": reason,

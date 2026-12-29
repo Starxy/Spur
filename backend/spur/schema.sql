@@ -375,4 +375,21 @@ CREATE TABLE IF NOT EXISTS context_receipts (
 CREATE INDEX IF NOT EXISTS attempts_by_turn ON context_receipts(turn_id,id);
 CREATE UNIQUE INDEX IF NOT EXISTS active_attempt ON context_receipts(turn_id) WHERE ended_at IS NULL;
 
-PRAGMA user_version = 6;
+-- Only new, explicitly opted-in commissions may spend extra deliveries.
+-- A notice is a regular durable delivery, never a new attempt at the old RPC.
+CREATE TABLE IF NOT EXISTS supervised_commissions (
+    root_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
+    version INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS supervision_events (
+    post_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    root_id TEXT NOT NULL REFERENCES supervised_commissions,
+    subject_id TEXT NOT NULL REFERENCES room_posts(id),
+    reason TEXT NOT NULL CHECK (reason IN ('missing_return','no_report','remind')),
+    progress TEXT NOT NULL,
+    UNIQUE (root_id,subject_id,reason,progress)
+) STRICT;
+
+PRAGMA user_version = 7;

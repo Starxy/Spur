@@ -5,7 +5,7 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
-from . import collaboration, goals, receipts, resources, rooms
+from . import collaboration, goals, receipts, resources, rooms, supervision
 from .config import DEFAULT_MODELS, EFFORT, Paths
 from .db import Problem, event, now, one, transaction
 from .materials import digest
@@ -180,6 +180,8 @@ class Job:
                 event(db, self.id, "warning", "回执待核实，未自动重发", error)
             if status in ("failed", "cancelled"):
                 rooms.delivery_ended(db, self.id)
+            if status == "done" and current["status"] != "stopping" and self.sent:
+                supervision.completed(db, self.id)
 
 
 def restore_unsent(db, key):

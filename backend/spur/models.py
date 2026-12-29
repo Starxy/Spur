@@ -156,6 +156,11 @@ class Stage(Revision):
     stage: Literal["paused", "active", "archived"]
 
 
+class FollowUpPolicy(Revision):
+    version: Positive
+    enabled: bool
+
+
 class StopWork(Revision):
     instruction: str = Field(default="", max_length=1000, pattern=r"^[^\x00]*$")
 
@@ -210,11 +215,14 @@ class Post(Revision):
     expected_files: list[str] = Field(default_factory=list, max_length=12)
     require_review: bool = False
     isolated_review: bool = False
+    supervise: bool = False
     goal: ResearchGoal | None = None
     continuation: ContinueWork | None = None
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.supervise and (self.kind != "brief" or self.reply_to):
+            raise ValueError("仅负责人接到的新委托可以启用自动跟进。")
         if self.goal and (self.kind not in ("assign_task", "brief") or self.reply_to):
             raise ValueError("研究目标只能用于发起委托。")
         if self.continuation and (not self.goal or self.quote_turn or self.quote_post):

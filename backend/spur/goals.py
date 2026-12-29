@@ -9,7 +9,9 @@ from .models import ResearchGoal, ReviseGoal
 
 
 def signature(form):
-    return digest(encode(form.model_dump()).encode())
+    # Preserve the stored signature of v6 requests without follow-up authority.
+    exclude = {"supervise"} if not getattr(form, "supervise", False) else set()
+    return digest(encode(form.model_dump(exclude=exclude)).encode())
 
 
 def current(db, root):

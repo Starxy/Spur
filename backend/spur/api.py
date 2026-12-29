@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from filelock import FileLock
 from starlette.concurrency import run_in_threadpool
 
-from . import external, goals, materials, resources, rooms, service
+from . import external, goals, materials, resources, rooms, service, supervision
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, init, one, transaction
 from .models import (
@@ -20,6 +20,7 @@ from .models import (
     Chat,
     EditMember,
     EditRoom,
+    FollowUpPolicy,
     Id,
     MCPServer,
     MCPTool,
@@ -164,6 +165,12 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
     @app.post("/api/rooms/{key}/posts", status_code=202)
     def post_room(key: Id, form: Post):
         result = rooms.send(db, key, form)
+        runner.wake.set()
+        return result
+
+    @app.post("/api/rooms/{key}/posts/{ref}/supervision")
+    def set_supervision(key: Id, ref: Id, form: FollowUpPolicy):
+        result = supervision.configure(db, key, ref, form)
         runner.wake.set()
         return result
 

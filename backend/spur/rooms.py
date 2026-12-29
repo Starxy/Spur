@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import continuation, deliverables, goals, handoffs, resources, service
+from . import continuation, deliverables, goals, handoffs, resources, service, supervision
 from .db import Problem, encode, event, new_id, now, one, rows, transaction
 from .materials import TEXT_FORMATS
 from .models import EditRoom, Post, Room, Stage
@@ -591,6 +591,7 @@ def send(path: Path, key: str, form: Post):
                 key != known["room_id"]
                 or known["sender_id"]
                 or not goals.duplicate(db, form)
+                or bool(supervision.setting(db, form.id)) != form.supervise
                 or json.loads(known["recipients_json"]) != form.recipients
                 or deliverables.requirements(db, form.id)
                 != form.model_dump(include={"expected_files", "require_review", "isolated_review"})
@@ -602,6 +603,7 @@ def send(path: Path, key: str, form: Post):
                             "expected_files",
                             "require_review",
                             "isolated_review",
+                            "supervise",
                             "goal",
                             "continuation",
                         }
@@ -653,8 +655,10 @@ def send(path: Path, key: str, form: Post):
             group,
             key=form.id,
             root=root,
-            **form.model_dump(exclude={"id", "revision", "goal", "continuation"}),
+            **form.model_dump(exclude={"id", "revision", "goal", "continuation", "supervise"}),
         )
+        if form.supervise:
+            db.execute("INSERT INTO supervised_commissions VALUES (?,1,1)", (form.id,))
         if form.goal:
             goals.register(db, group, form, offer)
         return result
@@ -752,6 +756,7 @@ def detail(path, key):
         handoffs.detail(db, by_post)
         deliverables.detail(db, by_post)
         goals.detail(db, by_post)
+        supervision.detail(db, group, by_post)
         if group["stage"] == "active":
             for p in posts:
                 if (
@@ -833,6 +838,10 @@ def detail(path, key):
             "posts": posts,
             "versions": versions,
             "max_deliveries": MAX_DELIVERIES,
+            "supervision_limits": {
+                "commission": supervision.PER_COMMISSION,
+                "goal": supervision.PER_GOAL,
+            },
             "review_issue": deliverables.review_issue(members, group["lead_id"]),
             "review_formats": sorted(TEXT_FORMATS),
         }

@@ -152,6 +152,30 @@ def prompt(job: Job, records: list):
         )
     if job.team:
         if "assign_task" in job.tools:
+            if any(p.get("active_assignee") for p in job.team["data"].get("pending", [])):
+                text += (
+                    "\npending 中 active_assignee 仍在处理你此前的委派，完成后会自动送达。"
+                    "同一问题请等候，不改写重派。仅另有不同的工作时才用 additional_to 指明原委派 id。"
+                )
+            text += (
+                "\n同一委托的多条交回逐次送达。list_tasks.handoffs 中 returning 表示同伴已交回、"
+                "正文将在下一轮送达，delivered 表示已经送达。不要因待办消失而重派或推断系统重启。"
+                "需要互补资料或独立验证时，尽早并行委派，约定可合并的摘要、单位和反例，汇报前复查差异。"
+            )
+            if "read_artifact" not in job.tools:
+                text += (
+                    "本轮不能读取同伴附件。请在派工时约定用交回正文传递足够的汇总依据。"
+                    "不要把附件编号当作原件读取，也不要为同一缺口反复派工。"
+                )
+        if "remind_task" in job.tools:
+            text += (
+                "\n运行结束不代表正式交回。收到 Spur 跟进时，先查 list_tasks。对 can_remind 的请求可用"
+                " remind_task 催交原任务，或对 can_close 的请求用 close_task 结束等待，必要时改派。"
+                "不要重复已完成的工作。确实缺证据时如实说明限制。"
+            )
+        if job.team["data"].get("kind") == "reminder":
+            text += "\n请求人正在催交。请沿用 in_reply_to.id 正式交回原委派或答复原问题，不重复执行已完成的操作。"
+        if "assign_task" in job.tools:
             text += (
                 "\ndelivery_check 中的 missing_requirements 按任务核对。require_review 为真时须安排独立文件复核。"
                 "如实说明缺件、异议和未核实项。replay_issues 是待解释的复跑差异，即使复核人通过也须汇报。"
