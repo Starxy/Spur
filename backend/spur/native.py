@@ -127,6 +127,14 @@ def instructions(person: dict, team=None, *, legacy=False):
 
 def prompt(job: Job, records: list):
     text = "本轮授权材料清单（仅限下列版本）\n" + encode(records)
+    if records and "search_material" in job.tools:
+        text += (
+            "\n可用 search_material 在指定 id 中按 query 检索，必要时用 ignore_case、context 和 offset=nextOffset。"
+            "用 read_material 回看命中位置前后的完整原文。检索未命中不能直接推出否定。"
+            "\n核查论文主张时，优先找能直接回答的原文，复查方法、结果和例外。"
+            "要求证据时先选最明确的一处，若缺必要条件或指代再补引。逐条尝试删去，"
+            "只保留对判断必不可少的依据和实质反例，沿用原件编号。"
+        )
     if "search_literature" in job.tools:
         text += (
             "\n查先例可用 search_literature，terms 数组每次放 1 至 6 个原词或短语，更多词分批查。"

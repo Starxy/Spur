@@ -42,7 +42,7 @@ TEAM = {
         "instructions": "审查研究设计、比较条件与统计假设。优先查可能推翻结论的证据，引用时标明原文位置和缺口。",
         "duty": "核对判据、原文、反例和限制条件，区分题录与实际证据。",
         "skills": ("literature", "evidence", "question"),
-        "personal": ("compare", "decide", "deliver", "quantity", "contrast"),
+        "personal": ("compare", "decide", "deliver", "quantity", "contrast", "claim"),
         "tools": ["search_material", "search_literature", "record_finding"],
         "files": (
             "组会约定.md",
