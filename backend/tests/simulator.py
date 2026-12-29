@@ -78,7 +78,11 @@ class SimulatedConnections(Connections):
             answer = "还需要题号清单和导出记录，才能判断能否扩大规模。"
         if job.team and job.team["tools"] or job.body == "模拟查先例和核对样本":
             answer = self.respond(job)
-        if job.member["terminal"] == "write":
+        if job.member["terminal"] == "write" and job.body == "模拟交回工作簿":
+            from .office_fixture import BOOK, archive
+
+            (folder / "outputs" / "复核台账.xlsx").write_bytes(archive(BOOK))
+        elif job.member["terminal"] == "write":
             (folder / "outputs" / "复核记录.md").write_bytes(answer.encode("utf-8"))
         if job.quote:
             answer = "已核对引用的答复。\n\n" + answer

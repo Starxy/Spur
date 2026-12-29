@@ -1,5 +1,6 @@
-"""Run from the portable Python installation. Synthetic files, empty login home, no model."""
+"""Synthetic files, no model. --connected also tests MCP runs with the dedicated Spur login."""
 
+import argparse
 import json
 import tempfile
 from pathlib import Path
@@ -34,10 +35,12 @@ def approve(paths, key):
     return skill_home.review(paths, slug, checksum=review["sha256"], save=True)["id"]
 
 
-def setup(base):
-    paths = Paths(base / "store", base / "account", base / "home", True)
+def setup(base, connected):
+    account = Paths.local().codex if connected else base / "account"
+    paths = Paths(base / "store", account, base / "home", True)
     paths.prepare()
-    paths.codex.mkdir()
+    if not connected:
+        paths.codex.mkdir()
     init(paths.database)
     sources, results = base / "原件", base / "交付"
     sources.mkdir()
@@ -52,6 +55,7 @@ def setup(base):
     target = desktop_folders.inspect(paths, results, "delivery")
     destination = desktop_folders.confirm(paths, target, "统计结果", [])["id"]
     skills = {key: approve(paths, key) for key, _, _ in METHODS}
+    skills["office"] = approve(paths, "office")
     member = service.save_member(
         paths.database,
         Member(
@@ -62,7 +66,7 @@ def setup(base):
             skills=list(skills.values()),
             terminal="write",
             environment="python",
-            tools=["write_output", destination],
+            tools=["write_output", "read_output", "run_python", destination],
         ),
     )
     chat = service.create_chat(paths.database, Chat(member_id=member["id"]))
@@ -82,8 +86,29 @@ def use(client, tool, **args):
     return json.loads(response["content"][0]["text"])
 
 
-def audit(base):
-    job, folder, skills, results, destination = setup(base)
+def office_documents(client, skill):
+    for config, expected in (("report.json", "校样会纪要.docx"), ("book.json", "核对台账.xlsx")):
+        data = use(client, "read_skill", id=skill, path="assets/" + config)
+        original = "测试 稿 " + config
+        use(client, "write_output", name=original, text=data["text"])
+        args = dict(
+            name="scripts/build.py",
+            skill_id=skill,
+            argv=["--config", original],
+            request_id=new_id(),
+        )
+        receipt = use(client, "run_python", **args)
+        assert receipt.get("exit_code") == 0, receipt
+        assert receipt["argv"] == args["argv"] and not receipt["skipped"]
+        assert use(client, "run_python", **args)["duplicate"]
+        preview = use(client, "read_output", name=expected)
+        assert receipt["outputs"] == [{"name": expected, "sha256": preview["sha256"]}]
+        assert all(k in preview["text"] for k in ("001", "复核配对", "37", "002", "检查缺项", "12"))
+        print("OK", expected, "sandboxed skill script, arguments, sibling import, receipt and read-back")
+
+
+def audit(base, connected):
+    job, folder, skills, results, destination = setup(base, connected)
     python = python_env.prepare(job.paths)
     args, env, _ = codex.command(job.paths, folder, "write", python)
     server = native.mcp(job)
@@ -100,7 +125,7 @@ def audit(base):
         info = rpc.call(
             "initialize",
             {
-                "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.2.0"},
+                "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.3.0"},
                 "capabilities": {"experimentalApi": True},
             },
         )
@@ -151,6 +176,8 @@ def audit(base):
             assert (results / saved["path"]).read_bytes() == output
             assert use(client, destination, name=filename)["duplicate"]
             print("OK", key, summary)
+        if connected:
+            office_documents(client, skills["office"])
         desktop_folders.command(job.paths, {"action": "revoke", "key": destination})
         assert "撤回" in use(client, destination, name="check.txt")["error"]
         assert len(list(results.rglob("*.*"))) == 3
@@ -159,7 +186,10 @@ def audit(base):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--connected", action="store_true")
+    options = parser.parse_args()
     build = Path(__file__).resolve().parents[1] / "build"
     build.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build, prefix="复验 ") as temp:
-        audit(Path(temp))
+        audit(Path(temp), options.connected)

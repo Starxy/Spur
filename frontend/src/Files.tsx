@@ -34,8 +34,17 @@ import {
 import { SearchBox } from "./Members"
 import { Busy, Dialog, ErrorNote, type Desk, type SourceLocation } from "./shared"
 
-const accepted = ".pdf,.md,.txt,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.py,.r,.jl,.js,.ts,.tex,.bib,.ris,.sql,.toml"
-const limit = "支持可提取文字的 PDF、UTF-8 文本、表格和代码。单份最多 8 MiB。"
+const accepted = ".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.py,.r,.jl,.js,.ts,.tex,.bib,.ris,.sql,.toml"
+const limit = "支持可提取文字的 PDF、DOCX、XLSX、PPTX 和 UTF-8 文本、表格、代码。单份最多 8 MiB。"
+const documentFile = /\.(pdf|docx|xlsx|pptx)$/i
+
+function DocumentHint({ name }: { name: string }) {
+  if (!documentFile.test(name)) return null
+  if (/\.xlsx$/i.test(name)) return (
+    <p className="hint">显示单元格原始值，可能含隐藏内容或日期序号。公式未重算，缓存值请核对原件。</p>
+  )
+  return <p className="hint">仅显示提取到的文字。图表和排版请核对原{ /\.pdf$/i.test(name) ? " PDF" : "文件" }。</p>
+}
 
 export function FileIcon({ name }: { name: string }) {
   const ext = name.split(".").at(-1)!.toLowerCase()
@@ -109,7 +118,7 @@ export function DownloadFile({
 export function ResultFile({ file }: { file: StoredFile }) {
   const [open, setOpen] = useState(false)
   const image = /\.(png|jpe?g|webp)$/i.test(file.name)
-  const canShow = image || (!/\.(pdf|xlsx)$/i.test(file.name) && file.size <= 2 * 1024 * 1024)
+  const canShow = image || documentFile.test(file.name) || file.size <= 2 * 1024 * 1024
   return (
     <div className="result-file">
       <DownloadFile file={file} />
@@ -129,6 +138,11 @@ function OutputPreview({ file, image, close }: { file: StoredFile; image: boolea
   const data = useQuery({
     queryKey: ["output", file.id],
     queryFn: async () => {
+      if (documentFile.test(file.name)) {
+        const preview = await api<{ text: string; sha256: string }>("/artifacts/" + file.id + "/preview")
+        if (preview.sha256 !== file.sha256) throw Error("交回件版本与记录不符，未显示内容。")
+        return preview.text
+      }
       const blob = await fileBlob(file.id, "artifacts")
       if (image) return blob
       try {
@@ -160,9 +174,14 @@ function OutputPreview({ file, image, close }: { file: StoredFile; image: boolea
         {data.isPending ? (
           <Busy>读取文件…</Busy>
         ) : data.isError ? (
-          <ErrorNote message={data.error.message} />
+          <ErrorNote message={data.error.message}>
+            <button className="link" onClick={() => data.refetch()}>重试</button>
+          </ErrorNote>
         ) : typeof data.data === "string" ? (
-          <pre tabIndex={0}>{data.data}</pre>
+          <>
+            <DocumentHint name={file.name} />
+            <pre tabIndex={0}>{data.data}</pre>
+          </>
         ) : (
           source && <img className="output-image" src={source} alt={file.name} />
         )}
@@ -250,9 +269,7 @@ export function Preview({ file, close, location }: { file: Material; close: () =
           <ErrorNote message="原件版本与记录不符，未显示片段。" />
         ) : (
           <>
-            {file.name.toLowerCase().endsWith(".pdf") && (
-              <p className="hint">仅显示提取到的文字。图表和排版请核对原 PDF。</p>
-            )}
+            <DocumentHint name={file.name} />
             <SourceText text={data.data.text} location={location} />
           </>
         )}

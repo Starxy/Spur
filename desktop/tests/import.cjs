@@ -4,6 +4,40 @@ const { expect } = require("../../frontend/node_modules/@playwright/test")
 const path = require("node:path")
 const os = require("node:os")
 const fs = require("node:fs/promises")
+const { execFileSync } = require("node:child_process")
+
+async function officePreview(app, page, root) {
+  const skill = path.resolve(__dirname, "../../backend/spur/methods/office-delivery")
+  const output = path.join(root, "outputs")
+  await fs.mkdir(output)
+  for (const config of ["book.json", "report.json"]) {
+    await fs.copyFile(path.join(skill, "assets", config), path.join(output, config))
+    execFileSync(path.resolve(__dirname, "../../backend/.venv/Scripts/python.exe"),
+      ["-I", "-B", "-S", "-X", "utf8", path.join(skill, "scripts/build.py"), "--config", config],
+      { cwd: root, windowsHide: true })
+  }
+  await page.getByRole("button", { name: "材料库", exact: true }).click()
+  await expect(page.getByText("还没有材料")).toBeVisible()
+  const input = page.getByLabel("选择本地材料")
+  await expect(input).toHaveAttribute("accept", /\.docx,\.xlsx,\.pptx/)
+  await input.setInputFiles({ name: "坏文件.xlsx", mimeType: "application/octet-stream", buffer: Buffer.from("bad") })
+  await expect(page.getByRole("alert")).toContainText("Office")
+  const names = ["核对台账.xlsx", "校样会纪要.docx"]
+  await input.setInputFiles(names.map(name => path.join(output, name)))
+  await expect(page.getByText(/2 份已存入材料库/)).toBeVisible()
+  for (const name of names) {
+    const open = page.locator(".library-row").filter({ hasText: name }).getByRole("button", { name: "预览" })
+    await open.press("Enter")
+    const doc = page.getByRole("dialog", { name })
+    await expect(doc.locator("pre")).toContainText("001")
+    await expect(doc.locator("pre")).toContainText("复核配对")
+    await expect(doc).toContainText(name.endsWith("xlsx") ? "公式未重算" : "仅显示提取到的文字")
+    await verifyWidths(app, page, name.endsWith("xlsx") ? "workbook" : "report")
+    await page.keyboard.press("Escape")
+    await expect(open).toBeFocused()
+  }
+  console.log("OK: malformed document recovery, two Office inputs, cell and paragraph previews, focus")
+}
 
 async function verifyWidths(instance, page, stage) {
   for (const width of [1440, 390, 320, 1280]) {
@@ -88,6 +122,7 @@ async function run() {
     await expect(importer.getByText("已保存", { exact:true })).toBeVisible()
     await expect(button("保存 0 项技能")).toBeDisabled()
     await page.keyboard.press("Escape")
+    await officePreview(app, page, root)
     expect(errors).toEqual([])
     console.log("OK: editor, bad ZIP recovery, two folders, selected script, ZIP round-trip, four widths")
   } finally {

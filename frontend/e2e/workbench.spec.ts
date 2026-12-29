@@ -234,6 +234,27 @@ test("复制不带权限，修改成员后隔离，停用并恢复", async ({ pa
   await expect(page.locator(".person-heading button")).toBeEnabled()
 })
 
+test("交回工作簿核验版本，拒绝错版并可重新加载", async ({ page }) => {
+  await openChat(page, "检查工作簿", true)
+  await send(page, "模拟交回工作簿")
+  const preview = button(page, "预览 复核台账.xlsx")
+  let wrong = true
+  await page.route("**/api/artifacts/*/preview", route => wrong
+    ? route.fulfill({ json: { text: "错版内容", sha256: "0".repeat(64) } })
+    : route.continue())
+  await preview.press("Enter")
+  await expect(dialog(page).getByRole("alert")).toContainText("交回件版本与记录不符")
+  await expect(dialog(page)).not.toContainText("错版内容")
+  wrong = false
+  await button(page, "重试").press("Enter")
+  await expect(dialog(page).locator("pre")).toContainText("B3\t001")
+  await expect(dialog(page).locator("pre")).toContainText("=A1+B1 〔缓存值 7〕")
+  await expect(dialog(page)).toContainText("公式未重算")
+  for (const width of [320, 390, 1280, 1440]) await fits(page, width)
+  await page.keyboard.press("Escape")
+  await expect(preview).toBeFocused()
+})
+
 for (const change of [
   { name: "跨页换运行时", runtime: "agy", model: "gemini-4-hydrogen", label: "Antigravity", terminal: "off" },
   { name: "跨页换模型和终端", runtime: "codex", model: "gpt-6.3-astra", label: "Codex", terminal: "write" },

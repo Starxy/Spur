@@ -68,7 +68,7 @@ function Review({ initial, done, close }: {
                   )
                 })}
               </div>
-            ) : <p>没有可导入的文件。请选有可提取文字的 PDF、UTF-8 表格或文稿的目录。</p>}
+            ) : <p>没有可导入的文件。请选有可提取文字的 PDF、DOCX、XLSX、PPTX 或 UTF-8 文件的目录。</p>}
           </>
         ) : (
           <>
