@@ -19,6 +19,7 @@ STARTERS = {
     ),
     "question": ("research-question", "比较两种竞争解释，提出可改变建议的最小验证。"),
     "quantity": ("quantity-check", "核对推导中各项的单位和幂次，换算到目标单位后复查符号和界限。"),
+    "contrast": ("prediction-contrast", "按分辨率和预算比较观测条件，列出能区分的假设对和盲区。"),
     "literature": ("literature-evidence", "合并多份题录，找出摘要不同的版本，逐项核对独立证据。"),
     "coverage": ("sample-coverage", "对齐不同表格中的同次观测，定位未配对、重复和无效的读数。"),
     "brief": ("meeting-brief", "梳理判据、分歧、前次决定与本次证据的变化。"),
