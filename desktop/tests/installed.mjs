@@ -58,9 +58,15 @@ async function verify(restart) {
     await page.getByText("SciKG · 五句证据够不够？", { exact: true }).first().waitFor()
     const counts = await page.evaluate(async () => {
       const s = await (await fetch("/api/state", { headers: { "X-Spur-Client": "v2" } })).json()
-      return [s.members.map(m => m.name).sort(), s.rooms.length, s.materials.length, s.chats.length]
+      return [s.members.map(m => m.name).sort(), s.rooms.length, s.materials.length, s.chats.length,
+        s.skills.filter(k => k.category === "general").length, s.skills.filter(k => k.category === "research").length]
     })
-    assert.deepEqual(counts, [["Miles", "Nora", "Zoe"], 1, 6, 0])
+    assert.deepEqual(counts, [["Miles", "Nora", "Zoe"], 1, 6, 0, 6, 10])
+    const library = await page.evaluate(async () => {
+      const { value } = await window.spur.scanSkills()
+      return value.items.filter(i => i.state === "same").length
+    })
+    assert.equal(library, 16)
     assert.deepEqual(await page.evaluate(() => [typeof process, typeof require, typeof window.spur]), ["undefined", "undefined", "object"])
     const state = JSON.parse(await readFile(join(data, "server.json"), "utf-8"))
     assert.equal(state.desktop, true)
