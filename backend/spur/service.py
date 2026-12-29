@@ -398,6 +398,12 @@ def attach_runs(db, turns):
     # Pass the turn IDs as one parameter even in a long-running project.
     keys = encode(list(turns))
     runtime_receipts.attach(db, turns, keys)
+    for row in db.execute(
+        """SELECT id,turn_id,tool,summary,sha256,created_at FROM research_runs
+        WHERE turn_id IN (SELECT value FROM json_each(?)) ORDER BY rowid""",
+        (keys,),
+    ):
+        turns[row["turn_id"]].setdefault("research", []).append(dict(row))
     receipts = {
         row["event_id"]: dict(row)
         for row in db.execute(

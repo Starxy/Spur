@@ -410,4 +410,17 @@ CREATE TABLE IF NOT EXISTS evidence_conflicts (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS task_conflicts ON evidence_conflicts(task_id);
 
-PRAGMA user_version = 7;
+-- Local research tools return bounded results. A saved result is an observation
+-- from this turn, never a licence to fetch an edition on a later turn.
+CREATE TABLE IF NOT EXISTS research_runs (
+    id TEXT PRIMARY KEY,
+    turn_id TEXT NOT NULL REFERENCES turns(id),
+    tool TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(turn_id,tool,sha256)
+) STRICT;
+
+PRAGMA user_version = 8;

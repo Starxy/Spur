@@ -5,8 +5,8 @@ import json
 from pydantic import ValidationError
 
 from . import literature, tables
-from .db import Problem, event, rows
-from .materials import original
+from .db import Problem, encode, event, new_id, now, one, rows
+from .materials import digest, original
 
 TOOLS = {
     "search_literature": (
@@ -34,7 +34,7 @@ def describe(tool):
     }
 
 
-def sources(db, identity, ids):
+def authorized(db, identity, ids):
     scope = json.loads(identity["materials_json"])
     current = {
         row["material_id"]
@@ -46,17 +46,49 @@ def sources(db, identity, ids):
         raise Problem("本轮没有获准材料，请先向研究者索取所需原件。")
     if len(set(ids)) != len(ids) or set(ids) - (set(scope) & current):
         raise Problem("只能选择本轮仍获授权的材料版本，不能重复选择。")
-    return (original(db, key) for key in ids)
+    return ids
 
 
-def invoke(db, identity, tool, args):
+def evaluate(db, identity, tool, args):
     label, _, model, run = TOOLS[tool]
     try:
         form = model.model_validate(args)
     except ValidationError as exc:
         fields = "、".join(str(err["loc"][0]) for err in exc.errors() if err["loc"])
         raise Problem(f"请核对{label}的参数和范围。{fields[:200]}") from exc
-    result = run(form, sources(db, identity, form.ids))
+    ids = authorized(db, identity, form.ids)
+    return form, run(form, (original(db, key) for key in ids))
+
+
+def summary(tool, form, result):
+    items = result["scope"]
+    if tool == "search_literature":
+        skipped = sum("skipped" in s for s in items)
+        coverage = f"检索 {len(items) - skipped} 份，命中 {result['total_hits']} 项"
+        if skipped:
+            coverage += f"，跳过 {skipped} 份"
+        return coverage + " · " + "、".join(form.terms)[:96]
+    if info := result.get("alignment"):
+        return f"{len(items)} 张表共用 {info['common_keys']} 个键，其中 {info['one_to_one_keys']} 个一一对应"
+    return f"{len(items)} 张表，共 {sum(s['rows'] for s in items)} 条记录"
+
+
+def record(db, identity, tool, form, result):
+    authorized(db, identity, [s["id"] for s in result["scope"]])
+    payload = encode({"tool": tool, "query": form.model_dump(), "result": result})
+    checksum = digest(payload.encode())
+    previous = db.execute(
+        "SELECT id FROM research_runs WHERE turn_id=? AND tool=? AND sha256=?",
+        (identity["id"], tool, checksum),
+    ).fetchone()
+    if previous:
+        return {**result, "receipt": previous["id"]}
+    key = new_id()
+    db.execute(
+        "INSERT INTO research_runs VALUES(?,?,?,?,?,?,?)",
+        (key, identity["id"], tool, summary(tool, form, result), payload, checksum, now()),
+    )
+    label = TOOLS[tool][0]
     returned = {hit["id"] for hit in result.get("results", [])}
     for source in result["scope"]:
         if tool == "inspect_tables":
@@ -78,4 +110,12 @@ def invoke(db, identity, tool, args):
             f"{detail}。SHA-256 {source['sha256']}",
             source["id"],
         )
-    return result
+    return {**result, "receipt": key}
+
+
+def detail(db, key):
+    saved = one(db, "SELECT * FROM research_runs WHERE id=?", (key,))
+    payload = saved.pop("payload_json")
+    if digest(payload.encode()) != saved["sha256"]:
+        raise Problem("研究记录校验失败，请核对当次工作。")
+    return {**saved, **json.loads(payload)}

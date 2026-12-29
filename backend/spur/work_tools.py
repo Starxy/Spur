@@ -167,14 +167,21 @@ def use(db, identity, who, tool, args, base):
 
 def invoke(path, ticket, tool, args):
     try:
-        with transaction(path) as db:
+        research = tool in research_tools.TOOLS
+        with transaction(path, write=not research) as db:
             identity, who = authorize(db, ticket, tool)
-            if tool in research_tools.TOOLS:
-                return research_tools.invoke(db, identity, tool, args)
+            if research:
+                form, result = research_tools.evaluate(db, identity, tool, args)
             if tool in INPUTS:
                 validate(tool, args)
                 if tool not in ("run_python", "replay_python"):
                     return use(db, identity, who, tool, args, path.parent)
+        if research:
+            # Scanning a long table must not block a pause or a revocation.
+            # Recheck the ticket and grants after leaving the read snapshot.
+            with transaction(path) as db:
+                identity, _ = authorize(db, ticket, tool)
+                return research_tools.record(db, identity, tool, form, result)
         if tool in ("run_python", "replay_python"):
             from .experiments import run
 

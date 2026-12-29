@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from filelock import FileLock
 from starlette.concurrency import run_in_threadpool
 
-from . import external, goals, materials, resources, rooms, service, supervision
+from . import external, goals, materials, research_tools, resources, rooms, service, supervision
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, init, one, transaction
 from .models import (
@@ -112,6 +112,11 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
     def recheck(name: Runtime):
         runner.connections.refresh(name)
         return {"checking": True}
+
+    @app.get("/api/research/{key}")
+    def research_result(key: Id):
+        with transaction(db, write=False) as conn:
+            return research_tools.detail(conn, key)
 
     @app.post("/api/skills")
     def create_skill(form: Skill):
