@@ -141,7 +141,11 @@ class SimulatedConnections(Connections):
                     measurements=["score"],
                     missing=["NA"],
                 )
-            view = "只有题录，需补全文。" if job.member["role"] == "文献" else "有一组访视不能配对。"
+            view = (
+                "只有题录和模拟研究摘要，需补全文。"
+                if job.member["role"] == "文献"
+                else "有一组访视不能配对。"
+            )
             deliver("reply_message", view, message_id=data["message_id"])
             self.returned.wait()
             return "已交回会商意见。"

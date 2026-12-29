@@ -25,6 +25,9 @@ type Hit = {
   page?: number
   field: string
   matched: string[]
+  matched_fields?: Record<string, string[]>
+  has_abstract?: boolean
+  abstract_excerpt?: string
   excerpt: string
 }
 type Literature = {
@@ -34,6 +37,7 @@ type Literature = {
     scope: (Original & { skipped?: string; searched?: number; matched?: number })[]
     total_hits: number
     distinct_dois: number
+    bibliography_hits?: { total: number; with_abstract: number; without_doi: number }
     results: Hit[]
     next_offset: number | null
     limits: string
@@ -91,6 +95,7 @@ const fields: Record<string, string> = {
 
 function LiteratureDetail({ desk, log, hit }: { desk: Desk; log: Literature; hit?: number }) {
   const { query, result: r } = log
+  const bibliography = r.bibliography_hits
   const target = useRef<HTMLElement>(null)
   useEffect(() => {
     target.current?.scrollIntoView({ block: "center" })
@@ -106,6 +111,10 @@ function LiteratureDetail({ desk, log, hit }: { desk: Desk; log: Literature; hit
             : " · 本次没有返回片段"
         )}
       </p>
+      {!!bibliography?.total && (
+        <p>命中题录 {bibliography.total} 条，其中 {bibliography.with_abstract} 条含摘要
+          {bibliography.without_doi > 0 && "，" + bibliography.without_doi + " 条无可识别 DOI"}。</p>
+      )}
       <p className="hint">{r.limits}</p>
       {r.scope.some((s) => s.skipped) && <p className="warn-text">有 {r.scope.filter((s) => s.skipped).length} 份材料未检索，见下方范围。</p>}
       {!r.total_hits && <p>当前检索没有命中，仍可能有其他先例。</p>}
@@ -118,14 +127,28 @@ function LiteratureDetail({ desk, log, hit }: { desk: Desk; log: Literature; hit
               {selected && "记录所引 · "}第 {query.offset + i + 1} 项 · {item.kind === "bibliography" ? "题录" : "文献文本"}
               {item.record && "第 " + item.record + " 条"}{item.page && " · 第 " + item.page + " 页"}
               {item.line && " · 第 " + item.line + " 行"}
+              {item.has_abstract !== undefined && (item.has_abstract ? " · 含摘要" : " · 无摘要")}
             </div>
             {item.title && <h4>{item.title}</h4>}
             {(item.author || item.year || item.journal) && (
               <p className="hint">{[item.author, item.year, item.journal].filter(Boolean).join(" · ")}</p>
             )}
             {item.doi && <p className="hint">DOI　{item.doi}{(item.same_doi_hits ?? 0) > 1 && " · 同一 DOI 命中 " + item.same_doi_hits + " 项"}</p>}
-            <p className="hit-terms">{fields[item.field] || item.field}摘录 · 命中词　{item.matched.join("、")}</p>
+            <p className="hit-terms">
+              {fields[item.field] || item.field}摘录 · 该项命中词　
+              {item.matched_fields
+                ? Object.entries(item.matched_fields).map(([field, words]) =>
+                    (fields[field] || field) + "「" + words.join("、") + "」"
+                  ).join("、")
+                : item.matched.join("、")}
+            </p>
             {item.field !== "title" || item.title !== item.excerpt ? <blockquote>{item.excerpt}</blockquote> : null}
+            {item.abstract_excerpt && (
+              <>
+                <p className="hit-terms">摘要摘录</p>
+                <blockquote>{item.abstract_excerpt}</blockquote>
+              </>
+            )}
             <OriginalLink desk={desk} file={file} location={hitLocation(item, file.sha256)} />
           </article>
         )

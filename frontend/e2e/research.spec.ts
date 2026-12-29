@@ -262,7 +262,9 @@ test("群引用只显示所有成员共同获准的版本，公告不启动成�
 
 test("按同题会商比较两份正式答复，从报告定位相关投递再返回", async ({ page: p }) => {
   const members = []
-  const papers = [await upload(p, "会商题录.json", JSON.stringify([{ title: "Synthetic Observatory Study" }]))]
+  const papers = [await upload(p, "会商题录.json", JSON.stringify([{
+    title: "Synthetic Observatory Study", abstract: "Observatory simulation only.",
+  }]))]
   const tables = [
     await upload(p, "访视甲.csv", "id,visit,score\n8,V2,10\n9,V1,20"),
     await upload(p, "访视乙.csv", "id,visit,score\n8,V1,5\n9,V1,22"),
@@ -304,6 +306,9 @@ test("按同题会商比较两份正式答复，从报告定位相关投递再�
   await expect(paper.locator(".research-link")).toHaveCount(1)
   await paper.getByRole("button", { name: /检索 1 份，命中 1 项/ }).press("Enter")
   const found = p.getByRole("dialog", { name: "文献检索" })
+  await expect(found).toContainText("命中题录 1 条，其中 1 条含摘要，1 条无可识别 DOI")
+  await expect(found).toContainText("标题「Observatory」、摘要「Observatory」")
+  await expect(found.locator(".literature-hit blockquote")).toHaveText("Observatory simulation only.")
   await found.locator(".literature-hit .original").click()
   await expect(p.locator("dialog.preview mark")).toContainText("Synthetic Observatory Study")
   await p.keyboard.press("Escape")
