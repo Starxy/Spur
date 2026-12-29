@@ -119,6 +119,16 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .tool-evidence { margin-top:13px; padding-top:10px; border-top:1px solid var(--border) }
 .tool-evidence .link { padding-inline:0 }
 .question .handoff-content>.markdown { padding:12px 16px; background:#fff6e5; color:#704118; border-radius:8px }
+.proposals { margin:10px 0; display:grid; gap:6px; min-width:0; border:0; padding:0 }
+.assign .proposals { margin:0 }
+.proposals legend { font-weight:600; margin-bottom:8px }
+.proposals>button,.proposals>div,.proposals>label { display:flex; align-items:center; gap:10px; border-radius:8px;
+  border:1px solid var(--border); padding:10px 13px; line-height:1.55; font-size:14px; min-width:0 }
+.proposals>label { flex-direction:row; justify-content:flex-start; cursor:pointer }
+.proposals>label:has(input:checked),.proposals>.selected { background:#f1f9f6; border-color:#78b3a7 }
+.proposals>label input[type=radio] { flex:none; width:16px; height:16px; margin:0; accent-color:var(--teal) }
+.proposals>button svg { color:var(--quiet) }
+.proposals .impact { display:block; font-size:13px; font-weight:400; color:var(--muted); margin-top:3px; white-space:pre-wrap }
 .receipt { padding:9px 0 0; margin-top:12px; border-top:1px dashed #dbe5e6; color:var(--quiet); font-size:12px }
 .receipt .hint { margin:4px 0; font-size:12px }
 .receipt .line { gap:5px 9px }

@@ -259,6 +259,23 @@ class SimulatedConnections(Connections):
         if kind == "submit_result" and data.get("review"):
             deliver("submit_report", "合成计算结果为 6，交回的两个文件均已复核。")
             return "已汇报。"
+        if kind == "brief" and job.body == "模拟研究取舍":
+            deliver(
+                "request_decision",
+                "有 113 组数值齐全，预定门槛是 114 组。组会前先做哪一步？",
+                options=[
+                    {
+                        "label": "沿用原判据，补查缺失记录",
+                        "impact": "保留可比性，可能晚一天交回。",
+                        "recommended": True,
+                    },
+                    {"label": "先报告覆盖范围", "impact": "能按时汇报，暂不能据此精简维护。"},
+                ],
+            )
+            return "等待研究者决定。"
+        if kind == "decision" and "researcher_choice" in data:
+            deliver("submit_report", "收到研究决定。" + job.body)
+            return "已按原授权答复。"
         if job.body == "模拟请示":
             deliver("request_decision", "当前台账还缺一条记录，可以只汇报缺口吗？")
             return "等待研究者决定。"

@@ -147,7 +147,7 @@ dialog.member-editor,dialog.access { width:min(600px,calc(100% - 36px)) }
 label,legend { font-size:13px; font-weight:600; color:#314d5d }
 label { display:block }
 label .hint:not(.line) { display:inline }
-input:not([type="checkbox"]):not([type="file"]),select,textarea { display:block; width:100%; background:#fff; margin-top:6px; font-size:14px;
+input:not([type="checkbox"]):not([type="file"]):not([type="radio"]),select,textarea { display:block; width:100%; background:#fff; margin-top:6px; font-size:14px;
   border:1px solid #c8d6da; min-height:40px; padding:8px 11px; border-radius:8px; color:var(--ink); font-weight:400 }
 input[type="checkbox"] { accent-color:var(--teal); width:17px; height:17px; flex:none; margin:0 }
 select { text-overflow:ellipsis; padding-right:16px }

@@ -362,8 +362,11 @@ export type Preview = {
   materials: string[]
   material_refs: { id: string; name: string; sha256: string; added: number }[]
 }
+export type DecisionOption = { label: string; impact: string; recommended: boolean }
 export type RoomPost = {
   discussion_id?: string
+  options?: DecisionOption[]
+  choice?: string
   id: string
   seq: number
   kind: PostKind
@@ -425,6 +428,7 @@ export type NewPost = {
   quote_post?: string
   quote_turn?: string
   reply_to?: string
+  choice?: string
   expected_files?: string[]
   require_review?: boolean
   isolated_review?: boolean

@@ -303,3 +303,80 @@ test("按同题会商比较两份正式答复，从报告定位相关投递再�
     "brief", "send_message", "send_message", "reply_message", "reply_message", "submit_report",
   ])
 })
+
+async function requestDecision(p: Page, label: string) {
+  const lead = await create<Member>(p, "members", {
+    name: label + "负责人", role: "核对样本和判据", runtime: "codex", model: "gpt-6.2-sol",
+  })
+  const room = await create<Room>(p, "rooms", {
+    title: label + "取舍", kind: "project", goal: "比较共同样本", lead_id: lead.id,
+    members: [{ member_id: lead.id, revision: lead.revision }],
+  })
+  await create(p, "rooms/" + room.id + "/posts", {
+    id: crypto.randomUUID().replaceAll("-", ""), revision: 1, kind: "brief",
+    body: "模拟研究取舍", recipients: [lead.id],
+  })
+  await p.goto("/#room/" + room.id + "/reports")
+  await expect(p.locator(".proposals button")).toHaveCount(2)
+  return room
+}
+
+test("科研请示支持选择、补充和同一操作号重试，答复不会默认采纳成员建议", async ({ page: p }) => {
+  const room = await requestDecision(p, "方案")
+  const question = p.locator(".handoff.question")
+  const open = question.getByRole("button", { name: /沿用原判据/ })
+  await expect(open).toContainText("成员建议")
+  for (const width of [1440, 1280, 390, 320]) await fit(p, width)
+  await open.press("Enter")
+  const dialog = p.getByRole("dialog")
+  await expect(dialog.getByRole("radio").first()).toBeFocused()
+  await p.keyboard.press("Escape")
+  await expect(open).toBeFocused()
+  await question.getByRole("button", { name: "另写决定" }).press("Enter")
+  const send = dialog.getByRole("button", { name: "答复并继续" })
+  await expect(send).toBeDisabled()
+  await expect(dialog.getByRole("radio", { name: "另写决定" })).toBeChecked()
+  await dialog.getByLabel("你的决定").fill("保留原定判据，不重新训练。")
+  await dialog.getByRole("radio", { name: /先报告覆盖范围/ }).check()
+  await expect(dialog.getByLabel("补充说明（可选）")).toHaveValue("保留原定判据，不重新训练。")
+  for (const width of [1440, 1280, 390, 320]) await fit(p, width)
+  const ids: string[] = []
+  await p.route("**/api/rooms/" + room.id + "/posts", async (route) => {
+    ids.push(route.request().postDataJSON().id)
+    if (ids.length === 1) await route.abort()
+    else await route.continue()
+  })
+  await send.press("Enter")
+  await expect(dialog.getByRole("radio").first()).toBeDisabled()
+  await dialog.getByRole("button", { name: "用原请求重试" }).click()
+  expect(ids).toHaveLength(2)
+  expect(ids[0]).toBe(ids[1])
+  await expect(p.locator(".official .markdown").first()).toContainText("保留原定判据，不重新训练。")
+  await expect(p.locator(".proposals .selected")).toContainText("先报告覆盖范围")
+  await p.getByRole("button", { name: "查看你的答复" }).click()
+  await expect(p.locator(".handoff:focus")).toContainText("先报告覆盖范围")
+  const result: Room = await (await p.request.get("/api/rooms/" + room.id, { headers })).json()
+  const replies = result.posts.filter((m) => m.kind === "decision")
+  expect(replies).toHaveLength(1)
+  expect(replies[0].choice).toBe("先报告覆盖范围")
+  expect(replies[0].body).toBe("先报告覆盖范围\n保留原定判据，不重新训练。")
+})
+
+test("另一窗口已经答复请示时保留未发送的手写决定", async ({ page: p }) => {
+  const room = await requestDecision(p, "手写")
+  await p.getByRole("button", { name: "另写决定" }).click()
+  const d = p.getByRole("dialog")
+  await d.getByLabel("你的决定").fill("暂缓判断")
+  const path = "rooms/" + room.id
+  const view: Room = await (await p.request.get("/api/" + path, { headers })).json()
+  await create(p, path + "/posts", {
+    id: crypto.randomUUID().replaceAll("-", ""), revision: 1, kind: "decision",
+    body: "改查失访原因", reply_to: view.posts[1].id, recipients: [view.lead_id],
+  })
+  await expect(d.getByRole("alert")).toContainText("未发送")
+  await expect(d.getByLabel("你的决定")).toHaveValue("暂缓判断")
+  await expect(d.getByRole("button", { name: "答复并继续" })).toBeDisabled()
+  await p.keyboard.press("Escape")
+  await expect(p.locator(".official .markdown").first()).toContainText("改查失访原因")
+  await expect(p.locator(".proposals .selected")).toHaveCount(0)
+})

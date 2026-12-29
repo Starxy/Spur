@@ -34,7 +34,7 @@ import {
   type RoomPost,
 } from "./api"
 import { Back, Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
-import { GroupComposer, isTask, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
+import { GroupComposer, isTask, Proposal, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { GoalHistory } from "./Goals"
 import { FollowUp, NumericCheck } from "./ResearchChecks"
 
@@ -682,6 +682,7 @@ function Record({
   const noticeId = post.failure?.notice_id
   const check = post.delivery_check
   const need = needsDecision(room, post)
+  const decision = post.kind === "request_decision" && room.posts.find((p) => p.kind === "decision" && p.reply_to === post.id)
   const canAct = current(room, root) && !finished(room, root)
   const canFollow =
     canAct && target && !post.failure && root.can_follow_up !== false && ["brief", "assign_task", "send_message"].includes(post.kind) &&
@@ -745,6 +746,22 @@ function Record({
         <NumericCheck post={post} room={room} desk={desk} jump={jump} />
         {(post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
         {sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
+        {post.options && (
+          <div className="proposals" role="group" aria-label="成员提出的方案">
+            {post.options.map((item) => canAct && need ? (
+              <button key={item.label} onClick={() => assign({
+                kind: "decision", ref: post, target: sender!.member_id, choice: item.label,
+              })}>
+                <Proposal item={item} />
+                <ChevronRight size={16} />
+              </button>
+            ) : (
+              <div key={item.label} className={decision && decision.choice === item.label ? "selected" : ""}>
+                <Proposal item={item} selected={!!decision && decision.choice === item.label} />
+              </div>
+            ))}
+          </div>
+        )}
         {post.id === root.id && <FollowUp root={root} room={room} />}
         {post.failure && !notice && !closedByMember && (
           <p className="hint warn-text">
@@ -794,11 +811,15 @@ function Record({
               onClick={() => assign({ kind: "decision", ref: post, target: sender!.member_id })}
             >
               <CircleHelp size={14} />
-              答复并继续
+              {post.options ? "另写决定" : "答复并继续"}
             </button>
           )}
-          {post.kind === "request_decision" && !need && (
-            <span className="hint">{answered(room, post) ? "已答复" : "已结束"}</span>
+          {decision ? (
+            <button className="link small" onClick={() => jump(decision.id)}>
+              查看你的答复 <ChevronRight size={13} />
+            </button>
+          ) : post.kind === "request_decision" && !need && (
+            <span className="hint">已结束</span>
           )}
           {canFollow && (
             <button

@@ -11,6 +11,7 @@ import {
   modelLabel,
   names,
   refresh,
+  type DecisionOption,
   type NewPost,
   type ResearchGoal,
   type Room,
@@ -428,11 +429,26 @@ export function GroupComposer({
 
 export type Assignment = {
   kind: "brief" | "assign_task" | "decision" | "follow_up"
+  choice?: string
   ref?: RoomPost
   quote?: RoomDraft["quote"]
   target?: string
   report?: RoomPost
 }
+
+export function Proposal({ item, selected = false }: { item: DecisionOption; selected?: boolean }) {
+  return (
+    <span className="grow">
+      <span className="line">
+        <strong>{item.label}</strong>
+        {item.recommended && <span className="hint">成员建议</span>}
+        {selected && <strong className="link">你的选择</strong>}
+      </span>
+      <span className="impact">{item.impact}</span>
+    </span>
+  )
+}
+
 export function AssignDialog({
   room,
   desk,
@@ -447,6 +463,7 @@ export function AssignDialog({
   const [initial] = useState(room)
   const people = initial.members.filter((p) => !p.disabled)
   const [kind, switchTo] = useState(plan.kind)
+  const [choice, choose] = useState(plan.choice || "")
   const [member, select] = useState(plan.target || "")
   const [goal, setGoal] = useState<ResearchGoal>()
   const [body, write] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" : "")
@@ -499,8 +516,11 @@ export function AssignDialog({
   )
   const locked = !!unsure || action.busy
   const stale = room.revision !== initial.revision
-  const blocked = action.busy || !body.trim() || !recipient || (!unsure &&
-    (stale || !!fileIssue || !!reviewIssue || (!!plan.report && !handoff?.goal.question.trim())))
+  const answered = kind === "decision" && room.posts.some((p) => p.kind === "decision" && p.reply_to === plan.ref?.id)
+  const message = [choice, body.trim()].filter(Boolean).join("\n")
+  const tooLong = message.length > 16000
+  const blocked = action.busy || !message || tooLong || !recipient || (!unsure &&
+    (stale || answered || !!fileIssue || !!reviewIssue || (!!plan.report && !handoff?.goal.question.trim())))
   const label = brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : plan.ref?.can_close ? "发送催交" : "补充要求"
   return (
     <Dialog title={plan.report ? "继续这个问题" : newWork ? "发起委托" : label} close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>
@@ -512,7 +532,8 @@ export function AssignDialog({
             unsure || {
               id: postId(),
               kind,
-              body: body.trim(),
+              body: message,
+              choice: choice || undefined,
               revision: initial.revision,
               recipients: [recipient.member_id],
               reply_to: plan.ref?.id,
@@ -617,6 +638,22 @@ export function AssignDialog({
             </div>
           )}
           {plan.ref && <p className="pre source-text">{plan.ref.body}</p>}
+          {kind === "decision" && plan.ref?.options && (
+            <fieldset className="proposals" disabled={locked}>
+              <legend>选择方案或另写决定</legend>
+              {plan.ref.options.map((item) => (
+                <label key={item.label}>
+                  <input type="radio" name="choice" checked={choice === item.label} data-focus={choice === item.label || undefined}
+                    onChange={() => choose(item.label)} />
+                  <Proposal item={item} />
+                </label>
+              ))}
+              <label>
+                <input type="radio" name="choice" checked={!choice} onChange={() => choose("")} />
+                另写决定
+              </label>
+            </fieldset>
+          )}
           {plan.quote && (
             <div className="source-text pre">
               <b>只带入这条引用 · {quoteFrom}</b>
@@ -624,13 +661,13 @@ export function AssignDialog({
             </div>
           )}
           <label>
-            {plan.report ? "这次要补查什么" : newWork ? "委托内容" : kind === "decision" ? "你的决定" : "跟进内容"}
+            {plan.report ? "这次要补查什么" : newWork ? "委托内容" : choice ? "补充说明（可选）" : kind === "decision" ? "你的决定" : "跟进内容"}
             <textarea
-              required
-              data-focus
+              required={!choice}
+              data-focus={choice ? undefined : true}
               disabled={locked}
               maxLength={16000}
-              rows={plan.report ? 3 : 5}
+              rows={plan.report || plan.ref?.options ? 3 : 5}
               value={body}
               onChange={(e) => write(e.target.value)}
               placeholder={plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}
@@ -723,6 +760,8 @@ export function AssignDialog({
             </p>
           )}
           {stale && <p className="note">课题安排已变化，请关闭后重新核对。</p>}
+          {!unsure && answered && <p className="note" role="alert">这条请示已在其他窗口答复。此处的内容未发送。</p>}
+          {tooLong && <p className="note" role="alert">方案和补充说明合计不能超过 16000 个字符。</p>}
           <ErrorNote message={action.error} />
         </div>
         <div className="actions">
