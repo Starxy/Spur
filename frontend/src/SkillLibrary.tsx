@@ -11,6 +11,7 @@ const symbols: Record<string, LucideIcon> = {
   question: Microscope, literature: BookOpenText, coverage: ListChecks, evidence: ChartNoAxesCombined,
   experiment: FlaskConical, brief: Presentation, writing: FilePenLine, decide: Scale, deliver: CheckCheck,
   schedule: CalendarRange, summary: Table2, compare: FileDiff, quantity: Ruler, contrast: GitCompare, claim: Quote,
+  office: FilePenLine,
 }
 const labels = { all: "全部", general: "通用", research: "科研", personal: "个人" }
 type Group = keyof typeof labels

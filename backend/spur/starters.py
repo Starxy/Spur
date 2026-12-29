@@ -8,6 +8,10 @@ from .db import Problem
 
 # Keys are stable across releases and independent of translated titles.
 STARTERS = {
+    "office": (
+        "office-delivery",
+        "整理可编辑的 Word 报告与 Excel 工作簿，按原类型保留编号、数值和空值。",
+    ),
     "decide": ("decision-matrix", "先筛硬条件，再比较多项指标，明确缺值和需要权衡的方案。"),
     "deliver": ("check-delivery", "交回前按清单核对文件、行数、字数和字面要求，列出遗漏。"),
     "summary": ("summarize-table", "逐组计算合计和均值，分别列出缺失、无效与无法分组的行。"),
@@ -28,7 +32,7 @@ STARTERS = {
     "writing": ("manuscript-review", "把每条审稿意见对应到原句、证据和可替换的正文。"),
 }
 
-GENERAL = {"decide", "deliver", "summary", "compare", "schedule"}
+GENERAL = {"decide", "deliver", "summary", "compare", "schedule", "office"}
 
 
 def package(key):
