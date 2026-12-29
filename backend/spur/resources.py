@@ -90,6 +90,10 @@ def catalog_metadata(data):
 
 def catalog(db):
     skills = rows(db, SKILL_INFO + " ORDER BY rowid DESC")
+    siblings = {
+        key: skill_packages.sibling_names(body)
+        for key, body in db.execute("SELECT id,body FROM skills WHERE instr(body,'](../') > 0")
+    }
     metadata = {
         record["skill_id"]: catalog_metadata(record["data"])
         for record in db.execute(
@@ -98,6 +102,8 @@ def catalog(db):
     }
     for skill in skills:
         skill.update(metadata.get(skill["id"], {}))
+        if linked := siblings.get(skill["id"]):
+            skill["related_slugs"] = linked
         key = starters.by_checksum().get(skill["sha256"])
         if key:
             skill.update(
@@ -246,6 +252,31 @@ def skill_for_turn(db, key, turn):
     ):
         raise Problem("这项技能需在当前消息中用 $" + info["slug"] + " 明确点名。")
     return info, files
+
+
+def related_skills(db, current, granted, turn):
+    """Map references to already granted ids, without loading any sibling content."""
+    links = skill_packages.sibling_names(current["body"])
+    if not links:
+        return []
+    available = rows(
+        db,
+        """SELECT m.slug, s.id, s.version, a.data
+           FROM skills s JOIN skill_sources m ON s.family=m.family
+           JOIN skill_package_files f ON f.skill_id=s.id AND f.path=?
+           LEFT JOIN skill_package_files a ON a.skill_id=s.id AND a.path=?
+           WHERE s.id IN (SELECT value FROM json_each(?)) AND s.id<>?""",
+        (skill_packages.ENTRY, skill_packages.AGENTS, encode(granted), current["id"]),
+    )
+    body = one(db, "SELECT body FROM turns WHERE id=?", (turn,))["body"]
+    by_name = {
+        row["slug"]: {"package": row["slug"], "id": row["id"], "version": row["version"]}
+        for row in available
+        if row["data"] is None
+        or not catalog_metadata(row["data"]).get("explicit_only")
+        or mentioned(body, row["slug"])
+    }
+    return [by_name[slug] for slug in links if slug in by_name]
 
 
 def skill_files(folder, member):

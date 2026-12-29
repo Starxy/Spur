@@ -54,6 +54,12 @@ def valid_slug(value):
     return isinstance(value, str) and safe_name(value) and re.fullmatch(r"[\w-]{1,64}", value)
 
 
+def sibling_names(body):
+    """Only local links to sibling entry points. Never resolve a filesystem path."""
+    matches = re.findall(r"\]\(\.\./([\w-]{1,64})/SKILL\.md(?:#[^\s()]*)?\)", body)
+    return list(dict.fromkeys(s for s in matches if standard_slug(s)))
+
+
 def valid_name(name: str):
     if not isinstance(name, str):
         return False
@@ -255,6 +261,12 @@ class Package:
             )
         if "allowed-tools" in meta or AGENTS in self.files:
             notes.append("保留元数据。工具声明和外部依赖不会自动授权或安装。")
+        siblings = sibling_names(self.method.body)
+        if siblings:
+            names = "、".join("$" + slug for slug in siblings[:24])
+            notes.append(
+                f"文中引用的其他技能需分别分配。{names}" + (" 等" if len(siblings) > 24 else "")
+            )
         return notes
 
 

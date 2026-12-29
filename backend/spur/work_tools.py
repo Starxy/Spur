@@ -265,11 +265,15 @@ def use(db, identity, who, tool, args, base):
     if tool == "read_artifact":
         return handoffs.read_file(db, who, args)
     if tool == "read_skill":
-        if key not in json.loads(identity["member_json"]).get("skills", []):
+        granted = json.loads(identity["member_json"]).get("skills", [])
+        if key not in granted:
             raise Problem("这项技能不在本轮授权中。")
         item, files = resources.skill_for_turn(db, key, tid)
         if "path" in args or "paths" in args:
             return read_attachments(db, tid, key, item, files, args)
+        links = resources.related_skills(db, item, granted, tid)
+        if links:
+            item["related_skills"] = links
         event(
             db,
             tid,

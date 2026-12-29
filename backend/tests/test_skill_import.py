@@ -96,9 +96,9 @@ def test_codex_metadata_and_svg_survive_import_without_enabling_icons_or_tools(p
         preview = client.post("/api/skill-import", json=body).json()["items"][0]
         asset = next(f for f in preview["files"] if f["path"].endswith(".svg"))
         assert asset["text"].encode() == files["review/assets/review.svg"]
-        client.post(
-            "/api/skill-import", json={**body, "selected": [selection(preview)]}
-        ).raise_for_status()
+        response = client.post("/api/skill-import", json={**body, "selected": [selection(preview)]})
+        response.raise_for_status()
+        assert response.json()["saved"][0]["display_name"] == "文稿核对"
         state = client.get("/api/state").json()
         (item,) = state["skills"]
         assert item["name"] == item["slug"] == "review"

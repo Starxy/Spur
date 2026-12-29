@@ -119,7 +119,8 @@ def inspect_package(db, package, *, checksum=None, previous=None, save=False):
         if previous != (prior["id"] if prior else None):
             raise Problem("预览后技能已有更新，请重新核对版本。")
         form = package.method.model_copy(update={"previous": previous})
-        return resources.create_skill(db, form, package=package)
+        saved = resources.create_skill(db, form, package=package)
+        return {**saved, **packages.invocation(package.files)}
     old = resources.skill_record(db, prior["id"]) if prior else {}
     before = {f["path"]: f["sha256"] for f in old.get("files", [])}
     files = []

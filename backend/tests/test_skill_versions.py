@@ -21,7 +21,7 @@ def install(paths, files=FILES, slug="sample-review", previous=None):
     return resources.create_skill(paths.database, form, package=package)
 
 
-def ask(paths, skill, body="找出访视条件", **kw):
+def ask(paths, skill, body="找出访视条件", siblings=(), **kw):
     person = service.save_member(
         paths.database,
         Member(
@@ -29,13 +29,64 @@ def ask(paths, skill, body="找出访视条件", **kw):
             role="核查",
             runtime=kw.pop("runtime", "agy"),
             model="model",
-            skills=[skill["id"]],
+            skills=[skill["id"], *(s["id"] for s in siblings)],
             **kw,
         ),
     )
     chat = service.create_chat(paths.database, Chat(member_id=person["id"]))
     service.send(paths.database, chat["id"], Message(revision=1, id=new_id(), body=body))
     return start(paths, person["id"])
+
+
+@pytest.mark.parametrize("runtime", ["codex", "agy"])
+@pytest.mark.parametrize("explicit", [True, False])
+def test_sibling_links_resolve_only_assigned_versions_in_this_turn(paths, runtime, explicit):
+    def bundle(slug, instructions, *, manual=False):
+        files = {
+            "SKILL.md": (f"---\nname: {slug}\ndescription: Read notes.\n---\n{instructions}").encode()
+        }
+        if manual:
+            files["agents/openai.yaml"] = b"policy:\n  allow_implicit_invocation: false\n"
+        return install(paths, files, slug)
+
+    entry = bundle(
+        "entry",
+        "[Review](../review/SKILL.md) [Again](../review/SKILL.md#notes) "
+        "[Check](../check/SKILL.md) [Draft](../draft/SKILL.md) "
+        "[Other](../../private/SKILL.md) [Outside](https://example.org/../out/SKILL.md)",
+    )
+    with transaction(paths.database, write=False) as db:
+        assert resources.catalog(db)["skills"][0]["related_slugs"] == ["review", "check", "draft"]
+    review = bundle("review", "first version only")
+    manual = bundle("check", "manual check", manual=True)
+    hidden = bundle("draft", "unassigned")
+    target = paths.skills / "review" / "SKILL.md"
+    target.write_bytes(target.read_bytes() + b"\nversion two")
+    revised = skill_packages.load(target.parent)
+    newer = resources.create_skill(
+        paths.database,
+        revised.method.model_copy(update={"previous": review["id"]}),
+        package=revised,
+    )
+    job = ask(
+        paths,
+        entry,
+        body="$entry $check" if explicit else "$entry",
+        siblings=(review, manual),
+        runtime=runtime,
+    )
+    result = invoke(job, "read_skill", id=entry["id"])
+    links = result["related_skills"]
+    assert links == [
+        {"package": s["slug"], "id": s["id"], "version": 1}
+        for s in ([review, manual] if explicit else [review])
+    ]
+    assert invoke(job, "read_skill", id=links[0]["id"])["body"] == "first version only"
+    for other in [hidden, newer]:
+        assert other["id"] not in str(result)
+        assert "error" in invoke(job, "read_skill", id=other["id"])
+    assert "error" in invoke(job, "read_skill", id=entry["id"], path="../review/SKILL.md")
+    assert "private" not in str(result["notes"]) and "out" not in str(result["notes"])
 
 
 @pytest.mark.parametrize("runtime", ["agy", "codex"])
