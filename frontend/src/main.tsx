@@ -32,6 +32,7 @@ import {
   type Workbench,
 } from "./api"
 import { Busy, Dialog, ErrorNote, Icon, type Desk, type Editor, type SourceLocation } from "./shared"
+import "@fontsource-variable/manrope"
 import "./style.css"
 import "./chat.css"
 import "./rooms.css"
@@ -234,7 +235,8 @@ function App() {
     if (latest) {
       history.replaceState(null, "", "#" + latest)
       setRoute(readRoute())
-      if (window.matchMedia("(max-width: 900px)").matches) setDrawer(true)
+      if (window.matchMedia("(max-width: 900px)").matches &&
+        !state.data.rooms.some(r => r.kind === "project" && latest === "room/" + r.id)) setDrawer(true)
     }
   }, [state.data])
   useEffect(() => {

@@ -27,6 +27,7 @@ class Scope(Input):
 
 
 class Search(Scope):
+    local_only: bool = False
     query: str = Field(default="", max_length=100, pattern=r"^[^\x00]+$|^$")
     view: Literal["all", "available", "retired"] = "all"
     offset: int = Field(default=0, ge=0, le=1_000_000)
@@ -146,6 +147,10 @@ def search(path, form: Search):
             task(db, form.room_id, form.root_id)
             question = agenda.for_work(db, form.root_id)
         where = [CURRENT, "(m.room_id IS NULL OR m.room_id=:room)", "m.retired=:retired"]
+        if form.local_only:
+            where.extend(
+                ["m.room_id IS :room", "m.question_id IS :exact_question", "m.root_id IS :root"]
+            )
         if form.view == "available":
             where.extend(
                 [
@@ -164,6 +169,7 @@ def search(path, form: Search):
             "retired": form.view == "retired",
             "epoch": group["epoch"] if group else None,
             "question": question,
+            "exact_question": form.question_id,
             "root": form.root_id,
             "query": form.query,
             "literal": '"' + form.query.replace('"', '""') + '"',

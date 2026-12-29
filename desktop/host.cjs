@@ -4,7 +4,7 @@ const { readFile } = require("node:fs/promises")
 const path = require("node:path")
 
 const ROOT = "spur://desk/"
-const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html" }
+const TYPES = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".woff2": "font/woff2" }
 const CSP = [
   "default-src 'none'", "script-src 'self'", "connect-src 'self'", "img-src 'self' blob: data:",
   "style-src 'self' 'unsafe-inline'", "font-src 'self'", "object-src 'none'", "base-uri 'none'",
@@ -154,11 +154,12 @@ async function route(req, ui, send) {
     }
   }
   const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1)
-  if (req.method !== "GET" || (file !== "index.html" && !/^assets\/[\w.-]+\.(js|css)$/.test(file)))
+  if (req.method !== "GET" || (file !== "index.html" && !/^assets\/[\w.-]+\.(js|css|woff2)$/.test(file)))
     return failure(404, "未找到界面资源。")
   try {
     const data = await readFile(path.join(ui, file))
-    return new Response(data, { headers: { ...headers, "Content-Type": TYPES[path.extname(file)] + "; charset=utf-8" } })
+    const type = TYPES[path.extname(file)]
+    return new Response(data, { headers: { ...headers, "Content-Type": type.startsWith("text/") ? type + "; charset=utf-8" : type } })
   } catch {
     return failure(404, "界面资源不完整。")
   }

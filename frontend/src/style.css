@@ -1,19 +1,19 @@
 :root {
-  font: 14px/1.6 "Segoe UI", "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  font: 14px/1.6 "Manrope Variable", "PingFang SC", "Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
   color: var(--ink);
   background: #fff;
-  --ink: #183141;
-  --muted: #455d6c;
-  --quiet: #536774;
-  --teal: #006f61;
-  --aqua: #e4f4ef;
-  --border: #d9e3e6;
-  --wash: #f4f8f8;
-  --amber: #914d0b;
-  --canvas: #f3f6f7;
+  --ink: #1b2424;
+  --muted: #465352;
+  --quiet: #5b6867;
+  --teal: #126653;
+  --aqua: #e3f1eb;
+  --border: #e2e7e5;
+  --wash: #f5f7f6;
+  --amber: #95500b;
+  --canvas: #f5f6f6;
   --surface: #fff;
   --radius: 8px;
-  --focus: #00786c;
+  --focus: #16745f;
   --danger: #9f3827;
   --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
   -webkit-font-smoothing: antialiased;
@@ -50,7 +50,14 @@ button:disabled { color:#708086; cursor:not-allowed; opacity:.74 }
 ::-webkit-scrollbar { width:8px; height:8px }
 ::-webkit-scrollbar-thumb { border-radius:10px; background:#b9c8cc }
 * { scrollbar-width:thin; scrollbar-color:#c7d3d5 transparent }
-::selection { background:#b6eadf; color:var(--ink) }
+::selection { background:#bfe7d8; color:var(--ink) }
+input,textarea { caret-color:var(--teal) }
+input::placeholder,textarea::placeholder { opacity:1; color:var(--quiet) }
+time,code,.count { font-variant-numeric:tabular-nums }
+a { text-underline-offset:.2em }
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation-duration:.01ms!important; transition-duration:.01ms!important; scroll-behavior:auto!important }
+}
 .line,.heading,.filter-bar,.actions,.dialog-head,.top,.member-row,.profile-actions { display:flex; align-items:center; gap:10px }
 .line { flex-wrap:wrap; gap:8px }
 .grow,.spacer { flex:1; min-width:0 }

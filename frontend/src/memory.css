@@ -1,0 +1,44 @@
+dialog.memory-list,dialog.note-edit,dialog.question-editor { width:min(590px,calc(100% - 24px)) }
+.memory-link { justify-content:flex-start; width:fit-content; max-width:100% }
+.memory-filter,.memory-paging,.memory-selected { display:flex; align-items:center; gap:10px }
+.memory-filter { margin-bottom:12px }
+.memory-filter .quiet { flex:none }
+.memory-filter .quiet[aria-pressed=true] { background:var(--wash); color:var(--teal) }
+.memory-search { display:flex; align-items:center; flex:1; gap:8px; border:1px solid var(--border); border-radius:9px; padding-inline:10px; color:var(--quiet) }
+.memory-search:focus-within { outline:2px solid var(--focus) }
+.memory-search input[type=search]:not([type=checkbox]):not([type=file]) { margin:0; padding-inline:0; outline:0; border:none; min-width:0 }
+.memory-row { padding:12px 0 17px; overflow-wrap:anywhere }
+.memory-row+.memory-row { border-top:1px solid var(--border) }
+.memory-row label { display:flex; align-items:flex-start; gap:10px; color:var(--ink); cursor:pointer; font-size:14px; font-weight:440 }
+.memory-row label input { margin-top:4px }
+.memory-row .pre { line-height:1.8 }
+.memory-row .line { margin-bottom:3px }
+.memory-row .hint,.memory-selected .hint { margin-bottom:4px }
+.memory-selected { align-items:flex-start; gap:8px; padding:11px 14px; border-radius:8px; margin-top:6px; background:var(--wash) }
+.memory-choice { font-size:13px; margin-block:-4px }
+.memory-choice>.link { margin-left:-7px }
+.memory-choice>.hint { display:inline; margin-left:8px }
+.memory-paging { justify-content:space-between }
+.memory-list .empty { padding:24px 0 }
+.memory-list .dialog-body { min-height:120px }
+.note-context { font-size:14px; color:var(--muted); overflow-wrap:anywhere }
+.record-history { overflow-wrap:anywhere; font-size:13px }
+.record-history summary,.work-brief summary { width:fit-content; color:var(--teal); font-size:13px; cursor:pointer; padding-block:5px }
+.record-history summary svg { margin-right:6px; vertical-align:-3px }
+.record-history>div,.record-history>p { margin-top:8px; padding:12px; border-radius:9px; background:var(--wash) }
+.record-history .hint { margin-bottom:3px }
+.history-jump { justify-content:flex-start; padding:9px 12px; background:var(--wash) }
+.history-jump time { flex:none }
+.question-editor .hint.grow { line-height:1.4 }
+.question-editor .reopen { align-self:flex-start; margin:-12px 0 0 -7px }
+.question-editor .form-grid { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) }
+.plan-preview { font-size:13px; margin-bottom:14px }
+.plan-preview details { padding-inline-start:16px }
+.plan-preview details summary { color:var(--ink) }
+@media(max-width:450px) {
+  .memory-choice>.hint { display:block; margin:0 }
+  .question-editor .actions,.memory-list .actions { padding-inline:12px; flex-wrap:wrap; gap:8px }
+  .question-editor .actions .hint { flex:1 0 100% }
+  .question-editor .form-grid { grid-template-columns:1fr }
+  .memory-list .actions button { font-size:13px; padding-inline:10px }
+}

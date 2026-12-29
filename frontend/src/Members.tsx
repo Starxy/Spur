@@ -15,7 +15,8 @@ import {
 } from "lucide-react"
 import { WorkFields, skillLabels, toolLabels, environmentTitle } from "./WorkFields"
 import { Avatar } from "./Avatar"
-import { Example } from "./Example"
+import { Example, ReadingExample } from "./Example"
+import { MemoryButton } from "./Memory"
 import { Research } from "./Research"
 import { RoomList } from "./RoomList"
 import {
@@ -78,6 +79,7 @@ function Welcome({ desk }: { desk: Desk }) {
               <UserPlus size={17} />
               创建成员
             </button>
+            <ReadingExample desk={desk} design />
             <Example desk={desk} />
           </div>
         </div>
@@ -191,7 +193,7 @@ export function Work({ desk }: { desk: Desk }) {
         {!!teams.length && (
           <section>
             <h3>课题与群聊</h3>
-            <RoomList desk={desk} rooms={teams} />
+            <RoomList desk={desk} rooms={teams} work />
           </section>
         )}
         {!all.length && !teams.length && (
@@ -253,7 +255,7 @@ export function Members({ desk }: { desk: Desk }) {
         <div className="heading">
           <div>
             <h2>我的成员</h2>
-            <p>选择成员查看职责、参与的课题与最近单聊。</p>
+            <MemoryButton label="团队约定" />
           </div>
           <button className="primary" onClick={() => edit({})}>
             <UserPlus size={17} />

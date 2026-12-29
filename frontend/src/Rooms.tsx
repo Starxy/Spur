@@ -45,6 +45,7 @@ export function RoomsPage({ desk }: { desk: Desk }) {
           <div>
             <h2>课题与群聊</h2>
             <div className="line room-examples">
+              <ReadingExample desk={desk} design />
               <ReadingExample desk={desk} />
               <Example desk={desk} />
             </div>
@@ -263,7 +264,7 @@ export function RoomEditor({
       revision: initial?.revision,
     })
     close()
-    if (!initial || promote) goRoom(result.id)
+    if (!initial || promote) goRoom(result.id, promote ? "discussion" : undefined)
   }
   return (
     <Dialog

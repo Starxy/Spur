@@ -20,6 +20,9 @@ async function shortcuts(instance, page) {
   const choose = name => page.getByRole("button", { name, exact: true })
   const field = page.getByRole("combobox", { name: "查找会话、成员、材料或技能" })
   await expect(choose("后退")).toBeDisabled()
+  await page.evaluate(() => document.fonts.ready.then(() => true))
+  expect(await page.evaluate(() => Array.from(document.fonts).filter(face => face.status === "error")
+    .map(face => face.family))).toEqual([])
   for (const width of [320, 390, 1440, 1280]) {
     await instance.evaluate(({ BrowserWindow }, width) => {
       BrowserWindow.getAllWindows()[0].setContentSize(width, width < 600 ? 700 : 840)

@@ -14,6 +14,7 @@ import {
   UsersRound,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
+import { desktop } from "./desktop"
 import { SearchBox } from "./Members"
 import {
   active,
@@ -55,8 +56,7 @@ function conversations(data: Workbench) {
 
 export function destination(item: Item) {
   if (item.kind === "chat") return "chat/" + item.chat.id
-  const r = item.room
-  return "room/" + r.id + (r.decisions || r.review_needed ? "/reports" : r.issues ? "/tasks" : "")
+  return "room/" + item.room.id
 }
 
 export function latestConversation(data: Workbench) {
@@ -112,7 +112,9 @@ function ConversationRow({ item, route, close }: { item: Item; route: Route; clo
     : roomState(item.room)
   const description = direct
     ? item.chat.title || "新单聊"
-    : filters[item.kind] + " · " + item.room.member_ids.length + " 位成员"
+    : item.room.question_count
+      ? "已解决 " + item.room.resolved_count + " / " + item.room.question_count + " 个问题"
+      : filters[item.kind] + " · " + item.room.member_ids.length + " 位成员"
   const preview = (direct ? item.chat.preview : item.room.preview)?.replaceAll("**", "").replace(/\s+/g, " ").trim()
   return (
     <button type="button" className="conversation-row" title={title + " · " + description}
@@ -190,9 +192,18 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
     else requestAnimationFrame(() => field.current?.querySelector("input")?.focus())
   }
   return (
-    <nav className="navigation" aria-label="工作台导航">
+    <nav className={collapsed ? "navigation" : "navigation expanded"} aria-label="工作台导航">
+      {!collapsed && (
+        <div className="inbox-heading">
+          {desktop || !toggle
+            ? <strong className="workspace-name grow">研究工作台</strong>
+            : <div className="brand grow"><Mark />Spur</div>}
+          <Icon label="新建单聊" onClick={() => choose(desk.start)}><SquarePen size={17} /></Icon>
+          {toggle && <Icon label="收起侧栏" onClick={toggle}><PanelLeftClose size={17} /></Icon>}
+        </div>
+      )}
       <div className="rail">
-        <div className="rail-mark" title="Spur V2"><Mark /></div>
+        {collapsed && <div className="rail-mark" title="Spur V2"><Mark /></div>}
         <button title="消息" aria-label="消息" aria-current={onMessages ? "page" : undefined} onClick={messages}>
           <MessageCircle /><span>消息</span>
         </button>
@@ -201,25 +212,20 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
             aria-current={route.page === page || (page === "members" && route.page === "person") ? "page" : undefined}
             onClick={() => choose(() => navigate(page))}>
             <Glyph />
-            <span>{short}</span>
+            <span>{collapsed ? short : label}</span>
             {page === "work" && !!working && <b className="rail-number" aria-hidden>{working > 99 ? "99+" : working}</b>}
           </button>
         ))}
-        <div className="spacer" />
+        {collapsed && <div className="spacer" />}
         {collapsed && <Icon label="展开侧栏" onClick={toggle}><PanelLeftOpen /></Icon>}
-        <button title={"运行连接 · " + available + "/2 可用"} aria-label="运行连接" onClick={() => choose(desk.connections)}>
+        {collapsed && <button title={"运行连接 · " + available + "/2 可用"} aria-label="运行连接" onClick={() => choose(desk.connections)}>
           {loading ? <Busy /> : <Cable />}
           <span>连接</span>
           {!loading && <i className={available === 2 ? "ok" : ""} />}
-        </button>
+        </button>}
       </div>
       {!collapsed && (
         <div className="inbox">
-          <div className="inbox-heading">
-            <strong className="grow">消息</strong>
-            <Icon label="新建单聊" onClick={() => choose(desk.start)}><SquarePen size={18} /></Icon>
-            {toggle && <Icon label="收起侧栏" onClick={toggle}><PanelLeftClose size={18} /></Icon>}
-          </div>
           <div className="inbox-search" ref={field}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing) return
@@ -278,7 +284,11 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
               </>
             )}
           </div>
-          <div className="inbox-footer">Spur <span>本机工作台 · 仅限合成材料</span></div>
+          <button className="inbox-footer" aria-label="运行连接" onClick={() => choose(desk.connections)}>
+            {loading ? <Busy /> : <Cable size={16} />}
+            运行连接
+            <span className={available === 2 ? "success" : ""}>{loading ? "检查中" : available + " / 2 可用"}</span>
+          </button>
         </div>
       )}
     </nav>

@@ -9,6 +9,7 @@ import {
   Pause,
   Pencil,
   Play,
+  Plus,
   ShieldCheck,
   Users,
 } from "lucide-react"
@@ -16,6 +17,7 @@ import { WorkSummary, scopeText } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import { MaterialLink } from "./Files"
 import { RoomEditor } from "./Rooms"
+import { ProjectOverview } from "./ProjectOverview"
 import { Notebook } from "./ResearchLog"
 import { AssignDialog, isTask, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { finished, GroupFeed, needsDecision, Reports, TaskDetail, TaskList } from "./RoomTimeline"
@@ -170,8 +172,9 @@ type ViewProps = Omit<PageProps, "id"> & {
   assign: (plan?: Assignment) => void
 }
 function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
+  const overview = room.kind === "project" && !route.tab
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1180px)").matches)
-  const [panel, show] = useState(wide)
+  const [panel, show] = useState(wide && !overview)
   const [editing, edit] = useState<Kind>()
   const [transition, setTransition] = useState<{ stage: Stage; revision: number; from: Stage }>()
   const stage = transition?.stage
@@ -198,13 +201,14 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
     const query = matchMedia("(min-width: 1180px)")
     const sync = () => {
       setWide(query.matches)
-      show(query.matches)
+      show(!overview && query.matches)
     }
+    sync()
     query.addEventListener("change", sync)
     return () => query.removeEventListener("change", sync)
-  }, [])
+  }, [overview])
   useEffect(() => {
-    if (!wide) show(false)
+    if (!wide || overview) show(false)
     assign(undefined)
   }, [route.tab, route.task])
   const running = pending.filter((t) =>
@@ -219,24 +223,24 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
   const recent = requests.at(-1) || attention.at(-1) || incomplete.at(-1) || running.at(-1) || reports.at(-1) || tasks.at(-1)
   const showReport = !attention.length && (!!incomplete.length || (!pending.length && !!reports.length))
   return (
-    <div className="thread room">
+    <div className={"thread room" + (overview ? " overview" : "")}>
       <div className="chat-head">
         <Back label="返回课题与群聊" onClick={() => navigate("rooms")} />
-        <div className="grow">
-          <h1 className="ellipsis" title={room.title}>
+        <div className="grow room-name">
+          <h1 className={overview ? "" : "ellipsis"} title={room.title}>
             {room.title}
           </h1>
-          <button className="room-summary" onClick={() => show(!panel)}>
+          {!overview && <button className="room-summary" onClick={() => show(!panel)}>
             <span className="ellipsis">
               {project ? "课题" : "临时群聊"} · {people.length} 位成员
               {project ? " · " + (lead ? "负责人 " + lead.name : "研究者带队") : ""}
             </span>
-          </button>
+          </button>}
         </div>
         {!project && <Notebook room={room} desk={desk} />}
         {project && live && !!people.length && (
           <button className="primary start-task" onClick={() => assign({ kind: lead ? "brief" : "assign_task" })}>
-            发起委托
+            {overview && <Plus size={17} />}发起委托
           </button>
         )}
         {!project && live && (
@@ -247,12 +251,16 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
         <Icon label={project ? "课题资料" : "群聊资料"} aria-pressed={panel} onClick={() => show(!panel)}>
           <PanelRight size={19} />
         </Icon>
+        {overview && !!room.goal && <p className="project-aim pre">{room.goal}</p>}
       </div>
       <div className="thread-body">
         <div className="chat">
           {project && (
             <div className="room-tabs">
               <button aria-current={!tab ? "page" : undefined} onClick={() => goRoom(room.id)}>
+                概览
+              </button>
+              <button aria-current={tab === "discussion" ? "page" : undefined} onClick={() => goRoom(room.id, "discussion")}>
                 群聊
               </button>
               <button aria-current={tab === "tasks" ? "page" : undefined} onClick={() => goRoom(room.id, "tasks")}>
@@ -283,7 +291,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
               </button>
             </div>
           )}
-          {!tab && recent && live && (
+          {tab === "discussion" && recent && live && (
             <button
               className="activity-strip"
               onClick={() =>
@@ -307,7 +315,9 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
               <ChevronRight size={14} />
             </button>
           )}
-          {tab === "tasks" ? (
+          {overview ? (
+            <ProjectOverview {...view} edit={editRoom} details={() => show(true)} />
+          ) : tab === "tasks" ? (
             task ? (
               <TaskDetail key={task.id} root={task} anchor={route.post} {...view} />
             ) : (
@@ -320,7 +330,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           )}
         </div>
         {panel &&
-          (wide ? (
+          (wide && !overview ? (
             <aside className="context" aria-label={project ? "课题资料" : "群聊资料"}>
               {details}
             </aside>

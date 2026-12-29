@@ -1,0 +1,151 @@
+.room.overview {
+  --page-pad:clamp(34px,4.2vw,80px);
+  --content:1220px;
+  --gutter:max(var(--page-pad), (100% - var(--content)) / 2);
+}
+.room.overview>.chat-head {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; position:relative;
+  padding:clamp(25px,4vh,44px) var(--gutter) 8px; border:0; min-height:0; flex:none; row-gap:8px;
+}
+.room.overview>.chat-head>.icon:first-child { position:absolute; left:calc(var(--gutter) - 39px); top:clamp(26px,4vh,44px) }
+.room.overview .room-name h1 { font-size:clamp(22px,1.85vw,28px); font-weight:665; letter-spacing:-.022em;
+  overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+.room.overview .start-task { font-size:14px; padding:8px 15px; font-weight:570; gap:6px; min-height:37px }
+.project-aim { grid-column:1/-1; font-size:15px; line-height:1.8; color:var(--muted); text-wrap:pretty;
+  max-width:76ch; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3 }
+.room.overview .room-tabs { padding:0; margin:10px var(--gutter) 0; gap:30px; min-height:49px }
+.room.overview .room-tabs>button { font-size:14px; padding-inline:2px }
+.room-tabs>button { white-space:nowrap }
+.room-tabs button:focus-visible { outline-offset:-3px }
+.room-tabs button:not(:disabled):hover { background:transparent; color:var(--teal) }
+.room.overview .state-line { padding-inline:var(--gutter) }
+.plan-scroll { container-type:inline-size; scroll-padding:18px; outline-offset:-3px }
+.plan-scroll:focus-visible { outline-offset:-3px }
+.plan-sheet { margin-inline:auto; max-width:calc(var(--content) + 2 * var(--page-pad)); padding:30px var(--page-pad) 58px }
+.plan-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:34px }
+.plan-heading h2 { font-size:17px; font-weight:635; letter-spacing:-.012em; display:flex; align-items:center; gap:9px }
+.plan-heading .quiet { color:var(--muted); padding-inline:8px; margin-right:-7px; gap:5px; font-weight:480 }
+.plan-heading .quiet:hover { color:var(--teal); background-color:var(--wash) }
+.plan-heading .count { font-size:12px; min-width:21px; height:21px; text-align:center; padding:2px 6px;
+  font-weight:630; border-radius:6px; background:#eff2f1; color:#52605d }
+.progress-label { color:var(--quiet); font-size:13px; font-variant-numeric:tabular-nums }
+.progress-label b { color:var(--teal); font-size:15px; font-weight:750 }
+.phase-index { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)); gap:8px; margin-top:9px }
+.phase-index button { align-items:stretch; justify-content:flex-start; flex-direction:column; color:var(--muted);
+  padding-block:6px 9px; gap:11px; font-size:14px; font-weight:515; border-radius:6px; text-align:left }
+.phase-track { display:block; height:6px; background:#e3e8e6; border-radius:3px; overflow:hidden }
+.phase-track i { display:block; height:100%; background:#278568; border-radius:inherit; transition:width .3s cubic-bezier(.2,.85,.24,1) }
+.phase-name { display:flex; gap:7px; align-items:center; line-height:1.5; padding-inline:1px 5px; overflow-wrap:anywhere }
+.phase-name svg { color:#74837e }
+.phase-name small { margin-left:auto; white-space:nowrap; font-variant-numeric:tabular-nums }
+.phase-complete .phase-name,.phase-complete .phase-name svg { color:var(--teal) }
+.phase-index button[aria-pressed=true] { background:var(--aqua); color:var(--teal) }
+.phase-index button:hover { background:var(--wash) }
+.plan-columns { display:grid; grid-template-columns:minmax(0,1fr) clamp(270px,28%,328px); gap:clamp(40px,4.3cqw,72px) }
+.phase-section+.plan-columns { margin-top:26px }
+.plan-main,.plan-aside,.plan-section { min-width:0 }
+.plan-aside { padding-left:clamp(24px,2.6cqw,40px); border-left:1px solid var(--border) }
+.plan-section+.plan-section { margin-top:30px }
+.plan-section>.plan-heading { padding-bottom:12px; border-bottom:1px solid var(--border) }
+.plan-filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px }
+.plan-filters button { font-size:13px; color:var(--teal); background:var(--aqua); padding:5px 9px; overflow-wrap:anywhere }
+.plan-item { display:grid; grid-template-columns:minmax(0,1fr) minmax(85px,16%) auto; align-items:center;
+  gap:16px; border-bottom:1px solid var(--border); min-height:82px }
+.question-name,.person-on-task,.plan-next,.recent-task,.person-on-plan,.resource-jump { justify-content:flex-start; text-align:left }
+.question-name { align-items:flex-start; padding:11px 9px; margin-left:-9px; gap:13px; line-height:1.55 }
+.question-name>svg { margin-top:4px; color:#8b9995 }
+.question-name strong,.recent-task strong { font-size:15px; font-weight:550; text-wrap:pretty }
+.plan-next { padding:8px 4px 8px 8px; font-size:13px; font-weight:560; gap:5px; color:var(--teal) }
+.plan-item button:hover,.person-on-plan:not(:disabled):hover,.project-resources button:hover { background-color:var(--wash); color:var(--teal) }
+.question-meta { margin-top:4px; gap:5px 12px; color:var(--quiet); font-size:13px }
+.person-on-task { gap:8px; padding:7px 3px; font-size:13px; font-weight:570; color:var(--muted) }
+.concluded { grid-template-columns:minmax(0,1fr) auto }
+.concluded .question-name>svg { color:var(--teal) }
+.conclusion-open { height:38px; width:34px; color:var(--quiet) }
+.concluded .question-name { padding-block:15px }
+.summary-line { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; -webkit-line-clamp:2;
+  font-size:13px; font-weight:420; line-height:1.7; margin-top:4px; color:var(--quiet); text-wrap:pretty }
+.person-on-plan { min-height:82px; font-size:14px; width:calc(100% + 14px); margin-inline:-7px; padding:11px 7px; gap:12px }
+.person-on-plan strong { font-size:15px; font-weight:690 }
+.person-on-plan .summary-line { margin-top:3px }
+.person-on-plan:disabled { color:inherit; opacity:1; cursor:default }
+.person-on-plan[aria-pressed=true] { background:var(--aqua); color:var(--teal) }
+.person-on-plan .lead-tag { font-size:11px; vertical-align:1px }
+.recent-task { width:100%; min-height:68px; gap:11px; padding:12px 5px; border-bottom:1px solid var(--border); border-radius:0 }
+.recent-task small { display:block; font-size:12px; line-height:1.8; color:var(--quiet) }
+.recent-task>.grow { overflow:hidden }
+.plan-blank { display:flex; align-items:center; gap:12px; padding:24px 0; color:var(--quiet); font-size:14px; flex-wrap:wrap }
+.project-resources .resource-jump,.project-resources .memory-link {
+  min-height:48px; width:calc(100% + 14px); margin-inline:-7px; justify-content:flex-start;
+  color:var(--muted); font-size:14px; font-weight:485; gap:10px; padding:7px;
+}
+.resource-jump span { margin-left:auto; font-size:13px; color:var(--quiet) }
+@container(max-width:910px) {
+  .plan-columns { grid-template-columns:1fr }
+  .plan-aside { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:28px; border:0; padding:0 }
+  .plan-aside .project-resources { margin-top:0 }
+}
+@container(max-width:680px) {
+  .plan-aside { display:block }
+  .plan-aside .project-resources { margin-top:23px }
+  .plan-columns { gap:23px }
+  .plan-section+.plan-section { margin-top:23px }
+  .plan-section>.plan-heading { padding-bottom:7px }
+  .phase-index { grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 13px; margin-top:4px }
+  .phase-index button { gap:7px; font-size:13px }
+  .phase-track { height:5px }
+  .plan-sheet { padding-top:19px }
+  .phase-section+.plan-columns { margin-top:13px }
+  .plan-heading h2 { font-size:16px }
+  .plan-item:not(.concluded) { grid-template-columns:minmax(0,1fr) auto; gap:0 8px; padding:9px 0 }
+  .question-name { padding-block:6px; gap:10px }
+  .plan-item:not(.concluded) .question-name { grid-column:1/-1; display:grid; grid-template-columns:17px minmax(0,1fr) }
+  .question-meta { margin-top:3px; font-size:12px }
+  .person-on-task { margin-left:24px; padding-block:3px; width:fit-content; max-width:calc(100% - 24px); min-height:36px }
+  .plan-next { min-height:37px; padding-inline:11px; margin:0; background:var(--wash) }
+  .summary-line { -webkit-line-clamp:3 }
+  .recent-task { gap:7px }
+  .recent-task strong { font-size:14px }
+}
+@media(max-width:900px) {
+  .room.overview { --page-pad:22px }
+  .room.overview>.chat-head { column-gap:6px; padding:13px 17px 4px 57px }
+  .room.overview>.chat-head>.icon:first-child { display:none }
+  .room.overview .room-name h1 { font-size:19px }
+  .room.overview .project-aim { margin-left:calc(var(--page-pad) - 57px); font-size:14px; line-height:1.65 }
+  .room.overview .room-tabs { gap:18px; margin-top:5px }
+  .room.overview .room-tabs>button { font-size:13px }
+  .room.overview .start-task { padding:7px 11px; font-size:13px }
+}
+@media(max-width:600px) {
+  .room.overview { --page-pad:17px }
+  .room.overview>.chat-head { padding:13px 10px 6px 49px; gap:8px 3px }
+  .room.overview .room-name h1 { font-size:17px }
+  .room.overview .project-aim { margin-left:calc(var(--page-pad) - 49px); padding-right:7px }
+  .room.overview .start-task { padding:7px 10px; font-size:13px; min-height:34px }
+  .room.overview .start-task svg { display:none }
+  .room.overview .room-tabs,.room .room-tabs { margin-inline:0; padding-inline:14px; align-items:stretch; gap:12px; min-height:44px }
+  .room.overview .room-tabs button,.room .room-tabs button { gap:3px; font-size:13px; flex:none; padding-inline:1px }
+  .room-tabs .notebook-button span { display:none }
+  .room-tabs .notebook-button { padding-inline:5px }
+}
+@media(max-width:470px) {
+  .room .room-tabs,.room.overview .room-tabs { gap:10px; padding-inline:12px }
+  .room .room-tabs .notebook-button { min-width:24px }
+}
+@media(max-width:380px) {
+  .room.overview>.chat-head .start-task { width:34px; height:34px; font-size:0; gap:0; padding:0 }
+  .room.overview .start-task svg { display:block; width:19px; height:19px }
+}
+@media(max-width:360px) {
+  .room .room-tabs,.room.overview .room-tabs { gap:7px; padding-inline:9px }
+  .room .room-tabs>button { font-size:12px }
+  .room .room-tabs button span:not(.attention) { display:none }
+  .room .room-tabs .notebook-button { padding:0 }
+}
+@media(max-height:570px) {
+  .room.overview .project-aim { display:none }
+  .room.overview>.chat-head { padding-block:9px 3px }
+  .room.overview>.chat-head>.icon:first-child { top:10px }
+  .room.overview .room-tabs { margin-top:0 }
+}

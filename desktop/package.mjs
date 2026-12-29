@@ -67,7 +67,7 @@ function prepareUI() {
     copyFileSync(join(root, name), join(app, name))
   }
   cpSync(ui, join(app, "ui"), {
-    recursive: true, filter: file => ["desktop", "assets", "index.html"].includes(basename(file)) || /\.(js|css)$/.test(file),
+    recursive: true, filter: file => ["desktop", "assets", "index.html"].includes(basename(file)) || /\.(js|css|woff2)$/.test(file),
   })
   const { name, version, description, productName, main } = pkg
   writeFileSync(join(app, "package.json"), JSON.stringify({ name, version, description, productName, main }))

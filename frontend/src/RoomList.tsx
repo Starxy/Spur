@@ -3,7 +3,7 @@ import { goRoom, showTime, type RoomSummary } from "./api"
 import { Avatar } from "./Avatar"
 import type { Desk } from "./shared"
 
-export function RoomList({ desk, rooms }: { desk: Desk; rooms: RoomSummary[] }) {
+export function RoomList({ desk, rooms, work = false }: { desk: Desk; rooms: RoomSummary[]; work?: boolean }) {
   return (
     <div className="list room-list">
       {rooms.map((r) => {
@@ -32,7 +32,8 @@ export function RoomList({ desk, rooms }: { desk: Desk; rooms: RoomSummary[] }) 
                           ? r.reports + " 份报告"
                           : ""
         return (
-          <button key={r.id} className="list-row" onClick={() => goRoom(r.id, r.review_needed ? "reports" : undefined)}>
+          <button key={r.id} className="list-row" onClick={() => goRoom(r.id,
+            work && r.kind === "project" ? r.review_needed || r.decisions ? "reports" : "tasks" : undefined)}>
             <span className={"room-icon " + r.kind}>
               <Icon size={20} />
             </span>
@@ -41,6 +42,7 @@ export function RoomList({ desk, rooms }: { desk: Desk; rooms: RoomSummary[] }) 
               <span className="hint ellipsis">
                 {r.kind === "group" ? "临时群聊" : lead ? "负责人 " + lead.name : "研究者带队"}　{people.length}{" "}
                 位成员
+                {!!r.question_count && " · 已解决 " + r.resolved_count + " / " + r.question_count + " 个问题"}
               </span>
             </span>
             <span className="faces-line">

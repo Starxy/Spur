@@ -115,7 +115,7 @@ export function Capabilities({
         {notebook && " · 可记研究发现"}
         {!!issue && " · 连接待核对"}
       </summary>
-      {single && <WorkSummary work={person} data={data} />}
+      <WorkSummary work={person} data={data} />
       {notes.map((line) => <p key={line}>{line}</p>)}
       {issue && <button className="link" type="button" onClick={desk.connections}>{issue}　检查连接</button>}
     </details>

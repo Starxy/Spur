@@ -167,6 +167,10 @@ function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number 
           {a.scope.epoch !== undefined && <p>课题授权代次　{a.scope.epoch}</p>}
           {a.scope.source_report_id && <p>接续来源　{a.scope.source_report_id}</p>}
           {a.scope.discussion_replies && <p>本轮一并投递　{a.scope.discussion_replies.length} 份同题答复</p>}
+          {a.scope.memories?.map(m => <p key={m.id}>
+            {a.sent_at ? "已发出" : "准备中"} · {m.scope === "team" ? "团队约定" : m.scope === "project" ? "课题记忆" : "问题或任务记忆"}
+            {" "}第 {m.version} 版 · {m.id}
+          </p>)}
           {a.scope.references.map((r) => <p key={r.id}>引用版本　{r.id} · SHA-256 {r.sha256}</p>)}
           {a.role_sha256 && <p>角色指令 SHA-256　{a.role_sha256}</p>}
           {a.prompt_sha256 && <p>本轮输入 SHA-256　{a.prompt_sha256}</p>}

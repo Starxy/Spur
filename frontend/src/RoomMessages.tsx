@@ -3,6 +3,7 @@ import { ArrowUp, AtSign, ChevronDown, FileStack, RotateCcw, Send, X } from "luc
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
+import { ChooseMemory } from "./Memory"
 import { documentFile } from "./Files"
 import { commonGrants, useMentions } from "./MaterialMentions"
 import {
@@ -12,7 +13,10 @@ import {
   modelLabel,
   names,
   refresh,
+  recordId as postId,
   type DecisionOption,
+  type MemoryNote,
+  type ProjectQuestion,
   type NewPost,
   type Participant,
   type ResearchGoal,
@@ -22,7 +26,6 @@ import {
 } from "./api"
 import { Busy, Dialog, ErrorNote, Icon, type Desk } from "./shared"
 
-export const postId = () => crypto.randomUUID().replaceAll("-", "")
 export const publicPost = (p: RoomPost) => p.root_id === p.id && ["message", "decision", "note"].includes(p.kind)
 export const isTask = (p: RoomPost) => p.root_id === p.id && ["brief", "assign_task"].includes(p.kind)
 export function source(room: Room, ref?: RoomDraft["quote"]) {
@@ -405,10 +408,8 @@ export function GroupComposer({
         <div className="caption">
           <span>
             {message
-              ? "群内共享，" +
-                (selected.length ? "本轮唤起 " + selected.length + " 位成员" : "点名后才会调用模型") +
-                "。群聊仅读取获准材料，不带入技能和计算工具。"
-              : "群内共享，本条不唤起成员。"}
+              ? "全组可见 · " + (selected.length ? "唤起 " + selected.length + " 人" : "点名后才发送")
+              : "全组可见 · 不唤起成员"}
           </span>
           <span>Enter 发送　Shift + Enter 换行</span>
         </div>
@@ -430,6 +431,7 @@ export function GroupComposer({
 }
 
 export type Assignment = {
+  question?: ProjectQuestion
   kind: "brief" | "assign_task" | "decision" | "follow_up"
   choice?: string
   ref?: RoomPost
@@ -468,10 +470,14 @@ export function AssignDialog({
   const [choice, choose] = useState(plan.choice || "")
   const [member, select] = useState(plan.target || "")
   const [goal, setGoal] = useState<ResearchGoal>()
-  const example = plan.kind === "brief" && !plan.quote && !plan.ref ? initial.example_brief : ""
-  const [body, write] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" : example || "")
+  const question = plan.question
+  const [memories, chooseNotes] = useState<MemoryNote[]>([])
+  const example = plan.kind === "brief" && !plan.quote && !plan.ref && !plan.report && !question ? initial.example_brief : ""
+  const [body, write] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" :
+    question?.prompt || question?.title || example || "")
   function changeAssignment(next: "brief" | "assign_task") {
     if (next === kind) return
+    chooseNotes([])
     if (example && next === "assign_task" && body === example) write("")
     if (example && next === "brief" && !body) write(example)
     switchTo(next)
@@ -531,7 +537,8 @@ export function AssignDialog({
     keep
   )
   const locked = !!unsure || action.busy
-  const stale = room.revision !== initial.revision
+  const stale = room.revision !== initial.revision ||
+    (!!question && room.questions.find(q => q.id === question.id)?.version !== question.version)
   const editor = useRef<HTMLTextAreaElement>(null)
   const mentions = useMentions({
     input: editor, body, update: write, locked: locked || stale, files: [],
@@ -566,7 +573,10 @@ export function AssignDialog({
               require_review: brief && review ? true : undefined,
               supervise: brief && supervise && allowance > 0 ? true : undefined,
               isolated_review: brief && review && isolated ? true : undefined,
-              goal: handoff?.goal || (goal && { ...goal, question: body.trim() }),
+              goal: handoff?.goal || (goal || question || memories.length
+                ? { ...(goal || blankGoal), question: body.trim() } : undefined),
+              project_question: question && { id: question.id, version: question.version },
+              memories: memories.length ? memories.map(({ id, version }) => ({ id, version })) : undefined,
               continuation: handoff && {
                 source_report_id: handoff.view.source_report_id,
                 preview_sha256: handoff.view.preview_sha256,
@@ -577,7 +587,8 @@ export function AssignDialog({
         }}
       >
         <div className="dialog-body form-body">
-          {newWork && initial.lead_id && (
+          {question && <strong className="pre">{question.title}</strong>}
+          {newWork && initial.lead_id && (!question?.owner_id || question.owner_id === initial.lead_id) && (
             <div className="segments">
               <button type="button" aria-pressed={brief} disabled={locked} onClick={() => changeAssignment("brief")}>
                 负责人自主协作
@@ -587,10 +598,13 @@ export function AssignDialog({
               </button>
             </div>
           )}
-          {direct && (
+          {direct && !question?.owner_id && (
             <label>
               接手人
-              <select value={member} required disabled={locked} onChange={(e) => select(e.target.value)}>
+              <select value={member} required disabled={locked} onChange={(e) => {
+                chooseNotes([])
+                select(e.target.value)
+              }}>
                 <option value="">选择成员</option>
                 {people.map((p) => (
                   <option key={p.member_id} value={p.member_id}>
@@ -608,7 +622,6 @@ export function AssignDialog({
                 <span className="hint">
                   {recipient.duty || recipient.role}　{recipient.materials.length} 份材料
                 </span>
-                <WorkSummary data={desk.data} work={recipient} />
               </span>
             </div>
           )}
@@ -639,12 +652,9 @@ export function AssignDialog({
               ))}
             </details>
           )}
-          {recipient && (
-            <Capabilities desk={desk} person={recipient} count={recipient.materials.length}
-              route={solo ? "direct" : "team"} />
-          )}
           {brief && scope.some((p) => p.terminal !== "off" || p.tools.length > 0) && (
-            <div className="work-brief">
+            <details className="work-brief">
+              <summary>团队工具与执行范围</summary>
               {scope
                 .filter((p) => p.terminal !== "off" || p.tools.length > 0)
                 .map((p) => (
@@ -658,7 +668,7 @@ export function AssignDialog({
                 people.some((p) => p.tools.includes("replay_python")) && (
                   <p>复跑会在独立沙箱执行收到的程序，可读取复核人获准的材料。</p>
                 )}
-            </div>
+            </details>
           )}
           {plan.ref && <p className="pre source-text">{plan.ref.body}</p>}
           {kind === "decision" && plan.ref?.options && (
@@ -706,6 +716,11 @@ export function AssignDialog({
             />
           </div>
           {plan.report && recipient && <HandoffPreview selection={selection} locked={locked} />}
+          {newWork && recipient && (!plan.report || (handoff && !handoff.view.restriction)) && (
+            <ChooseMemory room={initial} chosen={memories} update={chooseNotes} recipient={recipient.name}
+              question={question} locked={locked || stale}
+              root={plan.report ? initial.posts.find(p => p.id === plan.report?.root_id) : undefined} />
+          )}
           {brief && limits && (!plan.report || handoff) && (
             <div className="expected follow-choice">
               <label className="review-check">
@@ -716,8 +731,7 @@ export function AssignDialog({
               <p className="hint" id="follow-budget">
                 {previous > 0 && <>同一目标已用 {previous} 轮。</>}
                 {allowance > 0 ? <>
-                  团队停下仍缺交回或报告时，提醒原请求人或负责人。提醒和成员催交本次最多 {allowance} 轮，
-                  计入 {room.max_deliveries} 轮投递上限。同一目标累计最多 {limits.goal} 轮。
+                  缺交回时最多提醒 {allowance} 轮，计入本次 {room.max_deliveries} 轮投递。同一目标累计最多 {limits.goal} 轮。
                 </> : "自动跟进额度已用完，仍可手动催交。"}
               </p>
             </div>
@@ -727,7 +741,7 @@ export function AssignDialog({
               <label className="review-check">
                 <input type="checkbox" checked={!!goal} disabled={locked}
                   onChange={(e) => setGoal(e.target.checked ? blankGoal : undefined)} />
-                保存研究目标与判据
+                {question || memories.length ? "补充判据与停止条件" : "保存研究目标与判据"}
               </label>
               {goal && <GoalFields goal={goal} set={setGoal} locked={locked} hideQuestion />}
             </div>
@@ -776,24 +790,13 @@ export function AssignDialog({
             </details>
           )}
           <ErrorNote message={fileIssue || reviewIssue} />
-          {brief ? (
-            <p className="hint">
-              负责人可选择同伴派工，获准的成员可互相咨询。答复自动送回，关闭网页后仍继续。整项委托最多{" "}
-              {room.max_deliveries} 轮投递。
-            </p>
-          ) : direct ? (
-            <p className="hint">只有接手人收到这项委派，不允许再派工或主动联系同伴。材料按课题内授权提供。</p>
-          ) : (
-            <p className="hint">仅发给这位成员，继续原委托。答复不会扩大材料授权。</p>
-          )}
-          {newWork && !plan.report && (
-            <p className="hint">
-              本次委托不自动带入群聊历史。
-              {brief
-                ? "消息和引用内容可能随分工发给同伴及对应模型服务。"
-                : "消息和引用内容会发给接手人的模型服务。"}
-            </p>
-          )}
+          {recipient && <Capabilities desk={desk} person={recipient} count={recipient.materials.length}
+            route={solo ? "direct" : "team"} />}
+          {newWork && <p className="hint">
+            {brief ? "负责人可向同伴及其模型服务转述委托。最多 " + room.max_deliveries + " 轮投递。" :
+              "只发给接手人的模型服务，不允许转派。"}
+            {!plan.report && "不附带群聊历史。"}
+          </p>}
           {stale && <p className="note">课题安排已变化，请关闭后重新核对。</p>}
           {!unsure && answered && <p className="note" role="alert">这条请示已在其他窗口答复。此处的内容未发送。</p>}
           {tooLong && <p className="note" role="alert">方案和补充说明合计不能超过 16000 个字符。</p>}

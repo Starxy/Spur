@@ -50,6 +50,9 @@ def test_chinese_and_short_phrase_search_without_leaking_old_editions(team):
     assert len(find(team, room_id=key, query="记录")) == 3
     assert len(find(team, room_id=key, query="记录", view="available")) == 2
     assert len(find(team, room_id=key, question_id=q["id"], view="available")) == 3
+    scoped = find(team, room_id=key, question_id=q["id"], local_only=True)
+    assert [m["id"] for m in scoped] == [specific["id"]]
+    assert [m["body"] for m in find(team, room_id=key, local_only=True)] == ["记录原始资料"]
     assert len(find(team, room_id=other, query="负结果")) == 0
     assert find(team, room_id=key, query='"OR"')[0]["id"] == specific["id"]
     assert not find(team, room_id=other, query='" OR *')

@@ -169,6 +169,7 @@ export type Attempt = {
     source_report_id: string | null
     references: { id: string; sha256: string }[]
     discussion_replies?: string[]
+    memories?: (VersionRef & { scope: MemoryScope })[]
   }
 }
 export type ResearchRun = {
@@ -268,6 +269,8 @@ export type RoomInfo = RoomConfig & {
   updated_at: string
 }
 export type RoomSummary = RoomInfo & {
+  question_count: number
+  resolved_count: number
   preview?: string | null
   member_ids: string[]
   active: number
@@ -385,7 +388,31 @@ export type Preview = {
   material_refs: { id: string; name: string; sha256: string; added: number }[]
 }
 export type DecisionOption = { label: string; impact: string; recommended: boolean }
+export type VersionRef = { id: string; version: number }
+export type ProjectQuestion = VersionRef & {
+  room_id: string
+  title: string
+  phase: string
+  owner_id: string | null
+  prompt: string
+  resolution: string
+  updated_at: string
+}
+export type MemoryScope = "team" | "project" | "question"
+export type MemoryNote = VersionRef & {
+  scope: MemoryScope
+  room_id: string | null
+  root_id: string | null
+  question_id: string | null
+  source_post: string | null
+  retired: boolean
+  outdated: boolean
+  body: string
+  created_at: string
+}
 export type RoomPost = {
+  project_question?: VersionRef
+  memories?: MemoryNote[]
   discussion_id?: string
   delivered_with?: string
   options?: DecisionOption[]
@@ -428,6 +455,7 @@ export type RoomPost = {
   }
 }
 export type Room = RoomInfo & {
+  questions: ProjectQuestion[]
   example_brief?: string | null
   members: Participant[]
   posts: RoomPost[]
@@ -459,6 +487,8 @@ export type NewPost = {
   supervise?: boolean
   goal?: ResearchGoal
   continuation?: Continuation
+  project_question?: VersionRef
+  memories?: VersionRef[]
 }
 export type RoomDraft = {
   kind: "note" | "message" | "decision"
@@ -467,7 +497,7 @@ export type RoomDraft = {
   quote?: { post: string; turn?: string }
   unsure?: NewPost
 }
-export type RoomTab = "tasks" | "reports"
+export type RoomTab = "tasks" | "reports" | "discussion"
 export type Page = "resources" | "members" | "materials" | "work" | "person" | "chat" | "rooms" | "room"
 export type Route = { page: Page; id?: string; tab?: RoomTab; task?: string; post?: string }
 
@@ -566,6 +596,7 @@ export function useAction() {
 export function navigate(page: Page, id?: string) {
   location.hash = page + (id ? "/" + id : "")
 }
+export const recordId = () => crypto.randomUUID().replaceAll("-", "")
 export function goChat(id: string) {
   navigate("chat", id)
 }
@@ -575,7 +606,7 @@ export function readRoute(): Route {
     return {
       page,
       id,
-      tab: tab === "tasks" || tab === "reports" ? tab : undefined,
+      tab: tab === "tasks" || tab === "reports" ? tab : tab === "discussion" || tab === "post" ? "discussion" : undefined,
       task: tab === "tasks" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
       post: tab === "post" && /^[a-f0-9]{32}$/.test(task) ? task
         : tab === "tasks" && /^[a-f0-9]{32}$/.test(anchor) ? anchor : undefined,
@@ -589,12 +620,27 @@ export function historical(room: Room, p: RoomPost, id?: string | null) {
   return room.versions.find((v) => v.revision === p.revision)?.settings.members.find((m) => m.member_id === id)
 }
 
+export function focusPost(id: string) {
+  const target = document.getElementById("answer-" + id) || document.getElementById("post-" + id)
+  if (target) {
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: target.offsetHeight > window.innerHeight / 2 ? "start" : "center" })
+  }
+}
+
+function openRecord(hash: string, anchor?: string) {
+  // A source can point back to the same URL. Wait until the modal has closed,
+  // since there will be no hashchange to trigger focus restoration.
+  if (anchor && location.hash === "#" + hash) requestAnimationFrame(() => focusPost(anchor))
+  else location.hash = hash
+}
+
 export function goRoom(id: string, tab?: RoomTab, task?: string, anchor?: string) {
-  location.hash = "room/" + id + (tab ? "/" + tab : "") + (task ? "/" + task : "") + (anchor ? "/" + anchor : "")
+  openRecord("room/" + id + (tab ? "/" + tab : "") + (task ? "/" + task : "") + (anchor ? "/" + anchor : ""), anchor)
 }
 
 export function goPost(room: string, id: string) {
-  location.hash = "room/" + room + "/post/" + id
+  openRecord("room/" + room + "/post/" + id, id)
 }
 
 export function newChat(id: string) {

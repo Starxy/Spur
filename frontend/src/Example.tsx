@@ -26,6 +26,8 @@ type Plan = {
 type Created = { room_id: string }
 
 type ReadingPlan = Pick<Plan, "version" | "title" | "goal" | "brief" | "sources"> & {
+  questions?: { title: string; phase: string; owner: string; resolution?: string; prompt: string }[]
+  notes?: string[]
   install: string[]
   members: {
     name: string; color: Color; runtime: Runtime; model: string; duty: string
@@ -33,12 +35,13 @@ type ReadingPlan = Pick<Plan, "version" | "title" | "goal" | "brief" | "sources"
   }[]
 }
 
-export function ReadingExample({ desk }: { desk: Desk }) {
+export function ReadingExample({ desk, design = false }: { desk: Desk; design?: boolean }) {
+  const path = design ? "/design-example" : "/reading-example"
   const [preview, show] = useState<ReadingPlan>()
   const action = useAction()
   function open() {
     void action.run(
-      () => api<ReadingPlan | Created>("/reading-example"),
+      () => api<ReadingPlan | Created>(path),
       result => {
         if ("room_id" in result) goRoom(result.room_id)
         else show(result)
@@ -52,7 +55,7 @@ export function ReadingExample({ desk }: { desk: Desk }) {
   return (
     <>
       <button type="button" className="link" disabled={action.busy} onClick={open}>
-        {action.busy && !preview ? <Busy /> : <BookOpenCheck size={16} />}SciKG 示例
+        {action.busy && !preview ? <Busy /> : <BookOpenCheck size={16} />}{design ? "调研与方案示例" : "SciKG 示例"}
       </button>
       {!preview && <ErrorNote message={action.error} />}
       {preview && (
@@ -60,10 +63,22 @@ export function ReadingExample({ desk }: { desk: Desk }) {
           <div className="dialog-body">
             <p>{preview.goal}</p>
             <p className="hint">
-              另建三位成员和六份合成材料，保留已有分工。确认发送委托后才调用模型。
+              {design ? "另建三位成员，使用公开题录和合成数据。创建课题不会发送委托。" :
+                "另建三位成员和六份合成材料，保留已有分工。确认发送委托后才调用模型。"}
               {preview.members.some(p => p.tools.includes("run_python"))
                 ? "课题中仅数据分析员可按授权运行脚本。" : "本机未启用脚本运行，按原表核对。"}
             </p>
+            {preview.questions && <details className="plan-preview" open>
+              <summary>研究计划 · {preview.questions.length} 个问题</summary>
+              {preview.questions.map(q => <details key={q.title}>
+                <summary>{q.owner} · {q.title}</summary>
+                <p className="pre">{q.resolution || q.prompt}</p>
+              </details>)}
+              <details>
+                <summary>示例记忆</summary>
+                {preview.notes?.map(n => <p key={n}>{n}</p>)}
+              </details>
+            </details>}
             {preview.members.map(person => (
               <section className="example-member" key={person.name}>
                 <Avatar color={person.color} size={36} />
@@ -102,7 +117,7 @@ export function ReadingExample({ desk }: { desk: Desk }) {
           <div className="actions">
             <button type="button" className="secondary" disabled={action.busy} onClick={close}>取消</button>
             <button type="button" className="primary" disabled={action.busy} onClick={() => action.run(
-              () => api<Created>("/reading-example", "POST", { version: preview.version }),
+              () => api<Created>(path, "POST", { version: preview.version }),
               result => { close(); goRoom(result.room_id) }
             )}>
               {action.busy && <Busy />}创建课题，暂不发送

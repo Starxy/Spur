@@ -159,8 +159,10 @@ test("群公告、点名、引用、按人选材料、升级课题与归档", as
   await click(p, "返回课题与群聊")
   await click(p, "已归档")
   await p.locator(".room-list").getByText("周三讨论").click()
+  await expect(p.getByRole("button", { name: "概览" })).toHaveAttribute("aria-current", "page")
   await click(p, "从归档恢复")
   await click(p, "确认恢复")
+  await p.locator(".room-tabs").getByRole("button", { name: "群聊" }).click()
   await expect(box).toBeVisible()
 })
 
@@ -399,6 +401,7 @@ test("请示、研究者决定、暂停、结束与收回权限", async ({ page:
 
 test("从成员答复只带入这一条引用，独立指派后回到原答", async ({ page: p }) => {
   const { room, members } = await createProject(p, "引用")
+  await p.locator(".room-tabs").getByRole("button", { name: "群聊" }).click()
   const box = p.getByLabel("群消息内容")
   await click(p, "点名引用复核")
   await box.fill("这一轮不需要委派。")
@@ -433,6 +436,8 @@ test("从成员答复只带入这一条引用，独立指派后回到原答", as
 
 test("在另一个页面改了负责人，原页面不能继续提交旧委托或确认暂停", async ({ page: p }) => {
   const { members, room } = await createProject(p, "变更")
+  await p.locator(".room-tabs").getByRole("button", { name: "群聊" }).click()
+  await expect(p.locator(".room-summary")).toBeVisible()
   const other = await p.context().newPage()
   await other.goto(p.url())
   const replace = async (member: Member) => {
@@ -462,6 +467,7 @@ test("在另一个页面改了负责人，原页面不能继续提交旧委托�
 
 test("群聊的回执不明会暂停同一成员的队列，核对前不会自动重发", async ({ page: p }) => {
   const { room } = await createProject(p, "断线")
+  await p.locator(".room-tabs").getByRole("button", { name: "群聊" }).click()
   await click(p, "点名断线复核")
   const box = p.getByLabel("群消息内容")
   await box.fill("模拟回执丢失")
@@ -634,7 +640,8 @@ test("只为自主委托选择自动跟进，暂停与恢复保留请示并处�
   const choice = d.getByLabel("允许自动跟进")
   await expect(choice).not.toBeChecked()
   await choice.press("Space")
-  await expect(d).toContainText("本次最多 2 轮")
+  await expect(d).toContainText("缺交回时最多提醒 2 轮")
+  await expect(d).toContainText("计入本次 16 轮投递")
   await expect(d).toContainText("同一目标累计最多 4 轮")
   await click(p, "直接指派")
   await expect(choice).toHaveCount(0)

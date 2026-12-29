@@ -22,6 +22,7 @@ import { ReportBody } from "./ReportBody"
 import {
   active,
   api,
+  focusPost as jump,
   goRoom,
   goPost,
   historical,
@@ -37,6 +38,7 @@ import {
 import { Back, Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
 import { GroupComposer, isTask, Proposal, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { GoalHistory } from "./Goals"
+import { MemoryButton, SelectedMemory } from "./Memory"
 import { FollowUp, NumericCheck } from "./ResearchChecks"
 
 export type View = { room: Room; desk: Desk; assign: (p: Assignment) => void }
@@ -73,14 +75,6 @@ export function needsDecision(room: Room, p: RoomPost) {
   const root = room.posts.find((r) => r.id === p.root_id)
   return p.kind === "request_decision" && root && !finished(room, root) && !answered(room, p)
 }
-function jump(id: string) {
-  const target = document.getElementById("answer-" + id) || document.getElementById("post-" + id)
-  if (target) {
-    target.focus({ preventScroll: true })
-    target.scrollIntoView({ block: target.offsetHeight > window.innerHeight / 2 ? "start" : "center" })
-  }
-}
-
 function usePostAnchor(anchor?: string) {
   useLayoutEffect(() => {
     if (!anchor) return
@@ -253,7 +247,7 @@ export function GroupFeed({
   )
 }
 
-function Status({ room, root }: { room: Room; root: RoomPost }) {
+export function Status({ room, root }: { room: Room; root: RoomPost }) {
   const steps = room.posts.filter((p) => p.root_id === root.id)
   const turns = steps.flatMap((p) => p.deliveries)
   const result = steps.find(
@@ -757,10 +751,13 @@ function Record({
         <DeliverySummary post={post} room={room} summary={summary} />
         <NumericCheck post={post} room={room} desk={desk} jump={jump} />
         {(post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
+        {post.id === root.id && <SelectedMemory root={root} />}
+        {post.id === root.id && <MemoryButton room={room} root={root} label="任务记忆" />}
         {isReport && (
           <div className="line report-sources">
             <Discussions room={room} root={root} desk={desk} reveal={jump} />
             <Notebook room={room} root={root.id} desk={desk} />
+            {room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}
           </div>
         )}
         {sender && isReport ? <ReportBody desk={desk} room={room} post={post} /> :

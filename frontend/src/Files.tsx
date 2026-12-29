@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { DesktopFolders } from "./DesktopFolders"
+import { Discovery } from "./Discovery"
 import { desktop } from "./desktop"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
@@ -375,6 +376,7 @@ export function MaterialLink({ file, desk }: { file: Material; desk: Desk }) {
 
 export function Library({ desk }: { desk: Desk }) {
   const [keyword, setKeyword] = useState("")
+  const [saved, notice] = useState("")
   const files = desk.data.materials.filter((m) => m.name.toLowerCase().includes(keyword.toLowerCase().trim()))
   return (
     <div className="page-scroll">
@@ -382,10 +384,14 @@ export function Library({ desk }: { desk: Desk }) {
         <div className="heading">
           <div>
             <h2>材料库</h2>
-            <p>文件保存在本机。请在单聊、群聊或课题里按成员授权。</p>
+            <p>本机保存，按成员授权。</p>
           </div>
-          <Import />
+          <div className="library-tools">
+            <Discovery added={name => { notice(name); setKeyword("") }} />
+            <Import />
+          </div>
         </div>
+        {saved && <p role="status" className="success pre">{saved} 已存入材料库，尚未授权。</p>}
         {desktop && <DesktopFolders mode="source" desk={desk} />}
         {!desk.data.materials.length ? (
           <div className="empty-view">
