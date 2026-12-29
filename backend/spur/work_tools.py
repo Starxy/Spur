@@ -1,6 +1,8 @@
 """Additional MCP operations, authorized against the same scope at discovery and use."""
 
 import json
+import re
+from pathlib import Path
 
 from . import (
     collaboration,
@@ -12,8 +14,8 @@ from . import (
     skill_packages,
 )
 from .db import Problem, event, one, transaction
-from .materials import CHUNK, digest, original, ticket_identity
-from .workspace import directory, write_text
+from .materials import CHUNK, TEXT_FORMATS, digest, original, safe_name, ticket_identity
+from .workspace import directory, file_bytes, write_text
 
 INPUTS = {
     "read_skill": (
@@ -27,6 +29,10 @@ INPUTS = {
     "write_output": (
         "保存 UTF-8 文本到 outputs，覆盖本人同名草稿，最多 64000 个字符。",
         {"name": "单个文件名，如 run.py。", "text": "完整文件正文。"},
+    ),
+    "read_output": (
+        "回读本会话 outputs 下的一份 UTF-8 文本。续读须传上次的 sha256 和 nextOffset 作为 offset。",
+        {"name": "单个输出文件名，如 summary.json。"},
     ),
     "run_python": (
         "在本会话的 Windows 沙箱运行一个 Python 程序。工作目录是工作区根目录，结果存到 outputs，限 30 秒。",
@@ -79,6 +85,9 @@ def describe(db, tool):
     if tool == "run_python":
         props["name"]["maxLength"] = 160
         props["skill_id"] = {"type": "string", "description": "执行技能包原版脚本时填写授予的技能 id。"}
+    if tool == "read_output":
+        props["offset"] = {"type": "integer", "minimum": 0}
+        props["sha256"] = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
     if tool == "read_artifact":
         props["offset"] = {"type": "integer", "minimum": 0}
         props["task_id"] = {
@@ -126,6 +135,18 @@ def authorize(db, ticket, tool):
 def validate(tool, args):
     fields = INPUTS[tool][1]
     optional = {"offset", "task_id"} if tool == "read_artifact" else set()
+    if tool == "read_output":
+        optional = {"offset", "sha256"}
+        offset, expected = args.get("offset", 0), args.get("sha256")
+        if (
+            type(offset) is not int
+            or offset < 0
+            or (
+                ("sha256" in args or offset)
+                and (not isinstance(expected, str) or not re.fullmatch("[0-9a-f]{64}", expected))
+            )
+        ):
+            raise Problem("续读请提供上次返回的文件摘要与有效位置。")
     if tool == "run_python" and "skill_id" in args:
         optional = {"skill_id"}
         if not isinstance(args["skill_id"], str) or len(args["skill_id"]) != 32:
@@ -218,6 +239,27 @@ def use(db, identity, who, tool, args, base):
             key,
         )
         return {"name": item["name"], "sha256": item["sha256"], "matches": matches}
+    if tool == "read_output":
+        name = args["name"]
+        if not safe_name(name) or Path(name).suffix.lower() not in TEXT_FORMATS:
+            raise Problem("仅可回读 outputs 内单个文本文件。")
+        data = file_bytes(directory(base, "work", identity["session_id"], "workspace"), name)
+        checksum = digest(data)
+        if args.get("sha256", checksum) != checksum:
+            raise Problem("输出文件有变化，请从头重新读取。")
+        start = args.get("offset", 0)
+        text = skill_packages.text(data)
+        if start > len(text):
+            raise Problem("位置超出输出文件范围。")
+        end = min(len(text), start + CHUNK)
+        event(db, tid, "read", "回读输出 " + name, f"offset {start}–{end} · SHA-256 {checksum}")
+        return {
+            "name": name,
+            "sha256": checksum,
+            "text": text[start:end],
+            "offset": start,
+            "nextOffset": end if end < len(text) else None,
+        }
     if tool == "write_output":
         folder = directory(base, "work", identity["session_id"], "workspace")
         data = args["text"].encode()

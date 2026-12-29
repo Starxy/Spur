@@ -57,7 +57,7 @@ TEAM = {
         "duty": "独立复算两份选句表的逐篇变化与复测覆盖，保留计算结果。",
         "skills": ("coverage", "experiment", "evidence"),
         "personal": ("summary", "decide", "schedule", "deliver", "compare"),
-        "tools": ["inspect_tables", "record_finding", "write_output", "run_python"],
+        "tools": ["inspect_tables", "record_finding", "write_output", "read_output", "run_python"],
         "files": ("组会约定.md", "标注判据.csv", "邻近五句.csv", "回引五句.csv"),
     },
 }
