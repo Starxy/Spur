@@ -27,5 +27,7 @@ node_modules/
 /frontend/build/
 /frontend/test-results/
 /frontend/playwright-report/
+/desktop/build/
+/desktop/release/
 *.sqlite*
 *.db
