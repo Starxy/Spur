@@ -52,6 +52,19 @@ async function run() {
     const button = name => page.getByRole("button", { name, exact: true })
     const menu = page.getByRole("listbox", { name: "可点名的技能" })
     await page.getByText("组建你的科研团队").waitFor()
+    await page.evaluate(() => { location.hash = "rooms" })
+    await button("SciKG 示例").press("Enter")
+    const preview = page.getByRole("dialog", { name: /SciKG/ })
+    await expect(preview).toContainText("六份合成材料")
+    await preview.getByText("查看权限和 6 份原件").click()
+    await preview.getByText("逐句原文.md").first().click()
+    await expect(preview.getByText(/P01/).first()).toBeVisible()
+    await verifyLayout(app, page, "new-team")
+    await page.keyboard.press("Escape")
+    await expect(preview).toHaveCount(0)
+    await button("SciKG 示例").click()
+    await button("创建课题，暂不发送").click()
+    await button("查看示例委托").waitFor()
     const { rid, cid, nora, zoe, count } = await page.evaluate(async () => {
       const api = async (p, data) => {
         const res = await fetch("/api/" + p, {
@@ -61,8 +74,10 @@ async function run() {
         if (!res.ok) throw Error("fixture setup: " + p)
         return res.json()
       }
-      const rid = (await api("reading-example", {})).room_id
+      const rid = (await api("reading-example")).room_id
       const data = await api("state")
+      if (data.members.length !== 3 || data.rooms.length !== 1 || data.chats.length)
+        throw Error("Duplicate work or unintended messages")
       const zoe = data.members.find(m => m.name === "Zoe").id
       const nora = data.members.find(m => m.name === "Nora").id
       const cid = (await api("chats", { member_id: zoe })).id
@@ -110,8 +125,10 @@ async function run() {
     await expect(input).toHaveValue("请用 $summarize-table ")
     await input.fill("预算 $200")
     await expect(menu).toHaveCount(0)
-    await go("room", rid)
+    await go("rooms", "")
+    await button("SciKG 示例").click()
     await button("查看示例委托").waitFor()
+    expect(page.url()).toContain(rid)
     await expect(button("点名技能")).toHaveCount(0)
     await button("查看示例委托").press("Enter")
     const body = page.getByLabel("委托内容")

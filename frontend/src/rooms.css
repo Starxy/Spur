@@ -7,6 +7,10 @@
 .room-start .faces-line,.chat-welcome .faces-line { padding-block:7px }
 .room-start .rs-avatar + .rs-avatar,.chat-welcome .faces-line .rs-avatar + .rs-avatar { margin-left:3px }
 .rooms .heading>.line { flex:none }
+.room-examples { flex-wrap:wrap; gap:6px 10px; margin-top:6px }
+.room-examples button { font-size:13px }
+.reading-example .dialog-body>p.hint { margin:6px 0 14px }
+.reading-example .example-member .grow { overflow-wrap:anywhere }
 .welcome-lead .line { gap:14px }
 dialog.example { width:min(620px,calc(100% - 32px)) }
 .example-models { margin:15px 0; gap:12px 24px }

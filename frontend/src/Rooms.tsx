@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Check, Eye, FileStack, FolderPlus, MessagesSquare, ShieldCheck, UserPlus } from "lucide-react"
 import { ProjectAccess, scopeText } from "./WorkFields"
 import { Avatar } from "./Avatar"
-import { Example } from "./Example"
+import { Example, ReadingExample } from "./Example"
 import { FileIcon, Import } from "./Files"
 import { SearchBox } from "./Members"
 import { RoomList } from "./RoomList"
@@ -44,8 +44,8 @@ export function RoomsPage({ desk }: { desk: Desk }) {
         <div className="heading">
           <div>
             <h2>课题与群聊</h2>
-            <div className="line">
-              <span className="hint">邀请成员讨论，或围绕研究目标分工。</span>
+            <div className="line room-examples">
+              <ReadingExample desk={desk} />
               <Example desk={desk} />
             </div>
           </div>

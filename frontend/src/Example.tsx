@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { createPortal } from "react-dom"
-import { FlaskConical } from "lucide-react"
+import { BookOpenCheck, FlaskConical } from "lucide-react"
 import { Avatar } from "./Avatar"
 import { api, emptyPlan, goRoom, names, unavailable, useAction, type Color, type Runtime } from "./api"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
@@ -24,6 +24,95 @@ type Plan = {
   }[]
 }
 type Created = { room_id: string }
+
+type ReadingPlan = Pick<Plan, "version" | "title" | "goal" | "brief" | "sources"> & {
+  install: string[]
+  members: {
+    name: string; color: Color; runtime: Runtime; model: string; duty: string
+    skills: string[]; personal: string[]; files: string[]; tools: string[]
+  }[]
+}
+
+export function ReadingExample({ desk }: { desk: Desk }) {
+  const [preview, show] = useState<ReadingPlan>()
+  const action = useAction()
+  function open() {
+    void action.run(
+      () => api<ReadingPlan | Created>("/reading-example"),
+      result => {
+        if ("room_id" in result) goRoom(result.room_id)
+        else show(result)
+      }
+    )
+  }
+  const close = () => {
+    show(undefined)
+    action.setError("")
+  }
+  return (
+    <>
+      <button type="button" className="link" disabled={action.busy} onClick={open}>
+        {action.busy && !preview ? <Busy /> : <BookOpenCheck size={16} />}SciKG 示例
+      </button>
+      {!preview && <ErrorNote message={action.error} />}
+      {preview && (
+        <Dialog title={preview.title} className="example reading-example" close={close} busy={action.busy}>
+          <div className="dialog-body">
+            <p>{preview.goal}</p>
+            <p className="hint">
+              另建三位成员和六份合成材料，保留已有分工。确认发送委托后才调用模型。
+              {preview.members.some(p => p.tools.includes("run_python"))
+                ? "课题中仅数据分析员可按授权运行脚本。" : "本机未启用脚本运行，按原表核对。"}
+            </p>
+            {preview.members.map(person => (
+              <section className="example-member" key={person.name}>
+                <Avatar color={person.color} size={36} />
+                <div className="grow">
+                  <strong>{person.name}</strong>　<span className="hint">{names[person.runtime]} · {person.model}</span>
+                  <p>{person.duty}</p>
+                  <p className="hint">课题技能　{person.skills.join("、") || "无"}</p>
+                  <details>
+                    <summary>查看权限和 {person.files.length} 份原件</summary>
+                    <p>工具　{toolLabels({ ...emptyPlan, tools: person.tools }, desk.data).join("、")}</p>
+                    {!!person.personal.length && <p>仅单聊增加　{person.personal.join("、")}</p>}
+                    {person.files.map(file => (
+                      <details key={file}>
+                        <summary>{file}</summary>
+                        <pre tabIndex={0}>{preview.sources[file]}</pre>
+                      </details>
+                    ))}
+                  </details>
+                </div>
+              </section>
+            ))}
+            {!!preview.install.length && (
+              <details>
+                <summary>补充 {preview.install.length} 个内置技能包</summary>
+                <p className="hint">{preview.install.join("、")}</p>
+              </details>
+            )}
+            <details className="example-brief">
+              <summary>预览首条委托</summary>
+              <p className="pre">{preview.brief}</p>
+            </details>
+            <ErrorNote message={action.error}>
+              <button type="button" className="link" disabled={action.busy} onClick={open}>重新预览</button>
+            </ErrorNote>
+          </div>
+          <div className="actions">
+            <button type="button" className="secondary" disabled={action.busy} onClick={close}>取消</button>
+            <button type="button" className="primary" disabled={action.busy} onClick={() => action.run(
+              () => api<Created>("/reading-example", "POST", { version: preview.version }),
+              result => { close(); goRoom(result.room_id) }
+            )}>
+              {action.busy && <Busy />}创建课题，暂不发送
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </>
+  )
+}
 
 export function Example({ desk }: { desk: Desk }) {
   const [preview, show] = useState<Plan>()
