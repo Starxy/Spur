@@ -8,7 +8,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deliverables, handoffs, rooms
+from . import deliverables, goals, handoffs, rooms
 from .db import Problem, encode, event, new_id, one, transaction
 from .materials import ticket_identity
 from .models import valid_expected_files
@@ -238,6 +238,7 @@ def context(db, turn_id):
         data["addressed"] = [who.people[mid]["name"] for mid in json.loads(post["recipients_json"])]
     else:
         data.update(tasks(db, who))
+        data.update(goals.context(db, who))
         for failure in data["failures"]:
             if failure["notice_id"] == post["id"]:
                 data.update({"kind": "delivery_failure", "from": "Spur", "failure": failure})
@@ -371,6 +372,7 @@ def route(db, who, tool, args, base=None):
             ):
                 raise Problem("该操作号已用于不同内容。")
             return {"id": known["id"], "duplicate": True}
+        goals.ensure_current(db, who.turn)
         return rooms.close_stalled(db, who.group, post, actor=who, request=request, reason=args["body"])
     ref = args.get("task_id") or args.get("message_id")
     target = args.get("member_id")
@@ -408,6 +410,7 @@ def route(db, who, tool, args, base=None):
         return {"id": known["id"], "duplicate": True, **({"files": files} if files else {})}
     if rooms.terminal(db, root):
         raise Problem("本次委托已经结束。")
+    goals.ensure_current(db, who.turn)
     if ref and db.execute("SELECT 1 FROM task_failures WHERE task_id=?", (ref,)).fetchone():
         raise Problem("这项请求已中止，请等待请求人重新安排。")
     if ref and rooms.answered(db, ref):

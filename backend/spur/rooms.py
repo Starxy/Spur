@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import deliverables, handoffs, resources, service
+from . import continuation, deliverables, goals, handoffs, resources, service
 from .db import Problem, encode, event, new_id, now, one, rows, transaction
 from .materials import TEXT_FORMATS
 from .models import EditRoom, Post, Room, Stage
@@ -590,13 +590,21 @@ def send(path: Path, key: str, form: Post):
             if (
                 key != known["room_id"]
                 or known["sender_id"]
+                or not goals.duplicate(db, form)
                 or json.loads(known["recipients_json"]) != form.recipients
                 or deliverables.requirements(db, form.id)
                 != form.model_dump(include={"expected_files", "require_review", "isolated_review"})
                 or any(
                     known[k] != v
                     for k, v in form.model_dump(
-                        exclude={"recipients", "expected_files", "require_review", "isolated_review"}
+                        exclude={
+                            "recipients",
+                            "expected_files",
+                            "require_review",
+                            "isolated_review",
+                            "goal",
+                            "continuation",
+                        }
                     ).items()
                 )
             ):
@@ -639,7 +647,24 @@ def send(path: Path, key: str, form: Post):
             quoted = post_record(db, group, form.quote_post)
             if quoted["kind"] not in GROUP_KINDS or quoted["id"] != quoted["root_id"]:
                 raise Problem("只能引用当前安排下的公开群消息、公告或决定。")
-        return enqueue(db, group, key=form.id, root=root, **form.model_dump(exclude={"id", "revision"}))
+        offer = continuation.validate(db, group, form) if form.continuation else None
+        result = enqueue(
+            db,
+            group,
+            key=form.id,
+            root=root,
+            **form.model_dump(exclude={"id", "revision", "goal", "continuation"}),
+        )
+        if form.goal:
+            goals.register(db, group, form, offer)
+        return result
+
+
+def preview_continuation(path, key, ref, recipient, revision, team):
+    with transaction(path, write=False) as db:
+        group = room(db, key)
+        service.check_revision(group, revision)
+        return continuation.preview(db, group, ref, recipient, team=team)
 
 
 def summaries(db):
@@ -726,6 +751,7 @@ def detail(path, key):
             by_post[p["id"]] = p
         handoffs.detail(db, by_post)
         deliverables.detail(db, by_post)
+        goals.detail(db, by_post)
         if group["stage"] == "active":
             for p in posts:
                 if (

@@ -176,6 +176,29 @@ def valid_expected_files(names):
     )
 
 
+class ResearchGoal(Input):
+    question: str = Field(min_length=1, max_length=16000, pattern=r"^[^\x00]+$")
+    criteria: str = Field(default="", max_length=3000, pattern=r"^[^\x00]*$")
+    scope: str = Field(default="", max_length=3000, pattern=r"^[^\x00]*$")
+    stop_when: str = Field(default="", max_length=2000, pattern=r"^[^\x00]*$")
+
+
+class ContinueWork(Input):
+    source_report_id: Id
+    preview_sha256: str = Field(pattern="^[a-f0-9]{64}$")
+    report: bool = False
+    notes: list[Id] = Field(default_factory=list, max_length=16)
+    files: list[Id] = Field(default_factory=list, max_length=12)
+    material_refs: list[Id] = Field(default_factory=list, max_length=12)
+
+
+class ReviseGoal(Revision):
+    id: Id
+    goal_revision: int = Field(ge=0, le=2147483647)
+    goal: ResearchGoal
+    reason: str = Field(min_length=1, max_length=2000, pattern=r"^[^\x00]+$")
+
+
 class Post(Revision):
     id: Id
     kind: Literal["message", "note", "brief", "assign_task", "decision", "follow_up"]
@@ -187,9 +210,15 @@ class Post(Revision):
     expected_files: list[str] = Field(default_factory=list, max_length=12)
     require_review: bool = False
     isolated_review: bool = False
+    goal: ResearchGoal | None = None
+    continuation: ContinueWork | None = None
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.goal and (self.kind not in ("assign_task", "brief") or self.reply_to):
+            raise ValueError("研究目标只能用于发起委托。")
+        if self.continuation and (not self.goal or self.quote_turn or self.quote_post):
+            raise ValueError("继续研究需要明确目标，不能同时附带其他引用。")
         if self.expected_files and (
             self.kind not in ("assign_task", "brief") or not valid_expected_files(self.expected_files)
         ):

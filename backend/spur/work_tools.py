@@ -83,10 +83,14 @@ def names(identity, who):
 
 
 def authorize(db, ticket, tool):
+    from . import goals
+
     identity = ticket_identity(db, ticket)
     who = collaboration.actor(db, identity["id"])
     if identity["status"] == "preparing" or tool not in names(identity, who):
         raise Problem("本轮未授权这项工具或尚未发送。")
+    if who and (tool in ("write_output", "run_python", "replay_python") or tool.startswith("ext_")):
+        goals.ensure_current(db, identity["id"])
     return identity, who
 
 

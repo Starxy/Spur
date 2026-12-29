@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from filelock import FileLock
 from starlette.concurrency import run_in_threadpool
 
-from . import external, materials, resources, rooms, service
+from . import external, goals, materials, resources, rooms, service
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, init, one, transaction
 from .models import (
@@ -26,6 +26,7 @@ from .models import (
     Member,
     Message,
     Post,
+    ReviseGoal,
     Revision,
     Room,
     Runtime,
@@ -169,6 +170,16 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
     @app.post("/api/rooms/{key}/posts/{ref}/stop")
     def stop_room_work(key: Id, ref: Id, form: StopWork):
         result = rooms.stop_commission(db, key, ref, form.revision, form.instruction)
+        runner.wake.set()
+        return result
+
+    @app.get("/api/rooms/{key}/posts/{ref}/continuation")
+    def preview_continuation(key: Id, ref: Id, recipient: Id, revision: int, team: bool):
+        return rooms.preview_continuation(db, key, ref, recipient, revision, team)
+
+    @app.post("/api/rooms/{key}/posts/{ref}/revise", status_code=202)
+    def revise_goal(key: Id, ref: Id, form: ReviseGoal):
+        result = goals.revise(db, key, ref, form)
         runner.wake.set()
         return result
 

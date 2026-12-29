@@ -142,6 +142,8 @@ def forward(db, who, target, ids):
 
 
 def read_file(db, who, args):
+    from . import continuation
+
     key = args.get("id")
     offset = args.get("offset", 0)
     if (
@@ -153,7 +155,8 @@ def read_file(db, who, args):
         or offset < 0
     ):
         raise Problem("请按已收到的文件编号和字符偏移读取。")
-    item = received(db, who, key, task=args.get("task_id"))
+    prior = continuation.earlier_file(db, who, key) if "task_id" not in args else None
+    item = prior or received(db, who, key, task=args.get("task_id"))
     text = as_text(item)
     if offset >= len(text):
         raise Problem("读取偏移已超过文件长度。")
@@ -168,7 +171,7 @@ def read_file(db, who, args):
         db,
         who.turn,
         "artifact",
-        "读取交回件 " + item["name"],
+        ("读取上次交回件 " if prior else "读取交回件 ") + item["name"],
         f"第 {offset + 1}–{end} 个字符，共 {len(text)} 个字符 · SHA-256 {item['sha256']}",
     )
     return {

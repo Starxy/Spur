@@ -9,7 +9,7 @@ from contextlib import suppress
 from . import antigravity, codex, python_env, resources, rooms
 from .config import Paths
 from .db import Problem, event, now, one, rows, transaction
-from .jobs import Job, claim, recover
+from .jobs import GoalChanged, Job, claim, recover
 from .service import request_stop
 from .workspace import collect, prepare_files
 
@@ -104,6 +104,8 @@ class Connections:
 def deliver(job: Job, connections: Connections):
     try:
         result = connections.execute(job)
+    except GoalChanged:
+        result = {"status": "unknown" if job.sent else "queued"}
     except InterruptedError:
         result = {"status": "unknown" if job.sent else "cancelled", "error": "投递已停止。"}
     except Exception as exc:

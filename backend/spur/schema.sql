@@ -319,6 +319,41 @@ CREATE TABLE IF NOT EXISTS isolated_reviews (
     root_id TEXT PRIMARY KEY REFERENCES room_posts(id)
 ) STRICT;
 
+-- A goal is opted into by the researcher. A new commission always gets a
+-- separate root and native session, even when it continues the same question.
+CREATE TABLE IF NOT EXISTS goals (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms,
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    created_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS room_goals ON goals(room_id);
+
+CREATE TABLE IF NOT EXISTS goal_revisions (
+    goal_id TEXT NOT NULL REFERENCES goals,
+    revision INTEGER NOT NULL,
+    post_id TEXT UNIQUE NOT NULL REFERENCES room_posts(id),
+    owner_id TEXT NOT NULL REFERENCES members,
+    question TEXT NOT NULL,
+    criteria TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    stop_when TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    request_sha256 TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (goal_id,revision)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS goal_commissions (
+    root_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    goal_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    source_report_id TEXT REFERENCES room_posts(id),
+    selection_json TEXT NOT NULL,
+    FOREIGN KEY (goal_id,revision) REFERENCES goal_revisions
+) STRICT;
+CREATE INDEX IF NOT EXISTS goal_history ON goal_commissions(goal_id,revision);
+
 -- Each claim is a separate attempt. Keep only digests and versioned references,
 -- never access tokens, account identities, raw prompts or copies of documents.
 CREATE TABLE IF NOT EXISTS context_receipts (

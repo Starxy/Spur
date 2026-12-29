@@ -97,6 +97,12 @@ class SimulatedConnections(Connections):
 
         data = job.team["data"]
         kind = data["kind"]
+        if (
+            kind == "follow_up"
+            and data.get("research_goal")
+            and any(p["kind"] == "request_decision" for p in data["pending"])
+        ):
+            return "已收到新目标，仍需研究者答复。"
         if kind == "brief" and job.body == "模拟口头答复":
             peer = use("list_members")["members"][0]
             deliver("assign_task", "仅口头答复", member_id=peer["id"])
