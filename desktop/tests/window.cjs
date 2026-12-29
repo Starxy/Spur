@@ -104,6 +104,22 @@ async function run() {
     await expect(editor).toBeFocused()
     await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
     await expect(page.locator(".answer .markdown")).toContainText("还需要题号清单")
+    await page.evaluate(() => {
+      window.spur.onReconnect(() => { document.documentElement.dataset.reconnected = "yes" })
+    })
+    await instance.evaluate(({ dialog }) => {
+      const original = dialog.showMessageBox
+      dialog.showMessageBox = async options => {
+        dialog.showMessageBox = original
+        if (options.message !== "本机后台已断开") throw new Error("unexpected reconnection prompt")
+        return { response: 0 }
+      }
+      globalThis.disconnectTestService()
+    })
+    await page.locator("html[data-reconnected=yes]").waitFor({ state: "attached", timeout: 15000 })
+    await expect(page.locator(".answer .markdown")).toHaveCount(1)
+    expect((await page.evaluate(() => window.spur.scanSkills())).value.items).toHaveLength(1)
+    console.log("OK: recovered from a lost service without losing the draft or duplicating a turn")
     expect(await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)
     await expect(editor).toHaveValue(draft)
     await instance.close()
@@ -173,6 +189,18 @@ async function run() {
     await ui.getByLabel("导入 合成表格.csv").check()
     await button("导入 1 份").click()
     await expect(ui.getByText(/请在会话中按版本授权/)).toBeVisible()
+    const save = path.join(root, "另存原件.csv")
+    await current.instance.evaluate(({ session }, output) => {
+      session.defaultSession.once("will-download", (_event, item) => { item.setSavePath(output) })
+    }, save)
+    await ui.keyboard.press("Control+k")
+    const search = ui.getByRole("combobox", { name: "查找会话、成员、材料或技能" })
+    await search.fill("合成表格")
+    await search.press("Enter")
+    await button("下载原件").click()
+    await expect.poll(() => fs.readFile(save, "utf8").catch(() => "")).toBe("id,count\na,1\n")
+    await ui.keyboard.press("Escape")
+    console.log("OK: discovered an approved material by name and saved the original bytes")
     await fs.writeFile(path.join(intake, "合成表格.csv"), "id,count\na,2\n")
     await button("检查新版").click()
     await expect(ui.getByText("有新版")).toBeVisible()

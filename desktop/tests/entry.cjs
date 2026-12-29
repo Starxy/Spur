@@ -1,8 +1,14 @@
 const path = require("node:path")
 const { launch } = require("../shell.cjs")
-const { serviceOptions } = require("../host.cjs")
+const { Backend, serviceOptions } = require("../host.cjs")
 const base = process.env.SPUR_TEST_ROOT
 if (!base || !path.isAbsolute(base)) throw new Error("An isolated test directory is required")
+
+const start = Backend.prototype.start
+Backend.prototype.start = function (...args) {
+  globalThis.disconnectTestService = () => this.child.kill()
+  return start.apply(this, args)
+}
 
 launch({
   ...serviceOptions(false),
