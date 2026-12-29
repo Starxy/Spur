@@ -349,10 +349,26 @@ test("按同题会商比较两份正式答复，从报告定位相关投递再�
   await p.keyboard.press("Escape")
   await expect(refs.filter({ hasText: "会商文献" })).toBeFocused()
   const receipt = refs.filter({ hasText: "对表记录" })
+  const reportTables = result.locator(".markdown table")
+  const doi = reportTables.first().locator("td code").first()
+  for (const width of [1440, 1280, 390, 320]) {
+    await fit(p, width)
+    const lines = await doi.evaluate((e) => {
+      const range = document.createRange()
+      range.selectNodeContents(e)
+      return range.getClientRects().length
+    })
+    expect(lines, "文献编号不应被拆开").toBe(1)
+    await expect(reportTables.last().locator("td").first()).toHaveCSS("display", "table-cell")
+    await expect(reportTables.first().locator("td").first()).toHaveCSS("display", width < 400 ? "block" : "table-cell")
+    await expect(reportTables.first().getByRole("columnheader")).toHaveCount(3)
+  }
+  await expect(reportTables.first().locator(".column-label")).toHaveText(["先例与原件", "对齐依据", "对判断的影响"])
   await receipt.press("Enter")
   await expect(p.getByRole("dialog", { name: "核对数据表" }).locator(".table-profile")).toHaveCount(2)
   await p.keyboard.press("Escape")
   await expect(receipt).toBeFocused()
+  await fit(p, 1280)
   await open.press("Enter")
   const review = p.getByRole("dialog", { name: "专题会商" })
   await expect(review.locator("section")).toHaveCount(1)

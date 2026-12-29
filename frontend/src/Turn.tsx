@@ -1,4 +1,4 @@
-import { Children, isValidElement, memo, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { Children, isValidElement, memo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -23,13 +23,55 @@ import { Busy, Confirm, Copy, Dialog, ErrorNote, StatusLabel, type Desk } from "
 
 type MarkdownProps = { text: string; inlineCode?: (value: string) => ReactNode }
 
+function tableElements(nodes: ReactNode) {
+  return Children.toArray(nodes).flatMap((item) =>
+    isValidElement<{ children?: ReactNode; style?: CSSProperties }>(item) ? [item.props] : []
+  )
+}
+
+function plainText(nodes: ReactNode): string {
+  return Children.toArray(nodes).map((node) =>
+    isValidElement<{ children?: ReactNode }>(node) ? plainText(node.props.children) : String(node)
+  ).join("")
+}
+
+// GFM tables have a single header row. Repeat its plain labels in narrow
+// prose tables without duplicating links or displacing the actual citations.
+function MarkdownTable({ children, format }: { children: ReactNode; format: (value: ReactNode) => ReactNode }) {
+  const [head, body] = tableElements(children)
+  const [headerRow] = tableElements(head?.children)
+  const headers = tableElements(headerRow?.children)
+  const labels = headers.map((cell) => plainText(cell.children).trim())
+  const rows = tableElements(body?.children).map((row) => tableElements(row.children))
+  const prose = labels.length >= 3 && labels.every(Boolean) && new Set(labels).size === labels.length &&
+    rows.some((row) => row.filter((cell) => plainText(cell.children).length >= 20).length >= 2)
+  return (
+    <div className="table-scroll" tabIndex={0}>
+      <table role="table" className={prose ? "prose-table" : undefined}>
+        <thead role="rowgroup"><tr role="row">{headers.map((cell, i) =>
+          <th key={i} role="columnheader" scope="col" style={cell.style}>{cell.children}</th>
+        )}</tr></thead>
+        <tbody role="rowgroup">{rows.map((row, i) => (
+          <tr key={i} role="row">{row.map((cell, j) => (
+            <td key={j} role="cell" style={cell.style}>
+              {prose && <span className="column-label" aria-hidden="true">{labels[j]}</span>}
+              {format(cell.children)}
+            </td>
+          ))}</tr>
+        ))}</tbody>
+      </table>
+    </div>
+  )
+}
+
 export const Markdown = memo(function Markdown({ text, inlineCode }: MarkdownProps) {
   // Only decorate direct inline code. Never insert a button into a link or a code block.
   function decorate(children: ReactNode) {
+    if (!inlineCode) return children
     return Children.map(children, (item) => {
       if (!isValidElement<{ children: unknown }>(item) || item.type !== "code") return item
       const value = item.props.children
-      return typeof value === "string" ? inlineCode?.(value) ?? item : item
+      return typeof value === "string" ? inlineCode(value) ?? item : item
     })
   }
   return (
@@ -41,7 +83,6 @@ export const Markdown = memo(function Markdown({ text, inlineCode }: MarkdownPro
           ...(inlineCode && {
             p: ({ children }) => <p>{decorate(children)}</p>,
             li: ({ children, className }) => <li className={className}>{decorate(children)}</li>,
-            td: ({ children, style }) => <td style={style}>{decorate(children)}</td>,
           }),
           a: ({ href, children }) =>
             /^https?:\/\//.test(href || "") ? (
@@ -52,11 +93,7 @@ export const Markdown = memo(function Markdown({ text, inlineCode }: MarkdownPro
               <>{children}</>
             ),
           img: ({ alt }) => (alt ? <span>{alt}</span> : null),
-          table: (props) => (
-            <div className="table-scroll" tabIndex={0}>
-              <table>{props.children}</table>
-            </div>
-          ),
+          table: ({ children }) => <MarkdownTable format={decorate}>{children}</MarkdownTable>,
         }}
       >
         {text}

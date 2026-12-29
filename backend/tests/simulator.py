@@ -161,7 +161,11 @@ class SimulatedConnections(Connections):
             # Include a real but uncited receipt, a link and a code fence as negative controls.
             deliver(
                 "submit_report",
-                f"两项限制尚未排除，暂不共用。见 {refs}。\n\n{sample}\n\n"
+                f"两项限制尚未排除，暂不共用。见 {refs}。\n\n"
+                "| 先例与原件 | 对齐依据 | 对判断的影响 |\n| --- | --- | --- |\n"
+                f"| `10.0000/mock.clock.a`，仅有模拟研究摘要 | {sample} | "
+                "未见同一访视的有效读数，现阶段不能把数据合并。 |\n\n"
+                "| 表 | 样本数 | 缺失数 |\n| --- | ---: | ---: |\n| 甲 | 2 | 0 |\n\n"
                 f"未引用 `{self.uncited}`。\n\n[`{answers[0]['reply_id']}`](https://example.invalid)\n\n"
                 f"```\n{answers[1]['reply_id']}\n```",
             )

@@ -56,10 +56,21 @@
 .markdown pre,.event pre { padding:13px; border-radius:7px; background:#f3f6f7; color:var(--ink); font:13px/1.7 var(--mono); overflow:auto; tab-size:4 }
 .markdown pre code { padding:0; background:transparent }
 .markdown blockquote { border-left:3px solid #aacbc5; padding:1px 14px; color:var(--muted) }
-.markdown .table-scroll { max-width:100%; overflow:auto }
+.markdown .table-scroll { max-width:100%; overflow:auto; container-type:inline-size }
 .markdown table { width:100%; border-collapse:collapse; font-size:14px; text-align:left }
 .markdown th,.markdown td { border:1px solid var(--border); min-width:72px; padding:7px 10px }
 .markdown th { background:var(--wash) }
+.markdown .column-label { display:none }
+.markdown .prose-table td { vertical-align:top }
+.markdown .prose-table td code { display:inline-block; max-width:min(100%, 32ch); overflow-wrap:break-word }
+@container (max-width: 470px) {
+  .markdown .prose-table,.markdown .prose-table tbody,.markdown .prose-table tr { display:block }
+  .markdown .prose-table thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
+  .markdown .prose-table tbody tr { border-block-start:1px solid var(--border); padding-block:8px }
+  .markdown .prose-table tbody tr:last-child { border-block-end:1px solid var(--border) }
+  .markdown .prose-table td { display:block; padding:5px 0; border:0; text-align:left !important }
+  .markdown .column-label { display:block; color:var(--muted); font-size:12px; font-weight:600; margin-bottom:2px }
+}
 .markdown>:first-child { margin-top:0 }
 .markdown>:last-child { margin-bottom:0 }
 .returned { margin-top:14px; display:flex; flex-wrap:wrap; gap:7px }
