@@ -133,7 +133,8 @@ def prompt(job: Job, records: list):
     if "inspect_tables" in job.tools:
         text += (
             "\n可用 inspect_tables 核对获准表头、缺失、重复和交集。先确认编号列和比较单位，"
-            "需要时用 keys 指定联合键，说明能对齐的范围和仍缺的映射，勿直接比较范围不同的结果。"
+            "用 keys 指定联合键，按 ids 顺序用 measurements 指定每表一个结果列（同名可只传一个），"
+            "区分编号对齐和数值齐全，说明仍缺的映射，勿直接比较范围不同的结果。"
         )
     if "record_finding" in job.tools:
         text += (

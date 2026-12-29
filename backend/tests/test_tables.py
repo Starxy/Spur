@@ -72,6 +72,52 @@ def test_empty_tables_and_repeated_identifiers_do_not_manufacture_pairs(paths):
     assert repeated["alignment"]["one_to_one_keys"] == 0
 
 
+def test_shared_keys_do_not_imply_complete_or_numeric_measurements(paths):
+    job, ids, _ = desk(
+        paths,
+        {
+            "a.csv": 'id,v,x\n01,A,1\n02,A,2\n03,A,"X\nY"\n04,A,4\n05,A,6\n06,A,7\n06,A,8',
+            "b.tsv": "id\tv\ty\n01\tA\t2\n02\tA\tNA\n03\tA\t3\n04\tB\t4\n05\tA\t-Inf\n06\tA\t7",
+            "c.csv": "id,v,z\n01,A,3\n02,A,oops\n03,A,5\n04,A,8\n05,A,2\n06,A,NA",
+        },
+        ["inspect_tables"],
+    )
+    result = invoke(
+        job, "inspect_tables", ids=ids, keys=["id", "v"], measurements=["x", "y", "z"], missing=["NA"]
+    )
+    assert result["alignment"]["common_keys"] == 5
+    assert result["alignment"]["one_to_one_keys"] == 4
+    values = result["measurements"]
+    assert values["columns"] == ["x", "y", "z"]
+    assert values["nonmissing_keys"] == 3 and values["finite_keys"] == 1
+    assert values["missing_keys"] == 1 and values["nonnumeric_keys"] == 2
+    # One set can have both a missing value and a nonnumeric one. Count it once.
+    assert result["scope"][1]["examples"]["missing"] == [{"row": 2, "line": 3}]
+    assert result["scope"][0]["examples"]["nonnumeric"] == [{"row": 3, "line": 4}]
+    assert result["scope"][0]["examples"]["unmatched"] == [{"row": 4, "line": 6}]
+    assert result["scope"][0]["examples"]["repeated"] == [{"row": 6, "line": 8}]
+    assert "missing" not in result["scope"][2]["examples"]
+    assert "measurements" not in invoke(job, "inspect_tables", ids=ids, keys=["id"])
+
+
+def test_value_column_is_explicit_and_independent_of_profile_paging(paths):
+    job, ids, _ = desk(
+        paths, {"a.csv": "id,x\n001,0\n002,\n", "b.csv": "id,x\n001,-2.5\n002,4"}, ["inspect_tables"]
+    )
+    data = invoke(job, "inspect_tables", ids=ids, keys=["id"], measurements=["x"], column_offset=16)
+    assert data["scope"][0]["columns"] == []
+    assert data["measurements"]["columns"] == ["x", "x"]
+    assert data["measurements"]["finite_keys"] == 1 and data["measurements"]["missing_keys"] == 1
+    for args in [
+        {"ids": ids, "measurements": ["x"]},
+        {"ids": ids[:1], "keys": ["id"], "measurements": ["x"]},
+        {"ids": ids, "keys": ["id"], "measurements": ["x", "z"]},
+        {"ids": ids, "keys": ["id"], "measurements": ["id"]},
+        {"ids": ids, "keys": ["id"], "measurements": ["x"] * 3},
+    ]:
+        assert "error" in invoke(job, "inspect_tables", **args)
+
+
 def test_paginated_profiles_include_all_data_and_csv_record_offsets(paths):
     header = ",".join(f"c{i}" for i in range(20))
     row = ",".join(map(str, range(19))) + ', "value"\n'

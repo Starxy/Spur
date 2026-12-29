@@ -69,7 +69,10 @@ def summary(tool, form, result):
             coverage += f"，跳过 {skipped} 份"
         return coverage + " · " + "、".join(form.terms)[:96]
     if info := result.get("alignment"):
-        return f"{len(items)} 张表共用 {info['common_keys']} 个键，其中 {info['one_to_one_keys']} 个一一对应"
+        text = f"{len(items)} 张表共用 {info['common_keys']} 个键，其中 {info['one_to_one_keys']} 个一一对应"
+        if values := result.get("measurements"):
+            text += f"，{values['finite_keys']} 组数值齐全"
+        return text
     return f"{len(items)} 张表，共 {sum(s['rows'] for s in items)} 条记录"
 
 
