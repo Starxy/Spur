@@ -53,7 +53,7 @@ function conversations(data: Workbench) {
   return list.sort((a, b) => b.time.localeCompare(a.time))
 }
 
-function destination(item: Item) {
+export function destination(item: Item) {
   if (item.kind === "chat") return "chat/" + item.chat.id
   const r = item.room
   return "room/" + r.id + (r.decisions || r.review_needed ? "/reports" : r.issues ? "/tasks" : "")
@@ -79,6 +79,10 @@ function find(item: Item, query: string, members: Member[]) {
     : [item.room.title, item.room.goal, item.room.preview,
         ...members.filter((m) => item.room.member_ids.includes(m.id)).map((m) => m.name)]
   return fields.join(" ").toLowerCase().includes(query)
+}
+
+export function matchingConversations(data: Workbench, query: string) {
+  return conversations(data).filter(item => find(item, query, data.members))
 }
 
 function when(value: string) {
@@ -132,7 +136,7 @@ function ConversationRow({ item, route, close }: { item: Item; route: Route; clo
   )
 }
 
-const pages = [
+export const pages = [
   ["members", "我的成员", "成员", UsersRound],
   ["rooms", "课题与群聊", "课题", Folders],
   ["materials", "材料库", "材料库", FileStack],

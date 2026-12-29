@@ -17,7 +17,7 @@ async function openLink(url) {
   if (result.response === 1) await shell.openExternal(target.href)
 }
 
-function secureWindow(win) {
+function secureWindow(win, quit) {
   const page = win.webContents
   page.on("will-navigate", (event, url) => {
     if (!isApp(url)) event.preventDefault()
@@ -28,17 +28,12 @@ function secureWindow(win) {
     return { action: "deny" }
   })
   page.on("before-input-event", (event, key) => {
-    if (key.type !== "keyDown") return
-    if (key.alt && (key.key === "ArrowLeft" || key.key === "ArrowRight")) {
-      const history = page.navigationHistory
-      if (key.key === "ArrowLeft" && history.canGoBack()) history.goBack()
-      if (key.key === "ArrowRight" && history.canGoForward()) history.goForward()
-      event.preventDefault()
-    }
-    if (key.control && key.key.toLowerCase() === "w") {
-      event.preventDefault()
-      win.close()
-    }
+    if (key.type !== "keyDown" || !key.control || key.alt || key.shift) return
+    const letter = key.key.toLowerCase()
+    if (letter !== "w" && letter !== "q") return
+    event.preventDefault()
+    if (letter === "w") win.close()
+    else void quit()
   })
 }
 
@@ -178,6 +173,7 @@ function launch(options) {
     main = new BrowserWindow({
       width: 1320, height: 864, minWidth: 320, minHeight: 520, backgroundColor: "#fcfcfd",
       title: "Spur", show: false, icon, autoHideMenuBar: true,
+      titleBarStyle: "hidden", titleBarOverlay: { color: "#f6f7f9", symbolColor: "#364457", height: 40 },
       webPreferences: {
         preload: path.join(__dirname, "preload.cjs"),
         backgroundThrottling: !options.hidden,
@@ -185,8 +181,15 @@ function launch(options) {
         webSecurity: true, devTools: !app.isPackaged, webviewTag: false,
       },
     })
-    secureWindow(main)
-    register(main, msg => service.send(msg), options.login || (() => service.login()))
+    secureWindow(main, quit)
+    const commands = [
+      { label: "最小化到托盘", accelerator: "Ctrl+W", click: () => main.hide() },
+      { type: "separator" },
+      { label: "退出应用", accelerator: "Ctrl+Q", click: () => void quit() },
+    ]
+    register(main, msg => service.send(msg), options.login || (() => service.login()), () => {
+      Menu.buildFromTemplate(commands).popup({ window: main })
+    })
     main.on("close", event => {
       if (!exiting) {
         event.preventDefault()

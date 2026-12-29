@@ -16,6 +16,49 @@ async function start(root) {
   return { instance, page }
 }
 
+async function shortcuts(instance, page) {
+  const choose = name => page.getByRole("button", { name, exact: true })
+  const field = page.getByRole("combobox", { name: "查找会话、成员、材料或技能" })
+  await expect(choose("后退")).toBeDisabled()
+  for (const width of [320, 390, 1440, 1280]) {
+    await instance.evaluate(({ BrowserWindow }, width) => {
+      BrowserWindow.getAllWindows()[0].setContentSize(width, width < 600 ? 700 : 840)
+    }, width)
+    await expect(page.getByText("组建你的科研团队")).toBeVisible()
+    await page.keyboard.press("Control+k")
+    await expect(field).toBeFocused()
+    expect(await page.evaluate(() => {
+      const css = getComputedStyle(document.querySelector(".window-bar"))
+      const menu = document.querySelector(".window-menu").getBoundingClientRect()
+      const dialog = document.querySelector("dialog").getBoundingClientRect()
+      return document.body.scrollWidth <= innerWidth && dialog.top >= parseFloat(css.height)
+        && dialog.bottom <= innerHeight && menu.right <= innerWidth - 130
+    })).toBeTruthy()
+    await field.press("ArrowDown")
+    await expect(page.getByRole("option", { selected: true })).toContainText("创建成员")
+    await field.fill("没有这个会话")
+    await expect(page.getByText("没有匹配的记录或操作")).toBeVisible()
+    await field.press("Escape")
+    await expect(field).toHaveCount(0)
+  }
+  await choose("快速查找").click()
+  await field.fill("技能与工具")
+  await field.press("Enter")
+  await expect(page.getByRole("heading", { name: "技能与工具" })).toBeVisible()
+  await choose("后退").click()
+  await expect(page.getByText("组建你的科研团队")).toBeVisible()
+  await choose("前进").click()
+  await expect(page.getByRole("heading", { name: "技能与工具" })).toBeVisible()
+  await page.keyboard.press("Alt+ArrowLeft")
+  await expect(page.getByText("组建你的科研团队")).toBeVisible()
+  await page.keyboard.press("Control+,")
+  await expect(page.getByRole("dialog", { name: "运行连接" })).toBeVisible()
+  await page.keyboard.press("Control+k")
+  await expect(field).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  console.log("OK: four widths, overlay, empty search, arrows, modal and route history")
+}
+
 async function run() {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "spur-test-"))
   let current
@@ -35,6 +78,7 @@ async function run() {
     })
     expect(await page.evaluate(() => window.spur.loginCodex())).toEqual({ value: false })
     expect(await page.evaluate(() => window.spur.loginCodex())).toEqual({ value: true })
+    await shortcuts(instance, page)
     const starter = await page.evaluate(async () => {
       const api = window.spur
       const { value: initial } = await api.scanSkills()
@@ -53,6 +97,11 @@ async function run() {
     await expect(editor).toHaveValue("")
     const draft = "这条计划还没有发出"
     await editor.fill(draft)
+    await editor.press("Control+k")
+    await page.getByRole("combobox").fill("Nora")
+    await expect(page.getByRole("option", { selected: true })).toContainText("单聊")
+    await page.keyboard.press("Escape")
+    await expect(editor).toBeFocused()
     await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close())
     await expect(page.locator(".answer .markdown")).toContainText("还需要题号清单")
     expect(await instance.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1)

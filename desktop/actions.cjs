@@ -2,7 +2,7 @@ const { ipcMain, dialog, shell } = require("electron")
 const { isApp } = require("./host.cjs")
 const { randomUUID } = require("node:crypto")
 
-function register(win, send, login) {
+function register(win, send, login, menu) {
   function handle(name, action) {
     ipcMain.handle(name, async (event, ...args) => {
       if (win.isDestroyed() || event.sender !== win.webContents ||
@@ -17,6 +17,7 @@ function register(win, send, login) {
     })
   }
 
+  handle("window:menu", menu)
   let signingIn = false
   handle("codex:login", async () => {
     if (signingIn) throw new Error("请先完成已打开的登录。")

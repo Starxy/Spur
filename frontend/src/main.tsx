@@ -38,6 +38,9 @@ import "./rooms.css"
 import "./resources.css"
 import { latestConversation, Mark, Navigation } from "./Navigation"
 import { desktop, local } from "./desktop"
+import { DesktopBar } from "./DesktopBar"
+
+if (desktop) document.documentElement.classList.add("app-window")
 
 // Keep the conversation viewer and Markdown parser out of the first load.
 function ReloadPage() {
@@ -250,7 +253,8 @@ function App() {
     main.current?.focus({ preventScroll: true })
   }, [route])
   if (!state.data)
-    return (
+    return <>
+      {desktop && <DesktopBar />}
       <div className="center fill">
         {state.isError ? (
           <ErrorNote message={state.error.message}>
@@ -262,7 +266,7 @@ function App() {
           <Busy>打开工作台…</Busy>
         )}
       </div>
-    )
+    </>
   const data = state.data
   const desk: Desk = {
     data,
@@ -286,7 +290,8 @@ function App() {
     rooms: "团队协作",
     room: "群聊",
   }[route.page]
-  return (
+  return <>
+    {desktop && <DesktopBar desk={desk} />}
     <div className={"shell" + (side ? "" : " collapsed")}>
       <div className="fixed-nav">
         <Navigation desk={desk} route={route} collapsed={!side} toggle={() => setSide(!side)} />
@@ -354,7 +359,7 @@ function App() {
       {links && <Connections desk={desk} close={() => connections(false)} />}
       {file && <Preview file={file} location={preview?.location} close={() => showPreview(undefined)} />}
     </div>
-  )
+  </>
 }
 
 createRoot(document.getElementById("root")!).render(
