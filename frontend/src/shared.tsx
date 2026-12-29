@@ -14,12 +14,17 @@ import {
 } from "./api"
 
 export type Editor = { member?: Member; template?: Partial<Setup>; onCreated?: (member: Member) => void }
+export type SourceLocation = { sha256: string } & (
+  | { start: number; end: number }
+  | { start: number; excerpt: string }
+  | { line: number }
+)
 export type Desk = {
   data: Workbench
   edit: (editor: Editor) => void
   connections: () => void
   start: () => void
-  preview: (id: string) => void
+  preview: (id: string, location?: SourceLocation) => void
 }
 
 export function Icon({ label, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   Check,
   Download,
@@ -30,7 +30,7 @@ import {
   type StoredFile,
 } from "./api"
 import { SearchBox } from "./Members"
-import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
+import { Busy, Dialog, ErrorNote, type Desk, type SourceLocation } from "./shared"
 
 const accepted = ".pdf,.md,.txt,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.py,.r,.jl,.js,.ts,.tex,.bib,.ris,.sql,.toml"
 const limit = "支持可提取文字的 PDF、UTF-8 文本、表格和代码。单份最多 8 MiB。"
@@ -175,10 +175,52 @@ function OutputPreview({ file, image, close }: { file: StoredFile; image: boolea
   )
 }
 
-export function Preview({ file, close }: { file: Material; close: () => void }) {
+// The worker reports Unicode code points. String.slice uses UTF-16 code units.
+function sourceSpan(text: string, at: SourceLocation) {
+  if ("line" in at) {
+    let line = 0
+    for (const match of text.matchAll(/[^\r\n]*(?:\r\n|\r|\n|$)/g)) {
+      if (++line === at.line) return [match.index, match.index + match[0].replace(/[\r\n]+$/, "").length]
+    }
+    return
+  }
+  let offset = 0
+  let start = 0
+  let i = 0
+  for (const char of text) {
+    if (i === at.start) {
+      start = offset
+      if ("excerpt" in at)
+        return text.startsWith(at.excerpt, start) ? [start, start + at.excerpt.length] : undefined
+    }
+    offset += char.length
+    i++
+    if ("end" in at && i === at.end && at.start < at.end) return [start, offset]
+  }
+}
+
+function SourceText({ text, location }: { text: string; location?: SourceLocation }) {
+  const span = useMemo(() => location && sourceSpan(text, location), [text, location])
+  const mark = useRef<HTMLElement>(null)
+  useEffect(() => {
+    mark.current?.scrollIntoView({ block: "center" })
+  }, [span])
+  if (!span) return (
+    <>
+      {location && <p className="warn-text">未能定位记录中的片段，请对照原件。</p>}
+      <pre tabIndex={0}>{text}</pre>
+    </>
+  )
+  const [start, end] = span
+  return (
+    <pre tabIndex={0}>{text.slice(0, start)}<mark ref={mark}>{text.slice(start, end)}</mark>{text.slice(end)}</pre>
+  )
+}
+
+export function Preview({ file, close, location }: { file: Material; close: () => void; location?: SourceLocation }) {
   const data = useQuery({
     queryKey: ["file", file.id],
-    queryFn: () => api<{ text: string }>("/materials/" + file.id),
+    queryFn: () => api<{ text: string; sha256: string }>("/materials/" + file.id),
   })
   return (
     <Dialog
@@ -202,12 +244,14 @@ export function Preview({ file, close }: { file: Material; close: () => void }) 
               重试
             </button>
           </ErrorNote>
+        ) : location && location.sha256 !== data.data.sha256 ? (
+          <ErrorNote message="原件版本与记录不符，未显示片段。" />
         ) : (
           <>
             {file.name.toLowerCase().endsWith(".pdf") && (
               <p className="hint">仅显示提取到的文字。图表和排版请核对原 PDF。</p>
             )}
-            <pre tabIndex={0}>{data.data.text}</pre>
+            <SourceText text={data.data.text} location={location} />
           </>
         )}
       </div>

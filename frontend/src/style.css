@@ -268,6 +268,7 @@ dialog.preview { width:min(850px,94vw) }
 .preview pre { margin:0; padding:14px 18px; min-height:100px; white-space:pre-wrap; overflow-wrap:anywhere; background:#f6f9fa;
   border:1px solid var(--border); font:14px/1.75 var(--mono); border-radius:8px; tab-size:4 }
 .preview .hint+pre { margin-top:12px }
+.preview mark { background:#ffebb0; color:inherit; box-decoration-break:clone }
 .preview .actions { font-size:13px }
 summary { cursor:pointer }
 

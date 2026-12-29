@@ -14,6 +14,7 @@ import {
   SquareTerminal,
 } from "lucide-react"
 import { WorkSummary } from "./WorkFields"
+import { ResearchRecords } from "./ResearchLog"
 import { Avatar } from "./Avatar"
 import { active, api, labels, names, showTime, size, useAction, type Attempt, type Conversation, type Session, type ToolReceipt, type Turn } from "./api"
 import { ResultFile, MaterialLink } from "./Files"
@@ -389,6 +390,7 @@ export function Answer({
             <Markdown text={turn.answer} />
           </>
         )}
+        <ResearchRecords desk={desk} turn={turn} />
         <RunHistory turn={turn} />
         {!!turn.artifacts.length && (
           <div className="returned">

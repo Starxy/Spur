@@ -1,0 +1,30 @@
+.research-records { display:grid; gap:3px; margin-top:9px; grid-template-columns:minmax(0,1fr) }
+.research-link { justify-self:start; max-width:100%; min-height:34px; gap:8px; padding:6px 9px; border:1px solid var(--border); color:var(--teal); font-size:13px; background:var(--surface) }
+.research-link span { min-width:0; flex:1; overflow-wrap:anywhere; text-align:left }
+dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-align:left }
+.research-detail .dialog-body { overflow-wrap:anywhere; font-size:14px; line-height:1.7 }
+.research-detail p+p { margin-top:4px }
+.research-detail h3 { font-size:18px; margin:1px 0 8px; line-height:1.55 }
+.research-detail h4 { font-size:15px; margin:4px 0; line-height:1.5 }
+.research-detail .hint { font-size:13px }
+.research-detail .scope-summary { margin:4px 0 8px }
+.research-detail .digest { padding:14px 0 0; border-top:1px solid var(--border); font-size:13px; color:var(--muted); margin-top:15px }
+.research-detail .digest p { margin-top:7px; font-family:var(--mono) }
+.literature-hit,.table-profile,.run-scope { border-top:1px solid var(--border); padding:14px 0; margin-top:12px }
+.literature-hit+.literature-hit,.table-profile+.table-profile { margin-top:0 }
+.literature-hit[aria-current] { border-left:3px solid var(--teal); padding-left:13px }
+.literature-hit .hit-terms { color:var(--quiet); font-size:12px; margin-top:8px }
+.literature-hit blockquote { border-left:2px solid #b4cdc6; margin:6px 0; padding:1px 0 1px 12px; white-space:pre-wrap }
+.link.original { text-align:left; margin-left:-5px; overflow-wrap:anywhere; max-width:100% }
+.link.original small { font:12px var(--mono); color:var(--quiet) }
+.scope-file { display:flex; gap:4px 14px; flex-wrap:wrap; align-items:center; justify-content:space-between; font-size:13px; margin-top:6px }
+.table-summary { padding:12px 14px; background:var(--wash); border-radius:8px; margin-bottom:12px }
+.table-profile table { width:100%; border-collapse:collapse; margin:10px 0 4px; table-layout:fixed; font-size:13px }
+.table-profile th,.table-profile td { padding:5px 8px; border-bottom:1px solid var(--border); text-align:right; font-variant-numeric:tabular-nums }
+.table-profile th { color:var(--quiet); background:var(--wash); font-weight:500 }
+.table-profile :is(th,td):first-child { text-align:left; width:50%; white-space:pre-wrap }
+.table-profile .sample-lines { font-size:13px; gap:4px; margin:3px 0; color:var(--amber) }
+@media (max-width:540px) {
+  .research-link { font-size:12px; gap:6px; min-height:37px }
+  .research-detail .dialog-body { padding:16px 18px }
+}

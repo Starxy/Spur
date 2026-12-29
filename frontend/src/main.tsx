@@ -45,7 +45,7 @@ import {
   type Runtime,
   type Workbench,
 } from "./api"
-import { Busy, Dialog, ErrorNote, Icon, type Desk, type Editor } from "./shared"
+import { Busy, Dialog, ErrorNote, Icon, type Desk, type Editor, type SourceLocation } from "./shared"
 import "./style.css"
 import "./chat.css"
 import "./rooms.css"
@@ -391,7 +391,7 @@ function App() {
   const [editor, edit] = useState<Editor>()
   const [links, connections] = useState(false)
   const [start, openStart] = useState(false)
-  const [preview, showPreview] = useState("")
+  const [preview, showPreview] = useState<{ id: string; location?: SourceLocation }>()
   const drafts = useRef(new Map<string, Draft>())
   const roomDrafts = useRef(new Map<string, RoomDraft>())
   const main = useRef<HTMLElement>(null)
@@ -413,7 +413,7 @@ function App() {
       edit(undefined)
       connections(false)
       openStart(false)
-      showPreview("")
+      showPreview(undefined)
     }
     window.addEventListener("hashchange", sync)
     return () => window.removeEventListener("hashchange", sync)
@@ -440,14 +440,14 @@ function App() {
     data,
     edit,
     connections: () => connections(true),
-    preview: showPreview,
+    preview: (id, location) => showPreview({ id, location }),
     start: () => {
       if (!data.members.some((m) => !m.disabled)) edit({})
       else openStart(true)
     },
   }
   const chosen = data.members.find((m) => m.id === route.id)
-  const file = data.materials.find((f) => f.id === preview)
+  const file = data.materials.find((f) => f.id === preview?.id)
   const title = {
     members: "成员管理",
     resources: "工作环境",
@@ -538,7 +538,7 @@ function App() {
       {start && <NewChat desk={desk} close={() => openStart(false)} />}
       {editor && <MemberEditor desk={desk} editor={editor} close={() => edit(undefined)} />}
       {links && <Connections desk={desk} close={() => connections(false)} />}
-      {file && <Preview file={file} close={() => showPreview("")} />}
+      {file && <Preview file={file} location={preview?.location} close={() => showPreview(undefined)} />}
     </div>
   )
 }

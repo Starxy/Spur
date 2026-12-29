@@ -4,8 +4,9 @@ import { defineConfig } from "@playwright/test"
 // fixture must never populate the workbench used for the first-run checks.
 const suites = [
   { name: "workbench", port: "18967", testMatch: /workbench\.spec\.ts$/ },
-  { name: "workflows", port: "18968", testIgnore: /(?:workbench|resources)\.spec\.ts$/ },
+  { name: "workflows", port: "18968", testIgnore: /(?:workbench|resources|research)\.spec\.ts$/ },
   { name: "resources", port: "18969", testMatch: /resources\.spec\.ts$/ },
+  { name: "research", port: "18970", testMatch: /research\.spec\.ts$/ },
 ]
 const address = (port: string) => "http://127.0.0.1:" + port
 

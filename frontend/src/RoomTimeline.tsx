@@ -15,6 +15,7 @@ import {
 import { ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
 import { Answer, Controls, Events, Markdown, RunHistory, ToolRecord } from "./Turn"
+import { ResearchRecords } from "./ResearchLog"
 import {
   active,
   api,
@@ -398,6 +399,7 @@ function ReviewLink({ room, review, desk }: { room: Room; review: RoomPost; desk
             <Markdown text={review.body} />
             {deliveries.map((t) => (
               <div className="receipt" key={t.id}>
+                <ResearchRecords desk={desk} turn={t} />
                 <RunHistory turn={t} />
                 <Events desk={desk} session={t.session} turn={t} ids={t.materials} />
               </div>
@@ -640,6 +642,7 @@ function Receipt({ t, desk, room }: { t: Delivery; desk: Desk; room: Room }) {
         {t.status === "done" ? <span className="hint">本轮结束</span> : <StatusLabel value={t.status} />}
       </div>
       {busy && last && <p className="hint">{last.kind === "progress" ? last.detail : last.title}</p>}
+      <ResearchRecords desk={desk} turn={t} />
       <RunHistory turn={t} />
       {drafts.length > 0 && (
         <details className="workspace-drafts">

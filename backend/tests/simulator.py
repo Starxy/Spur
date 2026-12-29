@@ -75,7 +75,7 @@ class SimulatedConnections(Connections):
             )
         else:
             answer = "还需要题号清单和导出记录，才能判断能否扩大规模。"
-        if job.team and job.team["tools"]:
+        if job.team and job.team["tools"] or job.body == "模拟查先例和核对样本":
             answer = self.respond(job)
         if job.member["terminal"] == "write":
             (folder / "outputs" / "复核记录.md").write_bytes(answer.encode("utf-8"))
@@ -94,6 +94,31 @@ class SimulatedConnections(Connections):
 
         def deliver(tool, body, **args):
             return use(tool, request_id=new_id(), body=body, **args)
+
+        if job.body == "模拟查先例和核对样本":
+            papers = use("search_literature", terms=["observatory"])
+            use("search_literature", terms=["unlisted-argument"])
+            ids = [s["id"] for s in papers["scope"] if s["name"].endswith(".csv")]
+            table = use(
+                "inspect_tables", ids=ids, keys=["id", "visit"], measurements=["score"], missing=["NA"]
+            )
+            if "record_finding" in job.tools:
+                deliver(
+                    "record_finding",
+                    "先例只提供摘要。",
+                    kind="finding",
+                    receipt=papers["receipt"],
+                    hit=1,
+                )
+                deliver(
+                    "record_finding",
+                    "有编号对齐但结果缺失。",
+                    kind="counterexample",
+                    receipt=table["receipt"],
+                    limits="不能比较全部样本。",
+                    next_step="请核对缺失值。",
+                )
+            return f"数值齐全的记录有 {table['measurements']['finite_keys']} 组。"
 
         data = job.team["data"]
         kind = data["kind"]
