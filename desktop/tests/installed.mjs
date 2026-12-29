@@ -53,20 +53,26 @@ async function verify(restart) {
       return parseInt(file.split("\n")[0], 10)
     })
     const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, { timeout: 8000 })
-    const page = await check(proc, async () => browser.contexts()[0].pages().find(p => p.url() === "spur://desk/"))
+    const page = await check(proc, async () => browser.contexts()[0].pages().find(p => p.url().split("#")[0] === "spur://desk/"))
     page.setDefaultTimeout(10000)
-    await page.getByText("SciKG · 五句证据够不够？", { exact: true }).first().waitFor()
+    await page.getByRole("heading", { name: "多组学衰老时钟与疾病风险" }).waitFor()
+    await page.getByText("怎样验证联合时钟的额外价值？", { exact: true }).waitFor()
+    const fontLoaded = await page.evaluate(async () => (await document.fonts.load('16px "Manrope Variable"', "Spur")).length)
+    assert.ok(fontLoaded > 0)
     const counts = await page.evaluate(async () => {
       const s = await (await fetch("/api/state", { headers: { "X-Spur-Client": "v2" } })).json()
       return [s.members.map(m => m.name).sort(), s.rooms.length, s.materials.length, s.chats.length,
         s.skills.filter(k => k.category === "general").length, s.skills.filter(k => k.category === "research").length]
     })
-    assert.deepEqual(counts, [["Miles", "Nora", "Zoe"], 1, 6, 0, 6, 10])
+    assert.deepEqual(counts, [["Miles", "Nora", "Zoe"], 1, 6, 0, 6, 13])
+    await page.getByRole("button", { name: "研究记忆", exact: true }).click()
+    await page.locator(".memory-row").filter({ hasText: "P3" }).waitFor()
+    await page.keyboard.press("Escape")
     const library = await page.evaluate(async () => {
       const { value } = await window.spur.scanSkills()
       return value.items.filter(i => i.state === "same").length
     })
-    assert.equal(library, 16)
+    assert.equal(library, 19)
     assert.deepEqual(await page.evaluate(() => [typeof process, typeof require, typeof window.spur]), ["undefined", "undefined", "object"])
     const state = JSON.parse(await readFile(join(data, "server.json"), "utf-8"))
     assert.equal(state.desktop, true)
@@ -82,6 +88,7 @@ async function verify(restart) {
     assert.ok(review.value.count >= 4)
     assert.equal(review.value.state, "same")
     await stat(join(profile, ".spur/skills/sample-coverage/scripts/pair_audit.py"))
+    await stat(join(profile, ".spur/skills/data-feasibility/scripts/check_counts.py"))
     await browser.close()
     const stopped = once(proc, "exit", { signal: AbortSignal.timeout(20000) })
     if (restart) {

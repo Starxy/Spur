@@ -7,6 +7,7 @@ from pathlib import Path
 
 from spur import (
     codex,
+    design_case,
     desktop_folders,
     jobs,
     native,
@@ -26,6 +27,7 @@ METHODS = [
     ("coverage", "pair_audit", "pairing.json"),
     ("literature", "doi_audit", None),
     ("experiment", "paired_runs", "comparison.json"),
+    ("feasibility", "check_counts", None),
 ]
 
 
@@ -45,6 +47,7 @@ def setup(base, connected):
     sources, results = base / "原件", base / "交付"
     sources.mkdir()
     results.mkdir()
+    (sources / "终点覆盖.csv").write_bytes(design_case.COUNTS.encode())
     for name, data in research_case.sources().items():
         (sources / name).write_bytes(data if isinstance(data, bytes) else data.encode())
     (sources / "runs.csv").write_bytes(
@@ -125,7 +128,7 @@ def audit(base, connected):
         info = rpc.call(
             "initialize",
             {
-                "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.3.0"},
+                "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.4.0"},
                 "capabilities": {"experimentalApi": True},
             },
         )
@@ -159,7 +162,7 @@ def audit(base, connected):
             )
             assert run["exitCode"] == 0, run.get("stderr")
             summary = json.loads(run["stdout"])
-            filename = name.replace("_", "-") + ".json"
+            filename = "counts-check.json" if key == "feasibility" else name.replace("_", "-") + ".json"
             output = (folder / "outputs" / filename).read_bytes()
             if key == "coverage":
                 assert [summary[k] for k in ("union", "common", "one_to_one", "valid")] == [
@@ -170,6 +173,13 @@ def audit(base, connected):
                 ]
             elif key == "literature":
                 assert [summary[k] for k in ("records", "unique_dois", "with_abstract")] == [3, 2, 1]
+            elif key == "feasibility":
+                assert summary == {"endpoints": 9, "invalid": 1, "incomplete": 1}
+                rows = {row["endpoint"]: row for row in json.loads(output)["rows"]}
+                assert rows["心血管"]["bounds"] == [4200, 7200]
+                assert rows["肾脏"]["missing"] == ["events"]
+                assert "eligible > both" in rows["呼吸"]["problems"]
+                assert rows["血液"]["numbers"]["events"] == 0
             else:
                 assert json.loads(output)["splits"]["test"]["valid"] == 2
             saved = use(client, destination, name=filename)
@@ -180,7 +190,7 @@ def audit(base, connected):
             office_documents(client, skills["office"])
         desktop_folders.command(job.paths, {"action": "revoke", "key": destination})
         assert "撤回" in use(client, destination, name="check.txt")["error"]
-        assert len(list(results.rglob("*.*"))) == 3
+        assert len(list(results.rglob("*.*"))) == len(METHODS)
     job.finish("done")
     print("OK: portable service, sandbox, MCP, scoped export and immediate revocation")
 
