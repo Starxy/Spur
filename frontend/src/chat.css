@@ -88,18 +88,29 @@
 /* The grants control and recipient stay next to the send action. */
 .compose-zone { padding:12px 0 max(13px,env(safe-area-inset-bottom)); flex:none; position:relative; background:white }
 .compose-zone .note { margin-bottom:8px }
-.composer { border:1px solid #b9cbcf; border-radius:16px; background:white; box-shadow:0 3px 12px #16343d0b;
-  display:flex; flex-direction:column; gap:10px; padding:14px 14px 10px }
+.composer { position:relative; border:1px solid #d0d7dc; border-radius:18px; background:white; box-shadow:0 2px 7px #16343d0c;
+  display:flex; flex-direction:column; gap:8px; padding:13px 13px 10px }
 .composer:focus-within { border-color:#298879; box-shadow:0 0 0 2px #dcefe9 }
-.composer textarea { resize:none; border:0; margin:0; padding:0 3px; line-height:1.7; min-height:42px; max-height:min(160px,25dvh); outline:0; font-size:15px }
+.composer textarea { field-sizing:content; resize:none; border:0; margin:0; padding:0 3px; line-height:1.7; min-height:36px; max-height:min(160px,25dvh); outline:0; font-size:15px }
 .to-bottom { position:absolute; right:18px; bottom:178px; background:white; border-radius:50%; border:1px solid var(--border); box-shadow:0 3px 9px #233e4320 }
 .quote { display:flex; align-items:center; gap:8px; padding:2px 5px 2px 11px; background:var(--wash); border-left:2px solid #7ea9a4; border-radius:5px; color:var(--muted); font-size:13px }
 .quote>span { flex:1 }
 .compose-bar,.caption { display:flex; align-items:center; flex-wrap:nowrap; gap:7px }
-.compose-bar .attach { font-size:13px; min-height:34px; padding:5px 9px; background:#ecf6f3; color:var(--teal); font-weight:560; flex:none }
+.compose-bar .attach { font-size:13px; min-height:34px; padding:5px 10px; border-radius:18px; background:var(--wash); color:var(--teal); font-weight:560; flex:none }
+.compose-bar .attach:hover { background:var(--aqua) }
+.compose-bar .mention-trigger { border-radius:50%; flex:none }
+.mention-menu { position:absolute; z-index:4; background:white; width:min(408px,100%); left:0; bottom:calc(100% + 6px);
+  padding:6px; max-height:min(245px,29dvh); overflow:auto; overscroll-behavior:contain;
+  border:1px solid var(--border); border-radius:12px; box-shadow:0 6px 20px #1e303a1a }
+.mention-menu>.hint { display:block; padding:5px 7px 7px; font-size:12px }
+.mention-menu .file-link { width:100%; padding:7px 9px; scroll-margin:5px }
+.mention-menu [aria-selected=true] { background:#eeefff }
+.mention-menu .file-link:hover { background:var(--wash) }
+.source-mention { display:inline; color:var(--teal); overflow-wrap:anywhere; text-align:left; padding:1px 3px; background:var(--aqua); border-radius:4px }
+.source-mention:hover { text-decoration:underline }
 .compose-bar .model-line { display:flex; gap:6px; justify-content:flex-start; font-size:12px; color:var(--quiet); padding:5px 7px; min-height:34px }
-.send { border-radius:11px; width:36px; min-height:36px; padding:0; flex:none }
-.send:disabled { background:#e0ebe9; color:#536f6b }
+.send { border-radius:50%; width:36px; min-height:36px; padding:0; flex:none }
+.send:disabled { background:#edf0f3; color:#677582 }
 .caption { padding:9px 3px 0; color:var(--quiet); font-size:12px; justify-content:space-between }
 .caption span:last-child { flex:none }
 .context { width:286px; background:#fbfcfc; border-left:1px solid var(--border); overflow:auto; flex:none }

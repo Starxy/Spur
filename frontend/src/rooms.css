@@ -71,12 +71,13 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .chat-welcome .welcome-actions button { margin-top:0; font-size:13px }
 .group-post .answer+.answer { margin-top:20px }
 .mentions { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
-.chip { font-size:12px; display:inline-flex; gap:5px; padding:4px 8px; min-height:30px; border-radius:7px; background:var(--wash); color:var(--muted); border:1px solid transparent }
+.chip { font-size:12px; display:inline-flex; gap:5px; padding:4px 8px; min-height:30px; border-radius:18px; background:var(--wash); color:var(--muted); border:1px solid transparent }
 .chip .ellipsis { max-width:7em }
 .chip[aria-pressed=true] { background:var(--aqua); color:var(--teal); border-color:#96d1c0; font-weight:600 }
 .chip[aria-pressed=true]:hover { background:#d4eee7 }
-.group-compose select { font-size:13px; width:auto; padding:3px 5px; margin:0; min-height:33px; border:1px solid var(--border) }
+.group-compose select { font-size:13px; width:auto; padding:3px 7px; margin:0; min-height:33px; border:1px solid var(--border); border-radius:17px }
 .group-zone { max-height:51dvh; overflow-y:auto }
+.group-zone:has(.mention-menu) { overflow:visible; max-height:none }
 .group-compose textarea { min-height:37px }
 .work-width { margin:0 auto; padding:24px clamp(20px,3vw,40px) 50px; width:min(100%,860px); overflow-wrap:anywhere }
 .work-title { margin:0 0 20px }

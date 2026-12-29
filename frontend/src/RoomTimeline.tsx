@@ -16,6 +16,7 @@ import { ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
 import { Answer, Controls, Events, Markdown, ResearcherMessage, RunHistory, ToolRecord, useTranscript } from "./Turn"
 import { Notebook, ResearchRecords } from "./ResearchLog"
+import { commonGrants, ReferencedText } from "./MaterialMentions"
 import {
   active,
   api,
@@ -172,7 +173,8 @@ export function GroupFeed({
                   )}
                 >
                   <Quotation post={p} room={room} />
-                  <p className="pre">{p.body}</p>
+                  <ReferencedText body={p.body} desk={desk}
+                    ids={commonGrants(room.versions.find((v) => v.revision === p.revision)?.settings.members ?? [])} />
                 </ResearcherMessage>
                 {p.deliveries.map((t) => (
                   <Answer
@@ -239,6 +241,7 @@ export function GroupFeed({
         <GroupComposer
           key={room.epoch}
           room={room}
+          desk={desk}
           drafts={drafts}
           quote={quote}
           clear={() => setQuote(undefined)}

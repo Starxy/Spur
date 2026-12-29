@@ -3,6 +3,7 @@ import { ArrowUp, AtSign, ChevronDown, FileStack, RotateCcw, Send, X } from "luc
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
+import { commonGrants, useMaterialMentions } from "./MaterialMentions"
 import {
   api,
   ApiError,
@@ -188,6 +189,7 @@ export type GroupDrafts = Map<string, RoomDraft>
 
 export function GroupComposer({
   room,
+  desk,
   drafts,
   quote,
   clear,
@@ -195,6 +197,7 @@ export function GroupComposer({
   latest,
 }: {
   room: Room
+  desk: Desk
   drafts: GroupDrafts
   quote?: RoomDraft["quote"]
   clear: () => void
@@ -223,6 +226,15 @@ export function GroupComposer({
     (unsure) => update({ ...draft, unsure })
   )
   const locked = !!draft.unsure || action.busy
+  const shared = commonGrants(room.members)
+  const mentions = useMaterialMentions({
+    input,
+    files: desk.data.materials.filter((m) => shared.includes(m.id)),
+    body: draft.body,
+    update: (body) => update({ ...draft, body }),
+    locked,
+    group: true,
+  })
   useEffect(() => {
     if (!quote || locked) return
     const turn = room.posts.find((p) => p.id === quote.post)?.deliveries.find((t) => t.id === quote.turn)
@@ -268,6 +280,7 @@ export function GroupComposer({
       <div className="compose-width">
         <ErrorNote message={action.error || (draft.unsure ? "这条消息尚未核对回执。" : "")} />
         <div className="composer group-compose">
+          {mentions.menu}
           {draft.quote && (
             <div className="quote">
               <span className="ellipsis">{source(room, draft.quote)}</span>
@@ -315,7 +328,7 @@ export function GroupComposer({
           <textarea
             ref={input}
             aria-label="群消息内容"
-            rows={2}
+            rows={1}
             maxLength={16000}
             disabled={locked}
             placeholder={
@@ -328,9 +341,10 @@ export function GroupComposer({
                   : "记录决定和理由…"
             }
             value={draft.body}
-            onChange={(e) => update({ ...draft, body: e.target.value })}
+            {...mentions.field}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.keyCode === 229) return
+              if (mentions.handleKey(e)) return
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault()
                 send()
@@ -363,6 +377,7 @@ export function GroupComposer({
                 授权材料{message && selected.length > 0 ? " " + fileCount : ""}
               </button>
             )}
+            {mentions.button}
             <span className="spacer" />
             {draft.unsure && (
               <button

@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { WorkSummary } from "./WorkFields"
 import { ResearchRecords } from "./ResearchLog"
+import { ReferencedText } from "./MaterialMentions"
 import { Avatar } from "./Avatar"
 import { active, api, labels, names, showTime, size, useAction, type Attempt, type Conversation, type Session, type ToolReceipt, type Turn } from "./api"
 import { ResultFile, MaterialLink } from "./Files"
@@ -369,6 +370,7 @@ export function Exchange({
 }) {
   const current = turn.session_id === chat.session_id
   const cited = turn.quote_id && chat.turns.find((t) => t.id === turn.quote_id)
+  const ids = chat.access.find((a) => a.revision === turn.revision)?.materials ?? []
   return (
     <article className="exchange" tabIndex={-1} aria-label={"消息 " + turn.seq} id={"turn-" + turn.id}>
       <ResearcherMessage time={turn.created_at}>
@@ -385,7 +387,7 @@ export function Exchange({
             <span className="ellipsis">{cited.answer}</span>
           </button>
         )}
-        <div className="pre">{turn.body}</div>
+        <ReferencedText body={turn.body} ids={ids} desk={desk} />
       </ResearcherMessage>
       <Answer
         turn={turn}
@@ -393,7 +395,7 @@ export function Exchange({
         session={session}
         current={current}
         quote={quote}
-        ids={chat.access.find((a) => a.revision === turn.revision)?.materials || []}
+        ids={ids}
       />
     </article>
   )

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test"
-import type { Conversation, Member } from "../src/api"
+import type { Conversation, Member, Room } from "../src/api"
 
 const headers = { "X-Spur-Client": "v2" }
 
@@ -179,4 +179,83 @@ test("从最近会话继续，筛选、折叠和返回不会串用两份单聊�
   await p.goto("/")
   await expect(nav).toBeVisible()
   await fit(p, 390)
+})
+
+test("用 # 引用已授权的同名版本，点回原件不新增授权或调用", async ({ page: p }) => {
+  const member = await create<Member>(p, "members", {
+    name: "核查旧稿", role: "对照原文", runtime: "codex", model: "gpt-6.2-sol",
+  })
+  const path = "chats/" + (await create<Conversation>(p, "chats", { member_id: member.id })).id
+  const materials = [await upload(p, "记录.md", "第一稿"), await upload(p, "记录.md", "带对照的第二稿")]
+  await upload(p, "私有备忘.md", "未授权")
+  const grants = await p.request.put("/api/" + path + "/access", { headers, data: { materials, revision: 1 } })
+  expect(grants.ok()).toBeTruthy()
+  const chat = await grants.json()
+  await p.goto("/#chat/" + chat.id)
+  const text = p.getByLabel("消息内容", { exact: true })
+  await text.fill("比较 #")
+  const options = p.getByRole("option")
+  await expect(options).toHaveCount(2)
+  const version = (await options.last().locator(".hint").innerText()).slice(0, 12)
+  await expect(options.first()).not.toContainText(version)
+  await text.press("ArrowDown")
+  await expect(options.last()).toHaveAttribute("aria-selected", "true")
+  await text.dispatchEvent("keydown", { key: "Enter", bubbles: true, isComposing: true })
+  await expect(text).toHaveValue("比较 #")
+  await text.press("Enter")
+  await expect(text).toHaveValue("比较 #「记录.md · " + version + "」 ")
+  await expect(p.locator(".exchange")).toHaveCount(0)
+  await text.press("Enter")
+  const ref = p.locator(".source-mention")
+  await expect(ref).toContainText(version)
+  await ref.press("Enter")
+  await expect(p.locator(".preview pre")).toHaveText("第一稿")
+  await p.keyboard.press("Escape")
+  await expect(ref).toBeFocused()
+  await text.fill("# 标题")
+  await expect(options).toHaveCount(0)
+  await p.getByRole("button", { name: "引用已授权材料" }).click()
+  await expect(options).toHaveCount(2)
+  await expect(text).toBeFocused()
+  await text.pressSequentially(version)
+  await expect(options).toHaveCount(1)
+  await expect(options).toContainText(version)
+  await text.press("Escape")
+  await expect(text).toHaveValue("# 标题#" + version)
+  await expect(options).toHaveCount(0)
+  const result: Conversation = await (await p.request.get("/api/" + path, { headers })).json()
+  expect(result.turns).toHaveLength(1)
+  expect(result.materials.sort()).toEqual(materials.sort())
+})
+
+test("群引用只显示所有成员共同获准的版本，公告不启动成员", async ({ page: p }) => {
+  const shared = await upload(p, "公开说明.txt", "同一份原件")
+  const privateDoc = await upload(p, "内部限制.txt", "仅限一位成员")
+  const members = []
+  for (const name of ["方法审查", "材料核查"]) {
+    const person = await create<Member>(p, "members", { name, role: name, runtime: "codex", model: "gpt-6.2-sol" })
+    members.push({ member_id: person.id, revision: person.revision, materials: members.length ? [shared] : [shared, privateDoc] })
+  }
+  const room = await create<Room>(p, "rooms", { kind: "group", title: "可引用版本", members })
+  await p.goto("/#room/" + room.id)
+  await p.getByRole("button", { name: "点名方法审查" }).click()
+  const field = p.getByLabel("群消息内容")
+  await field.fill("请看 #")
+  const list = p.getByRole("listbox", { name: "全组获准材料" })
+  await expect(list.getByRole("option")).toHaveCount(1)
+  await expect(list).toContainText("公开说明.txt")
+  await expect(list).not.toContainText("内部限制.txt")
+  for (const width of [1440, 1280, 390, 320]) await fit(p, width)
+  await list.getByRole("option").click()
+  await expect(field).toHaveValue(/^请看 #「公开说明.txt · [a-f0-9]{12}」 $/)
+  await p.getByLabel("消息类型").selectOption("note")
+  await field.press("Enter")
+  const ref = p.locator(".source-mention")
+  await ref.press("Enter")
+  await expect(p.locator(".preview pre")).toHaveText("同一份原件")
+  await p.keyboard.press("Escape")
+  await expect(ref).toBeFocused()
+  const updated: Room = await (await p.request.get("/api/rooms/" + room.id, { headers })).json()
+  expect(updated.posts).toHaveLength(1)
+  expect(updated.posts[0].deliveries).toEqual([])
 })

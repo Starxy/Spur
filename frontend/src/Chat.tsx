@@ -40,6 +40,7 @@ import { AccessEditor, DownloadFile, MaterialLink } from "./Files"
 import { Busy, Confirm, Dialog, ErrorNote, Icon, Start, type Desk } from "./shared"
 import { Exchange, useTranscript } from "./Turn"
 import { Notebook } from "./ResearchLog"
+import { useMaterialMentions } from "./MaterialMentions"
 
 type Props = { chat: Conversation; member: Member; desk: Desk; access: () => void; stale: boolean }
 
@@ -196,6 +197,13 @@ function Composer({
     drafts.set(session, value)
     setDraft(value)
   }
+  const mentions = useMaterialMentions({
+    input: editor,
+    files: desk.data.materials.filter((file) => chat.materials.includes(file.id)),
+    body: draft.body,
+    update: (body) => update({ ...draft, body }),
+    locked: stale || action.busy || !!draft.unsure,
+  })
   useLayoutEffect(() => {
     const input = editor.current
     if (!input) return
@@ -265,6 +273,7 @@ function Composer({
               </div>
             )}
             <div className="composer">
+              {mentions.menu}
               {selected && (
                 <div className="quote">
                   <span className="ellipsis">引用　{selected.answer}</span>
@@ -280,13 +289,14 @@ function Composer({
               <textarea
                 ref={editor}
                 aria-label="消息内容"
-                rows={2}
+                rows={1}
                 maxLength={32000}
                 placeholder={"发消息给" + member.name + "…"}
                 value={draft.body}
                 readOnly={action.busy || !!draft.unsure}
-                onChange={(e) => update({ ...draft, body: e.target.value })}
+                {...mentions.field}
                 onKeyDown={(e) => {
+                  if (mentions.handleKey(e)) return
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
                     e.preventDefault()
                     send()
@@ -298,6 +308,7 @@ function Composer({
                   <Paperclip size={16} />
                   {chat.materials.length ? "已授权 " + chat.materials.length + " 份" : "授权材料"}
                 </button>
+                {mentions.button}
                 <button
                   type="button"
                   className="model-line ellipsis"
