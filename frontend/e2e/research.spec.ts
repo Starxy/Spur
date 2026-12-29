@@ -281,6 +281,8 @@ test("按同题会商比较两份正式答复，从报告定位相关投递再�
   await expect(p.locator(".official .markdown").first()).toContainText("暂不共用", { timeout: 18000 })
   await p.getByRole("button", { name: /报告与决定/ }).click()
   const open = p.locator(".report-list").getByRole("button", { name: /查看会商 · 已答复 2\/2/ })
+  await expect(p.locator(".report-list .official")).not.toContainText("未收到正式文件")
+  await expect(p.locator(".report-list .official")).not.toContainText("没有文件复核记录")
   await open.press("Enter")
   const review = p.getByRole("dialog", { name: "专题会商" })
   await expect(review.locator("section")).toHaveCount(1)

@@ -417,6 +417,10 @@ function DeliverySummary({ post, room, summary }: { post: RoomPost; room: Room; 
     )
   }
   if (post.review && !check.replay_issues.length) return null
+  const textOnly = !check.submitted && !check.expected_files.length && !check.require_review &&
+    !check.review_count && !check.replay_issues.length
+  // The report's own limitations appear next to its evidence. Do not imply that a file was due.
+  if (textOnly && !check.limited_posts?.some((id) => id !== post.id)) return null
   function taskLink(id: string) {
     const task = room.posts.find((p) => p.id === id)
     if (!task || task.id === task.root_id) return null
@@ -437,10 +441,10 @@ function DeliverySummary({ post, room, summary }: { post: RoomPost; room: Room; 
   }
   return (
     <div className={"delivery-check" + (check.incomplete ? " incomplete" : "")}>
-      {!post.review && (
+      {!textOnly && !post.review && (
         <strong>{check.submitted ? "正式交回 " + check.submitted + " 份文件" : "仅收到文字，未收到正式文件"}</strong>
       )}
-      {post.kind === "submit_report" && (!check.require_review || !!check.review_count) && (
+      {!textOnly && post.kind === "submit_report" && (!check.require_review || !!check.review_count) && (
         <span> · {check.review_count ? check.review_count + " 份复核意见" : "没有文件复核记录"}</span>
       )}
       {check.expected_files.length > check.missing_files.length && <p>约定交回　{check.expected_files.join("、")}</p>}
