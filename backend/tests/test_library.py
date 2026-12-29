@@ -236,18 +236,31 @@ def test_large_collection_filters_before_ranking_and_only_stages_attachments(pat
     team, versions, direct, secret = library(paths, 256)
     path, key, form, lead, _ = team
     with transaction(path) as db:
+        extra = [
+            materials.upload(db, "记录.md", f"正文 {n} Calibration".encode())["id"] for n in range(11)
+        ]
         for n in range(300):
-            materials.upload(db, f"未授权{n}.txt", "轨迹1234 Calibration".encode())
-    post(team)
+            materials.upload(db, "记录.md", f"未授权{n} 轨迹1234 Calibration".encode())
+    edit = EditRoom(**form.model_dump(), revision=1)
+    edit.members[0].materials.extend(extra)
+    rooms.save(path, edit, key)
+    post(team, revision=2)
     job = start(paths, lead)
     folder, entries = prepare_files(paths, job.session, job.materials, True)
-    assert [e["id"] for e in entries] == [direct["id"]]
-    assert len(list((folder / "inputs").iterdir())) == 1
+    mounted = {direct["id"], *extra}
+    assert {e["id"] for e in entries} == mounted
+    assert len(list((folder / "inputs").iterdir())) == 12
     answer = invoke(job, "search_library", terms=["轨迹1234", "Calibration"])
-    assert answer["total_hits"] == 257 and answer["results"][0]["id"] == versions[234]["id"]
+    assert answer["total_hits"] == 268 and answer["results"][0]["id"] == versions[234]["id"]
     assert len(answer["results"]) == 8 and answer["next_offset"] == 8
     assert "未授权" not in str(answer) and len(str(answer)) < 6500
-    assert len(invoke(job, "search_library", offset=256)["results"]) == 1
+    seen = []
+    for offset in range(0, 268, 8):
+        page = invoke(job, "search_library", terms=["Calibration"], offset=offset)
+        assert page["next_offset"] == (offset + 8 if offset + 8 < 268 else None)
+        seen.extend(m["id"] for m in page["results"])
+    assert len(seen) == 268 and set(seen) == mounted | {m["id"] for m in versions}
+    assert len(invoke(job, "search_library", offset=264)["results"]) == 4
     over = form.model_dump()
     over["members"][0]["library"].append(secret["id"])
     with pytest.raises(ValidationError):
