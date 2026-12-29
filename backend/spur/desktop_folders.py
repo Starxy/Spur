@@ -30,13 +30,22 @@ def permitted(folder, paths):
 
         if windll.kernel32.GetDriveTypeW(folder.anchor) not in (2, 3, 6):
             raise Problem("请选择本机磁盘上的研究目录。")
+    home = Path.home()
     private = [paths.root, paths.codex, paths.skills.parent]
+    private.extend(home / key for key in (".codex", ".gemini", ".ssh", ".aws", ".gnupg", ".kube"))
     private.extend(
         Path(os.environ[k])
-        for k in ("LOCALAPPDATA", "APPDATA", "SYSTEMROOT", "PROGRAMFILES")
+        for k in (
+            "LOCALAPPDATA",
+            "APPDATA",
+            "SYSTEMROOT",
+            "PROGRAMFILES",
+            "PROGRAMFILES(X86)",
+            "CODEX_HOME",
+        )
         if os.environ.get(k)
     )
-    if folder == Path.home() or any(folder.is_relative_to(p) for p in private):
+    if folder == home or any(folder.is_relative_to(p) for p in private):
         raise Problem("请选择独立的研究目录，不能使用应用配置、登录目录或用户主目录。")
     return identity(folder)
 

@@ -1,6 +1,7 @@
 """Native source choices use isolated directories, ordinary material versions and explicit grants."""
 
 import os
+from pathlib import Path
 
 import pytest
 
@@ -114,6 +115,20 @@ def test_forbid_profile_and_outside_names(paths, chosen):
     for name in ("../a.txt", "bad.exe", ".hidden.txt", "con.txt", "C:/a.txt"):
         with pytest.raises(Problem):
             folders.source_file(chosen, name)
+
+
+def test_never_inventory_provider_or_login_folders(paths, chosen, monkeypatch):
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: chosen))
+    for name in (".codex", ".gemini", ".ssh", ".aws", ".gnupg", ".kube"):
+        folder = chosen / name / "private"
+        folder.mkdir(parents=True)
+        (folder / "sample.json").write_text("{}")
+        for mode in ("source", "delivery"):
+            with pytest.raises(Problem, match="登录目录"):
+                folders.inspect(paths, folder, mode)
+    papers = chosen / "论文"
+    papers.mkdir()
+    assert folders.inspect(paths, papers, "source")["files"] == []
 
 
 def test_upgrade_v14_opens_with_no_directory_connections(paths):
