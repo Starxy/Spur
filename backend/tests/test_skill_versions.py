@@ -55,7 +55,7 @@ def test_home_update_respects_running_grants(paths, runtime):
     job = ask(paths, old, runtime=runtime)
     assert set(job.tools) == {"read_material", "read_skill"}
     if runtime == "agy":
-        assert "read_skill(id, path?, offset?)" in antigravity.tool_guide(job)
+        assert "read_skill(id, path?, offset?, paths?)" in antigravity.tool_guide(job)
     assert job.skills[0]["version"] == 1 and "new rule" not in prompt(job, [])
     contents = invoke(job, "read_skill", id=old["id"])
     assert contents["version"] == 1 and contents["slug"] == "sample-review"
@@ -97,6 +97,42 @@ def test_read_long_reference_and_no_other_path(paths):
     with transaction(paths.database) as db:
         db.execute("UPDATE skill_package_files SET data=? WHERE path='references/long.md'", (b"oops",))
     assert "已损坏" in invoke(job, "read_skill", **args)["error"]
+
+
+def test_batch_of_references_and_script_is_bounded_atomic_and_resumable(paths):
+    data = "字" * (CHUNK + 1)
+    long = "references/long.md"
+    skill = install(paths, {**FILES, long: data.encode()})
+    job = ask(paths, skill)
+    names = ["references/key.md", long, "scripts/verify.py", "assets/tables/sample.csv"]
+    args = {"id": skill["id"], "paths": names}
+    result = invoke(job, "read_skill", **args)
+    parts = result["parts"]
+    assert [part["path"] for part in parts] == names
+    assert sum(len(part["text"]) for part in parts) <= CHUNK * 2
+    assert parts[2]["text"].encode() == FILES[names[2]]
+    last = invoke(job, "read_skill", id=skill["id"], path=long, offset=parts[1]["nextOffset"])
+    assert parts[1]["text"] + last["text"] == data
+    assert parts[1]["sha256"] == last["sha256"]
+    for invalid in (
+        None,
+        [],
+        long,
+        [42],
+        [long, long],
+        names + ["SKILL.md"],
+        [long, "../key.md"],
+        [long, "references/absent.md"],
+    ):
+        assert "error" in invoke(job, "read_skill", id=skill["id"], paths=invalid)
+    assert "error" in invoke(job, "read_skill", **args, offset=1)
+    assert "error" in invoke(job, "read_skill", **args, path=long)
+    with transaction(paths.database, write=False) as db:
+        # Failed batches must not leave a record of partial reads.
+        assert (
+            db.execute("SELECT count(*) FROM events WHERE title LIKE '读取技能文件 %'").fetchone()[0]
+            == 5
+        )
 
 
 def test_sync_legacy_v13_skills_without_changing_original(paths):
@@ -237,6 +273,9 @@ dependencies:
     else:
         assert "明确点名" in result["error"] and not job.skills
         assert "明确点名" in invoke(job, "read_skill", id=skill["id"], path="references/key.md")["error"]
+        assert (
+            "明确点名" in invoke(job, "read_skill", id=skill["id"], paths=["references/key.md"])["error"]
+        )
 
 
 def test_readable_pdf_and_opaque_assets_keep_their_own_checksums(paths):

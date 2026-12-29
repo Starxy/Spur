@@ -19,7 +19,7 @@ from .workspace import directory, file_bytes, write_text
 
 INPUTS = {
     "read_skill": (
-        "读取技能正文和文件清单。按需指定清单中的 path 分段查看文件。",
+        "读取技能正文和清单。可用 paths 一次读同版的 1 至 4 个附件，或用 path 和 offset 分段读一份。",
         {"id": "本轮技能清单中的 id。"},
     ),
     "search_material": (
@@ -82,6 +82,14 @@ def describe(db, tool):
     if tool == "read_skill":
         props["path"] = {"type": "string", "description": "清单中的相对路径。", "maxLength": 160}
         props["offset"] = {"type": "integer", "minimum": 0, "description": "文件内的起始字符位置。"}
+        props["paths"] = {
+            "type": "array",
+            "items": {"type": "string", "maxLength": 160},
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": True,
+            "description": "同一技能清单中要一起读的相对路径，不与 path 或 offset 同用。",
+        }
     if tool == "run_python":
         props["name"]["maxLength"] = 160
         props["skill_id"] = {"type": "string", "description": "执行技能包原版脚本时填写授予的技能 id。"}
@@ -167,7 +175,17 @@ def validate(tool, args):
             raise Problem("技能脚本参数需为最多 32 个单行字符串，每项最多 512 字符。")
         if not isinstance(args["skill_id"], str) or len(args["skill_id"]) != 32:
             raise Problem("请指定本轮获准的技能 id。")
-    if tool == "read_skill":
+    if tool == "read_skill" and "paths" in args:
+        optional = {"paths"}
+        paths = args["paths"]
+        if (
+            not isinstance(paths, list)
+            or not 1 <= len(paths) <= 4
+            or not all(skill_packages.valid_name(path) for path in paths)
+            or len(set(paths)) != len(paths)
+        ):
+            raise Problem("请从同版技能清单中选 1 至 4 个不同的文件。")
+    elif tool == "read_skill":
         optional = {"path", "offset"}
         offset = args.get("offset", 0)
         if (
@@ -185,6 +203,41 @@ def validate(tool, args):
         raise Problem("工具参数无效，请核对字段和内容长度。")
 
 
+def read_attachments(db, tid, key, item, files, args):
+    paths = args["paths"] if "paths" in args else [args["path"]]
+    # Keep a multi-file response bounded. Resume any part with path and offset.
+    limit = min(CHUNK, 2 * CHUNK // len(paths))
+    start = args.get("offset", 0)
+    parts = []
+    for path in paths:
+        if path not in files:
+            raise Problem("指定的文件不在本次技能版本内。")
+        text = skill_packages.contents(path, files[path])
+        if start > len(text):
+            raise Problem("起始位置超出技能文件范围。")
+        end = min(len(text), start + limit)
+        checksum = digest(files[path])
+        event(
+            db,
+            tid,
+            "skill",
+            "读取技能文件 " + path,
+            f"{item['name']} v{item['version']} · offset {start}–{end} · SHA-256 {checksum}",
+        )
+        parts.append(
+            {
+                "id": key,
+                "version": item["version"],
+                "path": path,
+                "text": text[start:end],
+                "sha256": checksum,
+                "offset": start,
+                "nextOffset": end if end < len(text) else None,
+            }
+        )
+    return {"parts": parts} if "paths" in args else parts[0]
+
+
 def use(db, identity, who, tool, args, base):
     tid = identity["id"]
     key = args.get("id")
@@ -194,32 +247,8 @@ def use(db, identity, who, tool, args, base):
         if key not in json.loads(identity["member_json"]).get("skills", []):
             raise Problem("这项技能不在本轮授权中。")
         item, files = resources.skill_for_turn(db, key, tid)
-        if "path" in args:
-            path = args["path"]
-            if path not in files:
-                raise Problem("指定的文件不在本次技能版本内。")
-            text = skill_packages.contents(path, files[path])
-            start = args.get("offset", 0)
-            if start > len(text):
-                raise Problem("起始位置超出技能文件范围。")
-            end = min(len(text), start + CHUNK)
-            checksum = digest(files[path])
-            event(
-                db,
-                tid,
-                "skill",
-                "读取技能文件 " + path,
-                f"{item['name']} v{item['version']} · offset {start}–{end} · SHA-256 {checksum}",
-            )
-            return {
-                "id": key,
-                "version": item["version"],
-                "path": path,
-                "text": text[start:end],
-                "sha256": checksum,
-                "offset": start,
-                "nextOffset": end if end < len(text) else None,
-            }
+        if "path" in args or "paths" in args:
+            return read_attachments(db, tid, key, item, files, args)
         event(
             db,
             tid,
