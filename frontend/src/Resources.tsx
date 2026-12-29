@@ -17,6 +17,7 @@ import { api, navigate, showTime, useAction, type Skill, type Tool } from "./api
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { desktop, local, type SavedSkill as FullSkill } from "./desktop"
 import { FolderName, PackageFiles, SkillCopy } from "./SkillFiles"
+import { DesktopSkills } from "./DesktopSkills"
 
 type Method = Pick<FullSkill, "name" | "description" | "body"> & { key: string; tools: string[] }
 type Close = { close: () => void }
@@ -200,6 +201,7 @@ export function SkillEditor({
 export function MethodLibrary({ desk, saved }: { desk: Desk; saved?: (skill: Skill) => void }) {
   const [chosen, choose] = useState<Method>()
   const query = useQuery({ queryKey: ["methods"], queryFn: () => api<Method[]>("/methods"), staleTime: Infinity })
+  if (desktop) return <DesktopSkills desk={desk} saved={saved} />
   return (
     <section className="methods" aria-label="科研方法">
       <p className="hint">选择方法查看全文，可修改后另存为技能。工具按成员单独授权。</p>
@@ -484,6 +486,23 @@ export function Resources({ desk }: { desk: Desk }) {
       .map((m) => m.name)
       .join("、")
   const skill = tab === "skill"
+  const library = !!latest.length && (
+    <section className="list resource-list">
+      {desktop && <h3>已保存的技能</h3>}
+      {latest.map((s) => (
+        <button key={s.id} className="list-row" onClick={() => show(s)}>
+          <BookOpen size={21} />
+          <span className="grow">
+            <strong>{s.name}</strong>　<span className="version">v{s.version}</span>
+            {!!s.file_count && <span className="hint">技能包 · {s.file_count} 个文件</span>}
+            <span className="hint">{s.description}</span>
+            <span className="hint">当前版本　{owners(s.id, "skills") || "未分配"}</span>
+          </span>
+          <ChevronRight size={16} />
+        </button>
+      ))}
+    </section>
+  )
   return (
     <div className="page-scroll">
       <div className="page resources">
@@ -511,23 +530,9 @@ export function Resources({ desk }: { desk: Desk }) {
             管理成员
           </button>
         </div>
-        {skill ? (
+        {skill && desktop ? <DesktopSkills desk={desk}>{library}</DesktopSkills> : skill ? (
           <>
-            {!!latest.length && (
-              <section className="list resource-list">
-                {latest.map((s) => (
-                  <button key={s.id} className="list-row" onClick={() => show(s)}>
-                    <BookOpen size={21} />
-                    <span className="grow">
-                      <strong>{s.name}</strong>　<span className="version">v{s.version}</span>
-                      <span className="hint">{s.description}</span>
-                      <span className="hint">当前版本　{owners(s.id, "skills") || "未分配"}</span>
-                    </span>
-                    <ChevronRight size={16} />
-                  </button>
-                ))}
-              </section>
-            )}
+            {library}
             <h3>科研方法</h3>
             <MethodLibrary desk={desk} />
           </>

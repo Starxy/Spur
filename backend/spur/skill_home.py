@@ -16,16 +16,16 @@ STARTERS = {
     "question": ("research-question", "比较两种竞争解释，提出可改变建议的最小验证。"),
     "literature": (
         "literature-evidence",
-        "先用 references/versions.md 核对题录版本、证据层级与样本独立性。多源题录可按 DOI 复算。",
+        "合并多份题录，找出摘要不同的版本，逐项核对独立证据。",
     ),
     "coverage": (
         "sample-coverage",
-        "请先查看 references/pairing.md，按观察字典选取联合键和结果列，再用独立脚本复算覆盖。",
+        "对齐不同表格中的同次观测，定位未配对、重复和无效的读数。",
     ),
     "brief": ("meeting-brief", "梳理判据、分歧、前次决定与本次证据的变化。"),
     "experiment": (
         "experiment-replay",
-        "比较多次运行时，先核对 references/paired-runs.md。按数据划分和种子配对，检查差异的方向与范围。",
+        "按数据划分和随机种子比较多次运行，检查改善的方向和幅度。",
     ),
     "writing": ("manuscript-review", "把每条审稿意见对应到原句、证据和可替换的正文。"),
 }
@@ -43,7 +43,7 @@ def starter(paths, key):
         if f.is_file() and packages.valid_name(f.relative_to(base).as_posix())
     }
     appendix = "\n\n## 配套文件\n\n" + guide + "\n\n"
-    appendix += "请按任务选读参考资料，结合原件核实。交回时按需使用模板，删掉未用的占位符。\n\n"
+    appendix += "先按需阅读 references 的核查步骤，结合原件核实。交回时按需使用模板，删掉未用的占位符。\n\n"
     appendix += "\n".join(f"- [{p}]({p})" for p in files)
     method = Skill(
         name=source["name"], description=source["description"], body=source["body"] + appendix

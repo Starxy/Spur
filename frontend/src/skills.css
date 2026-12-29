@@ -34,3 +34,39 @@ dialog.skill-package { width:min(970px,95vw) }
   .skill-package .actions { padding-inline:8px }
   .skill-package .actions button { padding-inline:7px }
 }
+
+.folder-home { margin:0 0 20px; container-type:inline-size }
+.folder-home .home-toolbar { padding:6px 8px; gap:5px; border-radius:10px; background:#f4f6f8; margin-bottom:14px }
+.home-path { padding:7px 8px; font-size:13px; color:var(--teal) }
+.home-path code { font:13px var(--mono); color:var(--quiet); margin-left:3px }
+.folder-home .home-toolbar .secondary { padding:6px 11px; font-size:13px }
+.folder-home .home-toolbar .icon { margin-right:2px }
+.folder-home>section { margin-top:24px }
+.folder-home h3 { font-size:16px; margin-bottom:6px }
+.folder-home .list-row { min-height:66px; padding:12px 8px; gap:13px }
+.folder-home .list-row .hint { margin-top:2px }
+.folder-home .list-row .warn-text { font-size:13px }
+.folder-home .list-row svg:first-child { color:var(--teal) }
+.folder-home .resource-list { margin-top:22px; border-top:0 }
+.folder-home .resource-list h3 { margin:0; padding-bottom:10px; border-bottom:1px solid var(--border) }
+.starter-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 27px; margin-top:13px }
+.starter-grid article { border-top:1px solid #dfe6eb; padding:18px 2px 17px; min-width:0 }
+.starter-grid article p { font-size:13px; color:var(--muted); margin:8px 0; line-height:1.65; overflow-wrap:anywhere }
+.starter-grid article>.hint { color:#496660 }
+.starter-grid .link { border:1px solid #d3dfdc; font-size:13px; gap:3px; padding:4px 10px }
+.skill-symbol { width:32px; height:32px; border-radius:9px; background:#e8f4f0; color:#0c765d; display:grid; place-items:center }
+.skill-symbol.literature,.skill-symbol.brief { color:#5158ae; background:#eceefe }
+.skill-symbol.coverage,.skill-symbol.writing { color:#2b6693; background:#e8f3fa }
+@container (max-width:590px) {
+  .starter-grid { grid-template-columns:minmax(0,1fr) }
+  .starter-grid article { padding:14px 1px }
+}
+@container (max-width:396px) {
+  .home-toolbar .home-path { flex-basis:100%; justify-content:start }
+  .home-toolbar .grow { display:none }
+  .home-toolbar .icon { margin-left:auto }
+  .starter-grid article .line { gap:5px }
+  .starter-grid .link { padding:5px }
+  .folder-home .list-row { gap:7px }
+  .folder-home .list-row>svg:last-child { display:none }
+}
