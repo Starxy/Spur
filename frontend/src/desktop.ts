@@ -7,6 +7,8 @@ export type WorkingCopy = {
   slug: string
   name: string
   description: string
+  display_name?: string
+  short_description?: string
   count: number
   scripts: number
   notes?: string[]

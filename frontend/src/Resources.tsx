@@ -12,7 +12,7 @@ import {
   Unplug,
   UsersRound,
 } from "lucide-react"
-import { api, exportPackage, navigate, showTime, skillLimit, useAction, type Skill, type Tool } from "./api"
+import { api, exportPackage, navigate, showTime, skillLimit, skillTitle, useAction, type Skill, type Tool } from "./api"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { desktop, local, type SavedSkill as FullSkill } from "./desktop"
 import { FolderName, PackageFiles, SkillCopy } from "./SkillFiles"
@@ -276,7 +276,7 @@ export function SkillView({
   const selected = versions.find((s) => s.id === id) || skill
   const result = useQuery({ queryKey: ["skill", id], queryFn: () => api<FullSkill>("/skills/" + id) })
   return (
-    <Dialog title={selected.name} close={close} className={selected.file_count ? "skill-package" : "skill-editor"}>
+    <Dialog title={skillTitle(selected)} close={close} className={selected.file_count ? "skill-package" : "skill-editor"}>
       <div className="dialog-body form-body">
         <div className="line">
           {editable ? (

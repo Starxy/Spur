@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject } from "react"
 import { BookOpenCheck, Hash } from "lucide-react"
-import { showTime, size, type Material, type Skill } from "./api"
+import { showTime, size, skillTitle, type Material, type Skill } from "./api"
 import { FileIcon } from "./Files"
 import { Icon, type Desk } from "./shared"
 
@@ -60,7 +60,7 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
   const method = range && (range.picker || body[range.start] === "$")
   const query = range && !range.picker && body.slice(range.start + 1, range.end).toLowerCase()
   const matches: (Material | Skill)[] = !range || locked ? [] : method
-    ? methods.filter(s => !query || s.name.toLowerCase().includes(query) || s.slug?.toLowerCase().includes(query))
+    ? methods.filter(s => !query || skillTitle(s).toLowerCase().includes(query) || s.slug?.toLowerCase().includes(query))
     : body[range.start] !== "#" ? [] : files.filter(f =>
         !query || f.name.toLowerCase().includes(query) || f.sha256.startsWith(query)
       )
@@ -184,7 +184,7 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
             </> : <>
               <BookOpenCheck size={16} />
               <span className="grow">
-                <strong>{f.name}</strong> <span className="version">v{f.version}</span>
+                <strong>{skillTitle(f)}</strong> <span className="version">v{f.version}</span>
                 <span className="hint">${f.slug}{f.explicit_only && " · 仅点名"}
                   {!!f.script_count && !canRun && " · 未授权运行脚本"}</span>
               </span>

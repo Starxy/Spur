@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { Archive, Check, FileArchive, FolderInput, FolderOpen } from "lucide-react"
-import { api, useAction, type Skill } from "./api"
+import { api, skillTitle, useAction, type Skill } from "./api"
 import { desktop, type SkillReview } from "./desktop"
 import { Busy, Dialog, ErrorNote } from "./shared"
 import { PackageFiles } from "./SkillFiles"
@@ -80,7 +80,7 @@ function ImportDialog({ close, saved }: { close: () => void; saved?: (value: Sav
       {done ? <>
         <p>已保存 {done.length} 项。已有分配保持原版本，工具权限请在成员设置中选择。</p>
         {done.map(item => <div className="saved-item" key={item.id}>
-          <Check size={17} /><strong>{item.name} v{item.version}</strong>
+          <Check size={17} /><strong>{skillTitle(item)} v{item.version}</strong>
           {item.working === "kept" && <span className="hint">同名工作副本已保留，未覆盖磁盘上的改动。</span>}
           {item.working === "unavailable" && <span className="warn-text">未能创建工作副本。可从已存版本导出 ZIP。</span>}
         </div>)}
@@ -118,10 +118,10 @@ function ImportDialog({ close, saved }: { close: () => void; saved?: (value: Sav
               const blocked = "error" in item
               return <div className="bundle-row" key={item.slug}>
                 <input type="checkbox" checked={selected.includes(item.slug)} disabled={blocked || action.busy}
-                  aria-label={"选择 " + item.name}
+                  aria-label={"选择 " + skillTitle(item)}
                   onChange={e => select(e.target.checked ? [...selected, item.slug] : selected.filter(s => s !== item.slug))} />
                 <button type="button" aria-pressed={current === i} onClick={() => choose(i)}>
-                  <strong>{item.name}</strong>
+                  <strong>{skillTitle(item)}</strong>
                   <span>{blocked ? "需处理" : item.state === "new" ? "新增" : item.state === "same" ? "已保存" : "保存新版"}</span>
                 </button>
               </div>
@@ -129,7 +129,7 @@ function ImportDialog({ close, saved }: { close: () => void; saved?: (value: Sav
           </div>
           {found && "error" in found && <ErrorNote message={found.error} />}
           {focus && <>
-            <p><strong>{focus.name}</strong>　<code>{focus.slug}</code>　{focus.count} 份文件
+            <p><strong>{skillTitle(focus)}</strong>　<code>{focus.slug}</code>　{focus.count} 份文件
               {focus.explicit_only && " · 仅手动点名"}<span className="hint">{focus.description}</span></p>
             {focus.notes?.map(note => <span key={note} className="hint">{note}</span>)}
             <PackageFiles key={focus.sha256} files={focus.files} changed />

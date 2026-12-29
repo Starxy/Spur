@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, Check, ClipboardCheck, FolderInput, FolderOpen, FolderSync, Plus, RefreshCw } from "lucide-react"
-import { useAction, type Skill } from "./api"
+import { skillTitle, useAction, type Skill } from "./api"
 import { desktop, local } from "./desktop"
 import { Busy, ErrorNote, Icon, type Desk } from "./shared"
 import { PackageReview } from "./SkillFiles"
@@ -64,7 +64,7 @@ export function DesktopSkills({ desk, saved, children }: {
           <button type="button" className="list-row" key={item.slug} onClick={() => show(item.slug)}>
             <FolderSync size={19} />
             <span className="grow">
-              <strong>{item.name}</strong> {item.previous && <span className="version">v{item.previous.version}</span>}
+              <strong>{skillTitle(item)}</strong> {item.previous && <span className="version">v{item.previous.version}</span>}
               <span className="hint">{item.slug}　{item.count} 个文件{item.scripts ? " · 含脚本" : ""}</span>
             </span>
             <span className={item.state === "changed" ? "warn-text" : "version"}>

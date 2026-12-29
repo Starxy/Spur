@@ -38,6 +38,11 @@ export type Skill = {
   display_name?: string
   short_description?: string
 }
+// A local display-name takes precedence. Codex labels never change the stored
+// name, version family, or the command inserted into a message.
+export function skillTitle(s: Pick<Skill, "name" | "slug" | "display_name">) {
+  return s.name === s.slug && s.display_name ? s.display_name : s.name
+}
 export type Tool = {
   id: string
   label: string

@@ -4,7 +4,7 @@ import {
   FileDiff, FilePenLine, FlaskConical, ListChecks, Microscope, Presentation, Quote, Ruler, Scale, Table2,
   type LucideIcon,
 } from "lucide-react"
-import type { Member, Skill } from "./api"
+import { skillTitle, type Member, type Skill } from "./api"
 import { SearchBox } from "./Members"
 
 export const skillIcons: Record<string, LucideIcon> = {
@@ -33,7 +33,7 @@ export function SkillLibrary({ skills, members, show }: {
   const terms = filter.trim().toLowerCase().split(/\s+/)
   const matches = rows.filter(({ skill: s, owners, group }) => {
     if (category !== "all" && group !== category) return false
-    const text = [s.name, s.description, s.short_description, labels[group], s.slug && "$" + s.slug,
+    const text = [skillTitle(s), s.description, s.short_description, labels[group], s.slug && "$" + s.slug,
       s.script_count ? "python 脚本" : "", s.explicit_only ? "仅点名" : "", ...owners].join(" ").toLowerCase()
     return terms.every(term => text.includes(term))
   })
@@ -58,7 +58,7 @@ export function SkillLibrary({ skills, members, show }: {
               <span className={"skill-symbol " + group}><Glyph size={19} /></span>
               <span className="grow">
                 <span className="skill-name">
-                  <strong>{s.name}</strong>
+                  <strong>{skillTitle(s)}</strong>
                   <span className="version">v{s.version}</span>
                   {!!s.script_count && <span className="script-label"><CodeXml size={14} />Python</span>}
                   {s.explicit_only && <span className="warn-text">仅点名</span>}

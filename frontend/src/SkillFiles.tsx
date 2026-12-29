@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Code2, FileText, FolderOpen, Files } from "lucide-react"
-import { api, size, useAction, type Skill } from "./api"
+import { api, size, skillTitle, useAction, type Skill } from "./api"
 import { desktop, local, type SavedSkill, type SkillAsset, type SkillReview } from "./desktop"
 import { Busy, Dialog, ErrorNote } from "./shared"
 import "./skills.css"
@@ -82,7 +82,7 @@ export function SkillCopy({ skill, close }: { skill: SavedSkill; close: () => vo
   return (
     <Dialog title="写入技能目录" close={close} busy={action.busy}>
       <div className="dialog-body form-body">
-        <strong>{skill.name} · v{skill.version}</strong>
+        <strong>{skillTitle(skill)} · v{skill.version}</strong>
         {ready ? <p role="status">已写入 ~/.spur/skills/{slug}。修改后可回到技能页核对新版本。</p> :
           <>
             <FolderName value={slug} set={set} />
@@ -138,7 +138,7 @@ export function PackageReview({ slug, close, selected, saved }: {
     void action.run(() => local(desktop!.saveSkill(slug, pkg.sha256, previous?.id)), saved)
   }
   return (
-    <Dialog title={pkg?.name || slug} close={close} className="skill-package" busy={action.busy}>
+    <Dialog title={pkg ? skillTitle(pkg) : slug} close={close} className="skill-package" busy={action.busy}>
       <div className="dialog-body form-body">
         {query.isPending && <Busy>核对文件…</Busy>}
         {pkg && (

@@ -3,7 +3,7 @@ import {
   ArrowLeft, ArrowRight, BookOpenText, Cable, CornerDownLeft, Ellipsis, FileText, Folders,
   MessageCircle, MessagesSquare, Search, SquarePen, UserRound, UserRoundPlus, type LucideIcon,
 } from "lucide-react"
-import { navigate, type Skill } from "./api"
+import { navigate, skillTitle, type Skill } from "./api"
 import { desktop } from "./desktop"
 import { destination, Mark, matchingConversations, pages } from "./Navigation"
 import { SkillView } from "./Resources"
@@ -58,8 +58,10 @@ function results(desk: Desk, query: string, preview: (s: Skill) => void) {
       })
     }
     for (const s of data.skills) {
-      if (contains(s.name + " v" + s.version)) matches.push({
-        glyph: BookOpenText, group: "技能", title: s.name, detail: "v" + s.version, open: () => preview(s),
+      const label = skillTitle(s)
+      const detail = "v" + s.version + (s.slug ? " · $" + s.slug : "")
+      if (contains([label, detail, s.short_description].join(" "))) matches.push({
+        glyph: BookOpenText, group: "技能", title: label, detail, open: () => preview(s),
       })
     }
   }

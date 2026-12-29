@@ -6,6 +6,7 @@ import {
   modes,
   plan,
   skillLimit,
+  skillTitle,
   unavailable,
   type Member,
   type Mode,
@@ -21,7 +22,7 @@ import { SearchBox } from "./Members"
 
 
 export function skillLabels(work: WorkPlan, data: Workbench) {
-  return data.skills.filter((s) => work.skills.includes(s.id)).map((s) => s.name + " v" + s.version)
+  return data.skills.filter((s) => work.skills.includes(s.id)).map((s) => skillTitle(s) + " v" + s.version)
 }
 export function toolLabels(work: WorkPlan, data: Workbench) {
   return data.tools
@@ -157,7 +158,7 @@ export function WorkFields({
   })
   const terms = skillFilter.toLowerCase().split(/\s+/).filter(Boolean)
   const visible = families.length <= 6 || !terms.length ? families : families.filter(({ selected, skill: s }) => {
-    const description = [s.name, s.description, s.slug && "$" + s.slug, s.short_description,
+    const description = [skillTitle(s), s.description, s.slug && "$" + s.slug, s.short_description,
       s.explicit_only && "仅点名", selected && "已选"].filter(Boolean).join(" ").toLowerCase()
     return terms.every(term => description.includes(term))
   })
@@ -358,19 +359,19 @@ export function WorkFields({
                 <label className="grow">
                   <input
                     type="checkbox"
-                    aria-label={"分配技能 " + s.name}
+                    aria-label={"分配技能 " + skillTitle(s)}
                     checked={!!selected}
                     disabled={!selected && full}
                     onChange={(e) => assign(family, e.target.checked ? s.id : "")}
                   />
                   <span className="grow">
-                    {s.name}　<span className="version">v{s.version}</span>
+                    {skillTitle(s)}　<span className="version">v{s.version}</span>
                     <span className="hint">{s.explicit_only && "仅点名 · "}{s.short_description || s.description}</span>
                   </span>
                 </label>
                 {selected && versions.length > 1 && (
                   <select
-                    aria-label={s.name + "的版本"}
+                    aria-label={skillTitle(s) + "的版本"}
                     value={s.id}
                     onChange={(e) => assign(family, e.target.value)}
                   >
@@ -381,7 +382,7 @@ export function WorkFields({
                     ))}
                   </select>
                 )}
-                <Icon label={"查看技能 " + s.name} onClick={() => show(s)}>
+                <Icon label={"查看技能 " + skillTitle(s)} onClick={() => show(s)}>
                   <Eye size={15} />
                 </Icon>
               </div>

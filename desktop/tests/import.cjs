@@ -6,6 +6,64 @@ const os = require("node:os")
 const fs = require("node:fs/promises")
 const { execFileSync } = require("node:child_process")
 
+async function codexPackage(page, root) {
+  const folder = path.join(root, "check-source")
+  await fs.mkdir(path.join(folder, "assets"), { recursive: true })
+  await fs.mkdir(path.join(folder, "agents"))
+  await fs.writeFile(path.join(folder, "SKILL.md"),
+    "---\nname: check-source\ndescription: Check an excerpt.\n---\nRead the source first.")
+  await fs.writeFile(path.join(folder, "assets/icon.svg"),
+    '<svg xmlns="http://www.w3.org/2000/svg"><title>合成图标</title></svg>')
+  await fs.writeFile(path.join(folder, "agents/openai.yaml"),
+    "interface:\n  display_name: 核对摘录\n  short_description: 对照摘录和原句\n" +
+    "  icon_small: ./assets/icon.svg\n  default_prompt: 请用 $check-source 逐句复核。\n" +
+    "policy:\n  allow_implicit_invocation: false\n")
+  const button = name => page.getByRole("button", { name, exact: true })
+  await button("导入技能包").click()
+  const dialog = page.getByRole("dialog", { name: "导入技能包" })
+  await dialog.getByLabel("选择技能文件夹").setInputFiles(folder)
+  await expect(dialog.getByLabel("选择 核对摘录")).toBeChecked()
+  await dialog.getByRole("button", { name: /assets\/icon.svg/ }).click()
+  await expect(dialog.getByLabel("assets/icon.svg 文件内容")).toContainText("<title>合成图标</title>")
+  await expect(dialog.locator("pre svg")).toHaveCount(0)
+  await button("保存 1 项技能").click()
+  await button("完成").click()
+  const row = page.locator(".skill-row").filter({ hasText: "核对摘录" })
+  await expect(row).toContainText("对照摘录和原句")
+  await expect(row).toContainText("仅点名")
+  await page.keyboard.press("Control+k")
+  const quick = page.getByRole("combobox", { name: "查找会话、成员、材料或技能" })
+  await quick.fill("$check-source")
+  await expect(page.getByRole("option", { selected: true })).toContainText("核对摘录")
+  await quick.press("Enter")
+  await expect(page.getByRole("dialog", { name: "核对摘录" })).toContainText("逐句复核")
+  await page.keyboard.press("Escape")
+  const cid = await page.evaluate(async () => {
+    const api = async (name, data) => {
+      const res = await fetch("/api/" + name, {
+        method: data ? "POST" : "GET", body: data && JSON.stringify(data),
+        headers: { "X-Spur-Client": "v2", "Content-Type": "application/json" },
+      })
+      if (!res.ok) throw Error("setup: " + name + " " + await res.text())
+      return res.json()
+    }
+    const skill = (await api("state")).skills.find(s => s.slug === "check-source")
+    const m = await api("members", { name: "文稿员", role: "校对", runtime: "codex",
+      model: "gpt-6.2-sol", skills: [skill.id] })
+    return (await api("chats", { member_id: m.id })).id
+  })
+  await page.evaluate(id => location.hash = "chat/" + id, cid)
+  await page.reload()
+  const input = page.getByLabel("消息内容")
+  await input.fill("请用 $摘录")
+  const menu = page.getByRole("listbox", { name: "可点名的技能" })
+  await expect(menu).toContainText("核对摘录")
+  await expect(menu).toContainText("仅点名")
+  await input.press("Enter")
+  await expect(input).toHaveValue("请用 $check-source ")
+  console.log("OK: Codex metadata, SVG as text, command search, manual skill mention by display name")
+}
+
 async function officePreview(app, page, root) {
   const skill = path.resolve(__dirname, "../../backend/spur/methods/office-delivery")
   const output = path.join(root, "outputs")
@@ -126,6 +184,7 @@ async function run() {
     await expect(importer.getByText("已保存", { exact:true })).toBeVisible()
     await expect(button("保存 0 项技能")).toBeDisabled()
     await page.keyboard.press("Escape")
+    await codexPackage(page, root)
     await officePreview(app, page, root)
     expect(errors).toEqual([])
     console.log("OK: editor, bad ZIP recovery, two folders, selected script, ZIP round-trip, four widths")
