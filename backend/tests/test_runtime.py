@@ -158,6 +158,29 @@ def test_antigravity_private_profile_and_session_confirmation(paths, monkeypatch
         antigravity.profile_env(profile)
 
 
+def test_antigravity_deep_transcript_still_checks_links(paths):
+    import os
+    from pathlib import Path
+
+    profile = paths.root / "agy-profile"
+    profile.mkdir()
+    # ACP can create a file longer than MAX_PATH even when Python's
+    # unprefixed stat() cannot reopen it on the same host.
+    folder = profile / "antigravity-cli" / "brain" / ("a" * 36) / ".system_generated" / "messages"
+    if os.name == "nt":
+        folder = Path("\\\\?\\" + str(folder))
+    folder.mkdir(parents=True)
+    message = folder / ("b" * 118 + ".json")
+    message.write_text("{}", encoding="utf-8")
+    try:
+        antigravity.profile_env(profile)
+        os.link(message, paths.root / "outside.json")
+        with pytest.raises(Problem):
+            antigravity.profile_env(profile)
+    finally:
+        message.unlink()
+
+
 def test_team_permissions_never_generalize_to_personal_tools():
     raw = {"ServerName": "spur", "ToolName": "submit_result", "Arguments": {}}
     params = {

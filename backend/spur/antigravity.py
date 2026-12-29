@@ -27,7 +27,13 @@ def profile_env(profile: Path):
         and not personal.is_relative_to(profile),
         "Antigravity 必须使用独立目录，不能经过链接。",
     )
-    for root, folders, files in os.walk(profile, onerror=_raise_io):
+    # ACP writes deep transcript paths. Keep the ordinary identity and
+    # command-line path, but inspect every file using Windows long paths.
+    scan = profile
+    if os.name == "nt" and not str(profile).startswith("\\\\?\\"):
+        absolute = str(profile)
+        scan = Path("\\\\?\\" + ("UNC\\" + absolute[2:] if absolute.startswith("\\\\") else absolute))
+    for root, folders, files in os.walk(scan, onerror=_raise_io):
         for name in folders + files:
             item = Path(root) / name
             require(
