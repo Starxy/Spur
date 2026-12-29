@@ -2,22 +2,13 @@ import { lazy, StrictMode, Suspense, useEffect, useLayoutEffect, useRef, useStat
 import { createRoot } from "react-dom/client"
 import { QueryClientProvider, useQuery } from "@tanstack/react-query"
 import {
-  Activity,
-  Blocks,
-  BookOpen,
-  Cable,
+  ArrowLeft,
   CheckCircle2,
   ChevronRight,
   CircleAlert,
-  FileStack,
-  Folders,
   Menu,
-  MessageSquarePlus,
-  PanelLeftClose,
-  PanelLeftOpen,
   Plus,
   RefreshCw,
-  UsersRound,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
 import { Resources } from "./Resources"
@@ -29,19 +20,14 @@ import {
   api,
   client,
   goChat,
-  goRoom,
-  memberWorking,
   modelLabel,
   names,
-  navigate,
   newChat,
-  problem,
   readRoute,
   showTime,
   useAction,
   type Draft,
   type RoomDraft,
-  type Route,
   type Runtime,
   type Workbench,
 } from "./api"
@@ -50,6 +36,7 @@ import "./style.css"
 import "./chat.css"
 import "./rooms.css"
 import "./resources.css"
+import { latestConversation, Mark, Navigation } from "./Navigation"
 
 // Keep the conversation viewer and Markdown parser out of the first load.
 function ReloadPage() {
@@ -69,17 +56,6 @@ const ChatPage = lazy(() =>
 const RoomPage = lazy(() =>
   import("./Room").then((m) => ({ default: m.RoomPage })).catch(() => ({ default: ReloadPage }))
 )
-
-function Brand() {
-  return (
-    <span className="brand">
-      <svg width="25" height="29" viewBox="0 0 25 29" aria-hidden>
-        <path d="M4 25V16M12.5 25V10M21 25V4" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-      </svg>
-      Spur<span>V2</span>
-    </span>
-  )
-}
 
 function Connections({ desk, close }: { desk: Desk; close: () => void }) {
   const action = useAction()
@@ -210,180 +186,6 @@ function NewChat({ desk, close }: { desk: Desk; close: () => void }) {
   )
 }
 
-function Navigation({ desk, route, collapse }: { desk: Desk; route: Route; collapse?: () => void }) {
-  const { members, chats, runtimes, rooms } = desk.data
-  const recentRooms = rooms.filter((r) => r.stage !== "archived").slice(0, 6)
-  const count =
-    chats.filter((c) => problem(c.status) || active(c.status)).length +
-    rooms.filter((r) => r.active || r.issues || r.pending).length
-  const available = Object.values(runtimes).filter((r) => r.models.length).length
-  const loading = Object.values(runtimes).some((r) => r.checking)
-  const enabled = members.filter((m) => !m.disabled)
-  return (
-    <nav className="sidebar" aria-label="工作台导航">
-      {collapse && (
-        <div className="brand-line">
-          <Brand />
-          <Icon label="收起侧栏" onClick={collapse}>
-            <PanelLeftClose size={18} />
-          </Icon>
-        </div>
-      )}
-      <button className="primary new-chat" onClick={desk.start}>
-        <MessageSquarePlus size={17} />
-        新建单聊
-      </button>
-      <div className="nav-links">
-        <button
-          aria-current={["members", "person"].includes(route.page) ? "page" : undefined}
-          onClick={() => navigate("members")}
-        >
-          <UsersRound />
-          我的成员
-        </button>
-        <button
-          aria-current={route.page === "rooms" || route.page === "room" ? "page" : undefined}
-          onClick={() => navigate("rooms")}
-        >
-          <Folders />
-          课题与群聊
-        </button>
-        <button
-          aria-current={route.page === "materials" ? "page" : undefined}
-          onClick={() => navigate("materials")}
-        >
-          <FileStack />
-          材料库
-        </button>
-        <button
-          aria-current={route.page === "resources" ? "page" : undefined}
-          onClick={() => navigate("resources")}
-        >
-          <Blocks />
-          技能与工具
-        </button>
-        <button aria-current={route.page === "work" ? "page" : undefined} onClick={() => navigate("work")}>
-          <Activity />
-          后台工作{!!count && <span className="count">{count}</span>}
-        </button>
-      </div>
-      <div className="nav-scroll">
-        {!!recentRooms.length && (
-          <>
-            <div className="nav-label">
-              最近协作
-              <button className="quiet small" onClick={() => navigate("rooms")}>
-                全部
-              </button>
-            </div>
-            {recentRooms.map((r) => (
-              <button
-                className="recent"
-                key={r.id}
-                onClick={() => goRoom(r.id, r.review_needed ? "reports" : undefined)}
-                aria-current={route.page === "room" && route.id === r.id ? "page" : undefined}
-              >
-                <span className="ellipsis">{r.title}</span>
-                <span className="hint">
-                  <span>
-                    {r.kind === "project" ? "课题" : "群聊"} · {r.member_ids.length} 位成员
-                  </span>
-                  {r.stage === "paused" ? (
-                    "已暂停"
-                  ) : r.decisions || r.issues ? (
-                    <span className="warn-text">{r.decisions ? "等你决定" : r.review_needed ? "待核对" : "待处理"}</span>
-                  ) : r.active ? (
-                    <span className="success">进行中</span>
-                  ) : r.pending ? (
-                    "待交回"
-                  ) : (
-                    showTime(r.latest)
-                  )}
-                </span>
-              </button>
-            ))}
-          </>
-        )}
-        {!!enabled.length && (
-          <>
-            <div className="nav-label">
-              成员
-              <Icon label="添加成员" onClick={() => desk.edit({})}>
-                <Plus size={15} />
-              </Icon>
-            </div>
-            {enabled.map((m) => (
-              <button
-                className="nav-person"
-                key={m.id}
-                onClick={() => navigate("person", m.id)}
-                aria-current={route.page === "person" && route.id === m.id ? "page" : undefined}
-              >
-                <Avatar color={m.color} size={29} working={memberWorking(desk.data, m.id)} />
-                <span className="ellipsis">{m.name}</span>
-                <span className="hint ellipsis">{m.role}</span>
-              </button>
-            ))}
-          </>
-        )}
-        {chats.length > 0 && (
-          <>
-            <div className="nav-label">
-              最近单聊
-              <button className="quiet small" onClick={() => navigate("work")}>
-                全部
-              </button>
-            </div>
-            {chats.slice(0, 12).map((c) => {
-              const m = members.find((m) => m.id === c.member_id)
-              return (
-                <button
-                  key={c.id}
-                  className="recent"
-                  onClick={() => goChat(c.id)}
-                  aria-current={route.page === "chat" && route.id === c.id ? "page" : undefined}
-                >
-                  <span className="ellipsis">{c.title || "新单聊"}</span>
-                  <span className="hint">
-                    <span className="ellipsis">{m?.name}</span>
-                    {problem(c.status) ? (
-                      <span className="warn-text">待处理</span>
-                    ) : active(c.status) ? (
-                      <span className="success">进行中</span>
-                    ) : (
-                      showTime(c.updated_at)
-                    )}
-                  </span>
-                </button>
-              )
-            })}
-          </>
-        )}
-      </div>
-      <div className="nav-footer">
-        <button onClick={desk.connections}>
-          <Cable size={18} />
-          运行连接
-          <span className="hint">
-            {loading ? (
-              <Busy />
-            ) : (
-              <>
-                <i className={available === 2 ? "ok" : ""} />
-                {available}/2 可用
-              </>
-            )}
-          </span>
-        </button>
-        <span className="local">
-          <BookOpen size={14} />
-          本机工作台，限用合成材料
-        </span>
-      </div>
-    </nav>
-  )
-}
-
 function App() {
   const [route, setRoute] = useState(readRoute)
   const [side, setSide] = useState(true)
@@ -406,6 +208,19 @@ function App() {
         ? 1300
         : 6000,
   })
+  // Pick once on opening the workbench. Refetches must not steal the current conversation.
+  const landed = useRef(false)
+  useLayoutEffect(() => {
+    if (!state.data || landed.current) return
+    landed.current = true
+    if (location.hash) return
+    const latest = latestConversation(state.data)
+    if (latest) {
+      history.replaceState(null, "", "#" + latest)
+      setRoute(readRoute())
+      if (window.matchMedia("(max-width: 900px)").matches) setDrawer(true)
+    }
+  }, [state.data])
   useEffect(() => {
     function sync() {
       setRoute(readRoute())
@@ -460,11 +275,9 @@ function App() {
   }[route.page]
   return (
     <div className={"shell" + (side ? "" : " collapsed")}>
-      {side && (
-        <div className="fixed-nav">
-          <Navigation desk={desk} route={route} collapse={() => setSide(false)} />
-        </div>
-      )}
+      <div className="fixed-nav">
+        <Navigation desk={desk} route={route} collapsed={!side} toggle={() => setSide(!side)} />
+      </div>
       <main
         ref={main}
         tabIndex={-1}
@@ -472,13 +285,8 @@ function App() {
       >
         <div className="top">
           <Icon className="mobile" label="打开导航" onClick={() => setDrawer(true)}>
-            <Menu size={20} />
+            {route.page === "chat" || route.page === "room" ? <ArrowLeft size={21} /> : <Menu size={20} />}
           </Icon>
-          {!side && (
-            <Icon className="desktop" label="展开侧栏" onClick={() => setSide(true)}>
-              <PanelLeftOpen size={18} />
-            </Icon>
-          )}
           <h1>{title}</h1>
           <div className="spacer" />
           {!state.isError && (
@@ -524,15 +332,8 @@ function App() {
         </Suspense>
       </main>
       {drawer && (
-        <Dialog className="drawer left" title={<Brand />} close={() => setDrawer(false)}>
-          <div
-            className="drawer-nav"
-            onClick={(e) => {
-              if ((e.target as Element).closest("button")) setDrawer(false)
-            }}
-          >
-            <Navigation desk={desk} route={route} />
-          </div>
+        <Dialog className="drawer left" title={<span className="brand"><Mark />Spur</span>} close={() => setDrawer(false)}>
+          <Navigation desk={desk} route={route} close={() => setDrawer(false)} />
         </Dialog>
       )}
       {start && <NewChat desk={desk} close={() => openStart(false)} />}

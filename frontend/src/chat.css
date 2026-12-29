@@ -1,9 +1,7 @@
 /* Private conversations */
 
 .in-chat .top { display:none }
-.collapsed .in-chat .top { display:flex; position:absolute; left:12px; top:13px; min-height:42px; padding:0; border:0 }
 .in-chat .top>h1,.in-chat .top .top-connection { display:none }
-.collapsed .chat-head { padding-left:62px }
 .thread,.chat { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column }
 .chat-head { min-height:70px; display:flex; align-items:center; gap:12px; padding:9px 24px; border-bottom:1px solid var(--border) }
 .chat-head h1 { font-size:17px; max-width:calc(100% - 67px) }
@@ -127,13 +125,13 @@
   .caption span:last-child { display:none }
 }
 @media (max-width:900px) {
-  .in-chat .top,.collapsed .in-chat .top { display:flex; position:absolute; left:9px; top:12px; min-height:40px; padding:0; border:0 }
-  .chat-head,.collapsed .chat-head { padding:7px 15px 7px 59px; min-height:65px; gap:10px }
+  .in-chat .top { display:flex; position:absolute; left:9px; top:12px; min-height:40px; padding:0; border:0 }
+  .chat-head { padding:7px 15px 7px 59px; min-height:65px; gap:10px }
   .answer-actions .quiet,.events summary { min-height:37px }
 }
 @media (max-width:620px) {
-  .chat-head,.collapsed .chat-head { padding:6px 9px 6px 51px; min-height:62px; gap:8px }
-  .in-chat .top,.collapsed .in-chat .top { left:5px; top:11px }
+  .chat-head { padding:6px 9px 6px 51px; min-height:62px; gap:8px }
+  .in-chat .top { left:5px; top:11px }
   .chat-head h1 { font-size:16px }
   .head-new { display:none }
   .transcript-width { padding:20px 16px; gap:24px }

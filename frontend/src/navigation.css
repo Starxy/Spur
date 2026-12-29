@@ -1,0 +1,80 @@
+.shell {
+  --rail:62px;
+  --sidebar:clamp(325px,25vw,365px);
+  --nav-accent:#4c52b8;
+  --nav-chosen:#edeeff;
+}
+.navigation { display:flex; flex:1; min-height:0; background:#fcfcfd; border-right:1px solid var(--border); color:#282d35 }
+.rail { display:flex; flex-direction:column; align-items:center; gap:7px; width:var(--rail); flex:none; padding:0 6px 14px; background:#f6f7f9; border-right:1px solid #e8e9ed; overflow:auto }
+.rail-mark { height:70px; display:grid; place-items:center; flex:none; color:var(--teal) }
+.rail button { flex:none; width:42px; min-height:42px; border-radius:12px; position:relative; color:#59616e }
+.rail button svg { width:21px; height:21px; stroke-width:1.8 }
+.rail button>span:not(.busy) { display:none }
+.rail button:hover { background:#e9ecf0 }
+.rail button[aria-current] { background:#e2e5fd; color:var(--nav-accent) }
+.rail-number { position:absolute; top:-3px; right:-2px; min-width:17px; font-size:10px; border:2px solid #f6f7f9; color:#fff; background:#5960c6; border-radius:12px; padding:0 4px; line-height:15px }
+.rail button i,.inbox-filters i { display:block; width:6px; height:6px; background:#c56b17; border-radius:100% }
+.rail button i { position:absolute; inset:6px 6px auto auto; width:9px; height:9px; border:1px solid white }
+.rail button i.ok { background:#199879 }
+.brand { display:inline-flex; align-items:center; gap:8px; font-size:21px; font-weight:700; letter-spacing:-.03em }
+.brand svg { color:var(--teal) }
+.inbox { display:flex; flex-direction:column; flex:1; min-width:0 }
+.inbox-heading { display:flex; min-height:65px; align-items:center; gap:4px; padding:6px 12px 2px 20px; font-size:19px }
+.inbox-heading .icon { border-radius:50%; color:#555e6a }
+.inbox-search { padding:0 16px 6px }
+.inbox-search .search { background:#f1f2f5; border:none; width:100%; padding:0 11px; border-radius:10px }
+.inbox-search .search>input:not([type="checkbox"]):not([type="file"]) { min-height:35px }
+.inbox-filters { display:flex; padding:3px 15px 7px; gap:2px; justify-content:space-between }
+.inbox-filters button { flex:1; min-height:33px; color:#5b6170; font-size:13px; gap:3px; white-space:nowrap; border-radius:16px }
+.inbox-filters button[aria-pressed=true] { color:var(--nav-accent); font-weight:640; background:var(--nav-chosen) }
+.inbox-list { overflow-y:auto; flex:1; min-height:0; padding:3px 9px 18px; overscroll-behavior:contain }
+.inbox-list button:focus-visible { outline-offset:-2px }
+.inbox-list button:hover { background:#f1f2f6 }
+.inbox-list button[aria-current] { background:var(--nav-chosen) }
+.conversation-row,.contact { width:100%; justify-content:flex-start; gap:11px; padding:11px 10px; border-radius:12px; text-align:left; margin-bottom:2px }
+.conversation-copy { flex:1; min-width:0 }
+.conversation-line { display:flex; align-items:center; gap:6px; margin-bottom:4px }
+.conversation-line strong { font-size:14px; font-weight:620 }
+.conversation-line>:last-child { margin-left:auto; font-size:11px; white-space:nowrap; flex:none }
+.channel-kind { color:#666d7d; font-size:10px; flex:none; padding:1px 3px; border:1px solid #dfe2ea; border-radius:4px }
+.channel-avatar { display:grid; place-items:center; width:41px; height:41px; border-radius:34%; flex:none }
+.channel-avatar svg { height:22px; width:22px; stroke-width:1.8 }
+.channel-avatar.project { background:#e1f2ee; color:#147761 }
+.channel-avatar.group { background:#e2e6fc; color:#5e65ae }
+.conversation-row[aria-current] .channel-avatar.group { background:#dadcf9; color:#5152ae }
+.conversation-topic { font-size:12px; margin-bottom:2px; color:#454c59 }
+.conversation-preview,.contact .ellipsis:last-child { font-size:13px; color:#656d79 }
+.conversation-row[aria-current] .conversation-preview { color:#565b78 }
+.inbox-empty { padding:22px 0; text-align:center; font-size:13px; color:var(--quiet) }
+.inbox-empty .link { margin-top:3px }
+.contact-label { margin:12px 5px 5px 8px; border-top:1px solid #e9eaed; display:flex; align-items:center; color:#67717e; padding:10px 0 0 4px; font-size:12px }
+.contact-label .icon { width:30px; height:30px }
+.contact { padding:7px 10px 7px 15px; gap:11px; margin-bottom:1px; font-size:13px }
+.contact .ellipsis:last-child { margin-left:auto; max-width:46%; font-size:12px }
+.inbox-footer { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline; padding:13px 14px 14px 18px; border-top:1px solid #eaebee; letter-spacing:-.02em; font-weight:670 }
+.inbox-footer span { font-size:11px; color:#626b78; letter-spacing:0; font-weight:400 }
+@media(max-width:1179px) {
+  .shell { --sidebar:302px; --rail:56px }
+  .conversation-row { padding-inline:8px; gap:9px }
+  .inbox-filters button { font-size:12px }
+}
+@media(max-width:900px) {
+  dialog.drawer.left { margin:0 auto 0 0; width:min(100vw,410px) }
+  .drawer.left .dialog-head { padding:8px 13px 8px 18px }
+  .drawer.left .navigation { border-right:0; --rail:59px }
+  .drawer.left .rail { padding:12px 4px 8px; gap:4px }
+  .drawer.left .rail-mark { display:none }
+  .drawer.left .rail button { flex-direction:column; gap:4px; min-height:53px; width:46px }
+  .drawer.left .rail button>span:not(.busy) { display:block; font-size:11px }
+  .drawer.left .inbox-heading { min-height:54px; font-size:18px; padding:3px 12px 2px 17px }
+  .drawer.left .inbox-search { padding-inline:12px }
+  .drawer.left .inbox-filters { padding-inline:9px }
+  .drawer.left .inbox-filters button { min-height:37px; font-size:13px }
+  .drawer.left .conversation-row { padding-block:13px }
+  .drawer.left .inbox-footer { font-size:0; gap:0 }
+  .drawer.left .conversation-line strong { font-size:15px }
+}
+@media(max-width:360px) {
+  .drawer.left .inbox-filters button { font-size:12px }
+  .drawer.left .inbox-list { padding-inline:6px }
+}
