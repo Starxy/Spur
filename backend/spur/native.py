@@ -37,7 +37,7 @@ def mcp(job: Job):
         env["SPUR_DESKTOP_EXPORT"] = "1"
     return {
         "command": sys.executable,
-        "args": ["-I", "-u", str(Path(__file__).resolve().with_name("bridge.py"))],
+        "args": ["-I", "-B", "-X", "utf8", "-u", str(Path(__file__).resolve().with_name("bridge.py"))],
         "env": env,
     }
 
