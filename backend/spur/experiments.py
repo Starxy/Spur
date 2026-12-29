@@ -133,7 +133,8 @@ def run(path, ticket, args, *, tool="run_python"):
             # Never mount the author's folder, the expected answers or previous
             # attempts. Stage only this reviewer's own, still authorized inputs.
             folder = directory(paths.root, "work", sid, "replays", key)
-            inputs = json.loads(identity["materials_json"])
+            library = set(json.loads(identity["member_json"]).get("library", ()))
+            inputs = [m for m in json.loads(identity["materials_json"]) if m not in library]
             for mid in inputs:
                 one(
                     db,

@@ -144,6 +144,8 @@ def source(db, identity, form):
         if form.hit:
             if form.hit > len(result.get("results", [])):
                 raise Problem("hit 请选择本页 results 中真实存在的条目，从 1 开始。")
+            if result["results"][form.hit - 1].get("field") in ("catalog", "name"):
+                raise Problem("目录或文件名不能作为正文依据，请先回读原件。")
             ref["hit"] = form.hit
         return ref
     return None

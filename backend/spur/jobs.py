@@ -229,6 +229,7 @@ def claim(paths: Paths) -> Job | None:
         event(db, row["id"], "connect", "正在核对运行环境")
         person = resources.with_work(json.loads(row["member_json"]))
         person["tools"] = desktop_folders.available(db, person["tools"])
+        library = set(person.get("library", ()))
         job = Job(
             paths,
             row["id"],
@@ -236,7 +237,7 @@ def claim(paths: Paths) -> Job | None:
             person,
             row["native_id"],
             row["identity"],
-            json.loads(row["materials_json"]),
+            [key for key in json.loads(row["materials_json"]) if key not in library],
             row["body"],
             row["quote"],
             token,

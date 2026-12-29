@@ -128,7 +128,7 @@ export function ProjectOverview({ room, assign, details, edit }: View & {
   const [owner, filterOwner] = useState<string>()
   const [editing, open] = useState<string>()
   const people = room.members.filter(m => !m.disabled)
-  const files = new Set(people.flatMap(m => m.materials)).size
+  const files = new Set(people.flatMap(m => [...m.materials, ...(m.library ?? [])])).size
   const filterPerson = people.find(p => p.member_id === owner)
   const roots = room.posts.filter(isTask)
   const items = room.questions.map(question => ({

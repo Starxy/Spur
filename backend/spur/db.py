@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 
 
 class Problem(Exception):
@@ -74,6 +74,14 @@ def init(path: Path):
             raise RuntimeError("此数据目录由另一个版本创建，已停止启动。")
         schema = Path(__file__).with_name("schema.sql").read_text("utf-8")
         db.executescript("BEGIN IMMEDIATE;\n" + schema)
+        if version < 19:
+            from .materials import index_material
+
+            for item in db.execute(
+                """SELECT id,name,extracted FROM materials WHERE NOT EXISTS
+                (SELECT 1 FROM indexed_materials WHERE material_id=materials.id)"""
+            ):
+                index_material(db, item["id"], item["name"], item["extracted"])
         if 0 < version < 4:
             # Release old unanswered requests without queuing a billable wake-up.
             # A pending reply or an already submitted result remains authoritative.

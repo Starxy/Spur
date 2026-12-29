@@ -84,6 +84,15 @@ def new_session(db, item, reason):
                 {"settings_json": channel["settings_json"] if channel["scope"] else None}
             )
         )
+    # Freeze the cross-version tool with this commission's grants. A single
+    # direct attachment still uses only the existing in-file search.
+    if (
+        channel
+        and channel["scope"]
+        and "search_material" in person["tools"]
+        and (person.get("library") or len(grants(db, item["id"])) > 1)
+    ):
+        person["tools"].append("search_library")
     if not channel or channel["kind"] != "brief":
         person["tools"] = resources.personal_tools(person["tools"])
     elif not channel["consult"]:

@@ -31,7 +31,7 @@ function Details({ room, desk, edit, stage }: DetailProps) {
   const live = room.stage === "active"
   const archived = room.stage === "archived"
   const project = room.kind === "project"
-  const files = desk.data.materials.filter((f) => members.some((p) => p.materials.includes(f.id)))
+  const files = desk.data.materials.filter((f) => members.some((p) => p.materials.includes(f.id) || p.library?.includes(f.id)))
   return (
     <div className="details room-details">
       <div className="line">
@@ -64,7 +64,7 @@ function Details({ room, desk, edit, stage }: DetailProps) {
               {m.member_id === room.lead_id && <span className="lead-tag">负责人</span>}
               <span className="hint">{m.disabled ? "已停用" : m.duty || m.role}</span>
               <span className="hint">
-                {names[m.runtime]} · {m.materials.length} 份材料{m.can_ask ? " · 可咨询" : ""}
+                {names[m.runtime]} · {m.materials.length} 份材料{m.library?.length ? " · 资料集 " + m.library.length + " 份" : ""}{m.can_ask ? " · 可咨询" : ""}
               </span>
               {project && (m.terminal !== "off" || m.tools.length > 0) && (
                 <span className="hint">{scopeText(m)}</span>
@@ -94,8 +94,8 @@ function Details({ room, desk, edit, stage }: DetailProps) {
               <MaterialLink desk={desk} file={f} />
               <p className="hint file-origin">
                 {members
-                  .filter((m) => m.materials.includes(f.id))
-                  .map((m) => m.name)
+                  .filter((m) => m.materials.includes(f.id) || m.library?.includes(f.id))
+                  .map((m) => m.name + (m.library?.includes(f.id) ? "（委托资料集）" : ""))
                   .join("、")}
               </p>
             </div>
@@ -150,10 +150,10 @@ function Details({ room, desk, edit, stage }: DetailProps) {
                   </p>
                   <WorkSummary work={m} data={desk.data} />
                   {desk.data.materials
-                    .filter((f) => m.materials.includes(f.id))
+                    .filter((f) => m.materials.includes(f.id) || m.library?.includes(f.id))
                     .map((f) => (
                       <button key={f.id} className="link" onClick={() => desk.preview(f.id)}>
-                        {f.name} · {f.sha256.slice(0, 8)}
+                        {f.name} · {f.sha256.slice(0, 8)}{m.library?.includes(f.id) && " · 资料集"}
                       </button>
                     ))}
                 </div>

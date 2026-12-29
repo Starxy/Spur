@@ -4,11 +4,17 @@ import json
 
 from pydantic import ValidationError
 
-from . import literature, tables
+from . import library, literature, tables
 from .db import Problem, encode, event, new_id, now, one, rows
 from .materials import digest, original
 
 TOOLS = {
+    "search_library": (
+        "资料检索",
+        "跨本次课题委托的附件和资料集查找原文。省略 terms 可翻阅授权目录。用结果 id 和 start 回读原件。",
+        library.Search,
+        library.search,
+    ),
     "search_literature": (
         "跨文献检索",
         "检索获准的 PDF、文字、BibTeX 原文、Zotero 导出的 CSL JSON 或 RIS。保留各版本和原文位置，不联网。",
@@ -70,12 +76,25 @@ def parse(label, model, args):
 def evaluate(db, identity, tool, args):
     label, _, model, run = TOOLS[tool]
     form = parse(label, model, args)
-    ids = authorized(db, identity, form.ids)
+    if tool == "search_library":
+        return form, run(db, form, authorized(db, identity, form.ids))
+    # An unqualified literature query retains its original, bounded scope.
+    # A library edition may be requested explicitly after locating it.
+    ids = form.ids
+    if not ids and (extra := set(json.loads(identity["member_json"]).get("library", ()))):
+        ids = [key for key in json.loads(identity["materials_json"]) if key not in extra]
+        if not ids:
+            raise Problem("本轮只有资料集。请先用 search_library 检索，再通过 ids 指定版本。")
+    ids = authorized(db, identity, ids)
     return form, run(form, (original(db, key) for key in ids))
 
 
 def summary(tool, form, result):
     items = result["scope"]
+    if tool == "search_library":
+        if not form.terms:
+            return f"授权目录 · {len(items)} 份"
+        return f"检索 {len(items)} 份，命中 {result['total_hits']} 份 · " + "、".join(form.terms)[:96]
     if tool == "search_literature":
         skipped = sum("skipped" in s for s in items)
         coverage = f"检索 {len(items) - skipped} 份，命中 {result['total_hits']} 项"
@@ -98,14 +117,30 @@ def record(db, identity, tool, form, result):
         "SELECT id FROM research_runs WHERE turn_id=? AND tool=? AND sha256=?",
         (identity["id"], tool, checksum),
     ).fetchone()
+    returned_result = dict(result)
+    if tool == "search_library":
+        returned_result.pop("scope")
     if previous:
-        return {**result, "receipt": previous["id"]}
+        return {**returned_result, "receipt": previous["id"]}
     key = new_id()
     db.execute(
         "INSERT INTO research_runs VALUES(?,?,?,?,?,?,?)",
         (key, identity["id"], tool, summary(tool, form, result), payload, checksum, now()),
     )
     label = TOOLS[tool][0]
+    if tool == "search_library":
+        event(db, identity["id"], "search", label, summary(tool, form, result))
+        for hit in result["results"]:
+            if hit["field"] == "text":
+                event(
+                    db,
+                    identity["id"],
+                    "read",
+                    label + " · " + hit["name"],
+                    f"第 {hit['line']} 行 · offset {hit['start']} · SHA-256 {hit['sha256']}",
+                    hit["id"],
+                )
+        return {**returned_result, "receipt": key}
     returned = {hit["id"] for hit in result.get("results", [])}
     for source in result["scope"]:
         if tool == "inspect_tables":

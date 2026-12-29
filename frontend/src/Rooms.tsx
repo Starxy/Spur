@@ -119,53 +119,75 @@ export function RoomsPage({ desk }: { desk: Desk }) {
   )
 }
 
-type Choice = WorkPlan & Pick<Participant, "member_id" | "revision" | "duty" | "can_ask" | "materials">
+type Choice = WorkPlan & Pick<Participant, "member_id" | "revision" | "duty" | "can_ask" | "materials" | "library">
 function choose(person: Member): Choice {
   return { member_id: person.id, revision: person.revision, duty: "", can_ask: false, materials: [], ...emptyPlan }
 }
 function original(p: Participant): Choice {
-  const { member_id, revision, duty, can_ask, materials } = p
-  return { member_id, revision, duty, can_ask, materials, ...plan(p) }
+  const { member_id, revision, duty, can_ask, materials, library } = p
+  return { member_id, revision, duty, can_ask, materials, library: library ?? [], ...plan(p) }
 }
 
 function MaterialPicker({
   desk,
   person,
   initial,
+  project,
   close,
   save,
 }: {
   desk: Desk
   person: Member
-  initial: string[]
+  initial: Choice
+  project: boolean
   close: () => void
-  save: (ids: string[]) => void
+  save: (materials: string[], library: string[]) => void
 }) {
-  const [ids, select] = useState(initial)
+  const [attached, setAttached] = useState(initial.materials)
+  const [library, setLibrary] = useState(initial.library ?? [])
+  const [browsing, browse] = useState(false)
   const [term, filter] = useState("")
-  const files = desk.data.materials.filter((f) => f.name.toLowerCase().includes(term.toLowerCase().trim()))
+  const search = initial.tools.includes("search_material")
+  const [ids, select, other, limit] = browsing
+    ? [library, setLibrary, attached, 256] as const
+    : [attached, setAttached, library, 12] as const
+  const files = desk.data.materials.filter((f) => (f.name + " " + f.sha256).toLowerCase().includes(term.toLowerCase().trim()))
+  const available = files.filter(f => !other.includes(f.id) && !ids.includes(f.id))
   return (
     <Dialog title={person.name + "的材料"} close={close} className="access team-picker">
       <div className="dialog-body">
-        <p className="hint">只授权所选版本。{person.name}可以在回答中引用内容。未获授权的成员不能直接打开原件。</p>
+        {project && (search || library.length > 0) && (
+          <div className="segments">
+            <button type="button" aria-pressed={!browsing} onClick={() => browse(false)}>随附材料 {attached.length}</button>
+            <button type="button" aria-pressed={browsing} onClick={() => browse(true)}>资料集 {library.length}</button>
+          </div>
+        )}
+        <p className="hint">{browsing
+          ? "仅在委托中按需检索和回读，不加入群聊或工作区。新版本需另行授权。"
+          : "只授权所选版本。" + person.name + "可以在回答中引用内容。未获授权的成员不能直接打开原件。"}</p>
+        {project && !search && <p className="hint">需要资料集时，先在{person.tools.includes("search_material") ? "委托权限" : "成员设置和委托权限"}中开启「检索材料」。</p>}
         <div className="filter-bar">
-          <SearchBox value={term} set={filter} hint="按文件名查找" />
+          <SearchBox value={term} set={filter} hint="按文件名或版本查找" />
           <Import
             secondary
             onAdded={(items) => {
               filter("")
-              select((current) => [...new Set([...current, ...items.map((f) => f.id)])].slice(0, 12))
+              select((current) => [...new Set([...current, ...items.map((f) => f.id).filter(id => !other.includes(id))])].slice(0, limit))
             }}
           />
         </div>
-        <div className="access-files">
+        {browsing && !!term.trim() && available.length > 1 && (
+          <button type="button" className="link small" disabled={ids.length + available.length > limit}
+            onClick={() => select([...ids, ...available.map(f => f.id)])}>勾选匹配的 {available.length} 份</button>
+        )}
+        <div className="access-files" key={String(browsing)}>
           {files.map((f) => (
             <div className="access-file" key={f.id}>
               <label>
                 <input
                   type="checkbox"
                   checked={ids.includes(f.id)}
-                  disabled={!ids.includes(f.id) && ids.length >= 12}
+                  disabled={other.includes(f.id) || (!ids.includes(f.id) && ids.length >= limit)}
                   onChange={(e) => select(e.target.checked ? [...ids, f.id] : ids.filter((x) => x !== f.id))}
                 />
                 <FileIcon name={f.name} />
@@ -173,6 +195,7 @@ function MaterialPicker({
                   <strong>{f.name}</strong>
                   <span className="hint">
                     {size(f.size)}　版本 {f.sha256.slice(0, 8)}
+                    {other.includes(f.id) && (browsing ? " · 已随附" : " · 已入资料集")}
                   </span>
                 </span>
               </label>
@@ -185,17 +208,17 @@ function MaterialPicker({
             <div className="empty">{term ? "没有匹配的文件。" : "还没有材料，可以先上传到材料库。"}</div>
           )}
         </div>
-        <p className="hint footnote">已选 {ids.length} / 12 份。保存群聊或课题设置后生效。</p>
+        <p className="hint footnote">已选 {ids.length} / {limit} 份。保存{project ? "课题" : "群聊"}设置后生效。</p>
       </div>
       <div className="actions">
         <button type="button" className="quiet" onClick={() => select([])} disabled={!ids.length}>
-          清空选择
+          {browsing ? "清空资料集" : "清空选择"}
         </button>
         <span className="spacer" />
         <button type="button" className="secondary" onClick={close}>
           取消
         </button>
-        <button type="button" className="primary" onClick={() => save(ids)}>
+        <button type="button" className="primary" onClick={() => save(attached, library)}>
           确认选择
         </button>
       </div>
@@ -241,7 +264,8 @@ export function RoomEditor({
       tools: p.tools.filter((t) => t !== (p.member_id === lead ? "replay_python" : "request_review")),
     })),
   }
-  const invalid = !data.title || (project ? !data.goal : choices.length < 2) || choices.length > 16 || stale
+  const missingSearch = choices.filter(p => p.library?.length && !p.tools.includes("search_material"))
+  const invalid = !data.title || (project ? !data.goal : choices.length < 2) || choices.length > 16 || stale || !!missingSearch.length
   const scopeChanged =
     !!initial &&
     (promote ||
@@ -405,7 +429,7 @@ export function RoomEditor({
                           onClick={() => pick(m)}
                         >
                           <FileStack size={14} />
-                          材料 {selected.materials.length}
+                          材料 {selected.materials.length + (selected.library?.length ?? 0)}
                         </button>
                       )}
                     </div>
@@ -457,6 +481,7 @@ export function RoomEditor({
                               .join("、")}
                           </div>
                         )}
+                        {!!selected.library?.length && <span className="hint">资料集 {selected.library.length} 份 · 仅委托可检索</span>}
                       </div>
                     )}
                   </div>
@@ -473,6 +498,9 @@ export function RoomEditor({
           </div>
         </div>
         {stale && <p className="note">成员或设置已变化，请关闭后重新核对。</p>}
+        {missingSearch.map(p => <p key={p.member_id} className="note">
+          请为{people.find(m => m.id === p.member_id)?.name}恢复「检索材料」权限，或在材料中清空资料集。
+        </p>)}
         <ErrorNote message={action.error} />
         <div className="actions">
           <button type="button" className="secondary" onClick={close} disabled={action.busy}>
@@ -501,10 +529,11 @@ export function RoomEditor({
         <MaterialPicker
           desk={desk}
           person={picking}
-          initial={choices.find((p) => p.member_id === picking.id)!.materials}
+          initial={choices.find((p) => p.member_id === picking.id)!}
+          project={project}
           close={() => pick(undefined)}
-          save={(materials) => {
-            update(picking.id, { materials })
+          save={(materials, library) => {
+            update(picking.id, { materials, library })
             pick(undefined)
           }}
         />

@@ -163,6 +163,7 @@ export type Attempt = {
     runtime: Runtime
     tools: string[]
     materials: { id: string; sha256: string }[]
+    library?: { id: string; sha256: string }[]
     skills: { id: string; sha256: string; version: number }[]
     epoch?: number
     goal_revision: number | null
@@ -175,7 +176,7 @@ export type Attempt = {
 export type ResearchRun = {
   id: string
   turn_id: string
-  tool: "search_literature" | "inspect_tables"
+  tool: "search_literature" | "inspect_tables" | "search_library"
   summary: string
   sha256: string
   created_at: string
@@ -252,6 +253,7 @@ export type Participant = WorkPlan &
     member_id: string
     duty: string
     materials: string[]
+    library?: string[]
     can_ask: boolean
   }
 export type RoomConfig = {

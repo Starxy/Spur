@@ -51,7 +51,9 @@ npm run check --prefix frontend
 npm run test:e2e --prefix frontend
 ```
 
-Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18971 跑单聊、团队、环境、科研协作和研究计划五组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
+Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18972 跑单聊、团队、环境、科研协作、研究计划和自主研究六组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
+
+用 `npm run test:e2e --prefix frontend -- --project=autonomy` 从课题分工为一人授权资料集，回查检索回执与原文。对照 320、390、1280 和 1440 像素的界面，检查关闭原件后焦点逐级返回，查看记录不会新增投递。后端 `test_library.py` 覆盖旧库升级、同名版本、跨课题干扰、短词、翻页、撤权和工作区隔离。
 
 单独复验课题概览可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=planning`。从调研示例核对进度、待办与分工，模拟保存失败、结论重开、记忆变更、题录断线和切换来源。浏览器测试用替代的题录响应。要取桌面截图，可把 `SPUR_TEST_SHOTS` 环境变量设为已存在的临时绝对目录，运行 `npm --prefix desktop run test:team`，再恢复原环境。见[界面设计与验证](../docs/科研工作台界面设计与验证.md)。
 

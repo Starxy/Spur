@@ -16,7 +16,7 @@ function citations(room: Room, report: RoomPost) {
   function runs(turn: Delivery, source: RoomPost) {
     for (const run of turn.research ?? []) {
       if (run.turn_id !== turn.id || !source.body.includes(run.id) || run.created_at > source.created_at) continue
-      const type = run.tool === "search_literature" ? "文献检索" : "对表记录"
+      const type = run.tool === "search_literature" ? "文献检索" : run.tool === "search_library" ? "资料检索" : "对表记录"
       result.set(run.id, { run, label: turn.session.member.name + " · " + type + " " + run.id.slice(0, 8) })
     }
   }

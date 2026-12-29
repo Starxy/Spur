@@ -15,12 +15,19 @@ from .models import Skill, Work
 from .workspace import directory, regular
 
 BUILTINS = {
-    **{key: (label, info) for key, (label, info, _, _) in research_tools.TOOLS.items()},
+    **{
+        key: (label, info)
+        for key, (label, info, _, _) in research_tools.TOOLS.items()
+        if key != "search_library"
+    },
     "record_finding": (
         "研究记录",
         "保存发现、反例和缺口。研究者可查阅，成员仅能回看本人在同一会话的记录。后续交接需另选。",
     ),
-    "search_material": ("检索材料", "在已授权版本中查找原文片段。"),
+    "search_material": (
+        "检索材料",
+        "在授权版本中查找原文。课题委托还可跨附件与指定资料集检索，不联网。",
+    ),
     "write_output": ("保存文件", "在自己的 outputs 保存 UTF-8 文本、程序或数据。"),
     "read_output": ("回读输出", "核对本人本会话内的文本、Office、PDF 文字与文件版本。"),
     "run_python": ("运行 Python", "使用 Spur 专用 Codex 的 Windows 沙箱执行脚本，单次最多 30 秒。"),

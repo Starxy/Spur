@@ -127,6 +127,19 @@ def instructions(person: dict, team=None, *, legacy=False):
 
 def prompt(job: Job, records: list):
     text = "本轮授权材料清单（仅限下列版本）\n" + encode(records)
+    if "search_library" in job.tools:
+        count = len(job.member.get("library", ()))
+        text = (
+            "本轮随附版本\n"
+            + encode(records)
+            + (
+                f"\n另有 {count} 份按需检索的资料集版本，不复制到 inputs。"
+                "先用 search_library 在全部获准版本中查原词和反例。terms 是 1 至 6 个词的数组，"
+                "match 用 any 或 all，省略 terms 可列目录，翻页用 offset=next_offset。"
+                "每版只取一处，用 read_material(id, offset=start) 回读原文。检索无命中不能据此否定。"
+                "有 search_literature 时，省略 ids 只查随附版本。报告引用检索可将 receipt 放在反引号内供研究者回看。"
+            )
+        )
     if records and "search_material" in job.tools:
         text += (
             "\n可用 search_material 在指定 id 中按 query 检索，必要时用 ignore_case、context 和 offset=nextOffset。"

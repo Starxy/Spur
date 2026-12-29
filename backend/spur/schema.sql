@@ -27,6 +27,17 @@ CREATE TABLE IF NOT EXISTS materials (
     UNIQUE (name, sha256)
 ) STRICT;
 
+-- Material ids remain stable across VACUUM and database upgrades. The FTS
+-- index is only a candidate filter. Never take a quotation from the index.
+CREATE TABLE IF NOT EXISTS indexed_materials (
+    seq INTEGER PRIMARY KEY,
+    material_id TEXT NOT NULL UNIQUE REFERENCES materials(id) ON DELETE CASCADE,
+    text_sha256 TEXT NOT NULL
+) STRICT;
+CREATE VIRTUAL TABLE IF NOT EXISTS material_search USING fts5(
+    body, content='', tokenize='trigram case_sensitive 1', detail=none, columnsize=0
+);
+
 CREATE TABLE IF NOT EXISTS chats (
     id TEXT PRIMARY KEY,
     member_id TEXT NOT NULL REFERENCES members,
@@ -573,4 +584,4 @@ CREATE TABLE IF NOT EXISTS selected_memories (
     FOREIGN KEY(id,version) REFERENCES memories(id,version)
 ) STRICT;
 
-PRAGMA user_version = 18;
+PRAGMA user_version = 19;

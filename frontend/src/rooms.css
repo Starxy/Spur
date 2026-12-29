@@ -47,6 +47,9 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .participant-settings label { font-size:12px; font-weight:500; cursor:pointer }
 .participant-settings .hint { grid-column:1/-1 }
 .team-picker .access-files { max-height:42dvh }
+.team-picker .segments { width:fit-content; margin-bottom:9px }
+.team-picker .segments button { padding-inline:10px }
+.team-picker .access-file label:has(:disabled) { cursor:default }
 .team-picker .access-file .hint { display:block }
 .assign .segments { align-self:flex-start }
 .assign .source-text { color:var(--muted); max-height:19vh; overflow-y:auto; line-height:1.8; padding:9px 12px; border-left:2px solid #accac9; background:var(--wash); font-size:13px }

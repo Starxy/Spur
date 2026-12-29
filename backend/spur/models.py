@@ -121,6 +121,16 @@ class Participant(Work):
     duty: str = Field(default="", max_length=160, pattern=r"^[^\x00-\x1f\x7f]*$")
     can_ask: bool = False
     materials: list[Id] = Field(default_factory=list, max_length=12)
+    library: list[Id] = Field(default_factory=list, max_length=256)
+
+    @model_validator(mode="after")
+    def search_scope(self) -> Self:
+        if self.library and "search_material" not in self.tools:
+            raise ValueError("资料集需要授权检索材料。")
+        if len(set(self.library)) != len(self.library) or set(self.library).intersection(self.materials):
+            raise ValueError("资料集和随附材料不能重复选择同一版本。")
+        self.library.sort()
+        return self
 
 
 class Room(Input):

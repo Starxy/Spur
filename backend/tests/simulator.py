@@ -100,6 +100,14 @@ class SimulatedConnections(Connections):
         def deliver(tool, body, **args):
             return use(tool, request_id=new_id(), body=body, **args)
 
+        if job.body == "模拟跨资料集回读":
+            run = use("search_library", terms=["PANEL"])
+            (hit,) = run["results"]
+            reading = use("read_material", id=hit["id"], offset=hit["start"], length=len(hit["excerpt"]))
+            assert reading["text"] == hit["excerpt"]
+            deliver("record_finding", "已定位阅读笔记。", kind="finding", receipt=run["receipt"], hit=1)
+            deliver("submit_report", "查到授权版本中的对照说明。检索记录 `" + run["receipt"] + "`")
+            return "已交回。"
         if job.body == "模拟查先例和核对样本":
             papers = use("search_literature", terms=["observatory"])
             use("search_literature", terms=["unlisted-argument"])

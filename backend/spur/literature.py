@@ -26,7 +26,9 @@ class Search(Input):
         default="any", description="同一条 CSL/RIS 题录、同一 PDF 页或同一份纯文本内命中任一词或全部词。"
     )
     ids: list[Id] = Field(
-        default_factory=list, max_length=12, description="限定材料版本。省略时查本轮全部授权。"
+        default_factory=list,
+        max_length=12,
+        description="限定至多 12 个版本。省略时查随附材料，资料集版本须指定 id。",
     )
     offset: int = Field(default=0, ge=0, le=100000, description="下一批用返回的 next_offset。")
 

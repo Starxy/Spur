@@ -165,6 +165,7 @@ function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number 
           <p>{tools}　{a.scope.tools.join("、") || "无"}</p>
           <p>{a.scope.runtime === "codex" ? "会话累计" : "本次用量"}　{total == null ? "未知" : total.toLocaleString() + " tokens"}</p>
           {a.scope.epoch !== undefined && <p>课题授权代次　{a.scope.epoch}</p>}
+          {!!a.scope.library?.length && <p>随附 {a.scope.materials.length} 份，另有资料集 {a.scope.library.length} 份可检索</p>}
           {a.scope.source_report_id && <p>接续来源　{a.scope.source_report_id}</p>}
           {a.scope.discussion_replies && <p>本轮一并投递　{a.scope.discussion_replies.length} 份同题答复</p>}
           {a.scope.memories?.map(m => <p key={m.id}>
@@ -182,7 +183,8 @@ function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number 
 
 export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; ids: string[]; session: Session }) {
   const files = desk.data.materials.filter((f) => ids.includes(f.id))
-  const reads = new Set(turn.events.filter((e) => e.kind === "read").map((e) => e.material_id)).size
+  const reads = new Set(turn.events.filter((e) => e.kind === "read" && e.material_id).map((e) => e.material_id)).size
+  const library = new Set(turn.attempts?.at(-1)?.scope.library?.map(m => m.id))
   const member = session.member
   return (
     <details className="events">
@@ -204,9 +206,12 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
         {turn.attempts?.map((a, i) => <AttemptRecord key={a.id} receipt={a} index={i} />)}
         <div className="event-files">
           本轮授权 {ids.length} 份
-          {files.map((f) => (
+          {files.filter(f => !library.has(f.id)).map((f) => (
             <MaterialLink key={f.id} file={f} desk={desk} />
           ))}
+          {!!library.size && <details><summary>本轮可检索的 {library.size} 份资料</summary>
+            {files.filter(f => library.has(f.id)).map(f => <MaterialLink key={f.id} file={f} desk={desk} />)}
+          </details>}
         </div>
         {turn.events.map((e) => (
           <div className={"event " + e.kind} key={e.id}>

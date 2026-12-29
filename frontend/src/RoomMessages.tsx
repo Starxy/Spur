@@ -621,11 +621,12 @@ export function AssignDialog({
                 <strong>{recipient.name}</strong>　{names[recipient.runtime]} · {modelLabel(recipient, desk.data)}
                 <span className="hint">
                   {recipient.duty || recipient.role}　{recipient.materials.length} 份材料
+                  {!!recipient.library?.length && " · 资料集 " + recipient.library.length + " 份"}
                 </span>
               </span>
             </div>
           )}
-          {recipient && (brief || recipient.materials.length > 0) && (
+          {recipient && (brief || recipient.materials.length > 0 || !!recipient.library?.length) && (
             <details className="scope-list">
               <summary>
                 {brief ? "可派工给 " + (people.length - 1) + " 位同伴 · 查看各自授权" : "查看授权的材料版本"}
@@ -635,12 +636,21 @@ export function AssignDialog({
                   <strong>{p.name}</strong>　{names[p.runtime]} · {modelLabel(p, desk.data)}
                   <span className="hint">
                     {p.duty || p.role} · {p.materials.length} 份材料
+                    {!!p.library?.length && " · 资料集 " + p.library.length + " 份"}
                     {brief && p.member_id === initial.lead_id ? " · 负责人" : ""}
                     {brief && p.can_ask ? " · 可咨询同伴" : ""}
                     {brief && p.can_ask && p.tools.includes("convene") &&
                       (people.length >= 3 ? " · 可向 2 至 4 人发起专题会商" : " · 同伴不足 2 人，无法会商")}
                   </span>
                   <WorkSummary data={desk.data} work={p} />
+                  {!!p.library?.length && <details>
+                    <summary>按需检索的 {p.library.length} 份资料 · 不复制到工作区</summary>
+                    {desk.data.materials.filter(f => p.library?.includes(f.id)).map(f => (
+                      <button type="button" className="link" key={f.id} onClick={() => desk.preview(f.id)}>
+                        {f.name} · {f.sha256.slice(0, 8)}
+                      </button>
+                    ))}
+                  </details>}
                   {desk.data.materials
                     .filter((f) => p.materials.includes(f.id))
                     .map((f) => (
@@ -790,7 +800,7 @@ export function AssignDialog({
             </details>
           )}
           <ErrorNote message={fileIssue || reviewIssue} />
-          {recipient && <Capabilities desk={desk} person={recipient} count={recipient.materials.length}
+          {recipient && <Capabilities desk={desk} person={recipient} count={recipient.materials.length + (recipient.library?.length ?? 0)}
             route={solo ? "direct" : "team"} />}
           {newWork && <p className="hint">
             {brief ? "负责人可向同伴及其模型服务转述委托。最多 " + room.max_deliveries + " 轮投递。" :

@@ -53,7 +53,7 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 .response-records>summary { padding-block:4px; color:var(--teal); font-size:13px }
 .research-filter { display:grid; padding:17px 22px 10px; gap:11px; border-bottom:1px solid var(--border) }
 .research-filter .search { max-width:none; width:100%; margin:0 }
-.research-filter .segments { justify-self:start }
+.research-filter .segments { justify-self:start; flex-wrap:wrap }
 .notebook-group { padding:13px 0; border-bottom:1px solid var(--border) }
 .notebook-group>.line { margin-bottom:6px }
 .notebook-group>.line button { margin-left:auto }
@@ -66,5 +66,5 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
   .research-link { font-size:12px; gap:6px; min-height:37px }
   .research-detail .dialog-body { padding:16px 18px }
   .research-filter { padding:13px 16px 10px }
-  .research-filter .segments button { padding-inline:10px }
+  .research-filter .segments button { padding-inline:7px }
 }

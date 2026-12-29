@@ -44,7 +44,7 @@ def roster(db, key):
     for p in people:
         p["materials"] = json.loads(p.pop("materials_json"))
         p["can_ask"] = bool(p["can_ask"])
-    return [resources.with_work(p) for p in people]
+    return [resources.with_work({"library": [], **p}) for p in people]
 
 
 def snapshot(db, key, reason):
@@ -131,6 +131,13 @@ def member_changed(db, member_id, reason):
         snapshot(db, key, person["name"] + " · " + reason)
 
 
+def participant_settings(p):
+    settings = resources.policy(p)
+    if p.get("library"):
+        settings["library"] = sorted(p["library"])
+    return settings
+
+
 def save(path: WriteTarget, form: Room, key=None):
     with write_scope(path) as db:
         if key:
@@ -150,8 +157,12 @@ def save(path: WriteTarget, form: Room, key=None):
                 raise Problem("只有当前负责人可以获得安排文件复核的权限。")
             if "replay_python" in p.tools and p.member_id == form.lead_id:
                 raise Problem("请将复跑权限授予负责复核的同伴。")
-            for mid in p.materials:
-                one(db, "SELECT id FROM materials WHERE id=?", (mid,))
+            selected = p.materials + p.library
+            if selected and db.execute(
+                "SELECT count(*) FROM materials WHERE id IN (SELECT value FROM json_each(?))",
+                (encode(selected),),
+            ).fetchone()[0] != len(selected):
+                raise Problem("找不到所选材料版本，请刷新后核对。", 404)
         fields = (form.kind, form.title, form.goal, form.lead_id)
         if not key:
             key = new_id()
@@ -170,11 +181,21 @@ def save(path: WriteTarget, form: Room, key=None):
             if old["lead_id"] != form.lead_id:
                 changed.append("负责人")
             settings = {
-                p["member_id"]: (p["duty"], p["can_ask"], sorted(p["materials"]), resources.policy(p))
+                p["member_id"]: (
+                    p["duty"],
+                    p["can_ask"],
+                    sorted(p["materials"]),
+                    participant_settings(p),
+                )
                 for p in before
             }
             if settings != {
-                p.member_id: (p.duty, p.can_ask, sorted(p.materials), resources.policy(p.model_dump()))
+                p.member_id: (
+                    p.duty,
+                    p.can_ask,
+                    sorted(p.materials),
+                    participant_settings(p.model_dump()),
+                )
                 for p in form.members
             }:
                 changed.append("参与者或权限")
@@ -196,7 +217,7 @@ def save(path: WriteTarget, form: Room, key=None):
         )
         db.executemany(
             "INSERT INTO room_work VALUES (?,?,?)",
-            [(key, p.member_id, encode(resources.policy(p.model_dump()))) for p in form.members],
+            [(key, p.member_id, encode(participant_settings(p.model_dump()))) for p in form.members],
         )
         return snapshot(db, key, reason)
 
@@ -264,7 +285,12 @@ def channel(db, group, scope, person):
     if existing:
         return dict(existing)
     return service.start_channel(
-        db, mid, group["title"], room=group, scope=scope, materials=person["materials"]
+        db,
+        mid,
+        group["title"],
+        room=group,
+        scope=scope,
+        materials=person["materials"] + (person.get("library", []) if scope else []),
     )
 
 

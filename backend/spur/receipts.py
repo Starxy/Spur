@@ -49,6 +49,9 @@ def begin(db, job, row):
         "source_report_id": prior.get("report_id"),
         "references": prior.get("references", []),
     }
+    if library := set(job.member.get("library", ())):
+        scope["library"] = [m for m in scope["materials"] if m["id"] in library]
+        scope["materials"] = [m for m in scope["materials"] if m["id"] not in library]
     if data.get("also_received"):
         scope["discussion_replies"] = [data["id"], *(r["id"] for r in data["also_received"])]
     if data.get("selected_memories"):

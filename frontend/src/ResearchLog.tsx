@@ -71,7 +71,25 @@ type Tables = {
     limits: string
   }
 }
-type Log = ResearchRun & (Literature | Tables)
+type Library = {
+  tool: "search_library"
+  query: Literature["query"]
+  result: {
+    scope: Original[]
+    total_hits: number
+    results: (Original & {
+      field: "name" | "catalog" | "text"
+      matched: string[]
+      line?: number
+      page?: number
+      start?: number
+      excerpt?: string
+    })[]
+    next_offset: number | null
+    limits: string
+  }
+}
+type Log = ResearchRun & (Literature | Tables | Library)
 type Reference = Pick<ResearchRun, "id" | "turn_id" | "tool" | "summary" | "sha256"> & { hit?: number }
 
 function OriginalLink({ desk, file, location }: { desk: Desk; file: Original; location?: SourceLocation }) {
@@ -231,6 +249,36 @@ function TableDetail({ desk, log }: { desk: Desk; log: Tables }) {
   )
 }
 
+function LibraryDetail({ desk, log, hit }: { desk: Desk; log: Library; hit?: number }) {
+  const { query, result } = log
+  const target = useRef<HTMLElement>(null)
+  useEffect(() => target.current?.scrollIntoView({ block: "center" }), [hit])
+  return <>
+    <h3>{query.terms.join(query.match === "all" ? " 且 " : " 或 ") || "授权目录"}</h3>
+    <p className="scope-summary">
+      {query.terms.length ? "命中 " + result.total_hits + " 份" : "共 " + result.total_hits + " 份"}
+      {!!result.results.length && " · 本次返回第 " + (query.offset + 1) + "–" + (query.offset + result.results.length) + " 份"}
+    </p>
+    <p className="hint">{result.limits}</p>
+    {result.results.map((item, i) => <article key={item.id} className="literature-hit"
+      aria-current={hit === i + 1 || undefined} ref={hit === i + 1 ? target : undefined}>
+      <OriginalLink desk={desk} file={item} location={item.start !== undefined && item.excerpt
+        ? { sha256: item.sha256, start: item.start, excerpt: item.excerpt } : undefined} />
+      <p className="hint">
+        {hit === i + 1 && "记录所引 · "}
+        {item.field === "catalog" ? "目录项" : item.field === "name" ? "仅文件名命中" :
+          (item.page ? "第 " + item.page + " 页 · " : "") + "提取文本第 " + item.line + " 行"}
+        {!!item.matched.length && " · " + item.matched.join("、")}
+      </p>
+      {item.excerpt && <blockquote className="pre">{item.excerpt}</blockquote>}
+    </article>)}
+    <details className="digest">
+      <summary>当次范围 · {result.scope.length} 份</summary>
+      {result.scope.map(f => <div key={f.id}><OriginalLink desk={desk} file={f} /></div>)}
+    </details>
+  </>
+}
+
 export function RunDetail({ desk, run, close }: { desk: Desk; run: Reference; close: () => void }) {
   const q = useQuery({
     queryKey: ["research", run.id],
@@ -243,13 +291,15 @@ export function RunDetail({ desk, run, close }: { desk: Desk; run: Reference; cl
     retry: false,
   })
   return (
-    <Dialog className="drawer research-detail" title={run.tool === "search_literature" ? "文献检索" : "核对数据表"} close={close}>
+    <Dialog className="drawer research-detail" title={run.tool === "search_literature" ? "文献检索" : run.tool === "search_library" ? "资料检索" : "核对数据表"} close={close}>
       <div className="dialog-body">
         {q.isPending ? <Busy>读取当次记录…</Busy> : q.isError ? (
           <ErrorNote message={q.error.message}><button className="link" onClick={() => q.refetch()}>重新读取记录</button></ErrorNote>
         ) : (
           <>
-            {q.data.tool === "search_literature" ? <LiteratureDetail desk={desk} log={q.data} hit={run.hit} /> : <TableDetail desk={desk} log={q.data} />}
+            {q.data.tool === "search_literature" ? <LiteratureDetail desk={desk} log={q.data} hit={run.hit} /> :
+              q.data.tool === "search_library" ? <LibraryDetail desk={desk} log={q.data} hit={run.hit} /> :
+                <TableDetail desk={desk} log={q.data} />}
             <details className="digest">
               <summary>当次记录 · {showTime(q.data.created_at, true)}</summary>
               <p className="hint">SHA-256　{q.data.sha256}</p>
@@ -267,7 +317,7 @@ export function RunLink({ desk, run }: { desk: Desk; run: Reference }) {
   return (
     <>
       <button type="button" className="research-link" onClick={() => show(true)}>
-        {literature ? <BookOpenText size={16} /> : <Table2 size={16} />}
+        {literature ? <BookOpenText size={16} /> : run.tool === "search_library" ? <FileSearch size={16} /> : <Table2 size={16} />}
         <span>{run.summary}{run.hit && " · 引用本页第 " + run.hit + " 项"}</span>
         <ChevronRight size={14} />
       </button>
@@ -372,7 +422,7 @@ function ResearchIndex({ desk, scope, close }: { desk: Desk; scope: Scope; close
       <div className="research-filter">
         <SearchBox value={search} set={setSearch} hint="查找成员、笔记或检索词" />
         <div className="segments">
-          {[["all", "全部"], ["notes", "笔记"], ["search_literature", "文献"], ["inspect_tables", "数据表"]].map(([key, label]) =>
+          {[["all", "全部"], ["notes", "笔记"], ["search_library", "资料"], ["search_literature", "文献"], ["inspect_tables", "数据表"]].map(([key, label]) =>
             <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>
           )}
         </div>

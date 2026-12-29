@@ -91,6 +91,17 @@ def document_text(ext, data):
     raise Problem("无法预览这种文件，请下载原件。", 415)
 
 
+def index_material(db, key, name, text):
+    seq = db.execute(
+        "INSERT INTO indexed_materials(material_id,text_sha256) VALUES(?,?)",
+        (key, digest(text.encode())),
+    ).lastrowid
+    db.execute(
+        "INSERT INTO material_search(rowid,body) VALUES(?,?)",
+        (seq, name.casefold() + "\n" + text.casefold()),
+    )
+
+
 def upload(path: WriteTarget, name: str, data: bytes):
     if not safe_name(name):
         raise Problem("请使用有效文件名，不含路径，最多 110 个字符。", 422)
@@ -112,10 +123,12 @@ def upload(path: WriteTarget, name: str, data: bytes):
         raise Problem("支持可提取文字的 PDF、DOCX、XLSX、PPTX，以及 UTF-8 文本、表格和代码。", 415)
     checksum = digest(data)
     with write_scope(path) as db:
-        db.execute(
+        key = new_id()
+        if db.execute(
             "INSERT INTO materials VALUES (?,?,?,?,?,?,?) ON CONFLICT(name,sha256) DO NOTHING",
-            (new_id(), name, checksum, len(data), data, text, now()),
-        )
+            (key, name, checksum, len(data), data, text, now()),
+        ).rowcount:
+            index_material(db, key, name, text)
         return one(
             db,
             "SELECT id,name,size,sha256,created_at FROM materials WHERE name=? AND sha256=?",
@@ -175,12 +188,18 @@ def read_material(path: Path, ticket: str, args: dict):
                 db,
                 """
                 SELECT m.id,m.name FROM materials m JOIN grants g ON g.material_id=m.id
-                WHERE g.chat_id=? AND m.id IN (SELECT value FROM json_each(?)) ORDER BY m.name,m.id""",
-                (actor["chat_id"], actor["materials_json"]),
+                WHERE g.chat_id=? AND m.id IN (SELECT value FROM json_each(?))
+                AND m.id NOT IN (SELECT value FROM json_each(?,'$.library')) ORDER BY m.name,m.id""",
+                (actor["chat_id"], actor["materials_json"], actor["member_json"]),
             )
             return {
                 "error": "请从 authorized 复制完整的 32 位 id。offset 为非负整数，length 为正整数。"
-                "参数错误不能判定材料缺失。",
+                "参数错误不能判定材料缺失。"
+                + (
+                    "资料集版本请先用 search_library 查找。"
+                    if json.loads(actor["member_json"]).get("library")
+                    else ""
+                ),
                 "authorized": authorized,
             }
         try:
