@@ -1,0 +1,74 @@
+from concurrent.futures import ThreadPoolExecutor
+
+from fastapi.testclient import TestClient
+
+from spur import api, reading_case, resources, rooms, service, skill_home, starters, welcome
+from spur.db import transaction
+from spur.models import Member, Skill, Stage
+from spur.worker import Worker
+
+from .simulator import SimulatedConnections
+from .test_api import BASE, HEADERS
+
+
+def test_startup_and_opening_a_second_time_do_not_start_the_brief(paths):
+    for _ in range(2):
+        app = api.create_app(paths, worker=Worker(paths, SimulatedConnections(paths)), defaults=True)
+        with TestClient(app, base_url=BASE, headers=HEADERS) as client:
+            state = client.get("/api/state").json()
+            assert len(state["members"]) == 3 and len(state["rooms"]) == 1
+            assert len(state["skills"]) == len(starters.STARTERS)
+            assert not state["chats"]
+            key = client.post("/api/reading-example", json={}).json()["room_id"]
+            assert state["rooms"][0]["id"] == key
+            assert rooms.detail(paths.database, key)["posts"] == []
+
+
+def test_first_start_installs_reusable_versions_without_dispatch(paths):
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first, second = pool.map(
+            lambda _: welcome.install(paths, runtime="codex", mixed=True, python=True), range(2)
+        )
+    key = first["room_id"]
+    assert key == second["room_id"]
+    assert first["added"] + second["added"] == len(starters.STARTERS)
+    project = rooms.detail(paths.database, key)
+    assert project["posts"] == [] and project["example_brief"]
+    assert project["title"] == reading_case.TITLE
+    lead, review, data = project["members"]
+    assert [p["name"] for p in project["members"]] == ["Miles", "Nora", "Zoe"]
+    assert [p["runtime"] for p in project["members"]] == ["codex", "agy", "codex"]
+    assert lead["can_ask"] and project["lead_id"] == lead["member_id"]
+    assert len(lead["materials"]) == 1 and set(data["materials"]) < set(review["materials"])
+    assert data["environment"] == "python" and all(m["terminal"] == "off" for m in project["members"])
+    assert all(item["state"] == "same" for item in skill_home.scan(paths)["items"])
+    with transaction(paths.database, write=False) as db:
+        assert not db.execute("SELECT 1 FROM turns").fetchone()
+        assert all(resources.skill_snapshot(db, i)[1] for p in project["members"] for i in p["skills"])
+        assert db.execute("SELECT count(*) FROM materials").fetchone()[0] == 6
+    file = paths.skills / "evidence-budget/scripts/audit.py"
+    file.write_text("raise RuntimeError", encoding="utf-8")
+    rooms.change_stage(paths.database, key, Stage(stage="archived", revision=1))
+    assert welcome.install(paths) == {"room_id": key, "added": 0}
+    assert file.read_text() == "raise RuntimeError"
+    assert rooms.detail(paths.database, key)["stage"] == "archived"
+
+
+def test_no_implicit_enrollment_or_execution_of_user_skill(paths):
+    service.save_member(paths.database, Member(name="Miles", role="私有", model="m", runtime="agy"))
+    name = starters.package("evidence").method.name
+    private = resources.create_skill(paths.database, Skill(name=name, description="x", body="x"))
+    user = paths.skills / "sample-coverage" / "SKILL.md"
+    user.parent.mkdir(parents=True)
+    user.write_text("do not touch", encoding="utf-8")
+    assert welcome.install(paths)["room_id"] is None
+    assert user.read_text() == "do not touch"
+    key = welcome.install(paths, request_team=True, python=False, mixed=False, runtime="agy")["room_id"]
+    project = rooms.detail(paths.database, key)
+    assert project["members"][0]["name"] == "Miles 2"
+    assert all(
+        private["id"] not in p["skills"] and "run_python" not in p["tools"] for p in project["members"]
+    )
+    assert all(p["runtime"] == "agy" for p in project["members"])
+    assert "脚本" not in project["example_brief"]
+    assert welcome.install(paths, request_team=True)["room_id"] == key

@@ -122,7 +122,7 @@ def main():
         if args.port not in range(1024, 65536):
             raise Problem("请使用有效端口。")
         config = uvicorn.Config(
-            create_app(paths, args.port),
+            create_app(paths, args.port, defaults=True),
             host="127.0.0.1",
             port=args.port,
             access_log=False,

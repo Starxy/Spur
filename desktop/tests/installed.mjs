@@ -55,7 +55,12 @@ async function verify(restart) {
     const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, { timeout: 8000 })
     const page = await check(proc, async () => browser.contexts()[0].pages().find(p => p.url() === "spur://desk/"))
     page.setDefaultTimeout(10000)
-    await page.getByText("组建你的科研团队").waitFor()
+    await page.getByText("SciKG · 五句证据够不够？", { exact: true }).first().waitFor()
+    const counts = await page.evaluate(async () => {
+      const s = await (await fetch("/api/state", { headers: { "X-Spur-Client": "v2" } })).json()
+      return [s.members.map(m => m.name).sort(), s.rooms.length, s.materials.length, s.chats.length]
+    })
+    assert.deepEqual(counts, [["Miles", "Nora", "Zoe"], 1, 6, 0])
     assert.deepEqual(await page.evaluate(() => [typeof process, typeof require, typeof window.spur]), ["undefined", "undefined", "object"])
     const state = JSON.parse(await readFile(join(data, "server.json"), "utf-8"))
     assert.equal(state.desktop, true)
@@ -65,11 +70,11 @@ async function verify(restart) {
       const [code] = await once(other, "exit", { signal: AbortSignal.timeout(12000) })
       assert.equal(code, 0)
       assert.equal(JSON.parse(await readFile(join(data, "server.json"), "utf8")).instance, state.instance)
-      const result = await page.evaluate(() => window.spur.addStarter("coverage"))
-      assert.equal(result.value.slug, "sample-coverage")
+      await stat(join(profile, ".spur/skills/evidence-budget/scripts/audit.py"))
     }
     const review = await page.evaluate(() => window.spur.reviewSkill("sample-coverage"))
-    assert.equal(review.value.count, 4)
+    assert.ok(review.value.count >= 4)
+    assert.equal(review.value.state, "same")
     await stat(join(profile, ".spur/skills/sample-coverage/scripts/pair_audit.py"))
     await browser.close()
     const stopped = once(proc, "exit", { signal: AbortSignal.timeout(20000) })

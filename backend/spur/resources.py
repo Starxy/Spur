@@ -37,8 +37,8 @@ SKILL_INFO = """SELECT id,family,version,name,description,sha256,created_at,
 MCP_INFO = "id,label,port,name,description,sha256,created_at"
 LEVELS = ("off", "read", "write")
 
-# These examples are never installed into an existing user's catalog on startup.
-# A researcher can copy and edit one through the normal versioned skill editor.
+# Keep the original six plain-text methods for legacy examples and comparable runs.
+# The full default skills, including their attachments, live in starters.STARTERS.
 METHODS = {
     "question": ["convene", "record_finding"],
     "literature": ["search_literature", "record_finding"],

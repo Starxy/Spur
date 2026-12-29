@@ -12,7 +12,18 @@ from fastapi.staticfiles import StaticFiles
 from filelock import FileLock
 from starlette.concurrency import run_in_threadpool
 
-from . import example, external, goals, materials, research_tools, resources, rooms, service, supervision
+from . import (
+    example,
+    external,
+    goals,
+    materials,
+    research_tools,
+    resources,
+    rooms,
+    service,
+    supervision,
+    welcome,
+)
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, backup_before_upgrade, init, one, transaction
 from .models import (
@@ -43,7 +54,14 @@ def error(message: str, code: int):
     return JSONResponse({"message": message}, status_code=code)
 
 
-def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker: Worker | None = None):
+def create_app(
+    paths: Paths,
+    port: int = PORT,
+    frontend: Path = FRONTEND,
+    worker: Worker | None = None,
+    *,
+    defaults=False,
+):
     runner = worker or Worker(paths)
     db = paths.database
 
@@ -53,6 +71,8 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
         with FileLock(paths.root / "workbench.lock", timeout=0):
             backup_before_upgrade(db)
             init(db)
+            if defaults:
+                welcome.install(paths)
             runner.start()
             try:
                 yield
@@ -130,6 +150,10 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
     @app.post("/api/example")
     def create_example(form: example.Selection):
         return example.create(db, form)
+
+    @app.post("/api/reading-example")
+    def reading_example():
+        return welcome.install(paths, request_team=True)
 
     @app.post("/api/skills")
     def create_skill(form: Skill):

@@ -146,13 +146,13 @@ async def exchange(paths: Paths, client, incoming: BinaryIO, outgoing: BinaryIO)
             tasks.create_task(respond(msg))
 
 
-async def serve(paths, incoming, outgoing, *, worker=None, takeover=None):
+async def serve(paths, incoming, outgoing, *, worker=None, takeover=None, defaults=False):
     occupied = acquire(paths, takeover)
     if occupied:
         outgoing.write((encode(occupied) + "\n").encode())
         outgoing.flush()
         return
-    app = create_app(replace(paths, desktop=True), worker=worker)
+    app = create_app(replace(paths, desktop=True), worker=worker, defaults=defaults)
     transport = httpx2.ASGITransport(app=app)
     async with app.router.lifespan_context(app):
         info = paths.root / "server.json"
@@ -176,7 +176,9 @@ def main():
     outgoing = sys.stdout.buffer
     sys.stdout = sys.stderr  # Reserve stdout for the wire, including during legacy shutdown.
     try:
-        asyncio.run(serve(Paths.local(), sys.stdin.buffer, outgoing, takeover=args.take_over))
+        asyncio.run(
+            serve(Paths.local(), sys.stdin.buffer, outgoing, takeover=args.take_over, defaults=True)
+        )
     except (Problem, Timeout, RuntimeError, OSError) as exc:
         detail = str(exc) if isinstance(exc, Problem) else "无法启动本机工作台，请检查目录和其他实例。"
         outgoing.write((encode({"event": "failed", "error": detail}) + "\n").encode())
