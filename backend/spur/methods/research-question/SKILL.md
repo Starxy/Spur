@@ -1,3 +1,10 @@
+---
+name: research-question
+description: "收到一个尚不明确的想法，或要决定是否投入下一轮研究时使用。"
+metadata:
+  display-name: "梳理研究问题"
+---
+
 # 梳理研究问题
 
 收到一个尚不明确的想法，或要决定是否投入下一轮研究时使用。
@@ -13,3 +20,12 @@
 ## 交回
 
 先给出继续、缩小范围、暂缓或停止的建议。用支持与反对两列证据说明依据，指出最可能改变建议的下一项观察、谁可以取得、需要哪种许可。意见分歧可以保留。不要代研究者确认重大投入。
+
+## 配套文件
+
+比较两种竞争解释，提出可改变建议的最小验证。
+
+先按需阅读 references 的核查步骤，结合原件核实。交回时按需使用模板，删掉未用的占位符。
+
+- [assets/design-note.md](assets/design-note.md)
+- [references/discriminating-test.md](references/discriminating-test.md)

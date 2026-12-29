@@ -1,0 +1,22 @@
+"""Curated, standalone Agent Skills folders. Never load personal configuration."""
+
+from pathlib import Path
+
+from . import skill_packages
+from .db import Problem
+
+# Keys are stable across releases and independent of translated titles.
+STARTERS = {
+    "question": ("research-question", "比较两种竞争解释，提出可改变建议的最小验证。"),
+    "literature": ("literature-evidence", "合并多份题录，找出摘要不同的版本，逐项核对独立证据。"),
+    "coverage": ("sample-coverage", "对齐不同表格中的同次观测，定位未配对、重复和无效的读数。"),
+    "brief": ("meeting-brief", "梳理判据、分歧、前次决定与本次证据的变化。"),
+    "experiment": ("experiment-replay", "按数据划分和随机种子比较多次运行，检查改善的方向和幅度。"),
+    "writing": ("manuscript-review", "把每条审稿意见对应到原句、证据和可替换的正文。"),
+}
+
+
+def package(key):
+    if key not in STARTERS:
+        raise Problem("未找到这份技能包。")
+    return skill_packages.load(Path(__file__).with_name("methods") / STARTERS[key][0])

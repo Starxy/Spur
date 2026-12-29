@@ -5,9 +5,8 @@ The database only contains Spur resources. Never scan the user's app directories
 
 import json
 import unicodedata
-from pathlib import Path
 
-from . import desktop_folders, research_tools, skill_packages
+from . import desktop_folders, research_tools, skill_packages, starters
 from .db import Problem, WriteTarget, encode, new_id, now, one, rows, transaction, write_scope
 from .materials import digest
 from .models import Skill, Work
@@ -53,14 +52,14 @@ METHODS = {
 def methods():
     examples = []
     for key, tools in METHODS.items():
-        text = Path(__file__).with_name("methods").joinpath(key + ".md").read_text("utf-8").strip()
-        heading, description, _ = text.split("\n\n", 2)
+        method = starters.package(key).method
         examples.append(
             {
                 "key": key,
-                "name": heading.removeprefix("# "),
-                "description": description,
-                "body": text,
+                "name": method.name,
+                "description": method.description,
+                # The original web templates supply plain instructions without attachments.
+                "body": method.body.partition("\n\n## 配套文件\n")[0],
                 "tools": tools,
             }
         )

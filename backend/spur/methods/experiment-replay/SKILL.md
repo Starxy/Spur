@@ -1,3 +1,10 @@
+---
+name: experiment-replay
+description: "准备做获准的小样例、核查已有程序或复现实验图表时使用。"
+metadata:
+  display-name: "小规模实验与复现"
+---
+
 # 小规模实验与复现
 
 准备做获准的小样例、核查已有程序或复现实验图表时使用。
@@ -14,3 +21,14 @@
 ## 交回
 
 注明哪些动作实际做过，哪些仅提出建议。交回程序与必要结果，列出复现方法、差异和未验证部分。用 record_finding 绑定 experiment_id 可保留未奏效的路线和原始报错来源。
+
+## 配套文件
+
+按数据划分和随机种子比较多次运行，检查改善的方向和幅度。
+
+先按需阅读 references 的核查步骤，结合原件核实。交回时按需使用模板，删掉未用的占位符。
+
+- [assets/comparison.json](assets/comparison.json)
+- [assets/run-record.md](assets/run-record.md)
+- [references/paired-runs.md](references/paired-runs.md)
+- [scripts/paired_runs.py](scripts/paired_runs.py)

@@ -1,3 +1,10 @@
+---
+name: manuscript-review
+description: "写作、核查稿件结论、回应审稿意见或交接返修时使用。"
+metadata:
+  display-name: "论文主张与返修"
+---
+
 # 论文主张与返修
 
 写作、核查稿件结论、回应审稿意见或交接返修时使用。
@@ -14,3 +21,12 @@
 ## 交回
 
 按原意见编号给出拟回复、现有证据、建议修改位置、可用正文和未完成项。把已验证的事实与拟做的分析分别标清。
+
+## 配套文件
+
+把每条审稿意见对应到原句、证据和可替换的正文。
+
+先按需阅读 references 的核查步骤，结合原件核实。交回时按需使用模板，删掉未用的占位符。
+
+- [assets/revision.md](assets/revision.md)
+- [references/revision-check.md](references/revision-check.md)

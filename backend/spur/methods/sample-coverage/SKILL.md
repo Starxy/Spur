@@ -1,3 +1,10 @@
+---
+name: sample-coverage
+description: "接到多份数据表、发现样本数量不一致，或准备比较已有结果时使用。"
+metadata:
+  display-name: "样本与数据可行性"
+---
+
 # 样本与数据可行性
 
 接到多份数据表、发现样本数量不一致，或准备比较已有结果时使用。
@@ -15,3 +22,13 @@
 ## 交回
 
 说明当前能回答哪个问题，哪些比较还缺什么。需要复核时保留原表版本、键、缺失约定和计算回执。即使编号完全匹配，也要另查单位、时间和纳入标准。
+
+## 配套文件
+
+对齐不同表格中的同次观测，定位未配对、重复和无效的读数。
+
+先按需阅读 references 的核查步骤，结合原件核实。交回时按需使用模板，删掉未用的占位符。
+
+- [assets/pairing.json](assets/pairing.json)
+- [references/pairing.md](references/pairing.md)
+- [scripts/pair_audit.py](scripts/pair_audit.py)

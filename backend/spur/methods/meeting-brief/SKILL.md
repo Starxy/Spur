@@ -1,3 +1,10 @@
+---
+name: meeting-brief
+description: "从上周进展、组会记录或多位成员的结果接手，准备阶段汇报时使用。"
+metadata:
+  display-name: "组会汇报与研究交接"
+---
+
 # 组会汇报与研究交接
 
 从上周进展、组会记录或多位成员的结果接手，准备阶段汇报时使用。
@@ -14,3 +21,12 @@
 ## 交回
 
 开头直接回答本次问题。列出能影响取舍的证据、主要限制、待研究者决定的一件事和无需新增授权就能继续的工作。正式提交用当前角色获准的 submit_result 或 submit_report。没有正式提交工具时直接答复。
+
+## 配套文件
+
+梳理判据、分歧、前次决定与本次证据的变化。
+
+先按需阅读 references 的核查步骤，结合原件核实。交回时按需使用模板，删掉未用的占位符。
+
+- [assets/meeting.md](assets/meeting.md)
+- [references/decision-ledger.md](references/decision-ledger.md)

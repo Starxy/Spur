@@ -1,3 +1,10 @@
+---
+name: literature-evidence
+description: "查已有工作、界定新意或检查稿件引文时使用。"
+metadata:
+  display-name: "文献先例与反证"
+---
+
 # 文献先例与反证
 
 查已有工作、界定新意或检查稿件引文时使用。
@@ -14,3 +21,13 @@
 ## 交回
 
 按每一项主张列最接近的来源、支持的事实、不能推出什么以及反例。说明对本课题的影响。可用 record_finding 关联 receipt 和本页从 1 开始的 hit，保留关键版本。
+
+## 配套文件
+
+合并多份题录，找出摘要不同的版本，逐项核对独立证据。
+
+先按需阅读 references 的核查步骤，结合原件核实。交回时按需使用模板，删掉未用的占位符。
+
+- [assets/evidence.md](assets/evidence.md)
+- [references/versions.md](references/versions.md)
+- [scripts/doi_audit.py](scripts/doi_audit.py)
