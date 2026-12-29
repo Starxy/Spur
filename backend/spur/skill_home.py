@@ -21,6 +21,10 @@ STARTERS = {
         "请先查看 references/pairing.md，按观察字典选取联合键和结果列，再用独立脚本复算覆盖。",
     ),
     "brief": ("meeting-brief", "梳理判据、分歧、前次决定与本次证据的变化。"),
+    "experiment": (
+        "experiment-replay",
+        "比较多次运行时，先核对 references/paired-runs.md。按数据划分和种子配对，检查差异的方向与范围。",
+    ),
     "writing": ("manuscript-review", "把每条审稿意见对应到原句、证据和可替换的正文。"),
 }
 

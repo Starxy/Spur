@@ -107,3 +107,30 @@ def test_doi_coverage_marks_skips_and_missing_values(paths):
     check = json.loads(result.stdout)
     assert check["without_identifiable_doi"] == 2 and check["records"] == 3
     assert check["with_abstract"] == 1 and check["skipped_files"] == 3
+
+
+@pytest.mark.parametrize("direction,sign", [("lower", 1), ("higher", -1)])
+def test_paired_repeated_runs_are_separate_and_flag_incomplete_records(paths, direction, sign):
+    data = (
+        "split,seed,method,score\n"
+        "train,01,reference,3\ntrain,01,proposal,1\n"
+        "train,02,reference,0\ntrain,02,proposal,0\n"
+        "train,03,reference,2\ntrain,03,proposal,3\n"
+        "test,01,reference,4\ntest,01,proposal,NaN\n"
+        "test,02,reference,2\ntest,02,reference,0\ntest,02,proposal,1\n"
+        "test,03,reference,0\ntest,3,proposal,0\n"
+        "train,04,other,0\ntest,,reference,5\n"
+    )
+    skill = prepare(paths, "experiment", {"runs.csv": data})
+    config = json.loads((skill / "assets/comparison.json").read_bytes())
+    config["direction"] = direction
+    (paths.root / "outputs/comparison.json").write_text(json.dumps(config), "utf-8")
+    result = execute(paths, skill / "scripts/paired_runs.py")
+    assert result.returncode == 0, result.stderr
+    report = json.loads((paths.root / "outputs/paired-runs.json").read_bytes())
+    train, test = report["splits"]["train"], report["splits"]["test"]
+    assert train["valid"] == 3 and train["ties"] == 1 and train["median"] == 0
+    assert train["mean"] == pytest.approx(sign / 3)
+    assert test["valid"] == 0 and test["mean"] is None
+    assert test["exclusion_counts"] == {"invalid": 1, "unpaired": 2, "duplicate": 1}
+    assert report["unkeyed_lines"] == [16] and report["rows_other_methods"] == 1
