@@ -1,4 +1,4 @@
-"""Optional offline comparison against recall.PROBES using local MiniLM weights."""
+"""Optional offline comparison using local MiniLM or bge-small-zh-v1.5 weights."""
 
 import argparse
 import json
@@ -32,7 +32,7 @@ HARD = (
 )
 
 
-def main(folder):
+def main(folder, encoder):
     # No remote model code, pickle or network fallback. The optional heavy
     # dependencies are never imported by the workbench.
     os.environ["HF_HUB_OFFLINE"] = "1"
@@ -54,16 +54,22 @@ def main(folder):
                     texts[i : i + 64], padding=True, truncation=True, max_length=128, return_tensors="pt"
                 )
                 out = model(**x).last_hidden_state
-                mask = x.attention_mask.unsqueeze(-1)
-                mean = (out * mask).sum(1) / mask.sum(1).clamp_min(1)
-                parts.append(torch.nn.functional.normalize(mean, dim=-1))
+                if encoder == "minilm":
+                    mask = x.attention_mask.unsqueeze(-1)
+                    vector = (out * mask).sum(1) / mask.sum(1).clamp_min(1)
+                else:
+                    vector = out[:, 0]
+                parts.append(torch.nn.functional.normalize(vector, dim=-1))
         return torch.cat(parts)
 
     n = len(PROBES)
     docs = [x[0] for x in PROBES] + [f"会议纪要附件 {i}" for i in range(2000)] + list(HARD)
     qs = [x[2] for x in PROBES] + list(UNKNOWN)
+    if encoder == "bge-instruct":
+        qs = ["为这个句子生成表示以用于检索相关文章：" + q for q in qs]
     scores = embed(qs) @ embed(docs).T
     results = {
+        "encoder": encoder,
         "weights": folder.name,
         "seconds": round(time.perf_counter() - start, 2),
         "queries": n,
@@ -75,6 +81,8 @@ def main(folder):
         results[label] = {
             "top1": int(first.sum()),
             "top3": int((indices[:n] == torch.arange(n)[:, None]).any(1).sum()),
+            "first": indices[:, 0].tolist(),
+            "top_scores": [round(float(v), 4) for v in values[:, 0]],
             "ranks": [1 + int((scores[i, :limit] > scores[i, i]).sum()) for i in range(n)],
             "thresholds": {
                 str(t): {
@@ -82,7 +90,7 @@ def main(folder):
                     "wrong": int((~first & (values[:n, 0] >= t)).sum()),
                     "false_positives": int((values[n:, 0] >= t).sum()),
                 }
-                for t in (0.0, 0.35, 0.5, 0.65)
+                for t in (0.0, 0.35, 0.5, 0.65, 0.8, 0.85, 0.9)
             },
         }
     print(json.dumps(results, ensure_ascii=False))
@@ -90,6 +98,7 @@ def main(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("folder", type=Path, help="Local paraphrase-multilingual-MiniLM-L12-v2 snapshot")
+    parser.add_argument("folder", type=Path, help="Local snapshot including model.safetensors")
+    parser.add_argument("--encoder", choices=("minilm", "bge", "bge-instruct"), default="minilm")
     args = parser.parse_args()
-    main(args.folder.resolve(strict=True))
+    main(args.folder.resolve(strict=True), args.encoder)
