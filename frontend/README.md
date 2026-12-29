@@ -45,6 +45,14 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967、18968 �
 
 `backend/tests/test_followthrough.py` 覆盖同名分批交付、复跑与人工判断冲突、待核对提交计数、结束等待与改派、复核权限和会话隔离。用旧版数据升级后复查历史报告，检查没有新增模型投递。浏览器复验时，从“后台工作”打开待核对课题，按任务编号定位缺件和复跑差异。分别测试催交、结束等待、通知失败后重试和 Esc 返回。只有作者具备读取权限时，发送按钮应禁用，折起约定区域后仍应显示原因。
 
+目标与接续的用例在 `backend/tests/test_goals.py` 和 `frontend/e2e/workflow.spec.ts`。先交回缺表报告，只追加映射表，确认旧报告允许继续，换接收人后旧内容消失。标注一份原件，从新委托返回它和来源报告。另测预览失败、回执丢失、撤权后恢复、独立复核隔离、执行时修订和并发交回。预设在 `frontend/e2e/resources.spec.ts` 验证。复验时用同份材料比较桌面和窄屏，长报告加载后输入框仍应可见。
+
+自动跟进在 `backend/tests/test_supervision.py` 和 `frontend/e2e/workflow.spec.ts` 复验。检查默认关闭、授权和暂停确认、同一请求一次催交、目标累计额度、两位成员乱序完成、重启及独立复核会话。暂停期间查看记录不能唤起成员。制造待决定、未知回执、撤权和明确失败，分别核对原处理路径。
+
+在协作工具测试中，让一位成员先交回，另一位仍在运行。自动跟进开启时，后续轮次改写原问题重派应被拦住，追加不同工作需指明同一成员仍在处理的原委派。检查拒绝不占额度，确认不替代原答复，过期、跨成员和重复操作号分别处理。关闭或暂停时保持手动委派行为。
+
+数字核对在 `backend/tests/test_evidence.py` 和上述浏览器用例复验。先用两行数据制造 30 与 300 的差异，检查错误没有生成正式报告。改正或交回限制后，从报告返回数字来源、同伴原任务或异议。再给一份映射表追加新版本，检查接续预览只标出相关数字。窄屏还要展开长列名、行号和来源链接，验证焦点与返回路径。对照组和修改版使用同一批合成记录。
+
 ## 验证本机运行时
 
 `.\Start-SpurV2.ps1 -Check` 会连接本机运行时，核对登录和模型，对 Codex 执行合成文件检查。不会向模型发消息。没有连接的运行时会报告具体原因。
@@ -61,6 +69,8 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967、18968 �
 8. 核对新建和接续轮次的连接记录。Codex 的 `gpt-6.2-sol` 应返回 `reasoningEffort=high`，Antigravity 的 `gemini-4-hydrogen` 应返回 `thought_level=high`。先在独立服务用合成材料验证，避免改变个人应用的模型偏好。可在领取交回投递后、写入 `sent_at` 前暂停，再在第一次送审还排队时取消。核对原交回只投递一次、失败通知能唤起负责人、重新送审仍使用原件。关闭测试工具服务，再从报告核对获准保存的正文。
 9. 选择“每次送审新开独立会话”。先让复核人接普通任务，用同一份合成输入手算并正式交回，再请实验员独立编写和执行代码，最后把原版程序和两张结果表一起送交该复核人。核对两次原生会话编号和工作目录均不同，负责人原会话正常接续。按原始样本独立重算每行，再将复跑输出逐字节与正式交回件核对。
 
+固定合成科研题和原生运行时的对照命令见[真实智能体对照评测](../docs/真实智能体对照评测.md)。默认只打印计划，明确加 `--live` 才发送题目。真实调用与浏览器模拟分开报告。
+
 ## 代码入口
 
 - `frontend/src/main.tsx` 管导航、连接和路由。成员设置、材料权限和单聊分别位于 `Members.tsx`、`Files.tsx` 和 `Chat.tsx`，消息与工作记录在 `Turn.tsx`。
@@ -68,5 +78,7 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967、18968 �
 - `Resources.tsx` 管技能版本和本机 MCP 服务，`WorkFields.tsx` 复用成员设置和课题内授权。`backend/spur/resources.py` 校验权限，`external.py` 连接指定的本机工具。
 - `backend/spur/rooms.py` 保存课题、分工、群历史、委托和投递。`collaboration.py` 核对成员身份、权限和工作关系，处理协作工具。
 - `backend/spur/service.py` 负责成员与授权版本。`jobs.py` 在数据库事务中领取和记录工作，`worker.py` 分配后台执行并核对缺失回执。
+- `Goals.tsx` 显示判断标准、来源预览和历史。`backend/spur/goals.py` 维护委托目标与修订，`continuation.py` 按接收人和历次授权筛选来源，`receipts.py` 记录每次领取、连接、发送与结束。
+- `ResearchChecks.tsx` 显示跟进状态、数字来源、更正和异议。`backend/spur/supervision.py` 在正式结束时检查待办和额度，`evidence.py` 核对表格数值、依赖版本和解决依据。
 - `codex.py` 与 `antigravity.py` 处理原生协议。`bridge.py` 按本轮身份提供材料与协作 MCP 工具，`materials.py` 负责鉴权和版本校验，`workspace.py` 管理工作区和交回文件。
 - `work_tools.py` 核对可选 MCP 操作，`handoffs.py` 负责正式文件交接和复核凭据，`deliverables.py` 对照交回约定、正式文件和对应版本的复核意见。`python_env.py` 创建并检查受控 Python 环境，`experiments.py` 负责执行、复跑和输出比对。
