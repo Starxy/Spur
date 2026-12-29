@@ -683,6 +683,8 @@ function Record({
   const check = post.delivery_check
   const need = needsDecision(room, post)
   const decision = post.kind === "request_decision" && room.posts.find((p) => p.kind === "decision" && p.reply_to === post.id)
+  const first = post.delivered_with && room.posts.find((p) => p.id === post.delivered_with)
+  const shared = post.kind === "reply_message" ? room.posts.filter((p) => p.delivered_with === post.id) : []
   const canAct = current(room, root) && !finished(room, root)
   const canFollow =
     canAct && target && !post.failure && root.can_follow_up !== false && ["brief", "assign_task", "send_message"].includes(post.kind) &&
@@ -778,6 +780,19 @@ function Record({
         {(post.id === root.id || isReport || need) && <Discussions room={room} root={root} reveal={jump} />}
         {isReport && <Notebook room={room} root={root.id} desk={desk} />}
         {isReport && <ToolEvidence steps={room.posts.filter((p) => p.root_id === root.id)} />}
+        {shared.length > 0 && (
+          <p className="hint">
+            本轮一并投递 {shared.length + 1} 份答复，另见
+            {shared.map((p) => <button className="link small" key={p.id} onClick={() => jump(p.id)}>
+              {historical(room, p, p.sender_id)?.name} #{p.seq}
+            </button>)}
+          </p>
+        )}
+        {first && first.deliveries[0] && (
+          <button className="link small" onClick={() => jump(first.id)}>
+            与 #{first.seq} 同轮投递 · {labels[first.deliveries[0].status]} · 查看共同回执 <ChevronRight size={13} />
+          </button>
+        )}
         {post.deliveries.map((t) => (
           <Receipt t={t} desk={desk} room={room} key={t.id} />
         ))}

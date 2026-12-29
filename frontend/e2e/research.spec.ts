@@ -287,6 +287,7 @@ test("按同题会商比较两份正式答复，从报告定位相关投递再�
   const review = p.getByRole("dialog", { name: "专题会商" })
   await expect(review.locator("section")).toHaveCount(1)
   await expect(review.getByText("已送达发起人")).toHaveCount(2)
+  await expect(review.getByText(/同轮投递/)).toHaveCount(1)
   await expect(review.locator("article").filter({ hasText: "会商文献" })).toContainText("需补全文")
   await expect(review.locator("article").filter({ hasText: "会商数据" })).toContainText("访视不能配对")
   await expect(review).not.toContainText("已交回会商意见")
@@ -302,6 +303,15 @@ test("按同题会商比较两份正式答复，从报告定位相关投递再�
   expect(detail.posts.map((post) => post.kind)).toEqual([
     "brief", "send_message", "send_message", "reply_message", "reply_message", "submit_report",
   ])
+  expect(detail.posts.flatMap((p) => p.deliveries)).toHaveLength(4)
+  await open.press("Enter")
+  const extra = review.locator("article").filter({ hasText: "同轮投递" })
+  await extra.getByRole("button", { name: /查看答复/ }).click()
+  const shared = p.locator(".handoff:focus").getByRole("button", { name: /查看共同回执/ })
+  await shared.press("Enter")
+  await expect(p.locator(".handoff:focus")).toContainText("本轮一并投递 2 份答复")
+  await expect(p.locator(".handoff:focus > .handoff-content > .receipt")).toHaveCount(1)
+  for (const width of [1440, 1280, 390, 320]) await fit(p, width)
 })
 
 async function requestDecision(p: Page, label: string) {

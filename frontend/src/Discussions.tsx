@@ -5,7 +5,7 @@ import { Avatar } from "./Avatar"
 import { Dialog } from "./shared"
 import { Markdown } from "./Turn"
 
-function responseState(question: RoomPost, reply?: RoomPost) {
+function responseState(question: RoomPost, reply: RoomPost | undefined, posts: RoomPost[]) {
   if (!reply) {
     if (question.failure) return "已结束等待，未答复"
     const turn = question.deliveries[0]
@@ -13,7 +13,8 @@ function responseState(question: RoomPost, reply?: RoomPost) {
     if (turn.status === "done") return "本轮结束，未正式答复"
     return "问题 · " + labels[turn.status]
   }
-  const receipt = reply.deliveries[0]
+  const first = reply.delivered_with ? posts.find((p) => p.id === reply.delivered_with) : reply
+  const receipt = first?.deliveries[0]
   if (!receipt) return "答复无投递记录"
   if (receipt.status === "done") return "已送达发起人"
   if (receipt.status === "running") return "发起人正在处理"
@@ -60,12 +61,13 @@ export function Discussions({ room, root, reveal }: { room: Room; root: RoomPost
                         <div className="line">
                           <Avatar size={28} color={person?.color} />
                           <strong>{person?.name}</strong>
-                          <span className="hint">{responseState(q, reply)}</span>
+                          <span className="hint">{responseState(q, reply, posts)}</span>
                         </div>
                         {reply && <Markdown text={reply.body} />}
                         <div className="line">
                           <button className="link small" onClick={() => visit(q)}>查看提问 #{q.seq}</button>
                           {reply && <button className="link small" onClick={() => visit(reply)}>查看答复 #{reply.seq}</button>}
+                          {reply?.delivered_with && <span className="hint">与 #{posts.find((p) => p.id === reply.delivered_with)?.seq} 同轮投递</span>}
                         </div>
                       </article>
                     )

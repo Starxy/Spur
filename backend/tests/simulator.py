@@ -3,6 +3,7 @@
 import json
 import os
 import tempfile
+import threading
 import time
 from pathlib import Path
 from unittest.mock import patch
@@ -124,11 +125,15 @@ class SimulatedConnections(Connections):
         kind = data["kind"]
         if kind == "brief" and job.body == "模拟专题会商":
             peers = use("list_members")["members"]
+            # Reproduce the observed burst: neither worker is available until
+            # both responses have been committed, so the lead wakes just once.
+            self.returned = threading.Barrier(2, timeout=8)
             deliver("convene", "是否建议共用结果？", member_ids=[p["address"] for p in peers])
             return "已请两位同伴分别答复。"
         if kind == "send_message" and data.get("discussion"):
             view = "只有题录，需补全文。" if job.member["role"] == "文献" else "有一组访视不能配对。"
             deliver("reply_message", view, message_id=data["message_id"])
+            self.returned.wait()
             return "已交回会商意见。"
         if kind == "reply_message" and data.get("discussions"):
             if any(r["status"] != "delivered" for r in data["discussions"][0]["responses"]):

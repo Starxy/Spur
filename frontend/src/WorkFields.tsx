@@ -90,7 +90,7 @@ export function Capabilities({
   if (notebook) notes.push("可记录研究发现。你能查看，成员只能回看自己在本会话中的记录。")
   if (person.tools.includes("convene")) {
     notes.push(route === "team" && "can_ask" in person && person.can_ask
-      ? "可发起专题会商。每位同伴单独收取同一问题，各占用一问一答的额度。"
+      ? "可发起专题会商。每位同伴预留一问一答，连续收到的同题答复可以一起投递。"
       : "专题会商仅限自主委托，还需允许发起人咨询同伴。")
   }
   if (person.tools.some((t) => t.startsWith("ext_"))) notes.push("本机工具会收到调用参数，请核对服务与留存范围。")

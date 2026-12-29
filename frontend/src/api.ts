@@ -147,6 +147,7 @@ export type Attempt = {
     goal_revision: number | null
     source_report_id: string | null
     references: { id: string; sha256: string }[]
+    discussion_replies?: string[]
   }
 }
 export type ResearchRun = {
@@ -365,6 +366,7 @@ export type Preview = {
 export type DecisionOption = { label: string; impact: string; recommended: boolean }
 export type RoomPost = {
   discussion_id?: string
+  delivered_with?: string
   options?: DecisionOption[]
   choice?: string
   id: string
