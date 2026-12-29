@@ -1,0 +1,80 @@
+{
+  "same_members_models_efforts_and_materials": true,
+  "before": {
+    "researcher_posts": 3,
+    "researcher_body_chars": 1256,
+    "memory_selections": 6,
+    "notes_from_results": 2,
+    "agent_assignments": 0,
+    "returns": 2,
+    "peer_replies": 3,
+    "review_rounds": 0,
+    "review_actions": {},
+    "automatic_drafts": {},
+    "draft_links_by_relation": {},
+    "drafts_with_citations": 0,
+    "bound_report_values": 6,
+    "lookups": {
+      "inspect_tables": 3,
+      "search_literature": 9
+    },
+    "library_hits_by_field": {},
+    "verified_material_quotes": 9,
+    "verified_material_cells": 25,
+    "posts": 12,
+    "reminders": 0,
+    "deliveries": 8,
+    "sessions": 5,
+    "seconds_to_report": 510.8,
+    "last_total_tokens_per_session_summed": 1369280,
+    "codex_last_totals": 826095,
+    "agy_prompt_receipts": [
+      349407,
+      193778
+    ]
+  },
+  "after": {
+    "researcher_posts": 1,
+    "researcher_body_chars": 37,
+    "memory_selections": 0,
+    "notes_from_results": 0,
+    "agent_assignments": 2,
+    "returns": 2,
+    "peer_replies": 2,
+    "review_rounds": 1,
+    "review_actions": {
+      "change": 2
+    },
+    "automatic_drafts": {
+      "takeaway": 5
+    },
+    "draft_links_by_relation": {
+      "activity": 2,
+      "cited": 30
+    },
+    "drafts_with_citations": 5,
+    "bound_report_values": 6,
+    "lookups": {
+      "inspect_tables": 2,
+      "search_library": 2,
+      "search_literature": 4
+    },
+    "library_hits_by_field": {
+      "catalog": 6,
+      "text": 2
+    },
+    "verified_material_quotes": 7,
+    "verified_material_cells": 21,
+    "posts": 10,
+    "reminders": 0,
+    "deliveries": 9,
+    "sessions": 3,
+    "seconds_to_report": 428.3,
+    "last_total_tokens_per_session_summed": 1315665,
+    "codex_last_totals": 1106697,
+    "agy_prompt_receipts": [
+      203123,
+      208968
+    ]
+  }
+}
