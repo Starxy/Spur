@@ -167,6 +167,12 @@ def prompt(job: Job, records: list):
             "按退出码和各输出文件的比对结果说明能否复现。字节相同不代表算法正确，仍要独立核查。"
         )
     if job.team:
+        if "convene" in job.tools:
+            text += (
+                "\n一个问题需要多方意见时，可用 convene，member_ids 取 2 至 4 位同伴的地址，"
+                "body 会分别发给每个人，只写允许共同分享的问题。每人至少占一问一答的额度。"
+                "从 list_tasks.discussions 查已送达的答复，未收到的等待自动投递。会商不等同独立复核。"
+            )
         if "assign_task" in job.tools:
             if any(p.get("active_assignee") for p in job.team["data"].get("pending", [])):
                 text += (

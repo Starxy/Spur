@@ -362,6 +362,7 @@ export type Preview = {
   material_refs: { id: string; name: string; sha256: string; added: number }[]
 }
 export type RoomPost = {
+  discussion_id?: string
   id: string
   seq: number
   kind: PostKind

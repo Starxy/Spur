@@ -84,6 +84,11 @@ export function Capabilities({
     notes.push((writes ? "可保存文件，" : "") + where + "受控 Python。")
   }
   if (replay) notes.push("复跑仅限本次送审的程序，须先读完指定文件。")
+  if (person.tools.includes("convene")) {
+    notes.push(route === "team" && "can_ask" in person && person.can_ask
+      ? "可发起专题会商。每位同伴单独收取同一问题，各占用一问一答的额度。"
+      : "专题会商仅限自主委托，还需允许发起人咨询同伴。")
+  }
   if (person.tools.some((t) => t.startsWith("ext_"))) notes.push("本机工具会收到调用参数，请核对服务与留存范围。")
   if (route === "direct") notes.push("直接指派关闭派工、文件复核和同伴咨询。")
   if (route === "team") notes.push("每位成员只看到本人获准的材料。负责人可查询名册并委派核验。")
@@ -270,7 +275,7 @@ export function WorkFields({
                     : "仅读取获准内容，不能运行命令或保存文件。"}
           </p>
         )}
-        {!limit && <p>单聊直接使用。课题需另行授权，群聊不继承这些设置。</p>}
+        {!limit && <p>单聊使用个人工具。课题需另行授权，群聊不继承这些设置。</p>}
         {needTerminal && <p>该成员未启用运行工具。使用 Python 环境前需明确允许写入 outputs。</p>}
         {supportsPython && value.terminal === "read" && !needTerminal && (
           <p>只读终端不允许实验。可先关闭原生终端，再选 Python 环境。</p>

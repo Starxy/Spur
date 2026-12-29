@@ -565,6 +565,8 @@ export function AssignDialog({
                     {p.duty || p.role} · {p.materials.length} 份材料
                     {brief && p.member_id === initial.lead_id ? " · 负责人" : ""}
                     {brief && p.can_ask ? " · 可咨询同伴" : ""}
+                    {brief && p.can_ask && p.tools.includes("convene") &&
+                      (people.length >= 3 ? " · 可向 2 至 4 人发起专题会商" : " · 同伴不足 2 人，无法会商")}
                   </span>
                   <WorkSummary data={desk.data} work={p} />
                   {desk.data.materials

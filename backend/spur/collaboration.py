@@ -9,7 +9,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deliverables, evidence, goals, handoffs, rooms, supervision
+from . import deliverables, discussions, evidence, goals, handoffs, rooms, supervision
 from .db import Problem, encode, event, new_id, one, rows, transaction
 from .materials import digest, ticket_identity
 from .models import valid_expected_files
@@ -26,6 +26,10 @@ FIELDS = {
 TOOLS = {
     "list_members": ("查询课题可联系的同伴、职责和可用状态。", ()),
     "list_tasks": ("查询本次委托与自己直接相关的待处理工作和剩余额度。", ()),
+    "convene": (
+        "围绕同一研究问题同时咨询 2 至 4 位同伴，每人分别回答你。每位至少需要两次投递，不代替派工或独立复核。",
+        ("member_ids", "body", "request_id"),
+    ),
     "assign_task": ("负责人委派工作。登记后等待同伴异步提交。", ("member_id", "body", "request_id")),
     "remind_task": (
         "仅对本人发出的 can_remind 请求催交一次，沿用原任务和会话。占一次跟进和一次投递。",
@@ -54,6 +58,7 @@ TOOLS = {
 TITLES = {
     "list_members": "查询课题名册",
     "list_tasks": "核对待处理工作",
+    "convene": "发起专题会商",
     "assign_task": "发出委派",
     "remind_task": "催交原请求",
     "close_task": "结束等待未交回的请求",
@@ -84,12 +89,20 @@ def describe(tool):
                     "description": FIELDS[key],
                 }
                 for key in keys
-                if key != "artifact_ids"
+                if key not in ("artifact_ids", "member_ids")
             },
         },
     }
     props = schema["inputSchema"]["properties"]
     files = {"type": "array", "maxItems": 12, "items": {"type": "string"}}
+    if tool == "convene":
+        props["member_ids"] = {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 4,
+            "items": {"type": "string"},
+            "description": "从 list_members 复制不同同伴的 address 或完整 id，重试时保持顺序。",
+        }
     if tool == "request_review":
         props["artifact_ids"] = {
             **files,
@@ -265,6 +278,8 @@ def tasks(db, who):
     }
     if not who.isolated and (receipts := return_status(db, who)):
         result["handoffs"] = receipts
+    if not who.isolated and (topics := discussions.inbox(db, who)):
+        result["discussions"] = topics
     if "submit_report" in who.tools:
         opinions = evidence.reviews(db, who)
         if opinions:
@@ -304,6 +319,13 @@ def context(db, turn_id):
         "id": post["id"],
     }
     data.update(handoffs.attach_context(db, post))
+    if (
+        post["kind"] == "send_message"
+        and db.execute(
+            "SELECT 1 FROM discussion_questions WHERE question_id=?", (post["id"],)
+        ).fetchone()
+    ):
+        data["discussion"] = "专题会商，只需用 reply_message 回答发起人。不要向其他人转发。"
     if post["kind"] == "submit_result":
         published = evidence.public_summary(db, post["id"])
         if published:
@@ -384,7 +406,8 @@ def contacts(db, who):
                 "tools": [
                     name
                     for name in p["tools"]
-                    if name != "request_review" or who.group["lead_id"] == mid
+                    if (name != "request_review" or who.group["lead_id"] == mid)
+                    and (name != "convene" or p["can_ask"])
                 ],
                 "local_tools": [
                     one(db, "SELECT label,name FROM mcp_tools WHERE id=?", (key,))
@@ -407,6 +430,11 @@ def validate(who, tool, args):
     if not who or not (
         tool in who.tools
         or (
+            tool == "convene"
+            and "send_message" in who.tools
+            and tool in who.people[who.member_id]["tools"]
+        )
+        or (
             tool == "request_review"
             and "assign_task" in who.tools
             and "request_review" in who.people[who.member_id]["tools"]
@@ -423,6 +451,14 @@ def validate(who, tool, args):
             f"{tool} 只接受这些必填字段：{', '.join(TOOLS[tool][1]) or '无参数'}。发送人由后台核对。"
         )
     for name, value in args.items():
+        if name == "member_ids":
+            if (
+                not isinstance(value, list)
+                or not 2 <= len(value) <= 4
+                or not all(isinstance(v, str) and 0 < len(v) <= 128 for v in value)
+            ):
+                raise Problem("会商需要 2 至 4 位不同同伴的 address 或完整 id 数组。")
+            continue
         if name in ("facts", "citations", "resolutions"):
             if not isinstance(value, list) or len(value) > 12:
                 raise Problem(f"{name} 请使用对象数组，每类最多 12 条。不需要时请省略。")
@@ -483,6 +519,10 @@ def route(db, who, tool, args, base=None):
         return contacts(db, who)
     if tool == "list_tasks":
         return tasks(db, who)
+    if tool == "convene":
+        return discussions.convene(
+            db, who, args, member_addresses(who), lambda message: route(db, who, "send_message", message)
+        )
     sender, root = who.member_id, who.root["id"]
     # A fresh reviewer cannot know which operation ids its other sessions used.
     request = args["request_id"]
@@ -492,6 +532,13 @@ def route(db, who, tool, args, base=None):
         "SELECT * FROM room_posts WHERE root_id=? AND sender_id=? AND request_id=?",
         (root, sender, request),
     ).fetchone()
+    if (
+        known
+        and db.execute(
+            "SELECT 1 FROM discussion_questions WHERE question_id=?", (known["id"],)
+        ).fetchone()
+    ):
+        raise Problem("该操作号已用于专题会商。")
     if tool in ("close_task", "remind_task"):
         post = rooms.post_record(db, who.group, args["task_id"])
         if post["root_id"] != root or post["sender_id"] != sender:

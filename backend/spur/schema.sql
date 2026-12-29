@@ -439,4 +439,10 @@ CREATE TABLE IF NOT EXISTS findings (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS findings_by_turn ON findings(turn_id);
 
-PRAGMA user_version = 9;
+CREATE TABLE IF NOT EXISTS discussion_questions (
+    question_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    discussion_id TEXT NOT NULL REFERENCES room_posts(id)
+) STRICT;
+CREATE INDEX IF NOT EXISTS questions_in_discussion ON discussion_questions(discussion_id);
+
+PRAGMA user_version = 10;

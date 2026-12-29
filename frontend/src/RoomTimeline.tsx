@@ -347,6 +347,7 @@ export function TaskList({ room, assign }: View) {
 
 const verdict = { verified: "复核通过", changes: "建议修改", uncertain: "尚未核实" }
 function stepTitle(post: RoomPost) {
+  if (post.discussion_id) return post.kind === "send_message" ? "专题会商" : "会商答复"
   if (post.kind === "supervision") return post.reason === "no_report" ? "自动提醒 · 尚缺报告" : "自动提醒 · 尚未交回"
   if (post.goal_revision && post.kind === "follow_up") return "目标修订 · 第 " + post.goal_revision + " 版"
   if (post.review) return "复核意见"

@@ -28,6 +28,10 @@ BUILTINS = {
         "读完指定文件后，在空白的专用沙箱复跑原版 Python 脚本，限 30 秒。仅带入复核人获准的材料。",
     ),
     "request_review": ("安排文件复核", "仅负责人可将收到的指定版本交给其他获准成员。"),
+    "convene": (
+        "发起专题会商",
+        "自主委托中还需允许咨询同伴。同一问题分别送给 2 至 4 位成员，每人预留一问一答，不互转答复。",
+    ),
 }
 SKILL_INFO = "id,family,version,name,description,sha256,created_at"
 MCP_INFO = "id,label,port,name,description,sha256,created_at"
@@ -161,6 +165,8 @@ def prepare_skills(job, folder):
 
 def optional_tools(person, team):
     tools = list(person.get("tools", ()))
+    if "convene" in tools and (not team or "send_message" not in team["tools"]):
+        tools.remove("convene")
     if person.get("skills"):
         tools.append("read_skill")
     if "record_finding" in tools:
