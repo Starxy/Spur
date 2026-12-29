@@ -131,6 +131,16 @@ class SimulatedConnections(Connections):
             deliver("convene", "是否建议共用结果？", member_ids=[p["address"] for p in peers])
             return "已请两位同伴分别答复。"
         if kind == "send_message" and data.get("discussion"):
+            if "search_literature" in job.tools:
+                use("search_literature", terms=["Observatory"])
+            if "inspect_tables" in job.tools:
+                use(
+                    "inspect_tables",
+                    ids=job.materials,
+                    keys=["id", "visit"],
+                    measurements=["score"],
+                    missing=["NA"],
+                )
             view = "只有题录，需补全文。" if job.member["role"] == "文献" else "有一组访视不能配对。"
             deliver("reply_message", view, message_id=data["message_id"])
             self.returned.wait()

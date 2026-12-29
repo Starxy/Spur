@@ -777,7 +777,7 @@ function Record({
           </p>
         )}
         <Evidence post={post} room={room} desk={desk} />
-        {(post.id === root.id || isReport || need) && <Discussions room={room} root={root} reveal={jump} />}
+        {(post.id === root.id || isReport || need) && <Discussions room={room} root={root} desk={desk} reveal={jump} />}
         {isReport && <Notebook room={room} root={root.id} desk={desk} />}
         {isReport && <ToolEvidence steps={room.posts.filter((p) => p.root_id === root.id)} />}
         {shared.length > 0 && (

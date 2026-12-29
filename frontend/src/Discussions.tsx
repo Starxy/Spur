@@ -2,8 +2,9 @@ import { useState } from "react"
 import { ChevronRight, MessagesSquare } from "lucide-react"
 import { goRoom, historical, labels, showTime, type Room, type RoomPost } from "./api"
 import { Avatar } from "./Avatar"
-import { Dialog } from "./shared"
+import { Dialog, type Desk } from "./shared"
 import { Markdown } from "./Turn"
+import { ResearchRecords } from "./ResearchLog"
 
 function responseState(question: RoomPost, reply: RoomPost | undefined, posts: RoomPost[]) {
   if (!reply) {
@@ -21,9 +22,10 @@ function responseState(question: RoomPost, reply: RoomPost | undefined, posts: R
   return "答复回送 · " + labels[receipt.status]
 }
 
-export function Discussions({ room, root, reveal }: { room: Room; root: RoomPost; reveal: (id: string) => void }) {
+export function Discussions({ room, root, desk, reveal }: { room: Room; root: RoomPost; desk: Desk; reveal: (id: string) => void }) {
   const [open, show] = useState(false)
-  const posts = room.posts.filter((p) => p.root_id === root.id && p.discussion_id)
+  const thread = room.posts.filter((p) => p.root_id === root.id)
+  const posts = thread.filter((p) => p.discussion_id)
   const questions = posts.filter((p) => p.kind === "send_message")
   if (!questions.length) return null
   const replies = new Map(posts.filter((p) => p.kind === "reply_message").map((p) => [p.reply_to, p]))
@@ -56,14 +58,23 @@ export function Discussions({ room, root, reveal }: { room: Room; root: RoomPost
                   {group.map((q) => {
                     const person = historical(room, q, q.recipients[0])
                     const reply = replies.get(q.id)
+                    const work = reply && thread.flatMap((p) => p.deliveries).find((t) =>
+                      t.id === reply.source_turn && t.member_id === reply.sender_id
+                    )
                     return (
-                      <article key={q.id}>
+                      <article className="opinion" key={q.id}>
                         <div className="line">
                           <Avatar size={28} color={person?.color} />
                           <strong>{person?.name}</strong>
                           <span className="hint">{responseState(q, reply, posts)}</span>
                         </div>
                         {reply && <Markdown text={reply.body} />}
+                        {work && (!!work.research?.length || !!work.findings?.length) && (
+                          <details className="response-records">
+                            <summary>答复当轮的研究记录</summary>
+                            <ResearchRecords desk={desk} turn={work} />
+                          </details>
+                        )}
                         <div className="line">
                           <button className="link small" onClick={() => visit(q)}>查看提问 #{q.seq}</button>
                           {reply && <button className="link small" onClick={() => visit(reply)}>查看答复 #{reply.seq}</button>}

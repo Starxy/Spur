@@ -262,13 +262,19 @@ test("群引用只显示所有成员共同获准的版本，公告不启动成�
 
 test("按同题会商比较两份正式答复，从报告定位相关投递再返回", async ({ page: p }) => {
   const members = []
+  const papers = [await upload(p, "会商题录.json", JSON.stringify([{ title: "Synthetic Observatory Study" }]))]
+  const tables = [
+    await upload(p, "访视甲.csv", "id,visit,score\n8,V2,10\n9,V1,20"),
+    await upload(p, "访视乙.csv", "id,visit,score\n8,V1,5\n9,V1,22"),
+  ]
   for (const role of ["统筹", "文献", "数据"]) {
     const lead = role === "统筹"
-    const tools = lead ? ["convene"] : []
+    const tools = lead ? ["convene"] : [role === "文献" ? "search_literature" : "inspect_tables"]
+    const materials = lead ? [] : role === "文献" ? papers : tables
     const member = await create<Member>(p, "members", {
       name: "会商" + role, role, tools, runtime: "codex", model: "gpt-6.2-sol",
     })
-    members.push({ member_id: member.id, revision: member.revision, tools, can_ask: lead })
+    members.push({ member_id: member.id, revision: member.revision, tools, can_ask: lead, materials })
   }
   const room = await create<Room>(p, "rooms", {
     kind: "project", title: "会商意见", goal: "复查对齐条件", members, lead_id: members[0].member_id,
@@ -292,6 +298,26 @@ test("按同题会商比较两份正式答复，从报告定位相关投递再�
   await expect(review.locator("article").filter({ hasText: "会商数据" })).toContainText("访视不能配对")
   await expect(review).not.toContainText("已交回会商意见")
   for (const width of [1440, 1280, 390, 320]) await fit(p, width)
+  const paper = review.locator(".opinion").filter({ hasText: "会商文献" })
+  const sample = review.locator(".opinion").filter({ hasText: "会商数据" })
+  await paper.locator(".response-records>summary").press("Enter")
+  await expect(paper.locator(".research-link")).toHaveCount(1)
+  await paper.getByRole("button", { name: /检索 1 份，命中 1 项/ }).press("Enter")
+  const found = p.getByRole("dialog", { name: "文献检索" })
+  await found.locator(".literature-hit .original").click()
+  await expect(p.locator("dialog.preview mark")).toContainText("Synthetic Observatory Study")
+  await p.keyboard.press("Escape")
+  await p.keyboard.press("Escape")
+  await expect(paper.locator(".research-link")).toBeFocused()
+  await sample.locator(".response-records>summary").press("Enter")
+  await expect(sample.locator(".research-link")).toHaveCount(1)
+  await sample.getByRole("button", { name: /2 张表共用/ }).press("Enter")
+  await p.getByRole("dialog", { name: "核对数据表" }).locator(".sample-lines button").first().click()
+  await expect(p.locator("dialog.preview mark")).toContainText(/^8,V/)
+  await p.keyboard.press("Escape")
+  await p.keyboard.press("Escape")
+  await expect(sample.locator(".research-link")).toBeFocused()
+  await fit(p, 320)
   await p.keyboard.press("Escape")
   await expect(open).toBeFocused()
   await open.press("Enter")
