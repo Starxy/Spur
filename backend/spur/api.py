@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import (
     agenda,
+    design_case,
     discovery,
     example,
     external,
@@ -76,7 +77,7 @@ def create_app(
             backup_before_upgrade(db)
             init(db)
             if defaults:
-                welcome.install(paths)
+                welcome.install(paths, case=design_case)
             runner.start()
             try:
                 yield
@@ -167,6 +168,16 @@ def create_app(
     @app.post("/api/reading-example")
     def reading_example(form: welcome.Selection | None = None):
         return welcome.install(paths, request_team=True, version=form.version if form else None)
+
+    @app.get("/api/design-example")
+    def preview_design_example():
+        return welcome.preview(paths, case=design_case)
+
+    @app.post("/api/design-example")
+    def install_design_example(form: welcome.Selection):
+        if not form.version:
+            raise Problem("请先预览示例和分工。")
+        return welcome.install(paths, request_team=True, version=form.version, case=design_case)
 
     @app.post("/api/skill-import")
     def import_skills(form: skill_import.Request):

@@ -24,9 +24,10 @@ def test_startup_and_opening_a_second_time_do_not_start_the_brief(paths):
             assert general == starters.GENERAL
             assert all(s["short_description"] for s in state["skills"])
             assert not state["chats"]
-            key = client.post("/api/reading-example", json={}).json()["room_id"]
+            key = client.get("/api/design-example").json()["room_id"]
             assert state["rooms"][0]["id"] == key
             assert rooms.detail(paths.database, key)["posts"] == []
+            assert client.get("/api/reading-example").json()["title"] == reading_case.TITLE
 
 
 def test_first_start_installs_reusable_versions_without_dispatch(paths):
