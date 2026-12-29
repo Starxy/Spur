@@ -5,6 +5,8 @@ import os
 import unicodedata
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from . import resources
 from . import skill_packages as packages
 from .db import Problem, rows, transaction
@@ -167,6 +169,22 @@ def copy_saved(paths, key, slug):
     return {"slug": slug}
 
 
+def create(paths, slug, fields):
+    try:
+        method = Skill.model_validate(fields)
+    except ValidationError:
+        raise Problem("请核对方法名称、说明和正文。") from None
+    if method.previous is not None:
+        raise Problem("编辑旧版时请先核对原技能目录。")
+    with transaction(paths.database, write=False) as db:
+        if any(
+            normalized(s["name"]) == normalized(method.name) for s in rows(db, "SELECT name FROM skills")
+        ):
+            raise Problem("已有同名技能，请从原技能更新。")
+    package = packages.write_new(paths, slug, {packages.ENTRY: method_file(slug, method)})
+    return review(paths, slug, checksum=package.checksum, save=True)
+
+
 def command(paths, msg):
     """Paths outside Spur can only originate from the host's native folder picker."""
     action, slug = msg.get("action"), msg.get("slug")
@@ -186,6 +204,8 @@ def command(paths, msg):
         return {"slug": source.slug, "ignored": source.ignored}
     if action == "copy":
         return copy_saved(paths, msg["key"], slug)
+    if action == "create":
+        return create(paths, slug, msg.get("method"))
     if action == "starter":
         return starter(paths, msg["key"])
     if action == "review":

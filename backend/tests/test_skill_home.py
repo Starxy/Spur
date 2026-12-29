@@ -112,3 +112,17 @@ def test_starters_have_their_own_guide_and_template_without_assigning_members(pa
         assert not db.execute("SELECT count(*) FROM members").fetchone()[0]
     with pytest.raises(Problem, match="不会覆盖"):
         request(paths, "starter", key=key)
+
+
+def test_desktop_authoring_is_file_backed_and_never_overwrites(paths):
+    form = {"name": "表格_核查", "description": "请查单位和空值。", "body": "从原件的第一行开始。"}
+    info = request(paths, "create", slug="table-check", method=form)
+    saved = (paths.skills / "table-check/SKILL.md").read_bytes()
+    assert skill_packages.parse(saved).body == form["body"]
+    assert request(paths, "scan")["items"][0]["previous"]["id"] == info["id"]
+    with pytest.raises(Problem, match="同名"):
+        request(paths, "create", slug="another", method=form)
+    with pytest.raises(Problem, match="不会覆盖"):
+        request(paths, "create", slug="table-check", method={**form, "name": "新技能"})
+    assert saved == (paths.skills / "table-check/SKILL.md").read_bytes()
+    assert not (paths.skills / "another").exists()

@@ -35,6 +35,7 @@ function register(win, send) {
     return skills("import", { directory: pick.filePaths[0] })
   })
   handle("skills:copy", (key, slug) => skills("copy", { key, slug }))
+  handle("skills:create", (slug, method) => skills("create", { slug, method }))
   handle("skills:starter", key => skills("starter", { key }))
   handle("skills:review", slug => skills("review", { slug }))
   handle("skills:save", (slug, checksum, previous) => skills("save", { slug, checksum, previous }))

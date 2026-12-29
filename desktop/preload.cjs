@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld("spur", {
   scanSkills: () => ipcRenderer.invoke("skills:scan"),
   openSkills: slug => ipcRenderer.invoke("skills:open", slug),
   importSkill: () => ipcRenderer.invoke("skills:import"),
+  createSkill: (slug, method) => ipcRenderer.invoke("skills:create", slug, method),
   copySkill: (key, slug) => ipcRenderer.invoke("skills:copy", key, slug),
   addStarter: key => ipcRenderer.invoke("skills:starter", key),
   reviewSkill: slug => ipcRenderer.invoke("skills:review", slug),
