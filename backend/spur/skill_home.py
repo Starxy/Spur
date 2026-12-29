@@ -12,6 +12,10 @@ from .models import Skill
 
 STARTERS = {
     "question": ("research-question", "比较两种竞争解释，提出可改变建议的最小验证。"),
+    "coverage": (
+        "sample-coverage",
+        "请先查看 references/pairing.md，按观察字典选取联合键和结果列，再用独立脚本复算覆盖。",
+    ),
     "brief": ("meeting-brief", "梳理判据、分歧、前次决定与本次证据的变化。"),
     "writing": ("manuscript-review", "把每条审稿意见对应到原句、证据和可替换的正文。"),
 }

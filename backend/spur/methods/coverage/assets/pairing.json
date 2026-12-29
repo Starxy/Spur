@@ -1,0 +1,8 @@
+{
+  "tables": [
+    {"file": "时钟 A.csv", "keys": ["station_id", "visit"], "value": "offset_ms"},
+    {"file": "时钟 B.csv", "keys": ["station_id", "visit"], "value": "offset_ms"},
+    {"file": "时钟 C.csv", "keys": ["station_id", "visit"], "value": "offset_ms"}
+  ],
+  "missing": ["NA"]
+}
