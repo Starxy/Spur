@@ -266,6 +266,29 @@ export type DeliveryCheck = {
   changes_requested: string[]
   incomplete: boolean
 }
+export type ResearchGoal = { question: string; criteria: string; scope: string; stop_when: string }
+export type GoalVersion = ResearchGoal & {
+  revision: number
+  reason: string
+  post_id: string
+  owner_id: string
+  created_at: string
+}
+export type Carry = { report: boolean; notes: string[]; files: string[]; material_refs: string[] }
+export type Continuation = Carry & { source_report_id: string; preview_sha256: string }
+export type Preview = {
+  preview_sha256: string
+  source_report_id: string
+  recipient: string
+  goal_revision: number
+  goal: ResearchGoal | null
+  restriction: string
+  report: { body: string; created_at: string; sha256: string; delivery_check: DeliveryCheck } | null
+  notes: { id: string; body: string; kind: string; verdict: string | null; created_at: string }[]
+  files: StoredFile[]
+  materials: string[]
+  material_refs: { id: string; name: string; sha256: string; added: number }[]
+}
 export type RoomPost = {
   id: string
   seq: number
@@ -292,6 +315,14 @@ export type RoomPost = {
   can_close?: boolean
   can_follow_up?: boolean
   delivery_check?: DeliveryCheck
+  continued_by?: string
+  goal_revision?: number
+  research_goal?: {
+    id: string
+    source_report_id: string | null
+    versions: GoalVersion[]
+    selection: Partial<Carry>
+  }
 }
 export type Room = RoomInfo & {
   members: Participant[]
@@ -319,6 +350,8 @@ export type NewPost = {
   expected_files?: string[]
   require_review?: boolean
   isolated_review?: boolean
+  goal?: ResearchGoal
+  continuation?: Continuation
 }
 export type RoomDraft = {
   kind: "note" | "message" | "decision"

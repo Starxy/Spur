@@ -30,7 +30,8 @@ import {
   type RoomPost,
 } from "./api"
 import { Back, Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
-import { GroupComposer, isTask, publicPost, source, type Assignment, type GroupDrafts } from "./RoomMessages"
+import { GroupComposer, isTask, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
+import { GoalHistory } from "./Goals"
 
 export type View = { room: Room; desk: Desk; assign: (p: Assignment) => void }
 const kinds = {
@@ -323,6 +324,7 @@ export function TaskList({ room, assign }: View) {
                     <strong className="line-clamp">{root.body}</strong>
                     <span className="hint">
                       {person.name} · {kinds[root.kind]}　{thread.flatMap((p) => p.deliveries).length} 轮投递
+                      {root.research_goal && " · 目标第 " + root.research_goal.versions.at(-1)?.revision + " 版"}
                     </span>
                     <span className="hint">
                       {showTime(last.created_at, true)}　{stepTitle(last)}
@@ -342,6 +344,7 @@ export function TaskList({ room, assign }: View) {
 
 const verdict = { verified: "复核通过", changes: "建议修改", uncertain: "尚未核实" }
 function stepTitle(post: RoomPost) {
+  if (post.goal_revision && post.kind === "follow_up") return "目标修订 · 第 " + post.goal_revision + " 版"
   if (post.review) return "复核意见"
   if (post.kind === "assign_task" && post.files.length) return "请同伴复核"
   return kinds[post.kind]
@@ -665,6 +668,11 @@ function Record({
   const target = historical(room, post, post.recipients[0])
   const reference = room.posts.find((p) => p.id === post.reply_to)
   const isReport = post.kind === "submit_report" || (post.kind === "submit_result" && post.reply_to === root.id)
+  const next = room.posts.find((p) => p.id === post.continued_by)
+  const continued = next && !next.stopped_at && (next.epoch === room.epoch ||
+    room.posts.some((p) => p.root_id === next.id && (p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === next.id))))
+  const canContinue = isReport && !continued && room.stage === "active" && room.members.some((p) => !p.disabled)
+  const [editing, edit] = useState(false)
   const notice = post.kind === "delivery_failure"
   const closedByMember = post.kind === "task_closed"
   const [closing, close] = useState<{ revision: number; instruction: string }>()
@@ -731,6 +739,7 @@ function Record({
           </div>
         )}
         <DeliverySummary post={post} room={room} summary={summary} />
+        {(post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
         {sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
         {post.failure && !notice && !closedByMember && (
           <p className="hint warn-text">
@@ -754,6 +763,24 @@ function Record({
           </p>
         )}
         <div className="line record-actions">
+          {canContinue && (
+            <button className="secondary small" onClick={() => assign({
+              kind: root.kind === "brief" && room.lead_id ? "brief" : "assign_task",
+              target: room.members.some((p) => p.member_id === post.sender_id) ? post.sender_id! : undefined,
+              report: post,
+            })}>
+              <ArrowRight size={14} />继续这个问题
+            </button>
+          )}
+          {next && (
+            <button className="link small" onClick={() => goRoom(room.id, "tasks", next.id)}>
+              查看后续委托
+            </button>
+          )}
+          {post.id === root.id && canAct && (
+            <button className="link small" onClick={() => edit(true)}>修订目标</button>
+          )}
+          {editing && <ReviseDialog room={room} root={root} close={() => edit(false)} />}
           {canAct && need && (
             <button
               className="primary small"

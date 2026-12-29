@@ -208,3 +208,28 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
   .chip .rs-avatar { display:none }
   .group-compose .chip { padding-inline:6px }
 }
+
+@media(min-width:700px) {
+  dialog.continuing { width:620px }
+}
+.goal-fields { display:grid; gap:10px; min-width:0 }
+.goal-fields label { margin:0 }
+.handoff-preview,.goal-history { overflow-wrap:anywhere; color:var(--muted); font-size:13px }
+.handoff-preview { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); border-top:1px solid var(--border); padding-top:15px }
+.handoff-preview strong { font-size:15px; color:var(--ink) }
+.handoff-preview .source-choice { border-left:2px solid #92bbb1; padding-left:12px }
+.handoff-preview .source-choice label,label.source-choice { display:flex; gap:8px; align-items:flex-start; font-size:13px; cursor:pointer }
+.handoff-preview .source-choice input { margin-top:2px }
+.handoff-preview .source-choice .hint { display:block; margin-top:4px }
+.handoff-preview .source-text { margin-top:7px; border:0; padding:8px 10px; max-height:16vh }
+.goal-preview { max-height:10em; overflow:auto; padding-left:12px; border-left:2px solid var(--border) }
+.handoff-preview details[open] + .goal-preview { display:none }
+.goal-history { margin:6px 0 11px; line-height:1.8 }
+.goal-history summary { cursor:pointer; color:var(--teal); width:fit-content; padding-block:4px }
+.goal-history .link { padding-left:0 }
+.goal-history details .link { display:flex; white-space:normal; text-align:left }
+.goal-version { border-left:2px solid #92bbb1; padding-left:12px; margin:8px 0 12px }
+.goal-version p { margin:4px 0 }
+@media(max-width:480px) {
+  .assign .segments button { padding-inline:9px }
+}

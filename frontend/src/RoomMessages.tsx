@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowUp, AtSign, ChevronDown, FileStack, RotateCcw, Send, X } from "lucide-react"
-import { WorkSummary, scopeText } from "./WorkFields"
+import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
+import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
 import {
   api,
@@ -10,6 +11,7 @@ import {
   names,
   refresh,
   type NewPost,
+  type ResearchGoal,
   type Room,
   type RoomDraft,
   type RoomPost,
@@ -27,18 +29,20 @@ export function source(room: Room, ref?: RoomDraft["quote"]) {
 
 // A timeout does not mean the server rejected a commission. Keep the immutable
 // request around, reconcile by its id, and never silently generate a new one.
-function usePost(room: Room, after: (post: NewPost) => void, uncertain: (post?: NewPost) => void) {
+function usePost<T extends { id: string } = NewPost>(
+  room: Room, after: (post: T) => void, uncertain: (post?: T) => void, suffix = ""
+) {
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  async function send(input: NewPost) {
+  async function send(input: T) {
     if (pending.current) return
     pending.current = true
     setBusy(true)
     setError("")
     try {
       try {
-        await api("/rooms/" + room.id + "/posts", "POST", input)
+        await api("/rooms/" + room.id + "/posts" + suffix, "POST", input)
       } catch (e) {
         if (e instanceof ApiError && e.status >= 400 && e.status < 500) {
           uncertain()
@@ -122,6 +126,64 @@ function Recipients({
   )
 }
 
+type Revision = {
+  id: string
+  revision: number
+  goal_revision: number
+  goal: ResearchGoal
+  reason: string
+}
+
+export function ReviseDialog({ room, root, close }: { room: Room; root: RoomPost; close: () => void }) {
+  const [initial] = useState({ revision: room.revision, version: root.research_goal?.versions.at(-1) })
+  const before = initial.version ? goalFields(initial.version) : { ...blankGoal, question: root.body }
+  const [goal, set] = useState(before)
+  const [reason, explain] = useState("")
+  const [unsure, keep] = useState<Revision>()
+  const person = room.members.find((p) => p.member_id === root.recipients[0])
+  const action = usePost<Revision>(room, close, keep, "/" + root.id + "/revise")
+  const stale = initial.revision !== room.revision || initial.version?.revision !== root.research_goal?.versions.at(-1)?.revision
+  const locked = action.busy || !!unsure
+  const ready = !!unsure || (!stale && goal.question.trim() && reason.trim() && JSON.stringify(before) !== JSON.stringify(goal))
+  return (
+    <Dialog title="修订研究目标" close={close} busy={action.busy} className="assign">
+      <form onSubmit={(e) => {
+        e.preventDefault()
+        if (!ready || action.busy) return
+        void action.send(unsure || {
+          id: postId(), revision: initial.revision, goal_revision: initial.version?.revision || 0, goal, reason,
+        })
+      }}>
+        <div className="dialog-body form-body">
+          <div className="recipient">
+            <div className="grow">
+              <strong>第 {(initial.version?.revision || 1) + 1} 版 · 仅对本项委托生效</strong>
+              <p>将新要求排入{person?.name}的队列。旧口径不能再提交报告。已派出的同伴任务继续，材料和工具授权不变。</p>
+            </div>
+          </div>
+          <GoalFields goal={goal} set={set} locked={locked} focus />
+          <label>
+            修订原因
+            <textarea rows={2} required maxLength={2000} value={reason} disabled={locked}
+              onChange={(e) => explain(e.target.value)} />
+          </label>
+          <p className="hint">只想留下讨论记录时，请在群聊选择「记录决定」。</p>
+          {stale && !unsure && <p className="warning note">课题或目标已变化，请重新核对。</p>}
+          <ErrorNote message={action.error} />
+        </div>
+        <div className="actions">
+          <button type="button" className="secondary" onClick={close} disabled={action.busy}>
+            {unsure ? "放弃重试" : "取消"}
+          </button>
+          <button className="primary" disabled={!ready || action.busy}>
+            {action.busy && <Busy />}{unsure ? "用原请求重试" : "修订并通知"}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
 export type GroupDrafts = Map<string, RoomDraft>
 
 export function GroupComposer({
@@ -151,7 +213,7 @@ export function GroupComposer({
     drafts.set(key, d)
     setDraft(d)
   }
-  const action = usePost(
+  const action = usePost<NewPost>(
     room,
     (post) => {
       update({ kind: "message", body: "", recipients: post.kind === "message" ? post.recipients : [] })
@@ -327,7 +389,7 @@ export function GroupComposer({
             {message
               ? "群内共享，" +
                 (selected.length ? "本轮唤起 " + selected.length + " 位成员" : "点名后才会调用模型") +
-                "。终端关闭。"
+                "。群聊仅读取获准材料，不带入技能和计算工具。"
               : "群内共享，本条不唤起成员。"}
           </span>
           <span>Enter 发送　Shift + Enter 换行</span>
@@ -354,6 +416,7 @@ export type Assignment = {
   ref?: RoomPost
   quote?: RoomDraft["quote"]
   target?: string
+  report?: RoomPost
 }
 export function AssignDialog({
   room,
@@ -370,6 +433,7 @@ export function AssignDialog({
   const people = initial.members.filter((p) => !p.disabled)
   const [kind, switchTo] = useState(plan.kind)
   const [member, select] = useState(plan.target || "")
+  const [goal, setGoal] = useState<ResearchGoal>()
   const [body, write] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" : "")
   const [files, setFiles] = useState("")
   const [review, requireReview] = useState(false)
@@ -400,11 +464,13 @@ export function AssignDialog({
         }
       : target
   const scope = brief ? people : recipient ? [recipient] : []
+  const selection = useContinuation(initial, plan.report, recipient?.member_id, brief)
+  const handoff = selection.draft
   const quoteFrom = plan.quote?.turn
     ? initial.posts.find((p) => p.id === plan.quote!.post)?.deliveries.find((t) => t.id === plan.quote?.turn)
         ?.session.member.name
     : "我"
-  const action = usePost(
+  const action = usePost<NewPost>(
     initial,
     (p) => {
       close()
@@ -414,10 +480,11 @@ export function AssignDialog({
   )
   const locked = !!unsure || action.busy
   const stale = room.revision !== initial.revision
-  const blocked = action.busy || !body.trim() || !recipient || (!unsure && (stale || !!fileIssue || !!reviewIssue))
+  const blocked = action.busy || !body.trim() || !recipient || (!unsure &&
+    (stale || !!fileIssue || !!reviewIssue || (!!plan.report && !handoff?.goal.question.trim())))
   const label = brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : plan.ref?.can_close ? "发送催交" : "补充要求"
   return (
-    <Dialog title={newWork ? "发起委托" : label} close={close} busy={action.busy} className="assign">
+    <Dialog title={plan.report ? "继续这个问题" : newWork ? "发起委托" : label} close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -435,6 +502,12 @@ export function AssignDialog({
               expected_files: newWork && expected.length ? expected : undefined,
               require_review: brief && review ? true : undefined,
               isolated_review: brief && review && isolated ? true : undefined,
+              goal: handoff?.goal || (goal && { ...goal, question: body.trim() }),
+              continuation: handoff && {
+                source_report_id: handoff.view.source_report_id,
+                preview_sha256: handoff.view.preview_sha256,
+                ...handoff.carry,
+              },
             }
           )
         }}
@@ -500,6 +573,10 @@ export function AssignDialog({
               ))}
             </details>
           )}
+          {recipient && (
+            <Capabilities desk={desk} person={recipient} count={recipient.materials.length}
+              route={solo ? "direct" : "team"} />
+          )}
           {brief && people.some((p) => p.terminal !== "off" || p.tools.length > 0) && (
             <div className="work-brief">
               {people
@@ -525,18 +602,29 @@ export function AssignDialog({
             </div>
           )}
           <label>
-            {newWork ? "委托内容" : kind === "decision" ? "你的决定" : "跟进内容"}
+            {plan.report ? "这次要补查什么" : newWork ? "委托内容" : kind === "decision" ? "你的决定" : "跟进内容"}
             <textarea
               required
               data-focus
               disabled={locked}
               maxLength={16000}
-              rows={5}
+              rows={plan.report ? 3 : 5}
               value={body}
               onChange={(e) => write(e.target.value)}
-              placeholder={newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}
+              placeholder={plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}
             />
           </label>
+          {plan.report && recipient && <HandoffPreview selection={selection} locked={locked} />}
+          {newWork && !plan.report && (
+            <div className="expected">
+              <label className="review-check">
+                <input type="checkbox" checked={!!goal} disabled={locked}
+                  onChange={(e) => setGoal(e.target.checked ? blankGoal : undefined)} />
+                保存研究目标与判据
+              </label>
+              {goal && <GoalFields goal={goal} set={setGoal} locked={locked} hideQuestion />}
+            </div>
+          )}
           {newWork && (
             <details className="expected">
               <summary>
@@ -588,7 +676,7 @@ export function AssignDialog({
           ) : (
             <p className="hint">仅发给这位成员，继续原委托。答复不会扩大材料授权。</p>
           )}
-          {newWork && (
+          {newWork && !plan.report && (
             <p className="hint">
               本次委托不自动带入群聊历史。
               {brief
