@@ -130,6 +130,11 @@ def prompt(job: Job, records: list):
             "\n查先例可用 search_literature，terms 填原词数组。区分题录、摘要与正文，"
             "引用请注明版本、条目或页码，按需用 read_material 从 start 偏移复查。说明未覆盖的资料与相反证据。"
         )
+    if "inspect_tables" in job.tools:
+        text += (
+            "\n可用 inspect_tables 核对获准表头、缺失、重复和交集。先确认编号列和比较单位，"
+            "需要时用 keys 指定联合键，说明能对齐的范围和仍缺的映射，勿直接比较范围不同的结果。"
+        )
     if job.skills:
         text += (
             "\n本轮技能清单。方法适用时请用 read_skill 按完整 id 查阅该版本正文，再开展工作。\n"
