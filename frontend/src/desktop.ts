@@ -26,6 +26,15 @@ export type SkillDirectory = {
 }
 type Method = Pick<SavedSkill, "name" | "description" | "body">
 
+export type FolderMode = "source" | "delivery"
+export type RegisteredFolder = {
+  id: string; label: string; mode: FolderMode; path: string; inputs: number; exports: number
+}
+export type FolderReview = {
+  token: string; key: string | null; mode: FolderMode; label: string; directory: string; skipped: number
+  files: { name: string; sha256: string; size: number; state: "new" | "changed" | "same" }[]
+}
+
 declare global {
   interface Window {
     spur?: {
@@ -37,6 +46,12 @@ declare global {
       addStarter(key: string): Response<{ slug: string }>
       importSkill(): Response<{ slug: string; ignored: number } | null>
       saveSkill(slug: string, checksum: string, previous?: string): Response<Skill>
+      folders(): Response<RegisteredFolder[]>
+      inspectFolder(mode: FolderMode, key?: string | null, previous?: string): Response<FolderReview | null>
+      discardFolder(token: string): Response<void>
+      confirmFolder(token: string, label: string, chosen: string[]): Response<{ id: string; materials: string[] }>
+      revokeFolder(key: string): Response<{ id: string }>
+      openFolder(key: string): Response<void>
       onReconnect(handle: () => void): () => void
     }
   }

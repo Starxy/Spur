@@ -91,6 +91,21 @@ async function run() {
     await expect(ui.getByLabel("references/pairing.md 文件内容")).not.toContainText("本次更新")
     await ui.keyboard.press("Escape")
     console.log("OK: stale preview rejected, script opened, updated reference isolated by version")
+    const intake = path.join(root, "synth")
+    await fs.mkdir(intake)
+    await fs.writeFile(path.join(intake, "合成表格.csv"), "id,count\na,1\n")
+    await current.instance.evaluate(({ dialog }, file) => {
+      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] })
+    }, intake)
+    const checks = await ui.evaluate(async () => {
+      const api = window.spur
+      const view = (await api.inspectFolder("source")).value
+      const blocked = await api.confirmFolder(view.token, "测试原件", ["../out.md"])
+      await api.discardFolder(view.token)
+      const expired = await api.confirmFolder(view.token, "测试原件", [view.files[0].name])
+      return { first: view.files[0].name, denied: !!blocked.error, discarded: !!expired.error }
+    })
+    expect(checks).toEqual({ first: "合成表格.csv", denied: true, discarded: true })
   } finally {
     await current?.instance.close().catch(() => undefined)
     await fs.rm(root, { recursive: true, force: true, maxRetries: 5 })

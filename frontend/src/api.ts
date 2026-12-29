@@ -33,6 +33,8 @@ export type Tool = {
   port?: number
   name?: string
   sha256?: string
+  destination?: string
+  revoked?: boolean
 }
 export type Setup = WorkPlan & {
   name: string

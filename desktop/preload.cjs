@@ -10,6 +10,12 @@ contextBridge.exposeInMainWorld("spur", {
   addStarter: key => ipcRenderer.invoke("skills:starter", key),
   reviewSkill: slug => ipcRenderer.invoke("skills:review", slug),
   saveSkill: (slug, checksum, previous) => ipcRenderer.invoke("skills:save", slug, checksum, previous),
+  folders: () => ipcRenderer.invoke("folders:list"),
+  inspectFolder: (mode, key, previous) => ipcRenderer.invoke("folders:inspect", mode, key, previous),
+  discardFolder: token => ipcRenderer.invoke("folders:discard", token),
+  confirmFolder: (token, label, chosen) => ipcRenderer.invoke("folders:confirm", token, label, chosen),
+  revokeFolder: key => ipcRenderer.invoke("folders:revoke", key),
+  openFolder: key => ipcRenderer.invoke("folders:open", key),
   onReconnect(callback) {
     const listener = () => callback()
     ipcRenderer.on("spur:reconnected", listener)

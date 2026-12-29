@@ -1,6 +1,7 @@
 """Private desktop process for smoke tests. No credentials or native connections."""
 
 import asyncio
+import os
 import sys
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from spur.worker import Worker
 from tests.simulator import SimulatedConnections
 
 base = Path(sys.argv[1]).resolve()
+os.environ["LOCALAPPDATA"] = str(base / "appdata")
 paths = Paths(base / "store", base / "disabled")
 worker = Worker(paths, SimulatedConnections(paths))
 asyncio.run(serve(paths, sys.stdin.buffer, sys.stdout.buffer, worker=worker))
