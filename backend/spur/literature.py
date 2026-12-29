@@ -17,7 +17,11 @@ Term = Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f]
 
 
 class Search(Input):
-    terms: list[Term] = Field(min_length=1, max_length=6, description="原词或短语数组，忽略大小写。")
+    terms: list[Term] = Field(
+        min_length=1,
+        max_length=6,
+        description="用数组传 1 至 6 个原词或短语，每项 1 至 80 个字符，忽略大小写。更多词请分批查。",
+    )
     match: Literal["any", "all"] = Field(
         default="any", description="同一条题录或同一页内命中任一词或全部词。"
     )

@@ -54,8 +54,16 @@ def evaluate(db, identity, tool, args):
     try:
         form = model.model_validate(args)
     except ValidationError as exc:
-        fields = "、".join(str(err["loc"][0]) for err in exc.errors() if err["loc"])
-        raise Problem(f"请核对{label}的参数和范围。{fields[:200]}") from exc
+        # Do not copy arbitrary input values or unexpected keys into the event log.
+        fields = {err["loc"][0] for err in exc.errors(include_input=False) if err["loc"]}
+        hints = [
+            f"{key} 需要调整。{field.description or ''}"
+            for key, field in model.model_fields.items()
+            if key in fields
+        ]
+        if fields - model.model_fields.keys():
+            hints.append("请去掉工具定义中没有的参数。")
+        raise Problem(f"{label}未执行。" + "".join(hints)[:400]) from exc
     ids = authorized(db, identity, form.ids)
     return form, run(form, (original(db, key) for key in ids))
 

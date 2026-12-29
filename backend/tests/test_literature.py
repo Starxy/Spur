@@ -142,6 +142,20 @@ def test_invalid_queries_are_denied(paths, bad):
     assert "error" in invoke(job, "search_literature", **bad)
 
 
+def test_research_tools_explain_how_to_correct_invalid_fields_without_echoing_input(paths):
+    job, ids, _ = desk(paths, {"a.csv": "k,v\nx,0"}, ("inspect_tables", "search_literature"))
+    long_query = invoke(job, "search_literature", terms=["sensitive"] * 7)
+    assert "1 至 6" in long_query["error"] and "sensitive" not in str(long_query)
+    blank = invoke(job, "inspect_tables", ids=ids, missing=["", "NA"])
+    assert "空白" in blank["error"] and "missing" in blank["error"]
+    unknown = invoke(job, "inspect_tables", ids=ids, private_field="private_value")
+    assert "error" in unknown and "private" not in str(unknown)
+    with transaction(paths.database, write=False) as db:
+        assert not db.execute("SELECT * FROM research_runs").fetchall()
+        assert not db.execute("SELECT id FROM events WHERE detail LIKE '%private%'").fetchall()
+    assert invoke(job, "inspect_tables", ids=ids, missing=["NA"])["receipt"]
+
+
 def test_search_does_not_leak_materials_outside_snapshot_or_effective_grants(paths):
     job, ids, chat = desk(paths, {"paper.txt": "open"})
     other = materials.upload(job.path, "private.txt", b"private")

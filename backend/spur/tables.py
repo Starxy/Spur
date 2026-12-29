@@ -35,7 +35,7 @@ class Inspect(Input):
     missing: list[Column] = Field(
         default_factory=list,
         max_length=8,
-        description="另计缺失的原文，如 NA。空白单元格始终按缺失处理。",
+        description='用数组传最多 8 个额外缺失标记，如 ["NA"]。空白已计为缺失，不要传空字符串。',
     )
     column_offset: int = Field(
         default=0, ge=0, le=1024, description="只对列摘要分页，键对齐始终覆盖全部记录。"
