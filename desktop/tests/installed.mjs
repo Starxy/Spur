@@ -117,7 +117,16 @@ try {
   } else {
     await cp(join(release, pkg.version, "Spur-win32-x64"), folder, { recursive: true })
   }
-  await stat(join(folder, "快速上手.md"))
+  for (const name of ["快速上手.md", "技能与示例课题.md"]) {
+    const content = await readFile(join(folder, name), "utf8")
+    const links = [...content.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1])
+      .filter(url => !url.startsWith("https://") && !url.startsWith("#"))
+    assert(links.length > 0)
+    for (const link of links) {
+      assert(!link.includes(".."), "Guide points outside the release: " + link)
+      assert((await stat(join(folder, link.split("#")[0]))).isFile())
+    }
+  }
   assert.equal(JSON.parse(await readFile(join(folder, "Spur-build.json"), "utf8")).version, pkg.version)
   await cp(resolve(import.meta.dirname, "../package.json"), join(distribution, "desktop/package.json"))
   await cp(resolve(import.meta.dirname, "../../Start-SpurV2.ps1"), join(distribution, "Start-SpurV2.ps1"))

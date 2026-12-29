@@ -97,7 +97,12 @@ try {
   prepareUI()
   bundlePython()
   const folder = await assemble()
-  copyFileSync(join(root, "README.md"), join(folder, "快速上手.md"))
+  const guide = "技能与示例课题.md"
+  const intro = readFileSync(join(root, "README.md"), "utf8").replaceAll("../docs/" + guide, guide)
+  const methods = readFileSync(join(root, "../docs", guide), "utf8")
+    .replaceAll("../backend/spur/", "resources/service/spur/")
+  writeFileSync(join(folder, "快速上手.md"), intro)
+  writeFileSync(join(folder, guide), methods)
   // Only replace a previous generated build. A running application stays untouched.
   mkdirSync(dirname(release), { recursive: true })
   const previous = join(stage, "previous")
