@@ -77,6 +77,39 @@ def test_zip_many_select_some_and_exact_roundtrip(paths):
         assert len(client.get("/api/state").json()["skills"]) == 1
 
 
+def test_codex_metadata_and_svg_survive_import_without_enabling_icons_or_tools(paths):
+    files = {
+        "review/SKILL.md": b"---\nname: review\ndescription: Review a draft.\n---\nUse the guide.",
+        "review/agents/openai.yaml": (
+            "interface:\n"
+            "  display_name: 文稿核对\n"
+            "  short_description: 对照改动与原文\n"
+            "  icon_small: ./assets/review.svg\n"
+            "  default_prompt: Use $review to check this draft.\n"
+            "policy:\n  allow_implicit_invocation: false\n"
+            "dependencies:\n  tools: [{type: mcp, value: review-service}]\n"
+        ).encode(),
+        "review/assets/review.svg": b'<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>',
+    }
+    body = archive(files)
+    with make_client(paths) as client:
+        preview = client.post("/api/skill-import", json=body).json()["items"][0]
+        asset = next(f for f in preview["files"] if f["path"].endswith(".svg"))
+        assert asset["text"].encode() == files["review/assets/review.svg"]
+        client.post(
+            "/api/skill-import", json={**body, "selected": [selection(preview)]}
+        ).raise_for_status()
+        state = client.get("/api/state").json()
+        (item,) = state["skills"]
+        assert item["name"] == item["slug"] == "review"
+        assert item["display_name"] == "文稿核对"
+        assert item["short_description"] == "对照改动与原文" and item["explicit_only"]
+        assert "default_prompt" not in item and "icon_small" not in item
+        assert all("review-service" not in str(t) for t in state["tools"])
+        with zipfile.ZipFile(io.BytesIO(client.get(f"/api/skills/{item['id']}/archive").content)) as z:
+            assert {name: z.read(name) for name in z.namelist()} == files
+
+
 def test_desktop_directory_updates_are_atomic_and_do_not_overwrite_user_edits(paths):
     paths = replace(paths, desktop=True)
     files = examples("evidence", "summary")

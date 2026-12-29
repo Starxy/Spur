@@ -76,27 +76,28 @@ def methods():
 
 
 @lru_cache(maxsize=128)
-def manual_invocation(data):
+def catalog_metadata(data):
     try:
-        return skill_packages.invocation({skill_packages.AGENTS: data})["explicit_only"]
+        info = skill_packages.invocation({skill_packages.AGENTS: data})
+        return {
+            k: info[k] for k in ("display_name", "short_description", "explicit_only") if info.get(k)
+        }
     except Problem:
         # The catalog remains accessible if a stored copy breaks. Loading the
         # affected version still requires its full integrity and policy checks.
-        return True
+        return {"explicit_only": True}
 
 
 def catalog(db):
     skills = rows(db, SKILL_INFO + " ORDER BY rowid DESC")
-    manual = {
-        record["skill_id"]
+    metadata = {
+        record["skill_id"]: catalog_metadata(record["data"])
         for record in db.execute(
             "SELECT skill_id,data FROM skill_package_files WHERE path=?", (skill_packages.AGENTS,)
         )
-        if manual_invocation(record["data"])
     }
     for skill in skills:
-        if skill["id"] in manual:
-            skill["explicit_only"] = True
+        skill.update(metadata.get(skill["id"], {}))
         key = starters.by_checksum().get(skill["sha256"])
         if key:
             skill.update(

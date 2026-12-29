@@ -67,6 +67,8 @@ def valid_name(name: str):
         and all(safe_name(p) for p in parts)
         and (
             Path(name).suffix.lower() in FORMATS
+            # Codex icons are passive source files. Never embed the SVG in the UI.
+            or (parts[0] == "assets" and Path(name).suffix.lower() == ".svg")
             or (parts[0] in {"references", "assets"} and Path(name).suffix.lower() in BINARY)
         )
         and parts[-1].lower() != "skill.md"
