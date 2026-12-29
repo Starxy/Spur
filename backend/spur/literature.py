@@ -197,19 +197,23 @@ def records(item):
 
 
 def hit(where, fields, terms):
-    matches = {}
+    matches = []
+    by_field = {}
+    positions = {}
     for term, pattern in terms:
         for key, value in fields.items():
             if found := pattern.search(value):
-                matches[term] = (key, found.start())
-                break
+                if term not in matches:
+                    matches.append(term)
+                positions[key] = min(found.start(), positions.get(key, found.start()))
+                by_field.setdefault(key, []).append(term)
     if not matches:
         return
-    field, position = min(matches.values(), key=lambda pair: (pair[0] != "title", pair[1]))
+    field, position = min(positions.items(), key=lambda pair: (pair[0] != "title", pair[1]))
     start = max(position - 90, 0)
     result = {
         **where,
-        "matched": list(matches),
+        "matched": matches,
         "field": field,
         "excerpt": fields[field][start : start + 320],
     }
@@ -217,6 +221,14 @@ def hit(where, fields, terms):
         result["start"] += start
         result["line"] = fields[field].count("\n", 0, position) + 1
     else:
+        result["has_abstract"] = bool(fields.get("abstract", "").strip())
+        result["matched_fields"] = by_field
+        # When title and abstract terms are split, keep both visible. A title
+        # match alone gives no reason to treat it as evidence of the outcome.
+        if "abstract" in by_field and field != "abstract":
+            abstract = fields["abstract"]
+            start = max(positions["abstract"] - 90, 0)
+            result["abstract_excerpt"] = abstract[start : start + 320]
         result.update(
             {key: fields[key][:240] for key in ("title", "author", "journal", "year") if fields.get(key)}
         )
@@ -257,11 +269,17 @@ def search(form, sources):
     for item in page:
         if "doi" in item:
             item["same_doi_hits"] = copies[item["doi"]]
+    records_found = [item for item in hits if "record" in item]
     return {
         "scope": scope,
         "total_hits": len(hits),
         "distinct_dois": len(copies),
+        "bibliography_hits": {
+            "total": len(records_found),
+            "with_abstract": sum(h["has_abstract"] for h in records_found),
+            "without_doi": sum("doi" not in h for h in records_found),
+        },
         "results": page,
         "next_offset": form.offset + PAGE_SIZE if form.offset + PAGE_SIZE < len(hits) else None,
-        "limits": "仅搜索所列本机版本。题录、摘要不能代替全文。命中按记录、文本或 PDF 页计，同 DOI 保留各版。",
+        "limits": "仅搜索所列本机版本。命中按题录、文本或 PDF 页计。同 DOI 保留各版，不同 DOI 不能证明研究相互独立。题录、摘要不能代替全文。",
     }

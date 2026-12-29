@@ -128,7 +128,7 @@ def prompt(job: Job, records: list):
     if "search_literature" in job.tools:
         text += (
             "\n查先例可用 search_literature，terms 数组每次放 1 至 6 个原词或短语，更多词分批查。"
-            "match 取 any 或 all。区分题录、摘要与正文，"
+            "match 取 any 或 all。不同 DOI 不能单独证明研究、样本或实验相互独立。区分题录、摘要与正文，"
             "引用注明版本、条目或页码。用 read_material 的 offset 对应 start 或 record_start，"
             "题录 length 可取 record_end 减 record_start。说明未覆盖的资料与相反证据。"
         )
@@ -213,7 +213,7 @@ def prompt(job: Job, records: list):
                 '{"label":"均值","source":"原件id或本次交回文件名","column":"x","op":"mean"}。'
                 "可用 cell、count、sum、mean、min、max。rows 从表头后第 1 条起，默认全列。"
                 "其他依据的原件 id 记在 depends_on。收到数字冲突先复算，未解决时在 limitations 中说明限制。"
-                "无需填写的可选参数一律省略。非文件复核任务不填 verdict。"
+                "limitations 只接受一段最多 1500 字的文本，不传数组。无需填写的可选参数一律省略。非文件复核任务不填 verdict。"
             )
         if job.team["data"].get("reviews"):
             text += (

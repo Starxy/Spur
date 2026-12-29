@@ -46,6 +46,14 @@ def test_search_keeps_both_editions_separate_and_provider_schema(paths, runtime)
     assert "search_literature(terms, match?, ids?, offset?)" in antigravity.tool_guide(job)
     result = invoke(job, "search_literature", terms=["CLOCK", "overlap"], match="all")
     assert result["total_hits"] == 2 and result["distinct_dois"] == 1
+    assert result["bibliography_hits"] == {"total": 2, "with_abstract": 2, "without_doi": 0}
+    assert all(
+        h["matched_fields"] == {"title": ["CLOCK"], "abstract": ["overlap"]} for h in result["results"]
+    )
+    assert {h["abstract_excerpt"] for h in result["results"]} == {
+        "No overlap at dawn.",
+        "Overlap was substantial",
+    }
     assert {a["id"] for a in result["results"]} == set(ids[:2])
     assert all(a["same_doi_hits"] == 2 and a["kind"] == "bibliography" for a in result["results"])
     assert sum(bool(i.get("skipped")) for i in result["scope"]) == 1
@@ -55,6 +63,25 @@ def test_search_keeps_both_editions_separate_and_provider_schema(paths, runtime)
     second = invoke(job, "search_literature", terms=["substantial"])["results"][0]
     assert second["excerpt"] == "Overlap was substantial"
     job.finish("done")
+
+
+def test_abstract_coverage_counts_all_matching_records_not_pages_or_independent_studies(paths):
+    entries = [
+        {"title": "Clock", "DOI": f"10.0000/test{i}", "abstract": "Clock estimates disagree."}
+        for i in range(9)
+    ]
+    entries.append({"title": "Clock", "abstract": "  "})
+    job, _, _ = desk(
+        paths, {"all.json": json.dumps(entries), "note.md": "Clock", "source.bib": "@book{Clock}"}
+    )
+    result = invoke(job, "search_literature", terms=["clock"], offset=8)
+    assert result["total_hits"] == 12 and result["distinct_dois"] == 9
+    assert result["bibliography_hits"] == {"total": 10, "with_abstract": 9, "without_doi": 1}
+    assert "相互独立" in result["limits"]
+    first, second, *_ = result["results"]
+    assert first["matched_fields"] == {"title": ["clock"], "abstract": ["clock"]}
+    assert first["has_abstract"] and first["abstract_excerpt"] == "Clock estimates disagree."
+    assert not second["has_abstract"] and "abstract_excerpt" not in second
 
 
 def test_bad_or_empty_exports_are_not_zero_result_searches(paths):
