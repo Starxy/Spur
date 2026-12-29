@@ -1,0 +1,98 @@
+// Exercise the actual portable folder. No development PATH, personal profile
+// or installed provider executables. DevTools transport exists only for this test.
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { once } from "node:events"
+import { cp, mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { setTimeout as pause } from "node:timers/promises"
+import { getCurrentFuseWire, FuseV1Options as Fuse, FuseState } from "@electron/fuses"
+import { chromium } from "../../frontend/node_modules/playwright/index.mjs"
+
+const base = await mkdtemp(join(tmpdir(), "spur-release-"))
+const folder = join(base, "桌面 版")
+const profile = join(base, "profile")
+const data = join(profile, "SpurV2")
+const session = join(base, "window")
+const executable = join(folder, "Spur.exe")
+const { SYSTEMDRIVE, SYSTEMROOT, WINDIR, COMSPEC, PATHEXT } = process.env
+const env = {
+  SYSTEMDRIVE, SYSTEMROOT, WINDIR, COMSPEC, PATHEXT, PATH: join(SYSTEMROOT, "System32"),
+  USERPROFILE: profile, HOME: profile, APPDATA: profile, LOCALAPPDATA: profile, TEMP: base, TMP: base,
+}
+
+function start(...args) {
+  const proc = spawn(executable, ["--user-data-dir=" + session, ...args], {
+    cwd: base, env, windowsHide: true, stdio: ["ignore", "ignore", "pipe"],
+  })
+  proc.stderr.on("data", data => { proc.diagnostics = ((proc.diagnostics || "") + data.toString()).slice(-1800) })
+  return proc
+}
+
+async function check(proc, condition) {
+  for (let n = 0; n < 160; n++) {
+    if (proc.exitCode !== null) throw Error("Unexpected exit " + proc.exitCode + "\n" + proc.diagnostics)
+    const result = await condition()
+    if (result) return result
+    await pause(125)
+  }
+  throw Error("Timed out waiting for " + condition + "\n" + proc.diagnostics)
+}
+
+async function verify(restart) {
+  const portFile = join(session, "DevToolsActivePort")
+  await rm(portFile, { force: true })
+  const proc = start("--background", "--remote-debugging-port=0")
+  const closed = once(proc, "exit")
+  try {
+    const port = await check(proc, async () => {
+      const file = await readFile(portFile, "utf8").catch(() => "")
+      return parseInt(file.split("\n")[0], 10)
+    })
+    const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, { timeout: 8000 })
+    const page = await check(proc, async () => browser.contexts()[0].pages().find(p => p.url() === "spur://desk/"))
+    page.setDefaultTimeout(10000)
+    await page.getByText("组建你的科研团队").waitFor()
+    assert.deepEqual(await page.evaluate(() => [typeof process, typeof require, typeof window.spur]), ["undefined", "undefined", "object"])
+    const state = JSON.parse(await readFile(join(data, "server.json"), "utf-8"))
+    assert.equal(state.desktop, true)
+    assert.equal(state.port, undefined)
+    if (!restart) {
+      const other = start("--background")
+      const [code] = await once(other, "exit", { signal: AbortSignal.timeout(12000) })
+      assert.equal(code, 0)
+      assert.equal(JSON.parse(await readFile(join(data, "server.json"), "utf8")).instance, state.instance)
+      const result = await page.evaluate(() => window.spur.addStarter("coverage"))
+      assert.equal(result.value.slug, "sample-coverage")
+    }
+    const review = await page.evaluate(() => window.spur.reviewSkill("sample-coverage"))
+    assert.equal(review.value.count, 4)
+    await stat(join(profile, ".spur/skills/sample-coverage/scripts/pair_audit.py"))
+    await browser.close()
+    const stopped = once(proc, "exit", { signal: AbortSignal.timeout(20000) })
+    const quit = start("--quit")
+    const [code] = await once(quit, "exit", { signal: AbortSignal.timeout(10000) })
+    assert.equal(code, 0)
+    const [status] = await stopped
+    assert.equal(status, 0)
+    await assert.rejects(stat(join(data, "server.json")), { code: "ENOENT" })
+  } finally {
+    if (proc.exitCode === null) proc.kill()
+    await closed
+  }
+}
+
+try {
+  await mkdir(profile)
+  await cp(resolve(import.meta.dirname, "../release/Spur-win32-x64"), folder, { recursive: true })
+  const wire = await getCurrentFuseWire(executable)
+  assert.equal(wire[Fuse.EnableEmbeddedAsarIntegrityValidation], FuseState.ENABLE)
+  assert.equal(wire[Fuse.OnlyLoadAppFromAsar], FuseState.ENABLE)
+  assert.equal(wire[Fuse.RunAsNode], FuseState.DISABLE)
+  await verify(false)
+  await verify(true)
+  console.log("OK: relocated Windows build, isolated runtime, one instance, skill files, shutdown and restart")
+} finally {
+  await rm(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 220 })
+}

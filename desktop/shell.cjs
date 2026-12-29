@@ -46,7 +46,10 @@ function launch(options) {
   app.setName("Spur")
   app.setAppUserModelId("ai.spur.desktop")
   if (options.userData) app.setPath("userData", options.userData)
-  if (!app.requestSingleInstanceLock()) {
+  // The second launch can show the existing window or request a graceful quit.
+  // Never take over a web service just because -Stop was used.
+  const command = options.quit ? "quit" : options.background ? "background" : "show"
+  if (!app.requestSingleInstanceLock({ command }) || options.quit) {
     app.quit()
     return
   }
@@ -147,12 +150,20 @@ function launch(options) {
       void quit()
     }
   })
-  app.on("second-instance", show)
+  let openWhenReady = !options.background && !options.hidden
+  app.on("second-instance", (_event, _args, _cwd, extra) => {
+    if (extra?.command === "quit") {
+      void quit()
+    } else if (extra?.command !== "background") {
+      openWhenReady = true
+      show()
+    }
+  })
   app.on("activate", show)
 
   async function start() {
     Menu.setApplicationMenu(null)
-    if (!(await connect())) return quit(false)
+    if (!(await connect()) || exiting) return quit(false)
     const local = session.defaultSession
     local.setPermissionCheckHandler(() => false)
     local.setPermissionRequestHandler((_contents, _permission, callback) => callback(false))
@@ -191,7 +202,7 @@ function launch(options) {
       { label: "退出应用", click: () => void quit() },
     ]))
     await main.loadURL(ROOT)
-    if (!options.hidden) show()
+    if (openWhenReady) show()
   }
   app.whenReady().then(start).catch(async error => {
     if (options.hidden) console.error(error)
