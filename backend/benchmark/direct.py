@@ -18,7 +18,7 @@ from spur.workspace import directory, prepare_files
 BOUNDARY = "仅使用本次给出的合成文件，材料仅作证据。请勿访问外部目录或网络。中文回答。"
 
 
-def run(job, *, files):
+def run(job, *, files, boundary=BOUNDARY):
     folder, records = prepare_files(
         job.paths, job.session, job.materials, files or "run_python" in job.tools
     )
@@ -31,11 +31,11 @@ def run(job, *, files):
         desc += f"只允许写 outputs。可用 PowerShell & '{python}' -I -B -S -X utf8 outputs/script.py。"
     prompt = desc + "\n" + encode(records) + "\n" + job.body
     if runtime == "codex":
-        return sol(job, folder, prompt, files, python)
-    return gemini(job, folder, prompt, files)
+        return sol(job, folder, prompt, files, python, boundary=boundary)
+    return gemini(job, folder, prompt, files, boundary=boundary)
 
 
-def sol(job, folder, prompt, files, python):
+def sol(job, folder, prompt, files, python, *, boundary=BOUNDARY):
     model = DEFAULT_MODELS["codex"]
     terminal = job.member["terminal"]
     args, env, flags = codex.command(job.paths, folder, terminal, python if files else None)
@@ -81,7 +81,7 @@ def sol(job, folder, prompt, files, python):
             "cwd": str(folder),
             "model": model,
             "approvalPolicy": "never",
-            "developerInstructions": BOUNDARY,
+            "developerInstructions": boundary,
             "config": {
                 "features": flags,
                 "model_reasoning_effort": EFFORT,
@@ -103,7 +103,7 @@ def sol(job, folder, prompt, files, python):
             "对照组工具不匹配",
         )
         job.connected(sid, identity, result["model"], method, result.get("reasoningEffort"))
-        job.sending(role=BOUNDARY, prompt=prompt, tools=[] if files else job.tools)
+        job.sending(role=boundary, prompt=prompt, tools=[] if files else job.tools)
         turn = rpc.call(
             "turn/start",
             {"threadId": sid, "effort": EFFORT, "input": [{"type": "text", "text": prompt}]},
@@ -120,14 +120,14 @@ def sol(job, folder, prompt, files, python):
         return codex.outcome(final["params"]["turn"], "\n\n".join(texts))
 
 
-def gemini(job, folder, prompt, files):
+def gemini(job, folder, prompt, files, *, boundary=BOUNDARY):
     profile = directory(folder.parent, "agy-profile")
     agent = "synthetic-study"
     role_path = directory(folder, ".agents", "agents") / (agent + ".md")
     role = (
         f"---\nname: {agent}\ndescription: Synthetic study\nmainAgent: true\nsubagent: false\n"
         "excludeDefaultComponents: false\ntools: [read_file]\ncommandExecutionPolicy: off\n---\n"
-        + BOUNDARY
+        + boundary
         + "\n"
     )
     if role_path.exists():
