@@ -1,0 +1,111 @@
+{
+  "search": {
+    "source": "Europe PMC",
+    "query": "DOI:\"10.1186/s12933-026-03223-y\" OR DOI:\"10.64898/2026.02.19.26346636\" OR DOI:\"10.1093/bib/bbag271\" OR DOI:\"10.1167/iovs.67.6.36\" OR DOI:\"10.1002/alz.71869\"",
+    "retrieved_at": "2026-12-29T15:31:51.923+00:00",
+    "total": 5,
+    "returned": 5,
+    "limit": 15
+  },
+  "items": [
+    {
+      "id": "MED:42805938",
+      "title": "Integrative prediction of Alzheimer's disease and related dementias using multi-omics aging clocks and genetic data.",
+      "source_type": "research-article; validation study; journal article; observational study",
+      "DOI": "10.1002/alz.71869",
+      "container-title": "Alzheimers Dement",
+      "author": [
+        {
+          "literal": "Mostafaei S, Gustavsson K, Hagelin H, Mak JKL, Vu TN, Karlsson IK, Hägg S."
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2026
+          ]
+        ]
+      },
+      "source_rank": 1
+    },
+    {
+      "id": "MED:42307181",
+      "title": "Associations of Multiomics Biological Aging With Diabetic Retinopathy and Life Expectancy.",
+      "source_type": "research support, non-u.s. gov't; research-article; journal article",
+      "DOI": "10.1167/iovs.67.6.36",
+      "container-title": "Invest Ophthalmol Vis Sci",
+      "author": [
+        {
+          "literal": "Yu J, Gao YL, Zhang Y, Xu JM, Chen H, Ho M, Kam KW, Young AL, Pang CP, Tham CC, Yam JC, Chen LJ."
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2026
+          ]
+        ]
+      },
+      "source_rank": 2
+    },
+    {
+      "id": "MED:42210368",
+      "title": "Large-scale multi-omics enhance risk prediction for type 2 diabetes.",
+      "source_type": "research support, non-u.s. gov't; research-article; evaluation study; journal article",
+      "DOI": "10.1186/s12933-026-03223-y",
+      "container-title": "Cardiovasc Diabetol",
+      "author": [
+        {
+          "literal": "Xie R, Herder C, Schöttker B."
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2026
+          ]
+        ]
+      },
+      "source_rank": 3
+    },
+    {
+      "id": "MED:42218715",
+      "title": "StackAge: an ensemble-based clock for precise quantification of biological age using multi-omics data.",
+      "source_type": "research-article; journal article",
+      "DOI": "10.1093/bib/bbag271",
+      "container-title": "Brief Bioinform",
+      "author": [
+        {
+          "literal": "Jiang Y, Jia L, Fei Y, Li X, Zheng X, Qin Y."
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2026
+          ]
+        ]
+      },
+      "source_rank": 4
+    },
+    {
+      "id": "PPR:PPR1268482",
+      "title": "Large-Scale Multi-Omics Enhance Risk Prediction for Type 2 Diabetes",
+      "source_type": "preprint",
+      "DOI": "10.64898/2026.02.19.26346636",
+      "author": [
+        {
+          "literal": "Xie R, Herder C, Schöttker B."
+        }
+      ],
+      "issued": {
+        "date-parts": [
+          [
+            2026
+          ]
+        ]
+      },
+      "source_rank": 5
+    }
+  ]
+}

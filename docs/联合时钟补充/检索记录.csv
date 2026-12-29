@@ -1,0 +1,7 @@
+组次,检索时间UTC,题录库,检索式,服务报告命中数,本次返回条数,可选条数,用途
+"Q1","2026-12-29T15:29:46.437+00:00","Europe PMC","(proteomic OR metabolomic) AND (""aging clock"" OR ""age acceleration"") AND (incident OR calibration)",357,15,15,"按示例检索式扩查"
+"Q2","2026-12-29T15:29:47.961+00:00","Europe PMC","(proteomic OR ProtAge) AND (metabolomic OR MetaboAge) AND (aging OR ageing) AND (""type 2 diabetes"" OR T2D) AND (predict* OR incident)",1440,15,15,"用 2 型糖尿病作候选疾病查相邻研究"
+"Q3","2026-12-29T15:29:54.017+00:00","Crossref","proteomic metabolomic aging clocks incident type 2 diabetes calibration",2377462,15,14,"用第二个库查其他文献类型和近似标题"
+"Q4","2026-12-29T15:30:17.835+00:00","Europe PMC","TITLE_ABS:(proteomic OR ProtAge) AND TITLE_ABS:(metabolomic OR MetaboAge) AND TITLE_ABS:(""aging clock"" OR ""aging clocks"" OR ""age acceleration"" OR ""biological age"") AND TITLE_ABS:(diabetes OR incident OR prediction)",8,8,8,"收窄到标题或摘要"
+"Q5","2026-12-29T15:30:30.864+00:00","Europe PMC","TITLE_ABS:(""proteomic age"" OR ""proteomic aging"" OR ""proteomic ageing"" OR ProtAge) AND TITLE_ABS:(""metabolomic age"" OR ""metabolomic aging"" OR ""metabolomic ageing"" OR MetaboAge) AND TITLE_ABS:(disease OR risk OR prediction)",2,2,2,"检查两个时钟名称共现，首次连接失败后重试"
+"Q6","2026-12-29T15:31:51.923+00:00","Europe PMC","DOI:""10.1186/s12933-026-03223-y"" OR DOI:""10.64898/2026.02.19.26346636"" OR DOI:""10.1093/bib/bbag271"" OR DOI:""10.1167/iovs.67.6.36"" OR DOI:""10.1002/alz.71869""",5,5,5,"从已知 DOI 取回版本核对材料，不纳入发现量统计"
