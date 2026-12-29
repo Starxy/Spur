@@ -1,4 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
+import { DesktopFolders } from "./DesktopFolders"
+import { desktop } from "./desktop"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import {
   Check,
@@ -367,6 +369,7 @@ export function Library({ desk }: { desk: Desk }) {
           </div>
           <Import />
         </div>
+        {desktop && <DesktopFolders mode="source" desk={desk} />}
         {!desk.data.materials.length ? (
           <div className="empty-view">
             <FolderOpen size={36} strokeWidth={1.5} />

@@ -169,6 +169,7 @@ function launch(options) {
       title: "Spur", show: false, icon, autoHideMenuBar: true,
       webPreferences: {
         preload: path.join(__dirname, "preload.cjs"),
+        backgroundThrottling: !options.hidden,
         contextIsolation: true, nodeIntegration: false, sandbox: true,
         webSecurity: true, devTools: !app.isPackaged, webviewTag: false,
       },

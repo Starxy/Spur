@@ -18,6 +18,7 @@ import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { desktop, local, type SavedSkill as FullSkill } from "./desktop"
 import { FolderName, PackageFiles, SkillCopy } from "./SkillFiles"
 import { DesktopSkills } from "./DesktopSkills"
+import { DesktopFolders } from "./DesktopFolders"
 
 type Method = Pick<FullSkill, "name" | "description" | "body"> & { key: string; tools: string[] }
 type Close = { close: () => void }
@@ -473,7 +474,7 @@ function ToolView({ desk, tool, close }: Close & { desk: Desk; tool: Tool }) {
 }
 
 export function Resources({ desk }: { desk: Desk }) {
-  const [tab, setTab] = useState<"skill" | "tool">("skill")
+  const [tab, setTab] = useState<"skill" | "tool" | "delivery">("skill")
   const [add, create] = useState(false)
   const [selected, show] = useState<Skill>()
   const [tool, inspect] = useState<Tool>()
@@ -511,26 +512,28 @@ export function Resources({ desk }: { desk: Desk }) {
             <h2>技能与工具</h2>
             <p>在成员设置中分配，课题委托按人单独授权。</p>
           </div>
-          <button className="primary" onClick={() => create(true)}>
+          {tab !== "delivery" && <button className="primary" onClick={() => create(true)}>
             {skill ? <Plus size={17} /> : <Plug size={17} />}
             {skill ? "新建技能" : "接入本机服务"}
-          </button>
+          </button>}
         </div>
         <div className="filter-bar">
           <div className="segments">
             <button aria-pressed={skill} onClick={() => setTab("skill")}>
               技能 Skills
             </button>
-            <button aria-pressed={!skill} onClick={() => setTab("tool")}>
+            <button aria-pressed={tab === "tool"} onClick={() => setTab("tool")}>
               MCP 工具
             </button>
+            {desktop && <button aria-pressed={tab === "delivery"} onClick={() => setTab("delivery")}>交付目录</button>}
           </div>
           <button className="link" onClick={() => navigate("members")}>
             <UsersRound size={15} />
             管理成员
           </button>
         </div>
-        {skill && desktop ? <DesktopSkills desk={desk}>{library}</DesktopSkills> : skill ? (
+        {tab === "delivery" ? <DesktopFolders desk={desk} mode="delivery" /> :
+        skill && desktop ? <DesktopSkills desk={desk}>{library}</DesktopSkills> : skill ? (
           <>
             {library}
             <h3>科研方法</h3>
@@ -572,7 +575,7 @@ export function Resources({ desk }: { desk: Desk }) {
             <section>
               <h3>Spur 内置工具</h3>
               {tools
-                .filter((t) => !t.port)
+                .filter((t) => !t.port && !t.destination)
                 .map((t) => (
                   <div className="tool-row" key={t.id}>
                     <strong>
@@ -587,7 +590,7 @@ export function Resources({ desk }: { desk: Desk }) {
             </section>
           </>
         )}
-        <section className="resource-runtime">
+        {tab !== "delivery" && <section className="resource-runtime">
           <SquareTerminal size={20} />
           <div className="grow">
             <strong>Python 3.12 标准库</strong>
@@ -602,7 +605,7 @@ export function Resources({ desk }: { desk: Desk }) {
           <button className="secondary small" onClick={desk.connections}>
             查看连接
           </button>
-        </section>
+        </section>}
       </div>
       {add && (skill ? <SkillEditor close={() => create(false)} /> : <RegisterTool close={() => create(false)} />)}
       {tool && <ToolView desk={desk} tool={tool} close={() => inspect(undefined)} />}

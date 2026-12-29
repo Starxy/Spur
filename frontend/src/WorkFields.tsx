@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { BookOpen, Eye, Plus, Wrench } from "lucide-react"
+import { BookOpen, Eye, FolderUp, Plus, Wrench } from "lucide-react"
+import { desktop } from "./desktop"
 import {
   emptyPlan,
   modes,
@@ -22,7 +23,7 @@ export function skillLabels(work: WorkPlan, data: Workbench) {
 export function toolLabels(work: WorkPlan, data: Workbench) {
   return data.tools
     .filter((t) => work.tools.includes(t.id))
-    .map((t) => t.label + (t.port ? "（" + t.name + " · " + t.port +
+    .map((t) => t.label + (t.revoked ? "（已撤回）" : "") + (t.port ? "（" + t.name + " · " + t.port +
       (work.save_responses.includes(t.id) ? " · 保存正文" : " · 仅摘要") + "）" : ""))
 }
 export function environmentTitle(work: WorkPlan) {
@@ -32,6 +33,7 @@ export function scopeText(work: WorkPlan) {
   const capabilities = [
     work.environment === "python" ? "Python 实验" : work.tools.includes("write_output") ? "可保存文件" : "",
     work.tools.includes("record_finding") ? "可记研究发现" : "",
+    work.tools.some(t => t.startsWith("export_")) ? "含目录授权" : "",
     work.tools.includes("convene") && "can_ask" in work && work.can_ask ? "可发起会商" : "",
     work.tools.includes("request_review") ? "可安排复核" : "",
     work.tools.includes("replay_python")
@@ -94,6 +96,10 @@ export function Capabilities({
       : "专题会商仅限自主委托，还需允许发起人咨询同伴。")
   }
   if (person.tools.some((t) => t.startsWith("ext_"))) notes.push("本机工具会收到调用参数，请核对服务与留存范围。")
+  for (const dest of data.tools.filter(t => t.destination && person.tools.includes(t.id))) {
+    notes.push(dest.revoked ? "「" + dest.destination + "」已撤回，请在成员设置中取消勾选。" :
+      "可向「" + dest.destination + "」写出新文件，无法读取目录或覆盖原件。")
+  }
   if (route === "direct") notes.push("直接指派关闭派工、文件复核和同伴咨询。")
   if (route === "team") notes.push("每位成员只看到本人获准的材料。负责人可查询名册并委派核验。")
   if (person.runtime === "codex" && check.models.some((m) => m.id === person.model && !m.default))
@@ -137,6 +143,9 @@ export function WorkFields({
       (!limit || limit.tools.includes(t.id)) && (!limit || t.id !== (lead ? "replay_python" : "request_review"))
   )
   const skills = data.skills.filter((s) => !limit || limit.skills.includes(s.id))
+  const destinations = tools.filter(t => t.destination && (!t.revoked || value.tools.includes(t.id)))
+  const regularCount = value.tools.filter(t => !t.startsWith("export_")).length
+  const deliveryCount = value.tools.length - regularCount
   const families = [...new Set(skills.map((s) => s.family))]
   const capable = runtime === "codex" && (!limit || limit.terminal !== "off")
   const supportsPython = !limit || limit.environment === "python"
@@ -149,6 +158,8 @@ export function WorkFields({
   const tooMany = (ids: string[]) => new Set([...value.tools, ...ids]).size > 16
   function set(change: Partial<WorkPlan>) {
     const next = { ...plan(value), ...change }
+    if (next.terminal !== "write" && !next.tools.includes("write_output"))
+      next.tools = next.tools.filter(t => !t.startsWith("export_"))
     update({
       ...next,
       skills: [...next.skills].sort(),
@@ -378,12 +389,12 @@ export function WorkFields({
           <summary>
             <Wrench size={16} />
             MCP 工具 <span className="grow" />
-            <span>{value.tools.length ? "已选 " + value.tools.length : "未追加"}</span>
+            <span>{regularCount ? "已选 " + regularCount : "未追加"}</span>
           </summary>
           <p className="hint">
             材料读取和角色所需的协作工具随任务开放。{!limit && "文件复核相关工具仅用于自主委托。"}
           </p>
-          {tools.map((t) => {
+          {tools.filter(t => !t.destination).map((t) => {
             const disabled =
               (!has(t.id) && value.tools.length >= 16) ||
               (t.id === "run_python" && (!python || (!has(t.id) && tooMany(pythonTools)))) ||
@@ -463,6 +474,27 @@ export function WorkFields({
             </button>
           )}
         </details>
+        {!!destinations.length && (
+          <details>
+            <summary>
+              <FolderUp size={16} />交付目录<span className="grow" />
+              <span>{deliveryCount ? "已选 " + deliveryCount : "未授权"}</span>
+            </summary>
+            <p className="hint">只允许新建文件。需先在 MCP 工具中勾选保存文件，或启用可写终端。</p>
+            {destinations.map(t => (
+              <label className="permission-row folder-permission" key={t.id}>
+                <input type="checkbox" aria-label={t.label} checked={has(t.id)}
+                  disabled={!has(t.id) && (!desktop || t.revoked || (!has("write_output") && value.terminal !== "write") || tooMany([t.id]))}
+                  onChange={e => toggle(t.id, e.target.checked)} />
+                <span className="grow">{t.label}
+                  <span className={"hint" + (t.revoked ? " warn-text" : "")}>
+                    {t.revoked ? "已撤回，请取消勾选后保存。" : t.description}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </details>
+        )}
       </div>
       {add === "skill" && <SkillEditor close={() => create(undefined)} saved={(s) => assign(s.family, s.id)} />}
       {add === "method" && (

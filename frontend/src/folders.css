@@ -1,0 +1,27 @@
+.desktop-folders { margin-bottom:22px }
+.desktop-folders>.line:first-child { padding:14px 16px; background:#f4f6f8; border-radius:10px; gap:12px }
+.desktop-folders>.line:first-child .grow { flex:1 1 240px }
+.desktop-folders .hint { margin-top:4px }
+.desktop-folders>p,.desktop-folders>.busy { margin-top:10px; display:block }
+.registered-folder { padding:13px 3px; border-bottom:1px solid var(--border); gap:4px }
+.registered-folder .grow { flex:1 1 230px }
+.registered-folder .quiet { font-size:13px }
+.folder-location { display:flex; gap:9px; color:var(--muted); align-items:flex-start; overflow-wrap:anywhere; margin-top:0!important }
+.folder-location svg { margin-top:3px }
+dialog.folder-review { width:min(590px,95vw) }
+.source-choices { border-top:1px solid var(--border) }
+label.source-choice { display:flex; flex-direction:row; align-items:center; gap:10px; min-height:58px; padding:8px 2px;
+  border-bottom:1px solid var(--border); cursor:pointer; font-weight:500 }
+.source-choice:has(input:checked) { background:var(--wash) }
+.source-choice:has(input:disabled) { color:var(--quiet); cursor:default }
+.source-choice .warn-text { font-size:13px }
+label.source-choice .grow .hint, label.permission-row .grow .hint { display:block; margin-top:3px }
+label.folder-permission { align-items:flex-start; gap:10px }
+.folder-review .actions { flex-wrap:wrap }
+@media(max-width:520px) {
+  .folder-review .actions { padding-inline:9px; gap:5px }
+  .folder-review .actions button { font-size:13px; padding-inline:8px }
+  .registered-folder .grow { flex-basis:100% }
+  .desktop-folders>.line:first-child { padding:13px }
+  .resources .filter-bar .segments button { padding-inline:8px; font-size:13px }
+}
