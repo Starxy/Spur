@@ -39,3 +39,24 @@ def test_dependencies_must_be_known_and_acyclic(paths, bad):
     skill = prepare(paths, "schedule", {"plan.json": json.dumps(config)})
     assert execute(paths, skill / "scripts/schedule.py").returncode != 0
     assert not (paths.root / "outputs/schedule.json").exists()
+
+
+def test_decimal_sums_keep_ids_missing_and_invalid_apart(paths):
+    raw = (
+        "部门,币种,金额\n01,CNY,0.10\n1,CNY,NA\n01,CNY,0.20\n01,CNY,0\n"
+        "01,CNY,待核\n,CNY,4\n01,USD,-0.50\n1,CNY,\n"
+    )
+    skill = prepare(
+        paths,
+        "summary",
+        {"明细.csv": raw, "summary.json": package("summary").files["assets/summary.json"]},
+    )
+    result = execute(paths, skill / "scripts/summarize.py")
+    assert result.returncode == 0, result.stderr
+    info = json.loads(result.stdout)
+    assert info["rows"] == 8 and info["unassigned"] == [7]
+    first, second, third = info["groups"]
+    assert first == dict(group=["01", "CNY"], valid=3, missing=[], invalid=[6], sum="0.30", mean="0.10")
+    assert second["group"] == ["1", "CNY"] and second["missing"] == [3, 9]
+    assert second["sum"] is None and second["mean"] is None
+    assert third["sum"] == "-0.50"
