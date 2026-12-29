@@ -7,7 +7,7 @@ import json
 import unicodedata
 from pathlib import Path
 
-from . import research_tools
+from . import research_tools, skill_packages
 from .db import Problem, WriteTarget, encode, new_id, now, one, rows, transaction, write_scope
 from .materials import digest
 from .models import Skill, Work
@@ -68,7 +68,12 @@ def methods():
 
 def catalog(db):
     return {
-        "skills": rows(db, f"SELECT {SKILL_INFO} FROM skills ORDER BY rowid DESC"),
+        "skills": rows(
+            db,
+            f"""SELECT {SKILL_INFO},
+                (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id) AS file_count
+                FROM skills s ORDER BY rowid DESC""",
+        ),
         "tools": [
             *[
                 {"id": key, "label": label, "description": detail}
@@ -115,14 +120,21 @@ def skill_hash(name, description, body):
     return digest(encode([name, description, body]).encode())
 
 
-def create_skill(path: WriteTarget, form: Skill):
-    checksum = skill_hash(form.name, form.description, form.body)
+def create_skill(path: WriteTarget, form: Skill, *, package: skill_packages.Package | None = None):
+    checksum = package.checksum if package else skill_hash(form.name, form.description, form.body)
     with write_scope(path) as db:
         family, revision = new_id(), 1
         if form.previous:
             old = one(db, "SELECT family,version FROM skills WHERE id=?", (form.previous,))
             family = old["family"]
             revision = old["version"] + 1
+        source = db.execute("SELECT slug FROM skill_sources WHERE family=?", (family,)).fetchone()
+        if source and (not package or source["slug"] != package.slug):
+            raise Problem("请在原技能目录修改文件，核对变化后保存新版本。")
+        if package and not source:
+            if db.execute("SELECT 1 FROM skill_sources WHERE slug=?", (package.slug,)).fetchone():
+                raise Problem("技能目录已经关联其他版本，请刷新后核对。")
+            db.execute("INSERT INTO skill_sources VALUES (?,?)", (family, package.slug))
         key = unicodedata.normalize("NFKC", form.name).casefold()
         for record in rows(db, "SELECT family,name FROM skills WHERE family<>?", (family,)):
             if unicodedata.normalize("NFKC", record["name"]).casefold() == key:
@@ -140,14 +152,35 @@ def create_skill(path: WriteTarget, form: Skill):
             "INSERT INTO skills VALUES (?,?,?,?,?,?,?,?)",
             (sid, family, revision, form.name, form.description, form.body, checksum, now()),
         )
+        if package:
+            db.executemany(
+                "INSERT INTO skill_package_files VALUES (?,?,?)",
+                [(sid, name, data) for name, data in package.files.items()],
+            )
         return one(db, f"SELECT {SKILL_INFO} FROM skills WHERE id=?", (sid,))
 
 
-def skill_record(db, key):
+def skill_snapshot(db, key):
     skill = one(db, "SELECT * FROM skills WHERE id=?", (key,))
-    if skill_hash(skill["name"], skill["description"], skill["body"]) != skill["sha256"]:
+    files = dict(db.execute("SELECT path,data FROM skill_package_files WHERE skill_id=?", (key,)))
+    if not files:
+        if skill_hash(skill["name"], skill["description"], skill["body"]) != skill["sha256"]:
+            raise Problem("技能版本已损坏，无法继续。")
+        return skill, {}
+    source = one(db, "SELECT slug FROM skill_sources WHERE family=?", (skill["family"],))
+    if skill_packages.ENTRY not in files or not all(skill_packages.valid_name(p) for p in files):
+        raise Problem("技能文件清单已损坏。")
+    method = skill_packages.parse(files[skill_packages.ENTRY])
+    package = skill_packages.Package(source["slug"], files, method)
+    if package.checksum != skill["sha256"] or any(
+        skill[k] != getattr(method, k) for k in ("name", "description", "body")
+    ):
         raise Problem("技能版本已损坏，无法继续。")
-    return skill
+    return {**skill, "files": package.manifest, "slug": package.slug}, files
+
+
+def skill_record(db, key):
+    return skill_snapshot(db, key)[0]
 
 
 def skill_name(key):
@@ -165,17 +198,25 @@ def prepare_skills(job, folder):
     files = skill_files(folder, job.member)
     with transaction(job.path, write=False) as db:
         for dest, key in files.items():
-            skill = skill_record(db, key)
+            skill, bundle = skill_snapshot(db, key)
             name = skill_name(key)
-            description = f"{skill['name']} v{skill['version']}。{skill['description']}"
+            description = f"{skill['name']} v{skill['version']}。{skill['description']}"[:1024]
             body = f"---\nname: {name}\ndescription: {json.dumps(description, ensure_ascii=False)}\n---\n{skill['body']}\n"
-            directory(folder, ".agents", "skills", name)
-            if dest.exists():
-                if not regular(dest) or dest.read_bytes() != body.encode():
-                    raise Problem("工作区技能文件已变化，请重新开始会话。")
-            else:
-                with dest.open("xb") as stream:
-                    stream.write(body.encode())
+            # Only our generated header configures the native runtime. Keep the
+            # original document for inspection, never activate metadata as policy.
+            for relative, data in {**bundle, skill_packages.ENTRY: body.encode()}.items():
+                target = dest.parent / relative
+                directory(folder, *target.parent.relative_to(folder).parts)
+                if target.exists():
+                    if (
+                        not regular(target)
+                        or target.stat().st_size != len(data)
+                        or target.read_bytes() != data
+                    ):
+                        raise Problem("工作区技能文件已变化，请重新开始会话。")
+                else:
+                    with target.open("xb") as stream:
+                        stream.write(data)
             job.skills.append(
                 {
                     "id": key,
@@ -183,6 +224,7 @@ def prepare_skills(job, folder):
                     "version": skill["version"],
                     "description": skill["description"],
                     "skill": name,
+                    **({"package": skill["slug"], "files": len(bundle)} if bundle else {}),
                 }
             )
     if files:

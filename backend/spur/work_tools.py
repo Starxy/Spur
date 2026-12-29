@@ -2,13 +2,16 @@
 
 import json
 
-from . import collaboration, handoffs, notebook, research_tools, resources
+from . import collaboration, handoffs, notebook, research_tools, resources, skill_packages
 from .db import Problem, event, one, transaction
-from .materials import digest, original, ticket_identity
+from .materials import CHUNK, digest, original, ticket_identity
 from .workspace import directory, write_text
 
 INPUTS = {
-    "read_skill": ("查看本次装入的某一版技能正文。", {"id": "本轮技能清单中的 id。"}),
+    "read_skill": (
+        "读取技能正文和文件清单。按需指定清单中的 path 分段查看文件。",
+        {"id": "本轮技能清单中的 id。"},
+    ),
     "search_material": (
         "在本轮获准材料中查找原文，最多 10 处。",
         {"id": "已授权材料编号。", "query": "查找的原文。"},
@@ -57,6 +60,9 @@ def describe(db, tool):
         }
         for key, text in fields.items()
     }
+    if tool == "read_skill":
+        props["path"] = {"type": "string", "description": "清单中的相对路径。", "maxLength": 160}
+        props["offset"] = {"type": "integer", "minimum": 0, "description": "文件内的起始字符位置。"}
     if tool == "read_artifact":
         props["offset"] = {"type": "integer", "minimum": 0}
         props["task_id"] = {
@@ -104,6 +110,13 @@ def authorize(db, ticket, tool):
 def validate(tool, args):
     fields = INPUTS[tool][1]
     optional = {"offset", "task_id"} if tool == "read_artifact" else set()
+    if tool == "read_skill":
+        optional = {"path", "offset"}
+        offset = args.get("offset", 0)
+        if (
+            ("path" in args or "offset" in args) and not skill_packages.valid_name(args.get("path"))
+        ) or (type(offset) is not int or not 0 <= offset <= skill_packages.MAX_FILE):
+            raise Problem("请使用技能文件清单里的相对路径和有效起始位置。")
     if set(args) - optional != set(fields) or any(
         not isinstance(args[k], str)
         or not args[k].strip()
@@ -122,7 +135,33 @@ def use(db, identity, who, tool, args, base):
     if tool == "read_skill":
         if key not in json.loads(identity["member_json"]).get("skills", []):
             raise Problem("这项技能不在本轮授权中。")
-        item = resources.skill_record(db, key)
+        item, files = resources.skill_snapshot(db, key)
+        if "path" in args:
+            path = args["path"]
+            if path not in files:
+                raise Problem("指定的文件不在本次技能版本内。")
+            text = skill_packages.text(files[path])
+            start = args.get("offset", 0)
+            if start > len(text):
+                raise Problem("起始位置超出技能文件范围。")
+            end = min(len(text), start + CHUNK)
+            checksum = digest(files[path])
+            event(
+                db,
+                tid,
+                "skill",
+                "读取技能文件 " + path,
+                f"{item['name']} v{item['version']} · offset {start}–{end} · SHA-256 {checksum}",
+            )
+            return {
+                "id": key,
+                "version": item["version"],
+                "path": path,
+                "text": text[start:end],
+                "sha256": checksum,
+                "offset": start,
+                "nextOffset": end if end < len(text) else None,
+            }
         event(
             db,
             tid,

@@ -223,6 +223,18 @@ CREATE TABLE IF NOT EXISTS skills (
     UNIQUE (family,version)
 ) STRICT;
 
+CREATE TABLE IF NOT EXISTS skill_sources (
+    family TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE COLLATE NOCASE
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS skill_package_files (
+    skill_id TEXT NOT NULL REFERENCES skills(id),
+    path TEXT NOT NULL,
+    data BLOB NOT NULL,
+    PRIMARY KEY (skill_id,path)
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS mcp_tools (
     id TEXT PRIMARY KEY,
     label TEXT NOT NULL,
@@ -473,4 +485,4 @@ CREATE TABLE IF NOT EXISTS example_projects (
     brief TEXT NOT NULL
 ) STRICT;
 
-PRAGMA user_version = 13;
+PRAGMA user_version = 14;
