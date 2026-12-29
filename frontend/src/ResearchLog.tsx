@@ -54,7 +54,7 @@ type Profile = Original & {
     extra_rows: number
     outside_intersection?: number
   }
-  examples?: Partial<Record<keyof typeof issueNames, { row: number; line: number }[]>>
+  examples?: Partial<Record<keyof typeof issueNames, { row: number; line: number; offset?: number; length?: number }[]>>
 }
 type Tables = {
   tool: "inspect_tables"
@@ -176,9 +176,11 @@ function TableDetail({ desk, log }: { desk: Desk; log: Tables }) {
             {Object.entries(s.examples ?? {}).map(([kind, samples]) => (
               <div className="line sample-lines" key={kind}>
                 <span>{issueNames[kind as keyof typeof issueNames]}示例</span>
-                {samples.map(({ line, row }) => (
+                {samples.map(({ line, row, offset, length }) => (
                   <button type="button" className="link small" key={row} title={"第 " + row + " 条数据"}
-                    onClick={() => desk.preview(s.id, { line, sha256: s.sha256 })}>
+                    onClick={() => desk.preview(s.id, offset !== undefined && length
+                      ? { start: offset, end: offset + length, sha256: s.sha256 }
+                      : { line, sha256: s.sha256 })}>
                     原文第 {line} 行
                   </button>
                 ))}

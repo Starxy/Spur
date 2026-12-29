@@ -128,7 +128,8 @@ def prompt(job: Job, records: list):
     if "search_literature" in job.tools:
         text += (
             "\n查先例可用 search_literature，terms 填原词数组。区分题录、摘要与正文，"
-            "引用请注明版本、条目或页码，按需用 read_material 从 start 偏移复查。说明未覆盖的资料与相反证据。"
+            "引用注明版本、条目或页码。用 read_material 的 offset 对应 start 或 record_start，"
+            "题录 length 可取 record_end 减 record_start。说明未覆盖的资料与相反证据。"
         )
     if "inspect_tables" in job.tools:
         text += (

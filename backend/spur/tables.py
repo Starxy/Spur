@@ -55,8 +55,10 @@ def profile(item, keys, missing, offset, measurement):
     suffix = Path(item["name"]).suffix.lower()
     if suffix not in (".csv", ".tsv"):
         raise Problem("请仅选择带表头的 CSV 或 TSV 原件。")
+    text = item["data"].decode("utf-8-sig")
+    stream = io.StringIO(text, newline="")
     reader = csv.reader(
-        io.StringIO(item["data"].decode("utf-8-sig"), newline=""),
+        stream,
         delimiter="," if suffix == ".csv" else "\t",
         strict=True,
     )
@@ -76,6 +78,7 @@ def profile(item, keys, missing, offset, measurement):
     positions = {}
     values = {}
     line = reader.line_num + 1
+    start = stream.tell()
     total = incomplete = padded = 0
     for total, row in enumerate(reader, 1):
         if total > 100000 or len(row) != len(header):
@@ -93,15 +96,23 @@ def profile(item, keys, missing, offset, measurement):
             else:
                 padded += int(any(part != part.strip() for part in key))
                 counts[key] += 1
-                if counts[key] == 1:
-                    positions[key] = (total, line)
-                    if outcome is not None:
-                        observed = row[outcome]
-                        if not observed.strip() or observed in missing:
-                            values[key] = "missing"
-                        elif not numeric(observed):
-                            values[key] = "nonnumeric"
+                if counts[key] <= 2:
+                    end = stream.tell()
+                    while end > start and text[end - 1] in "\r\n":
+                        end -= 1
+                    point = (total, line, start, end - start)
+                    if counts[key] == 1:
+                        positions[key] = (point,)
+                    else:
+                        positions[key] += (point,)
+                if counts[key] == 1 and outcome is not None:
+                    observed = row[outcome]
+                    if not observed.strip() or observed in missing:
+                        values[key] = "missing"
+                    elif not numeric(observed):
+                        values[key] = "nonnumeric"
         line = reader.line_num + 1
+        start = stream.tell()
     result = {
         "id": item["id"],
         "name": item["name"],
@@ -124,8 +135,8 @@ def profile(item, keys, missing, offset, measurement):
 
 
 def examples(positions, counts, common, unique, values):
-    # Report the first occurrence in source order. A CSV record can span
-    # several physical lines. Do not echo unrestricted cell data into prompts.
+    # Keep a second location for a duplicate. A CSV record can span several
+    # physical lines. Do not copy the underlying cell data into the prompt.
     found = {}
     for name, include in (
         ("unmatched", lambda k: k not in common),
@@ -134,7 +145,11 @@ def examples(positions, counts, common, unique, values):
         ("nonnumeric", lambda k: k in unique and values.get(k) == "nonnumeric"),
     ):
         locations = (p for k, p in positions.items() if include(k))
-        sample = [{"row": row, "line": line} for row, line in islice(locations, 3)]
+        sample = [
+            {"row": row, "line": line, "offset": start, "length": length}
+            for points in islice(locations, 3)
+            for row, line, start, length in (points if name == "repeated" else points[:1])
+        ]
         if sample:
             found[name] = sample
     return found
@@ -185,7 +200,8 @@ def inspect(form, sources):
             "same_nonempty_key_set": bool(common) and all(len(counts) == len(common) for counts in sets),
         }
         result["limits"] += (
-            "每类最多列出三个示例，row 从首条数据起算，line 是含表头的原文行号，均从 1 开始。"
+            "每类最多示例三个键，重复键列前两处。row 从首条数据起算，line 是含表头的原文行号，均从 1 开始。"
+            "用原件 id 和示例的 offset、length 调用 read_material 核对原文。"
         )
         for summary, positions, counts, values in zip(
             result["scope"], locations, sets, problems, strict=True

@@ -92,12 +92,39 @@ def test_shared_keys_do_not_imply_complete_or_numeric_measurements(paths):
     assert values["nonmissing_keys"] == 3 and values["finite_keys"] == 1
     assert values["missing_keys"] == 1 and values["nonnumeric_keys"] == 2
     # One set can have both a missing value and a nonnumeric one. Count it once.
-    assert result["scope"][1]["examples"]["missing"] == [{"row": 2, "line": 3}]
-    assert result["scope"][0]["examples"]["nonnumeric"] == [{"row": 3, "line": 4}]
-    assert result["scope"][0]["examples"]["unmatched"] == [{"row": 4, "line": 6}]
-    assert result["scope"][0]["examples"]["repeated"] == [{"row": 6, "line": 8}]
+    for number, issue, expected in [
+        (1, "missing", [(2, 3, "02\tA\tNA")]),
+        (0, "nonnumeric", [(3, 4, '03,A,"X\nY"')]),
+        (0, "unmatched", [(4, 6, "04,A,4")]),
+        (0, "repeated", [(6, 8, "06,A,7"), (7, 9, "06,A,8")]),
+    ]:
+        samples = result["scope"][number]["examples"][issue]
+        for sample, (row, line, text) in zip(samples, expected, strict=True):
+            assert (sample["row"], sample["line"]) == (row, line)
+            raw = invoke(
+                job, "read_material", id=ids[number], offset=sample["offset"], length=sample["length"]
+            )
+            assert raw["text"] == text
     assert "missing" not in result["scope"][2]["examples"]
     assert "measurements" not in invoke(job, "inspect_tables", ids=ids, keys=["id"])
+
+
+def test_long_unicode_source_returns_only_the_exact_multiline_record(paths):
+    text = "编号,值\r\n" + "".join(f"{i:06d},{i % 4}\r\n" for i in range(49999))
+    row = '049999,"无效🕰️\r\n原件"'
+    files = {
+        "a.csv": "\ufeff" + text + row + "\r\n",
+        "b.csv": text + "049999,7\r\n",
+        "c.csv": text + "049999,3\r\n",
+    }
+    job, ids, _ = desk(paths, files, ("inspect_tables",))
+    result = invoke(job, "inspect_tables", ids=ids, keys=["编号"], measurements=["值"])
+    assert result["measurements"]["finite_keys"] == 49999
+    point = result["scope"][0]["examples"]["nonnumeric"][0]
+    assert point == {"row": 50000, "line": 50001, "offset": len(text), "length": len(row)}
+    raw = invoke(job, "read_material", id=ids[0], offset=point["offset"], length=point["length"])
+    assert raw["text"] == row
+    job.finish("done")
 
 
 def test_value_column_is_explicit_and_independent_of_profile_paging(paths):
