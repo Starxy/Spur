@@ -70,3 +70,34 @@ dialog.skill-package { width:min(970px,95vw) }
   .folder-home .list-row { gap:7px }
   .folder-home .list-row>svg:last-child { display:none }
 }
+
+/* One import path for both the desktop and browser workbench. */
+.bundle-actions,.bundle-choice,.pack-mention,.skill-editor .form-body>.line { flex-wrap:wrap }
+.bundle-actions { flex:none; gap:8px }
+.bundle-choice .secondary { flex:1 1 auto; justify-content:center }
+.bundle-choice .hint { text-align:right }
+.bundle-layout { padding:16px; background:var(--wash); border-radius:var(--radius) }
+.bundle-layout strong { align-items:center; display:flex; gap:7px }
+.bundle-layout dl { display:grid; grid-template-columns:max-content minmax(0,1fr); margin:13px 0 0 7px; gap:7px 22px; border-left:1px solid var(--border); padding-left:13px }
+.bundle-layout dt,.pack-mention code { font:13px/1.7 var(--mono); color:var(--teal) }
+.bundle-layout dd { color:var(--muted); font-size:13px }
+.bundle-picker { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr)); gap:2px 15px; max-height:22dvh; overflow:auto }
+.bundle-row { display:flex; align-items:center; gap:7px }
+.bundle-row input[type=checkbox] { flex:none; width:17px; height:17px; accent-color:var(--teal) }
+.bundle-row button { flex:1; min-width:0; padding:8px; justify-content:space-between; gap:6px; text-align:left }
+.bundle-row button[aria-pressed=true] { background:var(--aqua); color:var(--teal) }
+.bundle-row button span { font-size:12px; flex:none }
+.bundle-row strong,.import-packages code,.pack-mention code { overflow-wrap:anywhere }
+.import-packages .saved-item { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
+.saved-item svg { color:var(--teal) }
+.saved-item .hint { flex-basis:100% }
+.import-packages .form-body>:is(.bundle-picker,.package-browser) { flex-shrink:0 }
+@media(max-width:680px) {
+  .resources .heading:has(.bundle-actions) { align-items:flex-start; flex-direction:column; gap:12px; margin-bottom:18px }
+  .bundle-actions { width:100% }
+  .bundle-actions button { flex:1; padding-inline:8px; font-size:13px }
+  .bundle-layout { padding:12px 10px }
+  .bundle-layout dl { gap:6px 10px; padding-left:8px }
+  .import-packages .bundle-choice button { padding-inline:8px; font-size:13px }
+  .skill-editor .form-body>.line>.hint { flex-basis:100% }
+}

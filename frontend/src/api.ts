@@ -25,6 +25,15 @@ export type Skill = {
   sha256: string
   created_at: string
   file_count?: number
+  reference_count?: number
+  script_count?: number
+  asset_count?: number
+  slug?: string
+  notes?: string[]
+  explicit_only?: boolean
+  default_prompt?: string
+  display_name?: string
+  short_description?: string
 }
 export type Tool = {
   id: string
@@ -510,6 +519,15 @@ export async function upload(file: File): Promise<Material> {
 
 export async function fileBlob(key: string, origin: "materials" | "artifacts") {
   return (await request("/" + origin + "/" + key + "/file")).blob()
+}
+
+export async function exportPackage(skill: Skill) {
+  const file = await (await request("/skills/" + skill.id + "/archive")).blob()
+  const link = document.createElement("a")
+  link.href = URL.createObjectURL(file)
+  link.download = (skill.slug || "skill") + "-v" + skill.version + ".zip"
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000)
 }
 
 export function useAction() {

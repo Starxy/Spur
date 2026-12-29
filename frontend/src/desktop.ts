@@ -9,6 +9,9 @@ export type WorkingCopy = {
   description: string
   count: number
   scripts: number
+  notes?: string[]
+  explicit_only?: boolean
+  default_prompt?: string
   ignored: number
   sha256: string
   previous: Pick<Skill, "id" | "version" | "family" | "name" | "sha256"> | null

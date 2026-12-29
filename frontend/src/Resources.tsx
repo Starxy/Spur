@@ -13,11 +13,12 @@ import {
   Unplug,
   UsersRound,
 } from "lucide-react"
-import { api, navigate, showTime, useAction, type Skill, type Tool } from "./api"
+import { api, exportPackage, navigate, showTime, useAction, type Skill, type Tool } from "./api"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { desktop, local, type SavedSkill as FullSkill } from "./desktop"
 import { FolderName, PackageFiles, SkillCopy } from "./SkillFiles"
 import { DesktopSkills } from "./DesktopSkills"
+import { SkillImport } from "./SkillImport"
 import { DesktopFolders } from "./DesktopFolders"
 
 type Method = Pick<FullSkill, "name" | "description" | "body"> & { key: string; tools: string[] }
@@ -121,6 +122,10 @@ export function SkillEditor({
             {fromHome ? "创建可编辑的 SKILL.md。保存技能不会授权工具。" :
               method ? "可按课题修改。保存技能不会授权工具。" : "只保存工作方法。导入后请核对名称、说明和正文。"}
           </span>
+          {!initial && <SkillImport compact saved={items => {
+            if (items.length === 1) saved?.(items[0])
+            close()
+          }} />}
           <label className="import secondary small">
             <FileUp size={15} />
             导入 SKILL.md
@@ -257,6 +262,12 @@ export function SkillView({
           <span className="hint">SHA-256 {selected.sha256.slice(0, 12)}</span>
         </div>
         <p>{selected.description}</p>
+        {result.data?.slug && <div className="line pack-mention">
+          <code>{"$" + result.data.slug}</code>
+          <span className="hint">{result.data.explicit_only ? "仅在消息中点名时使用" : "按需使用，也可在消息中点名"}</span>
+        </div>}
+        {result.data?.default_prompt && <p className="hint">示例用法　{result.data.default_prompt}</p>}
+        {result.data?.notes?.map(note => <span key={note} className="hint">{note}</span>)}
         {result.isLoading && <Busy>读取技能…</Busy>}
         <ErrorNote message={result.error?.message}>
           <button type="button" className="link" onClick={() => result.refetch()}>
@@ -273,6 +284,10 @@ export function SkillView({
               <FolderOpen size={14} />写入技能目录
             </button>
           )}
+          {result.data.files && <button type="button" disabled={folder.busy} className="link small export-skill"
+            onClick={() => folder.run(() => exportPackage(result.data!))}>
+            <Download size={14} />导出完整 ZIP
+          </button>}
           {!result.data.files && (
             <button type="button" className="link small export-skill" onClick={() => exportSkill(result.data)}>
               <Download size={14} />导出 SKILL.md
@@ -512,10 +527,13 @@ export function Resources({ desk }: { desk: Desk }) {
             <h2>技能与工具</h2>
             <p>在成员设置中分配，课题委托按人单独授权。</p>
           </div>
-          {tab !== "delivery" && <button className="primary" onClick={() => create(true)}>
-            {skill ? <Plus size={17} /> : <Plug size={17} />}
-            {skill ? "新建技能" : "接入本机服务"}
-          </button>}
+          {tab !== "delivery" && <div className="line bundle-actions">
+            {skill && <SkillImport />}
+            <button className="primary" onClick={() => create(true)}>
+              {skill ? <Plus size={17} /> : <Plug size={17} />}
+              {skill ? "新建技能" : "接入本机服务"}
+            </button>
+          </div>}
         </div>
         <div className="filter-bar">
           <div className="segments">
