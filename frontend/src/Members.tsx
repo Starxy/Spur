@@ -42,19 +42,19 @@ import { Back, Busy, Confirm, Dialog, ErrorNote, Icon, Start, StatusLabel, type 
 
 const templates: Partial<Setup>[] = [
   {
-    name: "方差",
+    name: "Nora",
     role: "统计方法审查",
     color: "indigo",
     instructions: "审查研究设计、对照条件与统计假设。引用材料时标出原文位置，说明还缺哪些证据。",
   },
   {
-    name: "知远",
+    name: "Miles",
     role: "研究规划",
     color: "jade",
     instructions: "梳理研究目标和现有证据，找出关键分歧与下一步需要决定的事。区分已有发现与待验证的设想。",
   },
   {
-    name: "小数",
+    name: "Zoe",
     role: "数据分析",
     color: "sky",
     instructions: "核对数据质量和计算过程，复查结果并解释差异。修改程序时保留原件，写明验证方法。",
@@ -530,7 +530,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
                   data-focus
                   required
                   maxLength={32}
-                  placeholder="例如，方差"
+                  placeholder="例如，Nora"
                   value={draft.name}
                   onChange={(e) => update({ name: e.target.value })}
                 />
