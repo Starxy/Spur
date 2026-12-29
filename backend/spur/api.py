@@ -118,6 +118,10 @@ def create_app(paths: Paths, port: int = PORT, frontend: Path = FRONTEND, worker
         with transaction(db, write=False) as conn:
             return research_tools.detail(conn, key)
 
+    @app.get("/api/methods")
+    def research_methods():
+        return resources.methods()
+
     @app.post("/api/skills")
     def create_skill(form: Skill):
         return resources.create_skill(db, form)

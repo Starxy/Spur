@@ -37,6 +37,34 @@ SKILL_INFO = "id,family,version,name,description,sha256,created_at"
 MCP_INFO = "id,label,port,name,description,sha256,created_at"
 LEVELS = ("off", "read", "write")
 
+# These examples are never installed into an existing user's catalog on startup.
+# A researcher can copy and edit one through the normal versioned skill editor.
+METHODS = {
+    "question": ["convene", "record_finding"],
+    "literature": ["search_literature", "record_finding"],
+    "coverage": ["inspect_tables", "record_finding"],
+    "experiment": ["write_output", "run_python", "read_artifact", "replay_python"],
+    "brief": ["record_finding", "read_artifact"],
+    "writing": ["search_literature", "inspect_tables", "read_artifact"],
+}
+
+
+def methods():
+    examples = []
+    for key, tools in METHODS.items():
+        text = Path(__file__).with_name("methods").joinpath(key + ".md").read_text("utf-8").strip()
+        heading, description, _ = text.split("\n\n", 2)
+        examples.append(
+            {
+                "key": key,
+                "name": heading.removeprefix("# "),
+                "description": description,
+                "body": text,
+                "tools": tools,
+            }
+        )
+    return examples
+
 
 def catalog(db):
     return {
