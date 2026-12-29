@@ -90,6 +90,7 @@ try {
   prepareUI()
   bundlePython()
   const folder = await assemble()
+  copyFileSync(join(root, "README.md"), join(folder, "快速上手.md"))
   // Only replace a previous generated build. A running application stays untouched.
   mkdirSync(dirname(release), { recursive: true })
   const previous = join(stage, "previous")
