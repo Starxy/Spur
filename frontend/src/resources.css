@@ -107,3 +107,23 @@ dialog.tool-receipt { width:min(740px,calc(100% - 24px)) }
 .tool-receipt .dialog-body p { white-space:normal; margin:6px 0; font-size:13px }
 .tool-receipt .dialog-body pre { max-height:none; margin-top:14px; padding:14px; background:var(--wash);
   color:var(--ink); white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.75 var(--mono); border-radius:8px }
+
+.work-presets { padding:10px 12px; background:var(--wash); border-radius:8px }
+.work-presets .line { font-size:13px; gap:6px }
+.work-presets .hint { margin-top:6px }
+.work-presets .secondary { background:white }
+.capabilities, .attempt { color:var(--muted); font-size:12px; overflow-wrap:anywhere; line-height:1.8 }
+.capabilities summary, .attempt button { color:var(--teal); cursor:pointer; font-weight:570; padding:4px 0 }
+.capabilities[open] summary, .attempt button[aria-expanded=true] { margin-bottom:4px }
+.attempt button[aria-expanded=true] svg { transform:rotate(90deg) }
+.capabilities .link { display:inline; text-align:left }
+.capabilities p+p { margin-top:2px }
+.assign .capabilities { margin-top:-9px; font-size:13px }
+.compose-width .capabilities { margin:4px 3px 0; max-height:min(25dvh,180px); overflow:auto }
+.compose-width .capabilities+.caption { padding-top:1px }
+.attempt { margin-top:8px; padding-top:4px; border-top:1px solid var(--border) }
+.attempt p { font-size:12px; margin:3px 0 }
+@media(max-width:460px) {
+  .work-presets .line>span { flex-basis:100% }
+  .work-presets .small { padding-inline:7px }
+}

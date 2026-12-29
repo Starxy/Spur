@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react"
-import { WorkSummary } from "./WorkFields"
+import { Capabilities, WorkSummary } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import {
   active,
@@ -330,6 +330,7 @@ function Composer({
                 </button>
               </div>
             </div>
+            <Capabilities desk={desk} person={member} count={chat.materials.length} route="chat" />
             <div className="caption">
               <span>
                 {waiting

@@ -4,8 +4,10 @@ import {
   emptyPlan,
   modes,
   plan,
+  unavailable,
   type Member,
   type Mode,
+  type Participant,
   type Runtime,
   type Skill,
   type Workbench,
@@ -51,6 +53,55 @@ export function WorkSummary({ work, data }: { work: WorkPlan; data: Workbench })
   )
 }
 
+export function Capabilities({
+  desk, person, count, route,
+}: {
+  desk: Desk
+  person: Member | Participant
+  count: number
+  route: "chat" | "direct" | "team"
+}) {
+  const { data } = desk
+  const single = route === "chat"
+  const configured = "member_id" in person
+    ? data.members.find((p) => p.id === person.member_id && p.revision === person.revision)
+    : person
+  const check = data.runtimes[person.runtime]
+  const issue = unavailable(person, check, data.runtimes.codex)
+  const notes: string[] = []
+  const runs = person.environment === "python"
+  const writes = person.terminal === "write" || person.tools.includes("write_output")
+  const replay = person.tools.includes("replay_python")
+  const access = runs ? "Python 实验" : replay ? "可复跑" : writes ? "可保存" : "仅读取"
+  const missing = configured?.skills.filter((s) => !person.skills.includes(s)) || []
+  if (!count) notes.push(single ? "还没授权材料，请在发送栏选择版本。" : "尚未在课题中给这位成员授权材料。")
+  if (missing.length)
+    notes.push("课题未启用成员技能 " + skillLabels({ ...person, skills: missing }, data).join("、") + "。")
+  else if (!person.skills.length)
+    notes.push(configured?.skills.length === 0 ? "成员设置中未分配技能。" : "本轮未分配技能。")
+  if (!runs && !replay) {
+    const where = !single && configured?.environment === "python" ? "课题未开放" : "成员未配置"
+    notes.push((writes ? "可保存文件，" : "") + where + "受控 Python。")
+  }
+  if (replay) notes.push("复跑仅限本次送审的程序，须先读完指定文件。")
+  if (person.tools.some((t) => t.startsWith("ext_"))) notes.push("本机工具会收到调用参数，请核对服务与留存范围。")
+  if (route === "direct") notes.push("直接指派关闭派工、文件复核和同伴咨询。")
+  if (route === "team") notes.push("每位成员只看到本人获准的材料。负责人可查询名册并委派核验。")
+  if (person.runtime === "codex" && check.models.some((m) => m.id === person.model && !m.default))
+    notes.push("此 Codex 模型请求 low 推理强度。实际强度以连接回执为准。")
+  return (
+    <details className="capabilities">
+      <summary>
+        本轮权限 · {count} 份材料 · {person.skills.length} 项技能 · {access}
+        {!!issue && " · 连接待核对"}
+      </summary>
+      {single && <WorkSummary work={person} data={data} />}
+      {notes.map((line) => <p key={line}>{line}</p>)}
+      {issue && <button className="link" type="button" onClick={desk.connections}>{issue}　检查连接</button>}
+    </details>
+  )
+}
+
 export function WorkFields({
   desk,
   value,
@@ -81,6 +132,8 @@ export function WorkFields({
   const supportsPython = !limit || limit.environment === "python"
   const pythonTools = ["write_output", "run_python"]
   const allowedRunner = !limit || pythonTools.every((t) => limit.tools.includes(t))
+  const canCalculate = supportsPython && allowedRunner && check.python
+  const canReview = !limit || (!lead && limit.tools.includes("read_artifact"))
   const has = (id: string) => value.tools.includes(id)
   const needTerminal = supportsPython && !allowedRunner && value.terminal !== "write"
   const tooMany = (ids: string[]) => new Set([...value.tools, ...ids]).size > 16
@@ -127,6 +180,30 @@ export function WorkFields({
   }
   return (
     <>
+      <div className="work-presets">
+        <div className="line" role="group" aria-label="工作权限预设">
+          <span>权限预设</span>
+          <button type="button" className="secondary small" onClick={() => set({ ...emptyPlan, skills: value.skills })}>
+            阅读
+          </button>
+          <button type="button" className="secondary small" disabled={!canCalculate}
+            onClick={() => set({ ...emptyPlan, environment: "python", tools: pythonTools, skills: value.skills })}>
+            受控计算
+          </button>
+          <button type="button" className="secondary small" disabled={!canReview}
+            onClick={() => set({ ...emptyPlan, tools: ["read_artifact"], skills: value.skills })}>
+            独立复核
+          </button>
+        </div>
+        <p className="hint">
+          切换会关闭终端并重选工具，保留技能。可继续逐项调整。
+          {!canCalculate && (supportsPython && allowedRunner ? "计算需先通过沙箱自检。" : "成员尚未开放受控计算。")}
+          {!canReview && (lead ? "复核需交给其他成员。" : "成员尚未开放读取交回件。")}
+        </p>
+        {has("read_artifact") && !has("replay_python") && (
+          <p className="hint">可读取获准的交回件。独立会话在发起自主委托时选择，复跑另行授权。</p>
+        )}
+      </div>
       <div className="form-grid work-fields">
         <label>
           工作环境

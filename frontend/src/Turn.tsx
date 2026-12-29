@@ -15,7 +15,7 @@ import {
 } from "lucide-react"
 import { WorkSummary } from "./WorkFields"
 import { Avatar } from "./Avatar"
-import { active, api, labels, names, showTime, size, useAction, type Conversation, type Session, type ToolReceipt, type Turn } from "./api"
+import { active, api, labels, names, showTime, size, useAction, type Attempt, type Conversation, type Session, type ToolReceipt, type Turn } from "./api"
 import { ResultFile, MaterialLink } from "./Files"
 import { Busy, Confirm, Copy, Dialog, ErrorNote, StatusLabel, type Desk } from "./shared"
 
@@ -90,6 +90,37 @@ export function ToolRecord({ receipt, author, at }: { receipt: ToolReceipt; auth
   )
 }
 
+function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number }) {
+  const [expanded, set] = useState(false)
+  const total = a.usage?.totalTokens
+  const duration = a.ended_at ? (Date.parse(a.ended_at) - Date.parse(a.claimed_at)) / 1000 : null
+  const tools = !a.sent_at ? "拟开放工具" : a.scope.runtime === "codex" ? "已核对工具" : "向 ACP 提供的工具"
+  const outcome = a.outcome === "queued" ? "投递前退回队列" : a.outcome ? labels[a.outcome] : "进行中"
+  return (
+    <div className="attempt">
+      <button type="button" aria-expanded={expanded} className="link" onClick={() => set(!expanded)}>
+        <ChevronRight size={14} />
+        第 {index + 1} 次 · {outcome}
+        {duration !== null && " · " + duration.toFixed(1) + " 秒"}
+        {a.scope.goal_revision && " · 目标第 " + a.scope.goal_revision + " 版"}
+      </button>
+      {expanded && (
+        <div>
+          <p>{a.runtime_version || "版本未确认"} · {a.method || "连接未确认"}</p>
+          <p>实际模型　{a.actual_model || "未确认"} · 推理强度 {a.effort || "未确认"}</p>
+          <p>{tools}　{a.scope.tools.join("、") || "无"}</p>
+          <p>{a.scope.runtime === "codex" ? "会话累计" : "本次用量"}　{total == null ? "未知" : total.toLocaleString() + " tokens"}</p>
+          {a.scope.epoch !== undefined && <p>课题授权代次　{a.scope.epoch}</p>}
+          {a.scope.source_report_id && <p>接续来源　{a.scope.source_report_id}</p>}
+          {a.scope.references.map((r) => <p key={r.id}>引用版本　{r.id} · SHA-256 {r.sha256}</p>)}
+          {a.role_sha256 && <p>角色指令 SHA-256　{a.role_sha256}</p>}
+          {a.prompt_sha256 && <p>本轮输入 SHA-256　{a.prompt_sha256}</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; ids: string[]; session: Session }) {
   const files = desk.data.materials.filter((f) => ids.includes(f.id))
   const reads = new Set(turn.events.filter((e) => e.kind === "read").map((e) => e.material_id)).size
@@ -104,13 +135,14 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
       </summary>
       <div className="events-body">
         <div className="event-config">
-          <strong>{names[member.runtime]}</strong> {session.actual_model || member.model}
+          <strong>{names[member.runtime]}</strong> {member.model}
           {"　"}
           <WorkSummary data={desk.data} work={member} />
           <span className="hint">
             {member.role}　设置版本 {member.revision}
           </span>
         </div>
+        {turn.attempts?.map((a, i) => <AttemptRecord key={a.id} receipt={a} index={i} />)}
         <div className="event-files">
           本轮授权 {ids.length} 份
           {files.map((f) => (

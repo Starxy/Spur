@@ -125,6 +125,30 @@ export type ToolReceipt = {
   size: number
   saved: number
 }
+export type Attempt = {
+  id: number
+  claimed_at: string
+  ended_at: string | null
+  sent_at: string | null
+  outcome: Status | null
+  runtime_version: string | null
+  actual_model: string | null
+  effort: string | null
+  method: string | null
+  role_sha256: string | null
+  prompt_sha256: string | null
+  usage: { totalTokens?: number } | null
+  scope: {
+    runtime: Runtime
+    tools: string[]
+    materials: { id: string; sha256: string }[]
+    skills: { id: string; sha256: string; version: number }[]
+    epoch?: number
+    goal_revision: number | null
+    source_report_id: string | null
+    references: { id: string; sha256: string }[]
+  }
+}
 export type Turn = {
   id: string
   seq: number
@@ -134,6 +158,7 @@ export type Turn = {
   quote_id: string | null
   status: Status
   answer: string
+  attempts?: Attempt[]
   error: string
   sent_at: string | null
   created_at: string
@@ -427,7 +452,7 @@ export function settings(m: Setup): Setup {
   const { name, role, runtime, model, color, instructions } = m
   return { name, role, runtime, model, color, instructions, ...plan(m) }
 }
-export function unavailable(member: Setup, check: Check, sandbox?: Check) {
+export function unavailable(member: Pick<Setup, "model" | "terminal" | "environment" | "tools">, check: Check, sandbox?: Check) {
   if ((member.environment === "python" || member.tools.includes("replay_python")) && sandbox && !sandbox.python)
     return sandbox.checking ? "正在检查 Python 环境" : sandbox.python_error || "请检查专用 Codex 的 Python 环境。"
   if (check.checking) return "正在检查连接"
