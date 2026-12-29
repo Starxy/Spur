@@ -232,6 +232,39 @@ def test_full_delivery_dedup_restart_and_visibility(paths, team):
         service.send(path, cid, Message(id=new_id(), body="绕开课题", revision=1))
 
 
+def test_conversation_previews_hide_drafts_commissions_and_prior_scopes(paths, team):
+    path, key, form, lead, reviewer, _ = team
+
+    def preview():
+        return service.overview(path)["rooms"][0]["preview"]
+
+    assert preview() is None
+    post(team, "note", [], body="本周议程")
+    assert preview() == "本周议程"
+    post(team, "message", [lead], body="本轮用哪个样本？")
+    job = start(paths, lead)
+    job.finish("done", answer="对齐访视。")
+    assert preview() == "知远 · 对齐访视。"
+    post(team, body="仅负责人可见的委托")
+    private = start(paths, lead)
+    assert submit(private, "submit_report", "正式提交，供研究者查看。").get("id")
+    private.finish("done", answer="仅内部使用的草稿")
+    assert preview() == "知远 · 对齐访视。"
+    edit = EditRoom(**form.model_dump(), revision=1)
+    edit.members[1].materials = []
+    rooms.save(path, edit, key)
+    assert preview() is None
+
+    chat = service.create_chat(path, Chat(member_id=reviewer, title="单独核对"))
+    service.send(path, chat["id"], Message(id=new_id(), revision=1, body="只查原件"))
+    turn = start(paths, reviewer)
+    assert service.overview(path)["chats"][0]["preview"] == "只查原件"
+    turn.finish("done", answer="合" * 200)
+    assert service.overview(path)["chats"][0]["preview"] == "合" * 160
+    service.reset_session(path, chat["id"], 1)
+    assert service.overview(path)["chats"][0]["preview"] is None
+
+
 def test_group_fanout_and_new_epoch(paths, team):
     path, key, form, lead, reviewer, keeper = team
     note = post(team, "note", [], body="议程")

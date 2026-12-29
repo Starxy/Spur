@@ -90,7 +90,7 @@ export type Chat = {
   created_at: string
   updated_at: string
 }
-export type Summary = Chat & { status: Status | null; material_count: number; queued: number }
+export type Summary = Chat & { status: Status | null; material_count: number; queued: number; preview?: string | null }
 export type Workbench = {
   skills: Skill[]
   tools: Tool[]
@@ -246,6 +246,7 @@ export type RoomInfo = RoomConfig & {
   updated_at: string
 }
 export type RoomSummary = RoomInfo & {
+  preview?: string | null
   member_ids: string[]
   active: number
   pending: number

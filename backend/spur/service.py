@@ -322,7 +322,9 @@ def overview(path: Path):
                 (SELECT status FROM turns WHERE chat_id=c.id AND (session_id=c.session_id OR status='stopping')
                     ORDER BY CASE WHEN status IN ('preparing','running','stopping','sending','blocked','unknown')
                     THEN 0 WHEN status='queued' THEN 1 ELSE 2 END,seq DESC LIMIT 1) AS status,
-                (SELECT count(*) FROM turns WHERE chat_id=c.id AND status='queued') AS queued
+                (SELECT count(*) FROM turns WHERE chat_id=c.id AND status='queued') AS queued,
+                (SELECT substr(CASE WHEN status='done' AND answer<>'' THEN answer ELSE body END,1,160)
+                 FROM turns WHERE chat_id=c.id AND session_id=c.session_id ORDER BY seq DESC LIMIT 1) AS preview
             FROM chats c WHERE NOT EXISTS (SELECT 1 FROM room_channels WHERE chat_id=c.id)
             ORDER BY updated_at DESC,c.rowid DESC""",
         )

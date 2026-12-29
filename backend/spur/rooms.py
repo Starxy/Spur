@@ -710,6 +710,13 @@ def summaries(db):
             JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id GROUP BY p.room_id
         )
         SELECT r.*,coalesce(w.active,0) AS active,
+            coalesce(
+                (SELECT json_extract(s.member_json,'$.name') || ' · ' || substr(t.answer,1,160)
+                 FROM room_deliveries d JOIN turns t ON t.id=d.turn_id JOIN sessions s ON s.id=t.session_id
+                 WHERE d.post_id=shared.id AND t.status='done' AND t.answer<>''
+                 ORDER BY t.updated_at DESC,t.seq DESC LIMIT 1),
+                substr(shared.body,1,160)
+            ) AS preview,
             (SELECT json_group_array(root_id) FROM attention WHERE room_id=r.id) AS unresolved,
             max(r.updated_at,coalesce(w.latest,r.updated_at)) AS latest,coalesce(w.working,'[]') AS working,
             (SELECT count(*) FROM room_posts p WHERE p.room_id=r.id AND p.kind='submit_report') AS reports,
@@ -722,7 +729,13 @@ def summaries(db):
              AND p.kind IN ('brief','assign_task') AND p.root_id=p.id AND p.stopped_at IS NULL
              AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.root_id=p.id AND
                 (a.kind='submit_report' OR (a.kind='submit_result' AND a.reply_to=p.id)))) AS pending
-        FROM rooms r LEFT JOIN work w ON w.room_id=r.id ORDER BY latest DESC,r.rowid DESC""",
+        FROM rooms r LEFT JOIN work w ON w.room_id=r.id
+        -- Shared conversation only. Never surface a delegate's draft, private commission or earlier scope.
+        LEFT JOIN room_posts shared ON shared.id=(
+            SELECT p.id FROM room_posts p
+            WHERE p.room_id=r.id AND p.epoch=r.epoch AND p.root_id=p.id AND p.kind IN ('message','note','decision')
+            ORDER BY p.seq DESC LIMIT 1)
+        ORDER BY latest DESC,r.rowid DESC""",
     )
     outstanding = deliverables.outstanding(db)
     members = {}
