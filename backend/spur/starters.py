@@ -7,6 +7,8 @@ from .db import Problem
 
 # Keys are stable across releases and independent of translated titles.
 STARTERS = {
+    "compare": ("compare-revisions", "标出两份文件的改动位置，区分措辞、数值和适用范围的变化。"),
+    "schedule": ("work-schedule", "按工作日和任务依赖计算最早交期，找出不能延迟的环节。"),
     "evidence": (
         "evidence-budget",
         "固定每篇的摘录预算，逐篇对比新增和丢失的证据，定位需要回查的原句。",
