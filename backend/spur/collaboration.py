@@ -9,7 +9,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import deliverables, goals, handoffs, rooms, supervision
+from . import deliverables, evidence, goals, handoffs, rooms, supervision
 from .db import Problem, encode, event, new_id, one, rows, transaction
 from .materials import digest, ticket_identity
 from .models import valid_expected_files
@@ -114,9 +114,23 @@ def describe(tool):
             "description": "可选。与接手人约定的交回文件名，须相对于 outputs。无文件要求时省略。",
         }
     if tool in ("submit_result", "submit_report"):
+        props.update(evidence.fields())
         props["files"] = {
             **files,
             "description": '可选。本人交回的输出文件名列表，相对于 outputs，例如 ["run.py","result.csv"]。只写实际存在的文件。',
+        }
+    if tool == "submit_report":
+        props["citations"] = {
+            "type": "array",
+            "maxItems": 12,
+            "items": evidence.Citation.model_json_schema(),
+            "description": "同名数字有不同交回时，从 reported_values 选用 label、via 并说明 reason。",
+        }
+        props["resolutions"] = {
+            "type": "array",
+            "maxItems": 12,
+            "items": evidence.Resolution.model_json_schema(),
+            "description": "仅用 list_tasks.reviews 中的原异议与随后新送审、已通过的同版本复核，并说明解决依据。",
         }
     if tool == "submit_result":
         props["verdict"] = {
@@ -251,6 +265,17 @@ def tasks(db, who):
     }
     if not who.isolated and (receipts := return_status(db, who)):
         result["handoffs"] = receipts
+    if "submit_report" in who.tools:
+        opinions = evidence.reviews(db, who)
+        if opinions:
+            result["reviews"] = [
+                {k: r[k] for k in ("id", "task_id", "verdict", "fully_read")} for r in opinions
+            ]
+        published = evidence.incoming(db, who)
+        if published:
+            result["reported_values"] = [
+                {k: f[k] for k in ("label", "value", "unit", "via")} for f in published
+            ]
     if who.root["kind"] == "brief" and who.member_id == who.group["lead_id"]:
         if who.supervised:
             result["follow_up_budget"] = supervision.budget(db, root)
@@ -279,6 +304,10 @@ def context(db, turn_id):
         "id": post["id"],
     }
     data.update(handoffs.attach_context(db, post))
+    if post["kind"] == "submit_result":
+        published = evidence.public_summary(db, post["id"])
+        if published:
+            data["evidence"] = published
     if post["quote_turn"]:
         cited = one(
             db,
@@ -386,14 +415,18 @@ def validate(who, tool, args):
         raise Problem("本轮未授权这项协作操作。")
     optional = {
         "assign_task": {"expected_files", "additional_to"},
-        "submit_result": {"files", "verdict"},
-        "submit_report": {"files"},
+        "submit_result": {"files", "verdict", "facts", "limitations"},
+        "submit_report": {"files", "facts", "citations", "limitations", "resolutions"},
     }.get(tool, set())
     if not isinstance(args, dict) or set(args) - optional != set(TOOLS[tool][1]):
         raise Problem(
             f"{tool} 只接受这些必填字段：{', '.join(TOOLS[tool][1]) or '无参数'}。发送人由后台核对。"
         )
     for name, value in args.items():
+        if name in ("facts", "citations", "resolutions"):
+            if not isinstance(value, list) or len(value) > 12:
+                raise Problem(f"{name} 请使用对象数组，每类最多 12 条。不需要时请省略。")
+            continue
         if name == "expected_files":
             if not valid_expected_files(value):
                 raise Problem("请约定 1 至 12 个不同的有效输出文件名。")
@@ -407,9 +440,10 @@ def validate(who, tool, args):
             not isinstance(value, str)
             or not value.strip()
             or "\x00" in value
-            or len(value) > (8000 if name == "body" else 128)
+            or len(value) > {"body": 8000, "limitations": 1500}.get(name, 128)
         ):
-            raise Problem("操作号、收件人或正文无效。")
+            limit = {"body": 8000, "limitations": 1500}.get(name, 128)
+            raise Problem(f"{name} 须为非空文本，最多 {limit} 个字符。可选参数不用时请省略。")
 
 
 def cycle(open_items, sender, target):
@@ -427,8 +461,20 @@ def cycle(open_items, sender, target):
 
 
 def route(db, who, tool, args, base=None):
-    if tool == "assign_task" and isinstance(args, dict) and args.get("additional_to") == "":
-        args = {k: v for k, v in args.items() if k != "additional_to"}
+    # Some runtimes emit empty optional text even when no restriction or
+    # verdict applies. Treat it as absent before checking idempotency. A
+    # review still needs its verdict and a pending conflict still needs a reason.
+    optional_text = {
+        "submit_result": ("limitations", "verdict"),
+        "submit_report": ("limitations",),
+        "assign_task": ("additional_to",),
+    }.get(tool)
+    if optional_text and isinstance(args, dict):
+        args = {
+            k: v
+            for k, v in args.items()
+            if not (k in optional_text and isinstance(v, str) and not v.strip())
+        }
     validate(who, tool, args)
     is_review = tool == "request_review"
     if is_review:
@@ -493,9 +539,12 @@ def route(db, who, tool, args, base=None):
             "artifact_ids" if is_review else "files", []
         ) or (verdict and verdict["verdict"]) != args.get("verdict"):
             raise Problem("该操作号已用于不同的交回件或结论。")
-        if (known["kind"], known["body"], known["reply_to"], known["recipients_json"]) != (
+        if not evidence.same_request(db, known, args) or (
+            known["kind"],
+            known["reply_to"],
+            known["recipients_json"],
+        ) != (
             tool,
-            args["body"],
             ref,
             encode(recipients),
         ):
@@ -590,13 +639,16 @@ def route(db, who, tool, args, base=None):
     if args.get("files"):
         sid = one(db, "SELECT session_id FROM turns WHERE id=?", (who.turn,))["session_id"]
         files = handoffs.save_files(db, who, directory(base, "work", sid, "workspace"), args["files"])
+    body, proof = args["body"], None
+    if tool in ("submit_report", "submit_result"):
+        body, proof = evidence.prepare(db, who, ref or root, args, files)
     saved = rooms.enqueue(
         db,
         who.group,
         key=new_id(),
         kind=tool,
         recipients=recipients,
-        body=args["body"],
+        body=body,
         root=root,
         sender=sender,
         source=who.turn,
@@ -606,6 +658,8 @@ def route(db, who, tool, args, base=None):
         fresh_review=is_review and deliverables.isolated(db, root),
     )
     handoffs.link(db, saved["id"], files, review_result)
+    if proof:
+        evidence.save(db, saved["id"], args, proof)
     check = {}
     if tool in ("submit_result", "submit_report"):
         check = {"delivery_check": deliverables.check(db, root, ref or root, who.turn)}
@@ -628,6 +682,8 @@ def invoke(path: Path, ticket, tool, args):
             result = route(db, who, tool, args, path.parent)
         except (Problem, OSError) as error:
             db.execute("ROLLBACK TO handoff")
+            if isinstance(error, evidence.Conflict):
+                evidence.record(db, who.turn, error)
             exc = (
                 error if isinstance(error, Problem) else Problem("无法打开交回件，请检查文件和工作区。")
             )

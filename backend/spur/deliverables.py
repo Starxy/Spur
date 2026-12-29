@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import handoffs
+from . import evidence, handoffs
 from .db import encode, rows
 from .materials import TEXT_FORMATS
 from .resources import can_write
@@ -63,7 +63,14 @@ def evaluate(posts, task):
     obligations = []
     submitted_by_task = {}
     replay_issues = []
+    limits = []
     count = 0
+    settled = {
+        r["objection_id"]
+        for p in posts.values()
+        if p["kind"] == "submit_report"
+        for r in p.get("evidence", {}).get("resolutions", [])
+    }
     for post in posts.values():
         if post["id"] == task or (brief and post["kind"] == "assign_task"):
             for name in post.get("expected_files", []):
@@ -74,13 +81,17 @@ def evaluate(posts, task):
         replay_issues.extend(post.get("replay_issues", []))
         if post["kind"] not in ("submit_result", "submit_report"):
             continue
+        if post.get("evidence", {}).get("status") == "limited":
+            limits.append(post["id"])
         for file in post["files"]:
             files[file["id"]] = file["name"]
             submitted_by_task.setdefault(post.get("reply_to"), set()).add(file["name"].casefold())
         if brief and post.get("review"):
             count += 1
             for file in posts[post["reply_to"]]["files"]:
-                reviews.setdefault(file["id"], set()).add(post["review"]["verdict"])
+                verdicts = reviews.setdefault(file["id"], set())
+                if post["id"] not in settled:
+                    verdicts.add(post["review"]["verdict"])
     actual = {name.casefold() for name in files.values()}
     # A researcher's overall requirement can be fulfilled by any formal return.
     # A task's own requirement can only be fulfilled by that task's reply.
@@ -109,8 +120,15 @@ def evaluate(posts, task):
         "unreviewed_files": unreviewed,
         "uncertain_files": uncertain,
         "changes_requested": changes,
+        **({"limited_posts": limits} if limits else {}),
         "incomplete": bool(
-            missing or unreviewed or (required and not count) or uncertain or changes or replay_issues
+            missing
+            or unreviewed
+            or (required and not count)
+            or uncertain
+            or changes
+            or replay_issues
+            or limits
         ),
     }
 
@@ -158,6 +176,7 @@ def check(db, root, task, turn):
     posts = {p["id"]: {**p, "files": [], "review": None} for p in entries}
     attach(db, posts)
     handoffs.detail(db, posts)
+    evidence.detail(db, posts)
     return evaluate(posts, task)
 
 
@@ -177,6 +196,7 @@ def outstanding(db):
         return {}
     posts = {p["id"]: {**p, "files": [], "review": None} for p in records}
     handoffs.detail(db, posts)
+    evidence.detail(db, posts)
     detail(db, posts)
     pending = {}
     for p in posts.values():

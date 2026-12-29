@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import deliverables, resources, supervision
+from . import deliverables, evidence, resources, supervision
 from .db import Problem, encode, one, rows
 from .materials import TEXT_FORMATS, digest
 
@@ -162,6 +162,8 @@ def files(db, root, recipient):
 
 def previous_report(db, report):
     check = deliverables.check(db, report["root_id"], report["root_id"], report["source_turn"])
+    values = evidence.preview(db, report)
+    published = evidence.public_summary(db, report["id"]) or {}
     return {
         "id": report["id"],
         "body": report["body"],
@@ -169,6 +171,9 @@ def previous_report(db, report):
         "created_at": report["created_at"],
         "sha256": checksum(report["body"]),
         "delivery_check": check,
+        **({"values": values} if values else {}),
+        **({"needs_recheck": published["needs_recheck"]} if published.get("needs_recheck") else {}),
+        **({"limitations": published["limitations"]} if published.get("limitations") else {}),
     }
 
 

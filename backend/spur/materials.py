@@ -7,7 +7,7 @@ import re
 import time
 from pathlib import Path
 
-from .db import Problem, event, new_id, now, one, transaction
+from .db import Problem, event, new_id, now, one, rows, transaction
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_TEXT = 2 * 1024 * 1024
@@ -152,7 +152,22 @@ def read_material(path: Path, ticket: str, args: dict):
             ).fetchone()
         ):
             event(db, actor["id"], "denied", "已拒绝读取", "材料未获本轮授权或参数无效。")
-            return {"error": "只能按当前授权的材料编号和字符偏移读取。"}
+            if actor["status"] == "preparing":
+                return {"error": "本轮尚未发出。"}
+            # A transposed opaque id is not evidence of a missing source.
+            # Return only the intersection of this turn and current grants.
+            authorized = rows(
+                db,
+                """
+                SELECT m.id,m.name FROM materials m JOIN grants g ON g.material_id=m.id
+                WHERE g.chat_id=? AND m.id IN (SELECT value FROM json_each(?)) ORDER BY m.name,m.id""",
+                (actor["chat_id"], actor["materials_json"]),
+            )
+            return {
+                "error": "请从 authorized 复制完整的 32 位 id，核对 offset 后重新读取。"
+                "参数错误不能判定材料缺失。",
+                "authorized": authorized,
+            }
         try:
             item = original(db, key)
         except Problem:

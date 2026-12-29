@@ -392,4 +392,22 @@ CREATE TABLE IF NOT EXISTS supervision_events (
     UNIQUE (root_id,subject_id,reason,progress)
 ) STRICT;
 
+-- A formal post remains readable verbatim. Its numeric references and
+-- amendments are evidence about that version, not a certification of prose.
+CREATE TABLE IF NOT EXISTS report_evidence (
+    post_id TEXT PRIMARY KEY REFERENCES room_posts(id),
+    request_sha256 TEXT NOT NULL,
+    details_json TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS evidence_conflicts (
+    id INTEGER PRIMARY KEY,
+    turn_id TEXT NOT NULL REFERENCES turns(id),
+    task_id TEXT NOT NULL REFERENCES room_posts(id),
+    details_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE(turn_id,task_id,details_json)
+) STRICT;
+CREATE INDEX IF NOT EXISTS task_conflicts ON evidence_conflicts(task_id);
+
 PRAGMA user_version = 7;

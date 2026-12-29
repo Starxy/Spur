@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import continuation, deliverables, goals, handoffs, resources, service, supervision
+from . import continuation, deliverables, evidence, goals, handoffs, resources, service, supervision
 from .db import Problem, encode, event, new_id, now, one, rows, transaction
 from .materials import TEXT_FORMATS
 from .models import EditRoom, Post, Room, Stage
@@ -754,6 +754,7 @@ def detail(path, key):
             )
             by_post[p["id"]] = p
         handoffs.detail(db, by_post)
+        evidence.detail(db, by_post)
         deliverables.detail(db, by_post)
         goals.detail(db, by_post)
         supervision.detail(db, group, by_post)
