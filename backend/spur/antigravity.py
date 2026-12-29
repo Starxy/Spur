@@ -204,7 +204,7 @@ def tool_guide(job: Job):
 def prepare_role(job: Job, folder: Path):
     role_file = directory(folder, ".agents", "agents") / (AGENT + ".md")
     skills = "".join(
-        f"  - ../skills/{resources.skill_name(key)}\n" for key in job.member.get("skills", [])
+        f"  - ../skills/{resources.skill_name(key)}\n" for key in resources.native_skills(job)
     )
     skill_section = "skills:\n" + skills if skills else ""
     header = (

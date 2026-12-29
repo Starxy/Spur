@@ -254,43 +254,50 @@ def skill_files(folder, member):
     }
 
 
+def native_skills(job):
+    # Both runtimes reuse the role and workspace across messages. A manual
+    # package is therefore always delivered via the per-turn MCP tools.
+    return [s["id"] for s in job.skills if not s.get("explicit_only")]
+
+
+def stage_skill(folder, dest, skill, bundle):
+    name = dest.parent.name
+    description = f"{skill['name']} v{skill['version']}。{skill['description']}"[:1024]
+    body = f"---\nname: {name}\ndescription: {json.dumps(description, ensure_ascii=False)}\n---\n{skill['body']}\n"
+    # Only our generated header configures the native runtime.
+    for relative, data in {**bundle, skill_packages.ENTRY: body.encode()}.items():
+        if relative == skill_packages.AGENTS:
+            continue
+        target = dest.parent / relative
+        directory(folder, *target.parent.relative_to(folder).parts)
+        if target.exists():
+            if not regular(target) or target.stat().st_size != len(data) or target.read_bytes() != data:
+                raise Problem("工作区技能文件已变化，请重新开始会话。")
+        else:
+            with target.open("xb") as stream:
+                stream.write(data)
+
+
 def prepare_skills(job, folder):
     files = skill_files(folder, job.member)
     with transaction(job.path, write=False) as db:
         for dest, key in files.items():
             skill, bundle = skill_snapshot(db, key)
-            name = skill_name(key)
-            description = f"{skill['name']} v{skill['version']}。{skill['description']}"[:1024]
-            body = f"---\nname: {name}\ndescription: {json.dumps(description, ensure_ascii=False)}\n---\n{skill['body']}\n"
-            # Only our generated header configures the native runtime. Keep the
-            # original document for inspection, never activate metadata as policy.
-            for relative, data in {**bundle, skill_packages.ENTRY: body.encode()}.items():
-                if relative == skill_packages.AGENTS:
-                    if not skill.get("explicit_only"):
-                        continue
-                    data = b"policy:\n  allow_implicit_invocation: false\n"
-                target = dest.parent / relative
-                directory(folder, *target.parent.relative_to(folder).parts)
-                if target.exists():
-                    if (
-                        not regular(target)
-                        or target.stat().st_size != len(data)
-                        or target.read_bytes() != data
-                    ):
-                        raise Problem("工作区技能文件已变化，请重新开始会话。")
-                else:
-                    with target.open("xb") as stream:
-                        stream.write(data)
             explicit = mentioned(job.body, skill.get("slug"))
-            if skill.get("explicit_only") and not explicit:
-                continue
+            if skill.get("explicit_only"):
+                if dest.parent.exists():
+                    raise Problem("工作区仍有仅点名使用的技能副本，请重新开始会话。")
+                if not explicit:
+                    continue
+            else:
+                stage_skill(folder, dest, skill, bundle)
             job.skills.append(
                 {
                     "id": key,
                     "name": skill["name"],
                     "version": skill["version"],
                     "description": skill["description"],
-                    "skill": name,
+                    "skill": skill_name(key),
                     **({"requested": True} if explicit else {}),
                     **({"explicit_only": True} if skill.get("explicit_only") else {}),
                     **({"package": skill["slug"], "files": len(bundle)} if bundle else {}),

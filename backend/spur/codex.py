@@ -246,7 +246,8 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
         any(m["id"] == job.member["model"] for m in models(rpc)), "配置的模型不可用，请更换成员模型。"
     )
     visible = rpc.call("skills/list", {"cwds": [str(folder)], "forceReload": True})["data"][0]["skills"]
-    enabled = resources.skill_files(folder, job.member)
+    allowed = resources.native_skills(job)
+    enabled = {p for p, key in resources.skill_files(folder, job.member).items() if key in allowed}
     discovered = {Path(skill["path"]) for skill in visible if skill["enabled"]}
     require(set(enabled) <= discovered, "Codex 未发现全部获准技能，已停止投递。")
     disabled = [
