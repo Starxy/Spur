@@ -107,6 +107,7 @@ export function NumericCheck({ room, post, desk, jump }: {
             <div className="measurement" key={f.label}>
               <strong>{f.label} = {f.value} {f.unit}</strong>
               <div>{f.column} 列{operations[f.op]} · {f.rows.length ? "数据行 " + f.rows.join("、") : "全部 " + f.count + " 行"}
+                {f.file_lines && " · 原文件第 " + (f.file_lines[0] === f.file_lines[1] ? f.file_lines[0] : f.file_lines.join("–")) + " 行"}
                 {f.digits !== undefined && " · 显示至多 " + f.digits + " 位小数"}</div>
               {f.precise_values?.length && <div>正文中另核对了 {f.precise_values.join("、")}</div>}
               <div><Source source={f.source} desk={desk} /></div>

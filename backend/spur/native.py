@@ -248,7 +248,8 @@ def prompt(job: Job, records: list):
                 "\n同题会商的连续答复可能一起送达。list_tasks.handoffs 中 returning 表示同伴已交回、"
                 "正文将在下一轮送达，delivered 表示已经送达。不要因待办消失而重派或推断系统重启。"
                 "需要互补资料或独立验证时，尽早并行委派，约定可合并的摘要、单位和反例，汇报前复查差异。"
-                "同伴已交回的 reported_values 可按标签引用。遇到不同值，核对口径后用 citations 指明"
+                "报告引用同伴已核对的数字时，用 reported_values 中的 {{标签}} 保留来源。不要猜测原件行号。"
+                "遇到不同值，核对口径后用 citations 指明"
                 " label、via 和 reason，或在 limitations 说明分歧。"
             )
             if "read_artifact" not in job.tools:
@@ -260,11 +261,16 @@ def prompt(job: Job, records: list):
             text += (
                 "\n收件人以正式提交的 body 和交回件为准。要求在答复中提供的内容与格式，"
                 "请直接写入 body（最多 8000 字），不要只放在本轮普通答复或另存的文件中。"
-                "\n若决定依赖表格中的关键数字，提交时可写 {{均值}} 并附 facts 数组，最多 12 项，单项示例"
+                "\n若决定依赖表格中的关键数字，提交时请写 {{均值}} 并附 facts 数组，最多 12 项，单项示例"
                 '{"label":"均值","source":"原件id或本次交回文件名","column":"x","op":"mean"}。'
                 "可用 cell、count、sum、mean、min、max。rows 从表头后第 1 条起，默认全列。"
                 "其他依据的原件 id 记在 depends_on。收到数字冲突先复算，未解决时在 limitations 中说明限制。"
                 "limitations 只接受一段最多 1500 字的文本，不传数组。无需填写的可选参数一律省略。非文件复核任务不填 verdict。"
+            )
+        if job.team["data"].get("kind") == "send_message":
+            text += (
+                "\n会商用 reply_message 回复。可共享的关键表格数字也用 facts 和 {{标签}}，"
+                "cell 用 rows 指定一条数据。系统为研究者保留文件行号，向提问者只提供标签、读数和单位。"
             )
         if job.team["data"].get("reviews"):
             text += (

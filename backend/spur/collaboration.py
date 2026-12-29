@@ -142,8 +142,9 @@ def describe(tool):
             **files,
             "description": "可选。与接手人约定的交回文件名，须相对于 outputs。无文件要求时省略。",
         }
-    if tool in ("submit_result", "submit_report"):
+    if tool in ("submit_result", "submit_report", "reply_message"):
         props.update(evidence.fields())
+    if tool in ("submit_result", "submit_report"):
         props["files"] = {
             **files,
             "description": '可选。本人交回的输出文件名列表，相对于 outputs，例如 ["run.py","result.csv"]。只写实际存在的文件。',
@@ -344,8 +345,11 @@ def context(db, turn_id):
     ):
         data["discussion"] = "专题会商，只需用 reply_message 回答发起人。不要向其他人转发。"
     if post["kind"] == "reply_message" and (others := discussions.also_received(db, post["id"])):
+        for other in others:
+            if summary := evidence.public_summary(db, other["id"]):
+                other["evidence"] = summary
         data["also_received"] = others
-    if post["kind"] == "submit_result":
+    if post["kind"] in ("submit_result", "reply_message"):
         published = evidence.public_summary(db, post["id"])
         if published:
             data["evidence"] = published
@@ -466,6 +470,7 @@ def validate(who, tool, args):
     optional = {
         "request_decision": {"options"},
         "assign_task": {"expected_files", "additional_to"},
+        "reply_message": {"facts", "limitations"},
         "submit_result": {"files", "verdict", "facts", "limitations"},
         "submit_report": {"files", "facts", "citations", "limitations", "resolutions"},
     }.get(tool, set())
@@ -526,6 +531,7 @@ def route(db, who, tool, args, base=None):
     # verdict applies. Treat it as absent before checking idempotency. A
     # review still needs its verdict and a pending conflict still needs a reason.
     optional_text = {
+        "reply_message": ("limitations",),
         "submit_result": ("limitations", "verdict"),
         "submit_report": ("limitations",),
         "assign_task": ("additional_to",),
@@ -715,7 +721,10 @@ def route(db, who, tool, args, base=None):
         sid = one(db, "SELECT session_id FROM turns WHERE id=?", (who.turn,))["session_id"]
         files = handoffs.save_files(db, who, directory(base, "work", sid, "workspace"), args["files"])
     body, proof = args["body"], None
-    if tool in ("submit_report", "submit_result"):
+    if tool in ("submit_report", "submit_result") or (
+        tool == "reply_message"
+        and ("facts" in args or "limitations" in args or evidence.conflicts(db, who, ref))
+    ):
         body, proof = evidence.prepare(db, who, ref or root, args, files)
     saved = rooms.enqueue(
         db,

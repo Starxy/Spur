@@ -322,6 +322,7 @@ export type ReportEvidence = {
     dependencies: EvidenceSource[]
     column: string
     rows: number[]
+    file_lines?: [number, number]
     count?: number
     digits?: number
     precise_values?: string[]

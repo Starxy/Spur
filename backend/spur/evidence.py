@@ -164,11 +164,16 @@ def compute(db, who, raw, files):
             raise Problem("指定列不存在或列名不唯一。")
         idx = header.index(spec.column)
         values = []
+        last_line = reader.line_num
+        file_lines = []
         for n, entry in enumerate(reader, 1):
+            first_line, last_line = last_line + 1, reader.line_num
             if n > 100000 or len(entry) != len(header):
                 raise Problem("表超过十万行或行列不齐，请先核对原表。")
             if wanted and n not in wanted:
                 continue
+            if spec.op == "cell":
+                file_lines = [first_line, last_line]
             text = entry[idx].strip()
             if not text or (
                 spec.op != "count"
@@ -208,6 +213,7 @@ def compute(db, who, raw, files):
         "column": spec.column,
         "unit": spec.unit,
         "rows": spec.rows,
+        **({"file_lines": file_lines} if file_lines else {}),
         "count": len(values),
         "digits": spec.digits,
         "source": compact(item, kind),
@@ -316,8 +322,10 @@ def incoming(db, who):
         db,
         """
         SELECT e.details_json,p.id FROM report_evidence e JOIN room_posts p ON p.id=e.post_id
-        JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id
-        JOIN turns me ON me.id=? WHERE p.root_id=? AND p.kind='submit_result'
+        LEFT JOIN discussion_batches b ON b.reply_id=p.id
+        JOIN room_deliveries d ON d.post_id=coalesce(b.first_reply_id,p.id)
+        JOIN turns t ON t.id=d.turn_id
+        JOIN turns me ON me.id=? WHERE p.root_id=? AND p.kind IN ('submit_result','reply_message')
         AND t.session_id=me.session_id AND t.seq<=me.seq AND (t.sent_at IS NOT NULL OR t.id=me.id)
         ORDER BY p.seq""",
         (who.turn, who.root["id"]),
@@ -333,7 +341,11 @@ def locator(fact):
     source = fact["source"]
     if source["kind"] == "artifact" and "via" not in fact:
         source = {k: v for k, v in source.items() if k != "id"}
-    stable = {k: v for k, v in fact.items() if k not in ("other_returns", "choice", "precise_values")}
+    stable = {
+        k: v
+        for k, v in fact.items()
+        if k not in ("other_returns", "choice", "precise_values", "file_lines")
+    }
     return signature({**stable, "source": source})
 
 
@@ -457,9 +469,12 @@ def prepare(db, who, task, args, files):
         raise Problem("同一次提交的数字标签不能重复。")
     if not facts:
         facts = simple_return(db, files, body)
-    received = incoming(db, who)
-    facts.extend(received_facts(received, args, {f["label"] for f in facts}))
-    stale = inherit(db, who, args, facts)
+    # A consultation response can only publish explicitly selected measurements.
+    # Do not resolve tokens against another peer's answers or an earlier report.
+    stale = []
+    if "message_id" not in args:
+        facts.extend(received_facts(incoming(db, who), args, {f["label"] for f in facts}))
+        stale = inherit(db, who, args, facts)
     labels = {f["label"] for f in facts}
     for fact in facts:
         label, value = fact["label"], fact["value"]

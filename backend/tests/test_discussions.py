@@ -13,7 +13,7 @@ from .test_teams import invoke, submit
 from .test_work import start
 
 
-def commission(paths, *, can_ask=True, enable=True, kind="brief"):
+def commission(paths, *, can_ask=True, enable=True, kind="brief", table=b"x\n1"):
     db = paths.database
     people = [
         service.save_member(
@@ -28,7 +28,7 @@ def commission(paths, *, can_ask=True, enable=True, kind="brief"):
         )
         for i, name in enumerate(["知远", "文献员", "数据员", "方法员"])
     ]
-    source = materials.upload(db, "only-data.csv", b"x\n1")
+    source = materials.upload(db, "only-data.csv", table)
     crew = [p["id"] for p in people]
     everyone = []
     for i, person in enumerate(people):
@@ -99,6 +99,51 @@ def test_a_claimed_reply_is_frozen_and_cannot_see_a_later_reply_in_advance(paths
         "reply_message",
     ]
     assert claim(paths) is None
+
+
+@pytest.mark.parametrize("batch", [True, False])
+def test_consultation_numbers_follow_actual_delivery_and_preserve_physical_lines(paths, batch):
+    # Physical lines 4–5 are data record 3. A label can span multiple lines.
+    table = 'endpoint,eligible\r\n心血管,5300\r\n代谢,4600\r\n"呼吸\r\n系统",6210\r\n'
+    room, (lead, reader, analyst, _), job = commission(paths, table=table.encode())
+    q1, q2 = [q["message_id"] for q in ask(job, [reader, analyst])["questions"]]
+    job.finish("done")
+    first = start(paths, reader)
+    second = start(paths, analyst)
+    source = second.materials[0]
+    fact = {"label": "呼吸人数", "source": source, "column": "eligible", "rows": [3]}
+    denied = submit(first, "reply_message", "{{呼吸人数}}", message_id=q1, facts=[fact])
+    assert "未获" in denied["error"] and "6210" not in str(denied)
+    submit(first, "reply_message", "先看口径", message_id=q1)
+    first.finish("done")
+    if not batch:
+        earlier = start(paths, lead)
+    bad = submit(second, "reply_message", "呼吸人数=621", message_id=q2, facts=[fact])
+    assert "数字冲突" in bad["error"]
+    assert "error" in submit(second, "reply_message", "不再引用", message_id=q2)
+    args = dict(message_id=q2, body="呼吸组 {{呼吸人数}} 人", facts=[fact], request_id="facts")
+    answer = submit(second, "reply_message", **args)
+    assert submit(second, "reply_message", **args)["duplicate"]
+    assert "error" in submit(second, "reply_message", **{**args, "facts": []})
+    second.finish("done")
+    if not batch:
+        assert "reported_values" not in invoke(earlier, "list_tasks")
+        earlier.finish("done")
+    owner = start(paths, lead)
+    expected = [{"label": "呼吸人数", "unit": "", "value": "6210", "via": answer["id"]}]
+    assert owner.team["data"]["reported_values"] == expected
+    assert invoke(owner, "list_tasks")["reported_values"] == expected
+    assert (
+        not owner.materials and source not in str(owner.team) and "only-data.csv" not in str(owner.team)
+    )
+    assert "数字冲突" in submit(owner, "submit_report", "呼吸人数=6120")["error"]
+    assert submit(owner, "submit_report", "呼吸组有 {{呼吸人数}} 人，需复查")["state"] == "submitted"
+    owner.finish("done")
+    result = rooms.detail(paths.database, room)["posts"][-1]
+    assert result["body"] == "呼吸组有 6210 人，需复查"
+    bound = result["evidence"]["facts"][0]
+    assert bound["via"] == answer["id"] and bound["source"]["id"] == source
+    assert bound["rows"] == [3] and bound["file_lines"] == [4, 5]
 
 
 def together(paths, count=2):

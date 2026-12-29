@@ -155,9 +155,13 @@ class SimulatedConnections(Connections):
             deliver("convene", question, member_ids=[p["address"] for p in peers])
             return "已请两位同伴分别答复。"
         if kind == "send_message" and data.get("discussion"):
+            facts = []
             if "search_literature" in job.tools:
                 self.uncited = use("search_literature", terms=["Observatory"])["receipt"]
             if "inspect_tables" in job.tools:
+                facts.append(
+                    {"label": "第二条读数", "source": job.materials[0], "column": "score", "rows": [2]}
+                )
                 checked = use(
                     "inspect_tables",
                     ids=job.materials,
@@ -169,8 +173,9 @@ class SimulatedConnections(Connections):
                 "只有题录和模拟研究摘要，需补全文。\n" + "仍需核对观测条件。\n" * 24 + "**最后一条限制**"
                 if job.member["role"] == "文献"
                 else f"有一组访视不能配对。对表回执 `{checked['receipt']}`"
+                + "，第二条读数为 {{第二条读数}}"
             )
-            deliver("reply_message", view, message_id=data["message_id"])
+            deliver("reply_message", view, message_id=data["message_id"], facts=facts)
             self.returned.wait()
             return "已交回会商意见。"
         if kind == "reply_message" and data.get("discussions"):
@@ -183,6 +188,7 @@ class SimulatedConnections(Connections):
             deliver(
                 "submit_report",
                 f"两项限制尚未排除，暂不共用。见 {refs}。\n\n"
+                "同伴核对的第二条读数为 {{第二条读数}}。\n\n"
                 "| 先例与原件 | 对齐依据 | 对判断的影响 |\n| --- | --- | --- |\n"
                 f"| `10.0000/mock.clock.a`，仅有模拟研究摘要 | {sample} | "
                 "未见同一访视的有效读数，现阶段不能把数据合并。 |\n\n"
