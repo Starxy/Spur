@@ -15,7 +15,7 @@ import {
 import { ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
 import { Answer, Controls, Events, Markdown, RunHistory, ToolRecord } from "./Turn"
-import { ResearchRecords } from "./ResearchLog"
+import { Notebook, ResearchRecords } from "./ResearchLog"
 import {
   active,
   api,
@@ -772,6 +772,7 @@ function Record({
           </p>
         )}
         <Evidence post={post} room={room} desk={desk} />
+        {isReport && <Notebook room={room} root={root.id} desk={desk} />}
         {isReport && <ToolEvidence steps={room.posts.filter((p) => p.root_id === root.id)} />}
         {post.deliveries.map((t) => (
           <Receipt t={t} desk={desk} room={room} key={t.id} />

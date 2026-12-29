@@ -63,6 +63,8 @@ export function Dialog({
       aria-labelledby={heading}
       onCancel={(e) => {
         e.preventDefault()
+        // React propagates cancel to ancestor dialogs. Esc closes one level.
+        e.stopPropagation()
         if (!busy) close()
       }}
       onClick={(e) => {

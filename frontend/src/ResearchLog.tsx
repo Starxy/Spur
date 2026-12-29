@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { BookOpenText, ChevronRight, FileSearch, Table2 } from "lucide-react"
-import { api, showTime, type ResearchRun, type Turn } from "./api"
+import { BookOpenText, ChevronRight, FileSearch, NotebookPen, Table2 } from "lucide-react"
+import { api, goPost, goRoom, showTime, type Conversation, type Finding, type ResearchRun, type Room, type Turn } from "./api"
+import { Avatar } from "./Avatar"
+import { SearchBox } from "./Members"
 import { Busy, Dialog, ErrorNote, type Desk, type SourceLocation } from "./shared"
 import "./research.css"
 
@@ -248,11 +250,145 @@ export function RunLink({ desk, run }: { desk: Desk; run: Reference }) {
   )
 }
 
+const kinds = { finding: "发现", counterexample: "反例", negative: "未奏效", gap: "待补证据" }
+
+function Entry({ desk, note }: { desk: Desk; note: Finding }) {
+  const { source } = note
+  return (
+    <article className="notebook-entry">
+      <strong className={note.kind === "finding" ? "" : "warn-text"}>{kinds[note.kind]}</strong>
+      <p className="pre">{note.body}</p>
+      {note.limits && <p className="pre">限制　{note.limits}</p>}
+      {note.next_step && <p className="pre">建议　{note.next_step}</p>}
+      {source?.type === "material" && (
+        <>
+          <blockquote className="pre">{source.excerpt}</blockquote>
+          <OriginalLink desk={desk} file={source} location={source} />
+        </>
+      )}
+      {source?.type === "research" && <RunLink desk={desk} run={source} />}
+      {source?.type === "experiment" && (
+        <details>
+          <summary>实验　{source.script} · {source.exit_code === null ? "未取得退出码" : "退出码 " + source.exit_code}</summary>
+          <p className="hint">运行 {source.id} · 脚本版本 {source.sha256}</p>
+          {source.error && <p className="warn-text">{source.error}</p>}
+        </details>
+      )}
+    </article>
+  )
+}
+
 export function ResearchRecords({ desk, turn }: { desk: Desk; turn: Turn }) {
-  if (!turn.research?.length) return null
+  if (!turn.research?.length && !turn.findings?.length) return null
   return (
     <div className="research-records">
-      {turn.research.map((run) => <RunLink key={run.id} run={run} desk={desk} />)}
+      {turn.research?.map((run) => <RunLink key={run.id} run={run} desk={desk} />)}
+      {!!turn.findings?.length && (
+        <details>
+          <summary>成员笔记 · {turn.findings.length} 条</summary>
+          {turn.findings.map((note) => <Entry key={note.id} desk={desk} note={note} />)}
+        </details>
+      )}
     </div>
+  )
+}
+
+type Scope = { chat: Conversation; reveal: (id: string) => void } | { room: Room; root?: string }
+const recorded = (turn: Turn) => !!(turn.research?.length || turn.findings?.length)
+
+function notebook(scope: Scope) {
+  if ("chat" in scope) {
+    const { chat } = scope
+    return chat.turns.filter(recorded).map((turn) => ({
+      turn,
+      member: chat.sessions.find((s) => s.id === turn.session_id)!.member,
+      historical: turn.session_id !== chat.session_id,
+      reveal: () => scope.reveal(turn.id),
+    })).reverse()
+  }
+  const { room, root } = scope
+  return room.posts.filter((p) => !root || root === p.root_id).flatMap((post) =>
+    post.deliveries.filter(recorded).map((turn) => ({
+      turn,
+      member: turn.session.member,
+      historical: post.epoch !== room.epoch,
+      reveal() {
+        const target = document.getElementById("post-" + post.id)
+        if (target) {
+          target.focus({ preventScroll: true })
+          target.scrollIntoView({ block: "start" })
+        } else if (post.kind === "message") goPost(room.id, post.id)
+        else goRoom(room.id, "tasks", post.root_id, post.id)
+      },
+    }))
+  ).reverse()
+}
+
+function ResearchIndex({ desk, scope, close }: { desk: Desk; scope: Scope; close: () => void }) {
+  const [search, setSearch] = useState("")
+  const [filter, setFilter] = useState("all")
+  const matches = (text: string) => text.toLowerCase().includes(search.trim().toLowerCase())
+  const groups = notebook(scope).flatMap(({ turn, member, historical, reveal }) => {
+    const notes = filter === "all" || filter === "notes"
+      ? turn.findings?.filter((n) => matches([member.name, kinds[n.kind], n.body, n.limits, n.next_step,
+          n.source?.type === "material" ? n.source.name : n.source?.type === "research" ? n.source.summary : n.source?.script,
+        ].join(" "))) ?? []
+      : []
+    const runs = turn.research?.filter((r) =>
+      (filter === "all" || filter === r.tool) && matches(member.name + " " + r.summary)
+      && !notes.some((n) => n.source?.type === "research" && n.source.id === r.id)
+    ) ?? []
+    if (!notes.length && !runs.length) return []
+    return [{ turn, notes, runs, member, historical, reveal }]
+  })
+  return (
+    <Dialog title={"root" in scope && scope.root ? "本次委托的研究记录" : "研究记录"} className="drawer research-detail" close={close}>
+      <div className="research-filter">
+        <SearchBox value={search} set={setSearch} hint="查找成员、笔记或检索词" />
+        <div className="segments">
+          {[["all", "全部"], ["notes", "笔记"], ["search_literature", "文献"], ["inspect_tables", "数据表"]].map(([key, label]) =>
+            <button type="button" key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>
+          )}
+        </div>
+      </div>
+      <div className="dialog-body">
+        <p className="hint">供你回看。成员只能查阅本人当前会话的笔记。记录不代表正式交回或研究决定。</p>
+        {!groups.length && <p>没有符合条件的记录。</p>}
+        {groups.map(({ turn, notes, runs, member, historical, reveal }) => (
+          <section className="notebook-group" key={turn.id}>
+            <div className="line">
+              <Avatar size={26} color={member.color} />
+              <strong>{member.name}</strong>
+              <time dateTime={turn.created_at}>{showTime(turn.created_at, true)}</time>
+              {historical && <span className="hint">历史会话</span>}
+              <button className="link small" type="button" onClick={() => { close(); requestAnimationFrame(reveal) }}>
+                查看原消息<ChevronRight size={13} />
+              </button>
+            </div>
+            {notes.map((note) => <Entry key={note.id} desk={desk} note={note} />)}
+            {runs.map((run) => <RunLink key={run.id} run={run} desk={desk} />)}
+          </section>
+        ))}
+      </div>
+    </Dialog>
+  )
+}
+
+export function Notebook({ desk, ...scope }: { desk: Desk } & Scope) {
+  const [open, show] = useState(false)
+  const scoped = "room" in scope && !!scope.root
+  const hasData = "room" in scope
+    ? scope.room.posts.some((p) => (!scope.root || p.root_id === scope.root) && p.deliveries.some(recorded))
+    : scope.chat.turns.some(recorded)
+  if (!hasData) return null
+  const label = scoped ? "本次委托的研究记录" : "研究记录"
+  return (
+    <>
+      <button type="button" className={scoped ? "link notebook-link" : "quiet notebook-button"} title={label} aria-label={label}
+        onClick={() => show(true)}>
+        <NotebookPen size={17} /><span>{label}</span>
+      </button>
+      {open && <ResearchIndex desk={desk} scope={scope} close={() => show(false)} />}
+    </>
   )
 }

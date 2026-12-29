@@ -24,7 +24,29 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 .table-profile th { color:var(--quiet); background:var(--wash); font-weight:500 }
 .table-profile :is(th,td):first-child { text-align:left; width:50%; white-space:pre-wrap }
 .table-profile .sample-lines { font-size:13px; gap:4px; margin:3px 0; color:var(--amber) }
+.research-records>details { margin-top:3px; color:var(--quiet); font-size:13px }
+.research-records>details summary { padding-block:5px }
+.research-records>details[open] summary { color:var(--teal) }
+.notebook-entry { border-left:2px solid #b9ccc8; color:var(--ink); padding:2px 0 2px 12px; margin-block:10px; line-height:1.65; overflow-wrap:anywhere }
+.notebook-entry p { margin:2px 0 }
+.notebook-entry blockquote { margin:7px 0; color:var(--quiet); font-size:13px }
+.notebook-entry .research-link { margin-top:6px }
+.notebook-button { flex:none; color:var(--muted); min-height:34px }
+.notebook-link { margin:8px 0 3px -5px }
+.research-filter { display:grid; padding:17px 22px 10px; gap:11px; border-bottom:1px solid var(--border) }
+.research-filter .search { max-width:none; width:100%; margin:0 }
+.research-filter .segments { justify-self:start }
+.notebook-group { padding:13px 0; border-bottom:1px solid var(--border) }
+.notebook-group>.line { margin-bottom:6px }
+.notebook-group>.line button { margin-left:auto }
+.notebook-group>.research-link { display:flex; margin:7px 0 }
+@media (max-width:850px) {
+  .notebook-button { width:34px; padding:0 }
+  .notebook-button span { display:none }
+}
 @media (max-width:540px) {
   .research-link { font-size:12px; gap:6px; min-height:37px }
   .research-detail .dialog-body { padding:16px 18px }
+  .research-filter { padding:13px 16px 10px }
+  .research-filter .segments button { padding-inline:10px }
 }

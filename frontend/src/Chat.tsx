@@ -39,6 +39,7 @@ import {
 import { AccessEditor, DownloadFile, MaterialLink } from "./Files"
 import { Busy, Confirm, Dialog, ErrorNote, Icon, Start, type Desk } from "./shared"
 import { Exchange } from "./Turn"
+import { Notebook } from "./ResearchLog"
 
 type Props = { chat: Conversation; member: Member; desk: Desk; access: () => void; stale: boolean }
 
@@ -394,19 +395,20 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
   const access = () => !stale && setPop("access")
   const close = () => setPop(undefined)
   const shared = { chat, desk, member, access, stale }
+  function reveal(id: string) {
+    if (!wide) setPanel(false)
+    requestAnimationFrame(() => {
+      const article = document.getElementById("turn-" + id)
+      article?.focus({ preventScroll: true })
+      article?.scrollIntoView({ block: "center" })
+    })
+  }
   const details = (
     <Details
       {...shared}
       rename={() => setPop("rename")}
       reset={() => setPop({ reset: chat.revision })}
-      reveal={(id) => {
-        if (!wide) setPanel(false)
-        requestAnimationFrame(() => {
-          const article = document.getElementById("turn-" + id)
-          article?.focus({ preventScroll: true })
-          article?.scrollIntoView({ block: "center" })
-        })
-      }}
+      reveal={reveal}
     />
   )
   useEffect(() => {
@@ -445,6 +447,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
             <Pencil size={12} />
           </button>
         </div>
+        <Notebook chat={chat} desk={desk} reveal={reveal} />
         {!member.disabled && <Start member={member} label="新单聊" className="secondary head-new" />}
         <Icon label="单聊资料" aria-pressed={panel} onClick={() => setPanel(!panel)}>
           <PanelRight size={19} />

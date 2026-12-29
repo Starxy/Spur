@@ -16,6 +16,7 @@ import { WorkSummary, scopeText } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import { MaterialLink } from "./Files"
 import { RoomEditor } from "./Rooms"
+import { Notebook } from "./ResearchLog"
 import { AssignDialog, isTask, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { finished, GroupFeed, needsDecision, Reports, TaskDetail, TaskList } from "./RoomTimeline"
 import { active, api, goRoom, names, navigate, showTime, type Kind, type Room, type Route, type Stage } from "./api"
@@ -228,6 +229,7 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
             </span>
           </button>
         </div>
+        <Notebook room={room} desk={desk} />
         {project && live && !!people.length && (
           <button className="primary start-task" onClick={() => assign({ kind: lead ? "brief" : "assign_task" })}>
             发起委托
