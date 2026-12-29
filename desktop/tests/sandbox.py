@@ -128,7 +128,7 @@ def audit(base, connected):
         info = rpc.call(
             "initialize",
             {
-                "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.4.0"},
+                "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.5.0"},
                 "capabilities": {"experimentalApi": True},
             },
         )
