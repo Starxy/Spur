@@ -2,7 +2,7 @@
 
 [使用本机工作台](../docs/本机工作台.md) · [界面约定](../DESIGN.md)
 
-前端使用 React、TypeScript 和 Vite。浏览器只调用本机 FastAPI 服务。页面按单聊、群聊和课题查询后台已保存的状态，刷新不触发投递。测试使用合成材料、独立端口和临时库。
+前端使用 React、TypeScript 和 Vite。桌面版通过 Electron 的本地协议加载界面，用管道访问进程内的 FastAPI 应用。网页兼容入口通过本机 HTTP 访问同一套接口。页面按单聊、群聊和课题查询后台已保存的状态，刷新不触发投递。测试使用合成材料、临时库和独立进程。
 
 ## 准备环境
 
@@ -11,11 +11,32 @@
 ```powershell
 uv sync --directory backend --frozen
 npm ci --prefix frontend
+npm ci --prefix desktop
 ```
 
 首次运行浏览器测试前，在 `frontend` 下执行 `npx playwright install chromium`。依赖没有变动时可以跳过安装。
 
 ## 运行检查
+
+### Windows 桌面
+
+在仓库根目录依次运行。桌面开发和窗口测试构建到 `frontend/build/desktop`。同一时间只运行一次桌面界面构建。测试不会接手正在使用的工作台。
+
+```powershell
+npm --prefix desktop test
+npm --prefix desktop run test:window
+uv python install 3.12 --no-bin
+npm --prefix desktop run package
+npm --prefix desktop run test:sandbox
+npm --prefix desktop run archive
+npm --prefix desktop run test:installed -- --archive
+```
+
+- `test:window` 使用真实 Electron 窗口和临时 Python 服务，模拟模型、登录确认和文件选择。验证四种宽度、键盘返回、保留未发送草稿、断线恢复、原件另存、技能版本冲突、目录用途和撤权。
+- `test:sandbox` 需要本机 Codex 命令行及可用的 Windows 沙箱。用独立空配置和打包的 Python 运行三份仓库自带的技能脚本，核对工具进程写入前后的字节、重复调用和撤权。它只执行本地命令，不创建模型对话。
+- `archive` 验证 ZIP 内每个文件并生成 SHA-256。最后一项检查把生成的压缩包解压到含中文和空格的路径，用精简的 PATH 和临时用户目录两次启动 `Spur.exe`。仅在此测试进程显式启用临时调试端口，核对桌面窗口、单实例、技能持久化和脚本启停。省略 `-- --archive` 可直接测试发布目录。
+
+### 后台与网页兼容入口
 
 在 V2 仓库根目录执行。运行中的工作台使用 `frontend/dist`，测试构建写入 `frontend/build/test`。
 
