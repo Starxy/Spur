@@ -5,6 +5,7 @@ export const colors = ["jade", "gold", "sky", "indigo", "rose", "plum", "clay", 
 export type Color = (typeof colors)[number]
 export type Runtime = "codex" | "agy"
 export type Mode = "off" | "read" | "write"
+export const skillLimit = 24
 export type WorkPlan = {
   terminal: Mode
   environment: "standard" | "python"

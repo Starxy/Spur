@@ -12,7 +12,7 @@ import {
   Unplug,
   UsersRound,
 } from "lucide-react"
-import { api, exportPackage, navigate, showTime, useAction, type Skill, type Tool } from "./api"
+import { api, exportPackage, navigate, showTime, skillLimit, useAction, type Skill, type Tool } from "./api"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { desktop, local, type SavedSkill as FullSkill } from "./desktop"
 import { FolderName, PackageFiles, SkillCopy } from "./SkillFiles"
@@ -77,6 +77,37 @@ function Owners({ desk, id, field }: { desk: Desk; id: string; field: "skills" |
           <ChevronRight size={13} />
         </button>
       ))}
+    </div>
+  )
+}
+
+function AssignSkill({ desk, skill }: { desk: Desk; skill: Skill }) {
+  const [id, set] = useState("")
+  const versions = desk.data.skills.filter(s => s.family === skill.family)
+  const candidates = desk.data.members.filter(m => !m.disabled && !m.skills.includes(skill.id))
+  const selected = candidates.find(m => m.id === id)
+  const previous = versions.find(s => selected?.skills.includes(s.id))
+  const full = selected && selected.skills.length >= skillLimit
+  if (!candidates.length) return null
+  return (
+    <div className="assign-skill">
+      <div className="line">
+        <select className="grow" aria-label="分配技能给成员" value={selected?.id || ""} onChange={e => set(e.target.value)}>
+          <option value="">选择成员</option>
+          {candidates.map(m => <option key={m.id} value={m.id}>{m.name} · {m.role}</option>)}
+        </select>
+        <button type="button" className="secondary small" disabled={!selected}
+          onClick={() => selected && desk.edit({ member: selected, addSkill: previous || full ? undefined : skill })}>
+          {previous || full ? "打开成员设置" : "分配技能"}
+        </button>
+      </div>
+      {selected && <p className="hint">
+        {previous ? "已使用 v" + previous.version + "。请到成员设置中核对版本后切换。"
+          : full ? "已选满 " + skillLimit + " 项，请先调整成员设置。"
+          : "将在成员设置中勾选 v" + skill.version + "，保存后生效。"}
+        {!!skill.script_count && !selected.tools.includes("run_python") && selected.terminal !== "write" &&
+          " 当前没有运行脚本的权限。"}
+      </p>}
     </div>
   )
 }
@@ -278,6 +309,7 @@ export function SkillView({
           ? <PackageFiles key={id} files={result.data.files} id={id} />
           : <div className="skill-content pre">{result.data?.body}</div>}
         {editable && <Owners desk={desk} id={id} field="skills" />}
+        {editable && result.data && <AssignSkill key={id} desk={desk} skill={selected} />}
         {result.data && <div className="line">
           {desktop && editable && (
             <button type="button" className="link small" onClick={() => setCopy(result.data)}>

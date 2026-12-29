@@ -101,6 +101,8 @@ dialog.review-dialog { width:min(710px, calc(100% - 24px)) }
 
 .skill-editor .export-skill { align-self:flex-start; padding-left:0 }
 .owners .link { margin:3px 8px 0 -6px; max-width:100%; overflow-wrap:anywhere }
+.assign-skill select { width:0; min-width:74px; max-width:340px }
+.assign-skill .hint { margin:5px 0 0 }
 .inspect-tool { display:flex; margin-left:-6px }
 .tool-record { white-space:normal; overflow-wrap:anywhere; text-align:left }
 dialog.tool-receipt { width:min(740px,calc(100% - 24px)) }

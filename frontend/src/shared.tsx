@@ -9,11 +9,12 @@ import {
   useAction,
   type Member,
   type Setup,
+  type Skill,
   type Status,
   type Workbench,
 } from "./api"
 
-export type Editor = { member?: Member; template?: Partial<Setup>; onCreated?: (member: Member) => void }
+export type Editor = { member?: Member; template?: Partial<Setup>; addSkill?: Skill; onCreated?: (member: Member) => void }
 export type SourceLocation = { sha256: string } & (
   | { start: number; end: number }
   | { start: number; excerpt: string }
@@ -110,6 +111,7 @@ export function Confirm({
   label,
   close,
   onConfirm,
+  afterConfirm = close,
   danger = false,
 }: {
   title: string
@@ -117,6 +119,7 @@ export function Confirm({
   children: ReactNode
   close: () => void
   onConfirm: () => Promise<void>
+  afterConfirm?: () => void
   danger?: boolean
 }) {
   const action = useAction()
@@ -133,7 +136,7 @@ export function Confirm({
         <button
           className={danger ? "danger" : "primary"}
           disabled={action.busy}
-          onClick={() => action.run(onConfirm, close)}
+            onClick={() => action.run(onConfirm, afterConfirm)}
         >
           {action.busy && <Busy />}
           {label}

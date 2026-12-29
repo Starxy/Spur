@@ -5,6 +5,7 @@ import {
   emptyPlan,
   modes,
   plan,
+  skillLimit,
   unavailable,
   type Member,
   type Mode,
@@ -18,7 +19,6 @@ import { Dialog, Icon, type Desk } from "./shared"
 import { MethodLibrary, SkillEditor, SkillView, RegisterTool } from "./Resources"
 import { SearchBox } from "./Members"
 
-const skillLimit = 24
 
 export function skillLabels(work: WorkPlan, data: Workbench) {
   return data.skills.filter((s) => work.skills.includes(s.id)).map((s) => s.name + " v" + s.version)

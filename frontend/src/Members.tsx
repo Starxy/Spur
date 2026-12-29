@@ -441,9 +441,10 @@ const colorNames = ["绿芽", "金猫", "蓝色文件", "紫云", "粉色山峰"
 
 export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Editor; close: () => void }) {
   const current = editor.member
+  const extra = editor.addSkill
   const [draft, setDraft] = useState<Setup>(() =>
     current
-      ? settings(current)
+      ? { ...settings(current), skills: extra ? [...current.skills, extra.id].sort() : current.skills }
       : {
           name: "",
           role: "",
@@ -592,6 +593,11 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
             </div>
           </div>
           <div className="form-body member-permissions">
+            {onlyAddedSkills && extra && draft.skills.includes(extra.id) && (
+              <div className="note" role="status">
+                已为 {draft.name} 勾选“{extra.name}” v{extra.version}。保存设置后生效，工具和课题授权不变。
+              </div>
+            )}
             <WorkFields desk={desk} value={draft} update={update} runtime={draft.runtime} />
             {warning ? (
               <div className="warning note">
@@ -628,10 +634,8 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           title="给单聊新增技能？"
           label="新增并收回单聊材料"
           close={() => setConfirm(false)}
-          onConfirm={async () => {
-            await submit()
-            close()
-          }}
+          onConfirm={async () => { await submit() }}
+          afterConfirm={close}
         >
           <p>该成员的单聊将取消排队、请求中断进行中的工作，并从新会话开始。已有记录可回看，材料需重新授权。</p>
           <p>群聊和课题继续原有安排。要在课题中使用新技能，请另行勾选委托权限。</p>
@@ -645,10 +649,8 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           }
           close={() => setConfirm(false)}
           label="更改并收回授权"
-          onConfirm={async () => {
-            await submit()
-            close()
-          }}
+          onConfirm={async () => { await submit() }}
+          afterConfirm={close}
         >
           <p>将收回该成员已有的材料与课题工作权限，取消排队并请求中断正在进行的工作。旧会话保留给你回看。</p>
           <p>之后从独立的新会话开始，需要重新选择可分享的材料。</p>
