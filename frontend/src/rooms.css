@@ -7,8 +7,11 @@
 .room-start .faces-line,.chat-welcome .faces-line { padding-block:7px }
 .room-start .rs-avatar + .rs-avatar,.chat-welcome .faces-line .rs-avatar + .rs-avatar { margin-left:3px }
 .rooms .heading>.line { flex:none }
-.room-examples { flex-wrap:wrap; gap:6px 10px; margin-top:6px }
+.rooms .heading { margin-bottom:12px }
+.room-examples { flex-wrap:wrap; gap:4px 13px; margin:0 0 24px -5px }
 .room-examples button { font-size:13px }
+.room-examples button:not(:first-child) { color:var(--muted); font-weight:450 }
+.room-examples button:not(:first-child) svg { display:none }
 .reading-example .dialog-body>p.hint { margin:6px 0 14px }
 .reading-example .example-member .grow { overflow-wrap:anywhere }
 .welcome-lead .line { gap:14px }
@@ -25,7 +28,8 @@ dialog.example { width:min(620px,calc(100% - 32px)) }
 .example-brief { border-top:1px solid var(--border); padding-block:10px }
 .example .dialog-inner>.error { margin:6px 18px }
 .room-list .list-row { min-height:82px }
-.room-list .grow .hint { display:block }
+.room-list .grow strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+.room-list .grow .hint { display:flex; flex-wrap:wrap; gap:3px 12px; line-height:1.55 }
 dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .room-editor .actions { margin-top:0 }
 .room-editor .dialog-body h3 .hint { display:inline; margin-left:8px }
@@ -182,7 +186,11 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
   .room .room-summary { font-size:11px; margin-top:0 }
   .room-list .list-row .hint,.room-update { font-size:12px }
   .room-list .room-icon { width:32px; height:34px }
-  .room-update { min-width:66px }
+  .room-update { min-width:0; flex:none; align-self:flex-start; max-width:96px }
+  .room-list .list-row { align-items:flex-start }
+  .room-list .grow .hint { gap:2px 10px }
+  .rooms .heading>.line,.rooms .heading>.line>button { flex:1 }
+  .rooms .room-examples { gap:4px 6px; margin-bottom:14px }
   .room-list .list-row>svg,.tasks .list-row>svg { display:none }
   .room-update time { font-size:11px }
   .rooms .segments button { padding-inline:11px }

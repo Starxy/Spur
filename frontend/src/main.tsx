@@ -283,13 +283,13 @@ function App() {
   const chosen = data.members.find((m) => m.id === route.id)
   const file = data.materials.find((f) => f.id === preview?.id)
   const title = {
-    members: "成员管理",
-    resources: "工作环境",
+    members: "我的成员",
+    resources: "技能与工具",
     materials: "材料库",
     work: "后台工作",
     person: "成员资料",
     chat: "单聊",
-    rooms: "团队协作",
+    rooms: "课题与群聊",
     room: "群聊",
   }[route.page]
   return <>

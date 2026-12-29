@@ -382,10 +382,7 @@ export function Library({ desk }: { desk: Desk }) {
     <div className="page-scroll">
       <div className="page">
         <div className="heading">
-          <div>
-            <h2>材料库</h2>
-            <p>本机保存，按成员授权。</p>
-          </div>
+          <h1>材料库</h1>
           <div className="library-tools">
             <Discovery added={name => { notice(name); setKeyword("") }} />
             <Import />
@@ -397,7 +394,7 @@ export function Library({ desk }: { desk: Desk }) {
           <div className="empty-view">
             <FolderOpen size={36} strokeWidth={1.5} />
             <h3>还没有材料</h3>
-            <p>{limit}</p>
+            <p>材料保存在本机，按成员授权。{limit}</p>
           </div>
         ) : (
           <>
@@ -406,7 +403,7 @@ export function Library({ desk }: { desk: Desk }) {
               {files.map((f) => (
                 <div className="library-row" key={f.id}>
                   <MaterialLink file={f} desk={desk} />
-                  <span className="hint">{showTime(f.created_at, true)}</span>
+                  <time dateTime={f.created_at} className="hint">{showTime(f.created_at, true)}</time>
                   <button className="link" onClick={() => desk.preview(f.id)}>
                     预览
                   </button>
@@ -414,7 +411,10 @@ export function Library({ desk }: { desk: Desk }) {
               ))}
             </div>
             {!files.length && <p className="empty">没有匹配的材料。</p>}
-            <p className="hint footnote">{limit} 同名文件按版本分别保存。</p>
+            <details className="hint footnote">
+              <summary>支持的文件和版本</summary>
+              <p>{limit} 同名文件按版本分别保存，按成员授权。</p>
+            </details>
           </>
         )}
       </div>

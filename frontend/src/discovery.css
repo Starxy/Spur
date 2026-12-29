@@ -16,7 +16,9 @@ dialog.discovery { width:min(720px,calc(100% - 24px)) }
   .lookup-fields { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px }
   .lookup-fields label:first-child { grid-column:1/-1 }
   .lookup-fields label { min-width:0 }
-  .library-tools { justify-content:flex-start }
+  .library-tools { justify-content:flex-start; flex:1 }
+  .library-tools>button,.library-tools>.import { flex:1 1 0; min-width:0 }
+  .library-tools>.import>button { width:100% }
   .discovery .actions { padding-inline:12px; gap:8px }
   .discovery .actions button { font-size:13px; padding-inline:10px }
 }

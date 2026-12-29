@@ -539,10 +539,7 @@ export function Resources({ desk }: { desk: Desk }) {
     <div className="page-scroll">
       <div className="page resources">
         <div className="heading">
-          <div>
-            <h2>技能与工具</h2>
-            <p>在成员设置中分配，课题委托按人单独授权。</p>
-          </div>
+          <h1>技能与工具</h1>
           {tab !== "delivery" && <div className="line bundle-actions">
             {skill && <SkillImport />}
             <button className="primary" onClick={() => create(true)}>

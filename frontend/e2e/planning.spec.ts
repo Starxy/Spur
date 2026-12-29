@@ -97,6 +97,36 @@ test("研究计划的失败恢复、重开和版本回查", async ({ page: p }) 
   await expect(selected).toBeFocused()
 })
 
+test("列表和后台工作保留完整课题与进度，窄屏导航可返回", async ({ page: p }) => {
+  const id = await project(p)
+  const room: Room = await api(p, "rooms/" + id)
+  for (const [page, title] of [["rooms", "课题与群聊"], ["work", "后台工作"], ["materials", "材料库"],
+    ["members", "我的成员"], ["resources", "技能与工具"]]) {
+    await p.goto("/#" + page)
+    await expect(p.locator(".page")).toBeVisible()
+    for (const width of [320, 390, 900, 901, 1280, 1440]) {
+      await p.setViewportSize({ width, height: 810 })
+      await expect(p.getByRole("heading", { name: title, level: 1, exact: true })).toHaveCount(1)
+      await expect.poll(() => p.locator(".page").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+      if (page !== "work" && page !== "rooms") continue
+      const row = p.locator(".room-list button").filter({ hasText: room.title })
+      await expect(row).toContainText("已解决 1 / " + room.questions.length + " 个问题")
+      for (const locator of [row.locator("strong"), row.locator(".hint")]) {
+        await expect.poll(() => locator.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+          el.scrollHeight <= el.clientHeight + 1)).toBe(true)
+      }
+    }
+  }
+  await p.setViewportSize({ width: 320, height: 720 })
+  await b(p, "打开导航").press("Enter")
+  await b(p.locator("dialog"), "待办").press("Enter")
+  await expect(p.locator("dialog .conversation-row")).toContainText(room.title)
+  await expect(p.locator("dialog .rail-number")).toHaveCount(0)
+  await b(p.locator("dialog"), "课题与群聊").press("Enter")
+  await p.locator(".room-list button").filter({ hasText: room.title }).press("Enter")
+  await expect(p.locator(".progress-label")).toContainText("1 / " + room.questions.length)
+})
+
 test("选用记忆、版本核对和交回后记入任务，对应到原始回执", async ({ page: p }) => {
   const id = await project(p)
   await p.goto("/#members")

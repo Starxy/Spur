@@ -81,6 +81,11 @@ function find(item: Item, query: string, members: Member[]) {
   return fields.join(" ").toLowerCase().includes(query)
 }
 
+function hasTodo(item: Item) {
+  return item.attention || (item.kind === "project" && item.room.stage === "active" &&
+    item.room.resolved_count < item.room.question_count)
+}
+
 export function matchingConversations(data: Workbench, query: string) {
   return conversations(data).filter(item => find(item, query, data.members))
 }
@@ -166,7 +171,7 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
   const attention = rows.filter((r) => r.attention).length
   const query = search.trim().toLowerCase()
   const results = rows.filter((item) =>
-    (filter === "all" || filter === item.kind || filter === "attention" && item.attention)
+    (filter === "all" || filter === item.kind || filter === "attention" && hasTodo(item))
     && find(item, query, members)
   )
   const contacts = members.filter((m) => !m.disabled && (m.name + " " + m.role).toLowerCase().includes(query))
@@ -243,7 +248,7 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
           <div className="inbox-filters" role="group" aria-label="会话类型">
             {(Object.keys(filters) as Filter[]).map((key) => (
               <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
-                {filters[key]}{key === "attention" && !!attention && <i aria-label={attention + " 项待办"} />}
+                {filters[key]}{key === "attention" && !!attention && <i aria-label={attention + " 个会话需要处理"} />}
               </button>
             ))}
           </div>

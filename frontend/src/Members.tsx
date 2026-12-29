@@ -68,7 +68,7 @@ function Welcome({ desk }: { desk: Desk }) {
     <div className="welcome">
       <div className="welcome-lead">
         <div>
-          <h2>组建你的科研团队</h2>
+          <h1>组建你的科研团队</h1>
           <p>
             为第一位 AI 成员设定职责和模型，
             <br className="desktop-break" />
@@ -173,23 +173,16 @@ export function Work({ desk }: { desk: Desk }) {
   return (
     <div className="page-scroll">
       <div className="page">
-        <div className="heading">
-          <div>
-            <h2>{data.rooms.length ? "工作记录" : "单聊记录"}</h2>
-            <p>关闭网页后，运行中的本机后台会继续处理消息。</p>
-          </div>
+        <div className="heading work-heading">
+          <h1>后台工作</h1>
+          {(data.chats.length > 0 || data.rooms.length > 0) && (
+            <SearchBox value={keyword} set={setKeyword} hint="查找记录或成员" />
+          )}
           <button className="primary" onClick={desk.start}>
             <Plus size={17} />
             新建单聊
           </button>
         </div>
-        {(data.chats.length > 0 || data.rooms.length > 0) && (
-          <SearchBox
-            value={keyword}
-            set={setKeyword}
-            hint={data.rooms.length ? "查找课题、群聊、单聊或成员" : "查找单聊标题或成员"}
-          />
-        )}
         {!!teams.length && (
           <section>
             <h3>课题与群聊</h3>
@@ -254,7 +247,7 @@ export function Members({ desk }: { desk: Desk }) {
       <div className="page">
         <div className="heading">
           <div>
-            <h2>我的成员</h2>
+            <h1>我的成员</h1>
             <MemoryButton label="团队约定" />
           </div>
           <button className="primary" onClick={() => edit({})}>
@@ -344,10 +337,10 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
         <div className="heading person-heading">
           <Avatar size={64} color={m.color} working={memberWorking(data, m.id)} />
           <div className="grow">
-            <h2>
+            <h1>
               {m.name}
               {!!m.disabled && <span className="hint"> 已停用</span>}
-            </h2>
+            </h1>
             <p>{m.role}</p>
           </div>
           {!m.disabled && <Start label="新建单聊" member={m} />}
