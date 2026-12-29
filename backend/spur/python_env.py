@@ -99,8 +99,18 @@ def prepare(paths):
         return verify(target)
 
 
-def command(exe, script):
-    return [str(exe), "-I", "-B", "-S", "-X", "utf8", str(script)]
+def command(exe, script, *, skill_args=None):
+    command = [str(exe), "-I", "-B", "-S", "-X", "utf8"]
+    if skill_args is None:
+        return [*command, str(script)]
+    # Isolated Python ignores the script directory. Allow imports only from
+    # this frozen helper directory in addition to the bundled standard library.
+    bootstrap = (
+        "import runpy,sys,os; sys.argv=sys.argv[1:]; "
+        "sys.path.append(os.path.dirname(sys.argv[0])); "
+        "runpy.run_path(sys.argv[0],run_name='__main__')"
+    )
+    return [*command, "-c", bootstrap, str(script), *skill_args]
 
 
 def probe(rpc, folder, exe):

@@ -184,6 +184,7 @@ def prompt(job: Job, records: list):
                 text += (
                     "使用技能自带的 Python 脚本时，先查看源码，确认适用后直接用 run_python 的"
                     " skill_id、name（如 scripts/check.py）和 request_id 执行原版，无需抄写程序。"
+                    "可按脚本说明传 argv 字符串数组，参数会留在回执中。脚本可从自身路径读取同版模板和模块。"
                 )
         if job.member["terminal"] == "write":
             text += (

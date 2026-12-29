@@ -132,7 +132,8 @@ def test_script_run_uses_signed_off_bytes_and_existing_execution_permission(path
     job = ask(paths, skill, environment="python", tools=["run_python", "write_output"])
     submitted = []
 
-    def fake_execute(_paths, _folder, frozen, tick):
+    def fake_execute(_paths, _folder, frozen, tick, *, skill_args):
+        assert skill_args == []
         tick(None)
         submitted.append(frozen.read_bytes())
         return {"exit_code": 0, "stdout": "approved", "stderr": ""}
@@ -160,3 +161,41 @@ def test_script_run_uses_signed_off_bytes_and_existing_execution_permission(path
         assert any(
             "synthetic-review v1" in r["title"] and digest(script) in r["detail"] for r in commands
         )
+
+
+def test_skill_argv_sibling_import_and_relative_assets_are_reproducible(paths, monkeypatch):
+    import subprocess
+    import sys
+
+    from spur import experiments, python_env
+
+    payload = {
+        **FILES,
+        "scripts/helper.py": b"prefix='saved:'\n",
+        "scripts/verify.py": b"import sys,helper\nfrom pathlib import Path\nprint(helper.prefix+sys.argv[1]+(Path(__file__).parents[1]/'references/key.md').read_text('utf-8'))\n",
+    }
+    skill = install(paths, payload)
+    job = ask(paths, skill, environment="python", tools=["run_python", "write_output"])
+
+    def execute(_paths, folder, script, tick, *, skill_args):
+        tick(None)
+        check = subprocess.run(
+            python_env.command(sys.executable, script, skill_args=skill_args),
+            cwd=folder,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=10,
+        )
+        return {"exit_code": check.returncode, "stdout": check.stdout, "stderr": check.stderr}
+
+    monkeypatch.setenv("SPUR_EXEC_HOME", str(paths.codex))
+    monkeypatch.setattr(experiments, "execute", execute)
+    (paths.skills / "sample-review/scripts/helper.py").write_text("raise RuntimeError", encoding="utf-8")
+    (paths.skills / "sample-review/references/key.md").unlink()
+    args = dict(skill_id=skill["id"], name="scripts/verify.py", request_id="one", argv=["a b&1"])
+    result = invoke(job, "run_python", **args)
+    assert result["exit_code"] == 0 and result["stdout"].strip() == "saved:a b&1按访视编号配对。"
+    assert result["package_sha256"] == skill["sha256"] and result["argv"] == args["argv"]
+    assert invoke(job, "run_python", **args)["duplicate"]
+    for bad in (["later"], [None], {"key": "later"}, ["a"] * 33, ["a" * 513], ["\0"]):
+        assert "error" in invoke(job, "run_python", **{**args, "argv": bad})

@@ -14,7 +14,7 @@ from .work_tools import authorize
 from .workspace import directory, file_bytes, outputs, stage_inputs, workspace
 
 
-def execute(paths, folder, script, tick):
+def execute(paths, folder, script, tick, *, skill_args=None):
     exe = python_env.prepare(paths)
     args, env, _ = codex.command(paths, folder, "write", exe)
     with Connection(args, folder, env=env, timeout=50, on_tick=tick) as rpc:
@@ -23,7 +23,7 @@ def execute(paths, folder, script, tick):
         result = rpc.call(
             "command/exec",
             {
-                "command": python_env.command(exe, script),
+                "command": python_env.command(exe, script, skill_args=skill_args),
                 "cwd": str(folder),
                 "timeoutMs": 30000,
                 "outputBytesCap": 16000,
@@ -91,6 +91,7 @@ def run(path, ticket, args, *, tool="run_python"):
     paths = Paths(path.parent, Path(home))
     replay = tool == "replay_python"
     skill_id = args.get("skill_id")
+    argv = args.get("argv", [])
     task, artifact, request = args.get("task_id"), args.get("artifact_id"), args["request_id"]
     key = new_id()
     with transaction(path) as db:
@@ -115,6 +116,8 @@ def run(path, ticket, args, *, tool="run_python"):
                 data = files[name]
                 origin = f"技能 {skill['name']} v{skill['version']} · {name}"
                 name = f"{skill_id}/{name}"
+                if argv:
+                    name += " · argv=" + digest(encode(argv).encode())
             else:
                 if not safe_name(name) or Path(name).suffix.lower() != ".py":
                     raise Problem("只接受 outputs 下的单个 .py 文件名。")
@@ -138,9 +141,22 @@ def run(path, ticket, args, *, tool="run_python"):
                     (identity["chat_id"], mid),
                 )
             stage_inputs(db, folder, inputs, True)
-        script = directory(folder, "experiments") / (key + ".py")
-        with script.open("xb") as stream:
-            stream.write(data)
+        if skill_id:
+            # Reconstruct from the authorized snapshot, never the working
+            # copy. Keep the package layout intact for __file__ and siblings.
+            frozen = directory(folder, "experiments", key)
+            for relative, content in files.items():
+                target = frozen / relative
+                directory(frozen, *target.parent.relative_to(frozen).parts)
+                with target.open("xb") as stream:
+                    stream.write(content)
+            script = frozen / args["name"]
+            invocation = f"技能脚本 · {script.relative_to(folder).as_posix()}\n参数 {encode(argv)}\n技能包 SHA-256 {skill['sha256']}"
+        else:
+            script = directory(folder, "experiments") / (key + ".py")
+            with script.open("xb") as stream:
+                stream.write(data)
+            invocation = f"python -I -B -S -X utf8 experiments/{script.name}"
         db.execute(
             "INSERT INTO experiments VALUES (?,?,?,?,?,?,?,NULL)",
             (key, sid, tid, request, name, checksum, now()),
@@ -152,7 +168,7 @@ def run(path, ticket, args, *, tool="run_python"):
             tid,
             "command",
             "运行" + origin if skill_id else ("复跑交回程序 · " if replay else "运行 Python · ") + name,
-            f"python -I -B -S -X utf8 experiments/{script.name}\n来源 {origin} · SHA-256 {checksum}\nWindows 沙箱 · 30 秒",
+            f"{invocation}\n来源 {origin} · SHA-256 {checksum}\nWindows 沙箱 · 30 秒",
         )
 
     def check(_rpc):
@@ -163,7 +179,7 @@ def run(path, ticket, args, *, tool="run_python"):
     try:
         before, _ = output_versions(folder)
         check(None)
-        receipt = execute(paths, folder, script, check)
+        receipt = execute(paths, folder, script, check, **({"skill_args": argv} if skill_id else {}))
         title = ("复跑回执" if replay else "Python 回执") + f" · 退出码 {receipt['exit_code']}"
         detail = (receipt["stderr"] + "\n" + receipt["stdout"]).strip()
         try:
@@ -188,7 +204,11 @@ def run(path, ticket, args, *, tool="run_python"):
     result = {
         "id": key,
         "name": name,
-        **({"skill_id": skill_id, "path": args["name"]} if skill_id else {}),
+        **(
+            {"skill_id": skill_id, "path": args["name"], "argv": argv, "package_sha256": skill["sha256"]}
+            if skill_id
+            else {}
+        ),
         "sha256": checksum,
         "duration_ms": round((time.monotonic() - started) * 1000),
         **receipt,

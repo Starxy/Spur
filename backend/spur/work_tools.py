@@ -85,6 +85,12 @@ def describe(db, tool):
     if tool == "run_python":
         props["name"]["maxLength"] = 160
         props["skill_id"] = {"type": "string", "description": "执行技能包原版脚本时填写授予的技能 id。"}
+        props["argv"] = {
+            "type": "array",
+            "maxItems": 32,
+            "items": {"type": "string", "maxLength": 512},
+            "description": "仅用于技能脚本，按顺序传入命令行参数，不含 Python 和脚本路径。参数会写入回执。",
+        }
     if tool == "read_output":
         props["offset"] = {"type": "integer", "minimum": 0}
         props["sha256"] = {"type": "string", "pattern": "^[0-9a-f]{64}$"}
@@ -148,7 +154,17 @@ def validate(tool, args):
         ):
             raise Problem("续读请提供上次返回的文件摘要与有效位置。")
     if tool == "run_python" and "skill_id" in args:
-        optional = {"skill_id"}
+        optional = {"skill_id", "argv"}
+        argv = args.get("argv", [])
+        if (
+            not isinstance(argv, list)
+            or len(argv) > 32
+            or any(
+                not isinstance(item, str) or len(item) > 512 or any(c in item for c in "\0\r\n")
+                for item in argv
+            )
+        ):
+            raise Problem("技能脚本参数需为最多 32 个单行字符串，每项最多 512 字符。")
         if not isinstance(args["skill_id"], str) or len(args["skill_id"]) != 32:
             raise Problem("请指定本轮获准的技能 id。")
     if tool == "read_skill":
