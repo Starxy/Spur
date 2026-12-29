@@ -83,3 +83,32 @@ def test_no_implicit_enrollment_or_execution_of_user_skill(paths):
     assert all(p["runtime"] == "agy" for p in project["members"])
     assert "脚本" not in project["example_brief"]
     assert welcome.install(paths, request_team=True)["room_id"] == key
+
+
+def test_existing_roster_previews_resolved_grants_and_returns_to_saved_example(paths):
+    app = api.create_app(paths, worker=Worker(paths, SimulatedConnections(paths)))
+    with TestClient(app, base_url=BASE, headers=HEADERS) as client:
+        preview = client.get("/api/reading-example").json()
+        assert len(preview["members"]) == 3 and len(preview["sources"]) == 6
+        assert not paths.skills.exists()
+        assert not service.overview(paths.database)["members"]
+        service.save_member(paths.database, Member(name="Miles", role="已有", model="m", runtime="agy"))
+        stale = client.post("/api/reading-example", json={"version": preview["version"]})
+        assert stale.status_code == 409
+        before = service.overview(paths.database)
+        assert len(before["members"]) == 1 and not before["skills"] and not before["materials"]
+        plan = client.get("/api/reading-example").json()
+        assert plan["members"][0]["name"] == "Miles 2"
+        result = client.post("/api/reading-example", json={"version": plan["version"]}).json()
+        saved = rooms.detail(paths.database, result["room_id"])
+        assert not saved["posts"] and saved["example_brief"] == plan["brief"]
+        for actual, shown in zip(saved["members"], plan["members"], strict=True):
+            assert actual["name"] == shown["name"]
+            assert actual["runtime"] == shown["runtime"]
+            assert sorted(actual["tools"]) == sorted(shown["tools"])
+            assert len(actual["materials"]) == len(shown["files"])
+        assert client.get("/api/reading-example").json() == {"room_id": saved["id"]}
+        assert (
+            client.post("/api/reading-example", json={"version": plan["version"]}).json()["added"] == 0
+        )
+        assert len(service.overview(paths.database)["members"]) == 4

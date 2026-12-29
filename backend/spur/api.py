@@ -153,9 +153,13 @@ def create_app(
     def create_example(form: example.Selection):
         return example.create(db, form)
 
+    @app.get("/api/reading-example")
+    def preview_reading_example():
+        return welcome.preview(paths)
+
     @app.post("/api/reading-example")
-    def reading_example():
-        return welcome.install(paths, request_team=True)
+    def reading_example(form: welcome.Selection | None = None):
+        return welcome.install(paths, request_team=True, version=form.version if form else None)
 
     @app.post("/api/skill-import")
     def import_skills(form: skill_import.Request):

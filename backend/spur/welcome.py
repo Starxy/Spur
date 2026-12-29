@@ -3,6 +3,8 @@
 import logging
 import shutil
 
+from pydantic import Field
+
 from . import (
     example,
     materials,
@@ -15,8 +17,9 @@ from . import (
     starters,
 )
 from .config import DEFAULT_MODELS
-from .db import Problem, transaction
-from .models import Member, Participant, Room
+from .db import Problem, encode, transaction
+from .materials import digest
+from .models import Input, Member, Participant, Room
 
 LOG = logging.getLogger(__name__)
 
@@ -63,12 +66,16 @@ TEAM = {
 }
 
 
-def catalog(db):
-    """Install only absent packages. Never enlist an edited namesake as trusted sample code."""
+class Selection(Input):
+    version: str | None = Field(default=None, pattern="^[a-f0-9]{64}$")
+
+
+def inventory(db):
+    """Plan missing packages. Never enlist an edited namesake as trusted sample code."""
     saved = skill_home.latest(db)
     existing = {skill_home.normalized(item["name"]) for item in saved}
     linked = {skill_home.normalized(item["slug"]): item for item in saved if item["slug"]}
-    added, ids = [], {}
+    added, ids = {}, {}
     for key in starters.STARTERS:
         bundle = starters.package(key)
         old = linked.get(skill_home.normalized(bundle.slug))
@@ -78,23 +85,80 @@ def catalog(db):
             continue
         if skill_home.normalized(bundle.method.name) in existing:
             continue
-        ids[key] = resources.create_skill(db, bundle.method, package=bundle)["id"]
-        added.append(bundle)
+        added[key] = bundle
     return ids, added
 
 
-def team(db, skills, runtime, mixed, python):
+def settings(runtime=None, mixed=None, python=None):
+    codex, agy = bool(shutil.which("codex")), bool(shutil.which("agy"))
+    return (
+        runtime or ("agy" if agy and not codex else "codex"),
+        codex and agy if mixed is None else mixed,
+        codex if python is None else python,
+    )
+
+
+def brief_for(python, skills):
+    if python and "evidence" in skills:
+        return reading_case.BRIEF
+    return reading_case.BRIEF.replace("用获准的出处核对脚本", "")
+
+
+def roster(db, runtime, mixed, python):
     used = {p[0] for p in db.execute("SELECT name_key FROM members")}
+    for name, role in TEAM.items():
+        provider = "agy" if mixed and name == "Nora" else runtime
+        tools = [t for t in role["tools"] if python or t != "run_python"]
+        yield name, role, example.unused(name, used), provider, tools
+
+
+def describe(db, ids, additions, runtime, mixed, python):
+    available = ids.keys() | additions.keys()
+    bundles = {key: starters.package(key) for key in starters.STARTERS if key in available}
+    plan = {
+        "title": reading_case.TITLE,
+        "goal": reading_case.GOAL,
+        "brief": brief_for(python, available),
+        "sources": reading_case.sources(),
+        "install": [b.method.name for b in additions.values()],
+        "members": [
+            {
+                "name": label,
+                "color": role["color"],
+                "duty": role["duty"],
+                "runtime": provider,
+                "model": DEFAULT_MODELS[provider],
+                "tools": tools,
+                "files": role["files"],
+                "skills": [bundles[k].method.name for k in role["skills"] if k in bundles],
+                "personal": [bundles[k].method.name for k in role["personal"] if k in bundles],
+            }
+            for _, role, label, provider, tools in roster(db, runtime, mixed, python)
+        ],
+    }
+    manifest = {k: b.checksum for k, b in bundles.items()}
+    return {**plan, "version": digest(encode([plan, manifest, ids]).encode())}
+
+
+def existing(db):
+    row = db.execute("SELECT room_id FROM example_projects WHERE name=?", (reading_case.KEY,)).fetchone()
+    return row[0] if row else None
+
+
+def preview(paths):
+    with transaction(paths.database, write=False) as db:
+        if room := existing(db):
+            return {"room_id": room}
+        return describe(db, *inventory(db), *settings())
+
+
+def team(db, skills, runtime, mixed, python):
     files = {
         name: materials.upload(db, name, data.encode())["id"]
         for name, data in reading_case.sources().items()
     }
     participants = []
-    for name, role in TEAM.items():
-        provider = "agy" if mixed and name == "Nora" else runtime
-        tools = role["tools"]
-        if not python:
-            tools = [t for t in tools if t != "run_python"]
+    for name, role, label, provider, tools in roster(db, runtime, mixed, python):
         work = dict(
             tools=tools,
             environment="python" if "run_python" in tools else "standard",
@@ -104,7 +168,7 @@ def team(db, skills, runtime, mixed, python):
         person = service.save_member(
             db,
             Member(
-                name=example.unused(name, used),
+                name=label,
                 color=role["color"],
                 role=role["role"],
                 instructions=role["instructions"],
@@ -133,33 +197,28 @@ def team(db, skills, runtime, mixed, python):
             members=participants,
         ),
     )
-    brief = reading_case.BRIEF
-    if not python or "evidence" not in skills:
-        brief = brief.replace("用获准的出处核对脚本", "")
+    brief = brief_for(python, skills)
     db.execute("INSERT INTO example_projects VALUES (?,?,?)", (reading_case.KEY, project["id"], brief))
     return project["id"]
 
 
-def install(paths, *, request_team=False, runtime=None, mixed=None, python=None):
+def install(paths, *, request_team=False, runtime=None, mixed=None, python=None, version=None):
     """Seed a new account once. Existing rosters enroll only at the user's request."""
-    has_codex = bool(shutil.which("codex"))
-    has_agy = bool(shutil.which("agy"))
-    runtime = runtime or ("agy" if has_agy and not has_codex else "codex")
-    if mixed is None:
-        mixed = has_codex and has_agy
-    if python is None:
-        python = has_codex
+    options = settings(runtime, mixed, python)
     with transaction(paths.database) as db:
-        skills, additions = catalog(db)
-        saved = db.execute(
-            "SELECT room_id FROM example_projects WHERE name=?", (reading_case.KEY,)
-        ).fetchone()
-        room = saved[0] if saved else None
+        room = existing(db)
+        if room and request_team:
+            return {"room_id": room, "added": 0}
+        skills, additions = inventory(db)
+        if version is not None and describe(db, skills, additions, *options)["version"] != version:
+            raise Problem("成员、技能或运行环境已变化，请重新预览示例。")
+        for key, bundle in additions.items():
+            skills[key] = resources.create_skill(db, bundle.method, package=bundle)["id"]
         if not room and (request_team or not db.execute("SELECT 1 FROM members LIMIT 1").fetchone()):
-            room = team(db, skills, runtime, mixed, python)
+            room = team(db, skills, *options)
     # Editing a home copy must never affect the version just granted. An
     # unavailable home directory should not make existing work inaccessible.
-    for bundle in additions:
+    for bundle in additions.values():
         try:
             if not (paths.skills / bundle.slug).exists():
                 skill_packages.write_new(paths, bundle.slug, bundle.files)
