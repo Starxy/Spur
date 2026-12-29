@@ -15,7 +15,7 @@ from . import (
     service,
     supervision,
 )
-from .db import Problem, encode, event, new_id, now, one, rows, transaction
+from .db import Problem, WriteTarget, encode, event, new_id, now, one, rows, transaction, write_scope
 from .materials import TEXT_FORMATS
 from .models import EditRoom, Post, Room, Stage
 
@@ -129,8 +129,8 @@ def member_changed(db, member_id, reason):
         snapshot(db, key, person["name"] + " · " + reason)
 
 
-def save(path: Path, form: Room, key=None):
-    with transaction(path) as db:
+def save(path: WriteTarget, form: Room, key=None):
+    with write_scope(path) as db:
         if key:
             old = room(db, key)
             assert isinstance(form, EditRoom)
@@ -865,10 +865,14 @@ def detail(path, key):
             (key,),
         ):
             by_turn[a["turn_id"]]["artifacts"].append(a)
+        example = None
+        if not posts and group["revision"] == 1:
+            example = db.execute("SELECT brief FROM example_projects WHERE room_id=?", (key,)).fetchone()
         return {
             **group,
             "members": members,
             "posts": posts,
+            "example_brief": example["brief"] if example else None,
             "versions": versions,
             "max_deliveries": MAX_DELIVERIES,
             "supervision_limits": {

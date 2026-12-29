@@ -466,4 +466,11 @@ CREATE TABLE IF NOT EXISTS decision_options (
     UNIQUE(question_id,label)
 ) STRICT;
 
-PRAGMA user_version = 12;
+-- A retry or a second browser tab must reopen the same example without resetting it.
+CREATE TABLE IF NOT EXISTS example_projects (
+    name TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL UNIQUE REFERENCES rooms(id),
+    brief TEXT NOT NULL
+) STRICT;
+
+PRAGMA user_version = 13;

@@ -7,7 +7,7 @@ import re
 import time
 from pathlib import Path
 
-from .db import Problem, event, new_id, now, one, rows, transaction
+from .db import Problem, WriteTarget, event, new_id, now, one, rows, transaction, write_scope
 
 MAX_BYTES = 8 * 1024 * 1024
 MAX_TEXT = 2 * 1024 * 1024
@@ -80,7 +80,7 @@ def pdf_text(data: bytes) -> str:
     return "\n\n".join(parts)
 
 
-def upload(path: Path, name: str, data: bytes):
+def upload(path: WriteTarget, name: str, data: bytes):
     if not safe_name(name):
         raise Problem("请使用有效文件名，不含路径，最多 110 个字符。", 422)
     if len(data) > MAX_BYTES:
@@ -100,7 +100,7 @@ def upload(path: Path, name: str, data: bytes):
     else:
         raise Problem("支持可提取文字的 PDF、UTF-8 文本、表格和代码文件。", 415)
     checksum = digest(data)
-    with transaction(path) as db:
+    with write_scope(path) as db:
         db.execute(
             "INSERT INTO materials VALUES (?,?,?,?,?,?,?) ON CONFLICT(name,sha256) DO NOTHING",
             (new_id(), name, checksum, len(data), data, text, now()),

@@ -7,8 +7,8 @@ from collections import defaultdict
 
 import pytest
 
-from benchmark import research, research_case
-from spur import service
+from benchmark import research
+from spur import research_case, service
 from spur.jobs import claim
 
 from .test_literature import desk

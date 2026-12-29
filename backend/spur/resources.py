@@ -8,7 +8,7 @@ import unicodedata
 from pathlib import Path
 
 from . import research_tools
-from .db import Problem, encode, new_id, now, one, rows, transaction
+from .db import Problem, WriteTarget, encode, new_id, now, one, rows, transaction, write_scope
 from .materials import digest
 from .models import Skill, Work
 from .workspace import directory, regular
@@ -115,9 +115,9 @@ def skill_hash(name, description, body):
     return digest(encode([name, description, body]).encode())
 
 
-def create_skill(path: Path, form: Skill):
+def create_skill(path: WriteTarget, form: Skill):
     checksum = skill_hash(form.name, form.description, form.body)
-    with transaction(path) as db:
+    with write_scope(path) as db:
         family, revision = new_id(), 1
         if form.previous:
             old = one(db, "SELECT family,version FROM skills WHERE id=?", (form.previous,))

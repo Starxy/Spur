@@ -7,13 +7,12 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from spur import materials, resources, service, worker
+from spur import materials, research_case, resources, service, worker
 from spur.config import DEFAULT_MODELS, Paths
 from spur.db import Problem, init, new_id, rows, transaction
 from spur.models import Access, Chat, Member, Message, Skill
 from spur.workspace import directory
 
-from . import research_case
 from .run import write
 from .study import audit, drain
 

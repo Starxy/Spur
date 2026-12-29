@@ -34,7 +34,7 @@ def init(path: Path):
         db.commit()
         db.execute("PRAGMA journal_mode = WAL")
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in range(13):
+        if version not in range(14):
             raise RuntimeError("此数据目录由另一个版本创建，已停止启动。")
         schema = Path(__file__).with_name("schema.sql").read_text("utf-8")
         db.executescript("BEGIN IMMEDIATE;\n" + schema)
@@ -84,6 +84,21 @@ def transaction(path: Path, *, write: bool = True) -> Iterator[sqlite3.Connectio
         raise
     finally:
         db.close()
+
+
+type WriteTarget = Path | sqlite3.Connection
+
+
+@contextmanager
+def write_scope(target: WriteTarget) -> Iterator[sqlite3.Connection]:
+    """Let compound writes use the same validation and transaction as individual saves."""
+    if isinstance(target, sqlite3.Connection):
+        if not target.in_transaction:
+            raise RuntimeError("批量写入需要已开启的事务。")
+        yield target
+    else:
+        with transaction(target) as db:
+            yield db
 
 
 def one(db, sql, args=()):

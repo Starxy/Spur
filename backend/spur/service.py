@@ -6,7 +6,7 @@ from pathlib import Path
 
 from . import notebook, resources
 from . import receipts as runtime_receipts
-from .db import Problem, encode, event, new_id, now, one, rows, transaction
+from .db import Problem, WriteTarget, encode, event, new_id, now, one, rows, transaction, write_scope
 from .models import Access, Chat, EditMember, Member, Message
 
 ACTIVE = ("queued", "preparing", "sending", "running", "stopping")
@@ -128,8 +128,8 @@ def advance(db, item, reason: str, *, isolate: bool):
     log_access(db, item, reason)
 
 
-def save_member(path: Path, form: Member, key: str | None = None):
-    with transaction(path) as db:
+def save_member(path: WriteTarget, form: Member, key: str | None = None):
+    with write_scope(path) as db:
         previous = member(db, key) if key else None
         resources.validate(db, form)
         data = form.model_dump()
