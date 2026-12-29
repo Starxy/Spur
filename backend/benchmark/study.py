@@ -124,13 +124,13 @@ def perform(job, con, native):
         current.set(None)
 
 
-def drain(paths, con, native, start, traces):
+def drain(paths, con, native, start, traces, *, limit=rooms.MAX_DELIVERIES):
     # Like Worker.run, claim again while another member is working. No new
     # turn past the common deadline. Never abandon a request already sent.
     pending = set()
     with ThreadPoolExecutor(2) as pool:
         while True:
-            while len(pending) < 2 and len(traces) + len(pending) < rooms.MAX_DELIVERIES:
+            while len(pending) < 2 and len(traces) + len(pending) < min(limit, rooms.MAX_DELIVERIES):
                 if time.monotonic() - start >= jobs.TIMEOUT:
                     break
                 job = jobs.claim(paths)

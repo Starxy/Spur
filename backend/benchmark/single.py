@@ -66,13 +66,14 @@ def setup(paths, engine, mode, question, files, profile=PERSON):
     return job
 
 
-def preflight(manifest, engines):
+def preflight(manifest, engines, *, needs_python=None):
     parent = Path(os.environ["LOCALAPPDATA"]).resolve()
     base = Paths(directory(parent, "SpurBench", new_id()[:12]), Paths.local().codex)
     print("Study", base.root, flush=True)
     write(base.root / "plan.json", manifest)
     connections = worker.Connections(base)
-    needs_python = PROFILES[manifest["profile"]][0] == "python"
+    if needs_python is None:
+        needs_python = PROFILES[manifest["profile"]][0] == "python"
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(connections.inspect, set(engines) | ({"codex"} if needs_python else set())))
     checks = connections.snapshot()
