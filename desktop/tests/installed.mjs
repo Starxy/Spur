@@ -9,6 +9,7 @@ import { join, resolve } from "node:path"
 import { setTimeout as pause } from "node:timers/promises"
 import { getCurrentFuseWire, FuseV1Options as Fuse, FuseState } from "@electron/fuses"
 import { chromium } from "../../frontend/node_modules/playwright/index.mjs"
+import pkg from "../package.json" with { type: "json" }
 
 const base = await mkdtemp(join(tmpdir(), "spur-release-"))
 const distribution = join(base, "桌面 版")
@@ -96,7 +97,16 @@ async function verify(restart) {
 
 try {
   await mkdir(profile)
-  await cp(resolve(import.meta.dirname, "../release/Spur-win32-x64"), folder, { recursive: true })
+  const release = resolve(import.meta.dirname, "../release")
+  if (process.argv.includes("--archive")) {
+    const archive = join(release, "Spur-" + pkg.version + "-win-x64.zip")
+    await mkdir(resolve(folder, ".."), { recursive: true })
+    execFileSync(join(release, "Spur-win32-x64/resources/service/python.exe"),
+      ["-I", "-B", "-m", "zipfile", "-e", archive, resolve(folder, "..")], { windowsHide: true })
+  } else {
+    await cp(join(release, "Spur-win32-x64"), folder, { recursive: true })
+  }
+  await stat(join(folder, "快速上手.md"))
   await cp(resolve(import.meta.dirname, "../../Start-SpurV2.ps1"), join(distribution, "Start-SpurV2.ps1"))
   const wire = await getCurrentFuseWire(executable)
   assert.equal(wire[Fuse.EnableEmbeddedAsarIntegrityValidation], FuseState.ENABLE)
