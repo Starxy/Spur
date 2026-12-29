@@ -4,7 +4,7 @@ import {
   FileStack, ListChecks, Plus, Settings2, X,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
-import { MemoryButton } from "./Memory"
+import { memoryChanged, MemoryButton } from "./Memory"
 import { QuestionEditor } from "./QuestionEditor"
 import { finished, needsDecision, Status, type View } from "./RoomTimeline"
 import { isTask } from "./RoomMessages"
@@ -72,6 +72,7 @@ function QuestionRow({ item, room, assign, edit }: Pick<View, "room" | "assign">
       {q.resolution ? <CheckCircle2 size={18} /> : needsAnswer ? <CircleHelp size={18} /> : <Circle size={17} />}
       <span className="grow">
         <strong>{q.title}</strong>
+        {memoryChanged(latest) && <span className="warn-text small">　所用记忆有变化</span>}
         {q.resolution
           ? <span className="summary-line">{q.resolution}</span>
           : <span className="line question-meta">
@@ -111,7 +112,9 @@ function WorkList({ room, tasks }: { room: Room; tasks: RoomPost[] }) {
       const person = historical(room, root, root.recipients[0])
       return <button className="recent-task" key={root.id} onClick={() => goRoom(room.id, "tasks", root.id)}>
         <Avatar color={person?.color} size={26} />
-        <span className="grow"><strong className="ellipsis">{root.body}</strong><small>{person?.name}</small></span>
+        <span className="grow"><strong className="ellipsis">{root.body}</strong>
+          <small>{person?.name}{memoryChanged(root) && <span className="warn-text">　所用记忆有变化</span>}</small>
+        </span>
         <Status room={room} root={root} /><ChevronRight size={16} />
       </button>
     })}

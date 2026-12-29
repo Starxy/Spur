@@ -240,16 +240,50 @@ export function ChooseMemory({ chosen, update, locked, recipient, ...scope }: Sc
   </div>
 }
 
+type Selected = NonNullable<RoomPost["memories"]>[number]
+
+function sentNote(root: RoomPost, note: Selected) {
+  return root.deliveries.some(t => t.attempts?.some(a =>
+    a.sent_at && a.scope.memories?.some(m => m.id === note.id && m.version === note.version)
+  ))
+}
+
+export function memoryChanged(root?: RoomPost) {
+  return root?.memories?.some(m => m.latest_version > m.version && sentNote(root, m))
+}
+
+function NewVersion({ note }: { note: Selected }) {
+  const [open, toggle] = useState(false)
+  const versions = useQuery({
+    queryKey: ["memory-versions", note.room_id, note.id, note.latest_version],
+    queryFn: () => api<MemoryNote[]>("/memories/" + note.id + (note.room_id ? "?room_id=" + note.room_id : "")),
+    enabled: open,
+  })
+  const newest = versions.data?.[0]
+  return <details className="record-history" onToggle={e => toggle(e.currentTarget.open)}>
+    <summary>{note.now_retired ? "已停用" : "查看新版"} · 第 {note.latest_version} 版</summary>
+    {open && (versions.isError ? <ErrorNote message={versions.error.message}>
+      <button type="button" className="link" onClick={() => void versions.refetch()}>重试</button>
+    </ErrorNote> : newest ? <>
+      <span className="hint">第 {newest.version} 版 · {showTime(newest.created_at, true)}</span>
+      <p className="pre">{newest.body}</p>
+    </> : <Busy />)}
+  </details>
+}
+
 export function SelectedMemory({ root }: { root: RoomPost }) {
   if (!root.memories?.length) return null
-  const attempts = root.deliveries.flatMap(t => t.attempts || [])
+  const sent = root.deliveries.some(t => t.attempts?.some(a => a.sent_at))
   return <details className="record-history">
-    <summary>委托选用的记忆 · {root.memories.length} 条</summary>
+    <summary>委托选用的记忆 · {root.memories.length} 条
+      {memoryChanged(root) && <span className="warn-text">　所用记忆有变化</span>}
+    </summary>
     {root.memories.map(note => {
-      const sent = attempts.some(a => a.sent_at && a.scope.memories?.some(m => m.id === note.id && m.version === note.version))
+      const status = sentNote(root, note) ? "已发出" : sent ? "未随本次委托发出" : "暂无发送回执"
       return <div key={note.id}>
-        <span className="hint">{labelOf(note)} · 第 {note.version} 版 · {sent ? "已发出" : "暂无发送回执"}</span>
+        <span className="hint">{labelOf(note)} · 第 {note.version} 版 · {status}</span>
         <p className="pre">{note.body}</p>
+        {note.latest_version > note.version && <NewVersion note={note} />}
       </div>
     })}
   </details>

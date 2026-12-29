@@ -119,6 +119,33 @@ def test_claim_rechecks_even_if_memory_changes_while_preparing(paths, team):
     )
     refreshed.sending()
     refreshed.finish("done")
+    selected = rooms.detail(team[0], team[1])["posts"][0]
+    assert selected["memories"][0]["latest_version"] == 2
+    assert not any(
+        a["sent_at"] and a["scope"].get("memories") for a in selected["deliveries"][0]["attempts"]
+    )
+
+
+def test_report_keeps_original_note_and_separate_update_marker(paths, team):
+    path, key, _, lead, *_ = team
+    note = save(team, "定稿前需两个结局", room=True)
+    post(team, goal={"question": "设计比较"}, memories=[note])
+    job = start(paths, lead)
+    submit(job, "submit_report", "按两个结局安排")
+    job.finish("done")
+    prior = rooms.detail(path, key)["posts"][0]
+    assert prior["memories"][0]["latest_version"] == 1
+    new = save(team, "只留一个主要终点", room=True, **note)
+    posts = rooms.detail(path, key)["posts"]
+    selected = posts[0]["memories"][0]
+    assert selected["version"] == 1 and selected["body"] == "定稿前需两个结局"
+    assert selected["latest_version"] == 2 and not selected["now_retired"]
+    assert posts[0]["deliveries"] == prior["deliveries"]
+    assert "只留一个主要终点" not in json.dumps(posts, ensure_ascii=False)
+    assert posts[-1]["body"] == "按两个结局安排"
+    save(team, "只留一个主要终点", room=True, retired=True, **new)
+    selected = rooms.detail(path, key)["posts"][0]["memories"][0]
+    assert selected["latest_version"] == 3 and selected["now_retired"]
 
 
 def test_reject_wrong_scope_duplicate_and_stale_links(team):

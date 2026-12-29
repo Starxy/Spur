@@ -38,7 +38,7 @@ import {
 import { Back, Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
 import { GroupComposer, isTask, Proposal, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { GoalHistory } from "./Goals"
-import { MemoryButton, SelectedMemory } from "./Memory"
+import { memoryChanged, MemoryButton, SelectedMemory } from "./Memory"
 import { FollowUp, NumericCheck } from "./ResearchChecks"
 
 export type View = { room: Room; desk: Desk; assign: (p: Assignment) => void }
@@ -309,6 +309,7 @@ export function TaskList({ room, assign }: View) {
                     </span>
                     <span className="hint">
                       {showTime(last.created_at, true)}　{stepTitle(last)}
+                      {memoryChanged(root) && <span className="warn-text">　所用记忆有变化</span>}
                     </span>
                   </span>
                   <Status room={room} root={root} />
@@ -751,7 +752,7 @@ function Record({
         <DeliverySummary post={post} room={room} summary={summary} />
         <NumericCheck post={post} room={room} desk={desk} jump={jump} />
         {(post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
-        {post.id === root.id && <SelectedMemory root={root} />}
+        {(post.id === root.id || (isReport && memoryChanged(root))) && <SelectedMemory root={root} />}
         {post.id === root.id && <MemoryButton room={room} root={root} label="任务记忆" />}
         {isReport && (
           <div className="line report-sources">

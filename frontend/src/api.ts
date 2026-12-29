@@ -412,7 +412,7 @@ export type MemoryNote = VersionRef & {
 }
 export type RoomPost = {
   project_question?: VersionRef
-  memories?: MemoryNote[]
+  memories?: (MemoryNote & { latest_version: number; now_retired: boolean })[]
   discussion_id?: string
   delivered_with?: string
   options?: DecisionOption[]

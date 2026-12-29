@@ -235,12 +235,22 @@ def changed(db, job):
 
 
 def detail(db, key, posts):
+    # Keep the original text and receipt immutable. Surface a later version as
+    # metadata only, even when the researcher has retired the note since then.
     for row in rows(
         db,
-        """SELECT m.*,s.root_id AS attached_to FROM selected_memories s
+        """SELECT m.*,s.root_id AS attached_to,latest.version AS latest_version,
+                  latest.retired AS now_retired, m.epoch IS NOT NULL AND m.epoch<>r.epoch AS outdated
+          FROM selected_memories s
           JOIN room_posts p ON s.root_id=p.id JOIN memories m ON m.id=s.id AND m.version=s.version
+          JOIN rooms r ON r.id=p.room_id
+          JOIN memories latest ON latest.id=s.id AND latest.version=(
+              SELECT max(version) FROM memories WHERE id=s.id
+          )
           WHERE p.room_id=? ORDER BY s.rowid""",
         (key,),
     ):
         post = posts[row.pop("attached_to")]
+        for k in ("retired", "now_retired", "outdated"):
+            row[k] = bool(row[k])
         post.setdefault("memories", []).append({**row, "scope": scope(row)})
