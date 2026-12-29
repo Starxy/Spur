@@ -5,17 +5,18 @@ validates its authority and commits the resulting work with the original post.
 """
 
 import json
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
 from . import deliverables, goals, handoffs, rooms
 from .db import Problem, encode, event, new_id, one, transaction
-from .materials import ticket_identity
+from .materials import digest, ticket_identity
 from .models import valid_expected_files
 from .workspace import directory
 
 FIELDS = {
-    "member_id": "从 list_members 取得的接收人 id。",
+    "member_id": "复制本次 list_members 中接收人的 address（保留 @）或完整 id。不要用姓名。",
     "body": "完整问题或结论，注明可分享的证据、出处和限制。不要转发私密内容或整份材料。",
     "request_id": "自行生成的操作号。新操作用新值，仅重试相同内容时复用。",
     "task_id": "本人收到的原委派 id，不是当轮消息编号。",
@@ -249,8 +250,17 @@ def context(db, turn_id):
     return {"tools": who.tools, "data": data}
 
 
+def member_addresses(who):
+    # A short address is valid only in this commission's current roster.
+    # A collision leaves both recipients reachable only by their full ids.
+    addresses = {mid: "@" + digest(f"{who.root['id']}:{mid}".encode())[:8] for mid in who.people}
+    counts = Counter(addresses.values())
+    return {mid: addr if counts[addr] == 1 else mid for mid, addr in addresses.items()}
+
+
 def contacts(db, who):
     result = []
+    addresses = member_addresses(who)
     for mid, p in who.people.items():
         if mid == who.member_id:
             continue
@@ -262,6 +272,7 @@ def contacts(db, who):
         result.append(
             {
                 "id": mid,
+                "address": addresses[mid],
                 "name": p["name"],
                 "role": p["role"],
                 "duty": p["duty"],
@@ -287,7 +298,10 @@ def contacts(db, who):
                 "lead": who.group["lead_id"] == mid,
             }
         )
-    return {"members": result}
+    return {
+        "members": result,
+        "member_id_hint": "给同伴发请求时可直接复制 address 到 member_id（保留 @），仅本次委托有效。完整 id 也可用。",
+    }
 
 
 def validate(who, tool, args):
@@ -376,8 +390,12 @@ def route(db, who, tool, args, base=None):
         return rooms.close_stalled(db, who.group, post, actor=who, request=request, reason=args["body"])
     ref = args.get("task_id") or args.get("message_id")
     target = args.get("member_id")
+    if target and target.startswith("@"):
+        target = next((mid for mid, addr in member_addresses(who).items() if addr == target), target)
     if target and (target == sender or target not in who.people):
-        raise Problem("请从当前课题名册中选择同伴。")
+        raise Problem(
+            "未发出。请从本次 list_members 复制同伴的 address 到 member_id，保留 @，或使用完整 id。"
+        )
     if ref:
         original = db.execute(
             """SELECT p.* FROM room_posts p JOIN room_deliveries d ON d.post_id=p.id

@@ -90,6 +90,51 @@ def submit(job, tool, body="答复", request_id=None, **args):
     return invoke(job, tool, body=body, request_id=request_id or new_id(), **args)
 
 
+def test_recipient_address_is_exact_and_scoped_to_the_current_commission(paths, team):
+    path, key, _, lead, reviewer, keeper = team
+    post(team)
+    first = start(paths, lead)
+    roster = invoke(first, "list_members")
+    assert "address" in roster["member_id_hint"]
+    contacts = {p["id"]: p for p in roster["members"]}
+    # A real handoff stalled after the report quoted 33 characters for a 32-character id.
+    bad_id = reviewer[:18] + "00" + reviewer[19:]
+    denied = submit(first, "assign_task", member_id=bad_id)
+    assert "list_members" in denied["error"] and "address" in denied["error"]
+    address = contacts[reviewer]["address"]
+    assert address.startswith("@") and len(address) == 9 and address != contacts[keeper]["address"]
+    for value in [reviewer[:8], contacts[reviewer]["name"], address[1:], address + "0"]:
+        assert "error" in submit(first, "assign_task", member_id=value)
+    assert len(rooms.detail(path, key)["posts"]) == 1
+    task = submit(first, "assign_task", "核对", "test", member_id=address)["id"]
+    assert submit(first, "assign_task", "核对", "test", member_id=reviewer)["duplicate"]
+    assert "error" in submit(first, "assign_task", "核对", "test", member_id=contacts[keeper]["address"])
+    first.finish("done")
+    peer = start(paths, reviewer)
+    assert submit(peer, "submit_result", task_id=task)["state"] == "queued"
+    peer.finish("done")
+    again = start(paths, lead)
+    assert address in {p["address"] for p in invoke(again, "list_members")["members"]}
+    assert submit(again, "submit_report")["state"] == "submitted"
+    again.finish("done")
+    post(team)
+    latest = start(paths, lead)
+    assert address not in {p["address"] for p in invoke(latest, "list_members")["members"]}
+    assert "error" in submit(latest, "assign_task", member_id=address)
+
+
+def test_ambiguous_address_is_never_used_to_guess_a_recipient(paths, team, monkeypatch):
+    _, _, _, lead, reviewer, keeper = team
+    post(team)
+    job = start(paths, lead)
+    monkeypatch.setattr("spur.collaboration.digest", lambda _: "a" * 64)
+    members = invoke(job, "list_members")["members"]
+    assert {p["id"] for p in members} == {reviewer, keeper}
+    assert all(p["address"] == p["id"] for p in members)
+    assert "error" in submit(job, "assign_task", member_id="@aaaaaaaa")
+    assert submit(job, "assign_task", member_id=keeper)["state"] == "queued"
+
+
 def test_full_delivery_dedup_restart_and_visibility(paths, team):
     path, key, form, lead, reviewer, keeper = team
     private = service.create_chat(path, Chat(member_id=lead))
