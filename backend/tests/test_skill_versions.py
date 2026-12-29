@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from spur import resources, service, skill_packages
+from spur import antigravity, resources, service, skill_packages
 from spur.db import Problem, init, new_id, rows, transaction
 from spur.materials import CHUNK
 from spur.models import Chat, Member, Message, Skill
@@ -47,12 +47,15 @@ def test_home_update_respects_running_grants(paths, runtime):
     form = edited.method.model_copy(update={"previous": old["id"]})
     new = resources.create_skill(paths.database, form, package=edited)
     assert new["version"] == 2 and new["sha256"] != old["sha256"]
+    assert new["file_count"] == len(FILES)
     assert resources.create_skill(paths.database, form, package=edited) == new
     with pytest.raises(Problem, match="原技能目录"):
         resources.create_skill(paths.database, form)
     record.rename(paths.skills / "out-of-view")
     job = ask(paths, old, runtime=runtime)
     assert set(job.tools) == {"read_material", "read_skill"}
+    if runtime == "agy":
+        assert "read_skill(id, path?, offset?)" in antigravity.tool_guide(job)
     assert job.skills[0]["version"] == 1 and "new rule" not in prompt(job, [])
     contents = invoke(job, "read_skill", id=old["id"])
     assert contents["version"] == 1 and contents["slug"] == "sample-review"

@@ -191,6 +191,8 @@ def tool_guide(job: Job):
                 key if key in parameters.get("required", ()) else key + "?"
                 for key in parameters.get("properties", {})
             ]
+            if name == "read_skill" and not any("package" in s for s in job.skills):
+                fields = ["id"]
             specs.append(name + "(" + ", ".join(fields) + ")")
     return (
         "以下已列出本轮授权的全部 Spur 工具参数（? 表示可选）。直接使用 call_mcp_tool，"

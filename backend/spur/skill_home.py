@@ -43,7 +43,9 @@ def starter(paths, key):
         if f.is_file() and packages.valid_name(f.relative_to(base).as_posix())
     }
     appendix = "\n\n## 配套文件\n\n" + guide + "\n\n"
-    appendix += "先按需阅读 references 的核查步骤，结合原件核实。交回时按需使用模板，删掉未用的占位符。\n\n"
+    appendix += (
+        "先按需阅读 references 的核查步骤，结合原件核实。交回时按需使用模板，删掉未用的占位符。\n\n"
+    )
     appendix += "\n".join(f"- [{p}]({p})" for p in files)
     method = Skill(
         name=source["name"], description=source["description"], body=source["body"] + appendix

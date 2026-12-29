@@ -33,7 +33,8 @@ BUILTINS = {
         "自主委托中还需允许咨询同伴。同一问题分别送给 2 至 4 位成员，每人预留一问一答，不互转答复。",
     ),
 }
-SKILL_INFO = "id,family,version,name,description,sha256,created_at"
+SKILL_INFO = """SELECT id,family,version,name,description,sha256,created_at,
+    (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id) AS file_count FROM skills s"""
 MCP_INFO = "id,label,port,name,description,sha256,created_at"
 LEVELS = ("off", "read", "write")
 
@@ -68,12 +69,7 @@ def methods():
 
 def catalog(db):
     return {
-        "skills": rows(
-            db,
-            f"""SELECT {SKILL_INFO},
-                (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id) AS file_count
-                FROM skills s ORDER BY rowid DESC""",
-        ),
+        "skills": rows(db, SKILL_INFO + " ORDER BY rowid DESC"),
         "tools": [
             *[
                 {"id": key, "label": label, "description": detail}
@@ -146,11 +142,11 @@ def create_skill(path: WriteTarget, form: Skill, *, package: skill_packages.Pack
             if unicodedata.normalize("NFKC", record["name"]).casefold() == key:
                 raise Problem("已有同名技能，请从原技能保存新版本。")
         latest = db.execute(
-            "SELECT * FROM skills WHERE family=? ORDER BY version DESC LIMIT 1", (family,)
+            SKILL_INFO + " WHERE family=? ORDER BY version DESC LIMIT 1", (family,)
         ).fetchone()
         if latest:
             if latest["sha256"] == checksum:
-                return {k: latest[k] for k in SKILL_INFO.split(",")}
+                return dict(latest)
             if latest["version"] != revision - 1:
                 raise Problem("技能已有更新，请从最新版本继续。")
         sid = new_id()
@@ -163,7 +159,7 @@ def create_skill(path: WriteTarget, form: Skill, *, package: skill_packages.Pack
                 "INSERT INTO skill_package_files VALUES (?,?,?)",
                 [(sid, name, data) for name, data in package.files.items()],
             )
-        return one(db, f"SELECT {SKILL_INFO} FROM skills WHERE id=?", (sid,))
+        return one(db, SKILL_INFO + " WHERE id=?", (sid,))
 
 
 def skill_snapshot(db, key):
@@ -182,7 +178,7 @@ def skill_snapshot(db, key):
         skill[k] != getattr(method, k) for k in ("name", "description", "body")
     ):
         raise Problem("技能版本已损坏，无法继续。")
-    return {**skill, "files": package.manifest, "slug": package.slug}, files
+    return {**skill, "files": package.manifest, "file_count": len(files), "slug": package.slug}, files
 
 
 def skill_record(db, key):
