@@ -23,7 +23,7 @@ INPUTS = {
         {"id": "本轮技能清单中的 id。"},
     ),
     "search_material": (
-        "在本轮获准材料中查找原文，最多 10 处。",
+        "查找原文，每页至多 10 处。以 nextOffset 续查，matchOffset 为原始字符位置，line 为提取文本行号。",
         {"id": "已授权材料编号。", "query": "查找的原文。"},
     ),
     "write_output": (
@@ -90,6 +90,15 @@ def describe(db, tool):
             "uniqueItems": True,
             "description": "同一技能清单中要一起读的相对路径，不与 path 或 offset 同用。",
         }
+    if tool == "search_material":
+        props["offset"] = {"type": "integer", "minimum": 0, "description": "从此字符位置继续检索。"}
+        props["ignore_case"] = {"type": "boolean", "description": "忽略大小写，默认关闭。"}
+        props["context"] = {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 600,
+            "description": "每个命中前后各附多少字符，默认 100。",
+        }
     if tool == "run_python":
         props["name"]["maxLength"] = 160
         props["skill_id"] = {"type": "string", "description": "执行技能包原版脚本时填写授予的技能 id。"}
@@ -149,6 +158,17 @@ def authorize(db, ticket, tool):
 def validate(tool, args):
     fields = INPUTS[tool][1]
     optional = {"offset", "task_id"} if tool == "read_artifact" else set()
+    if tool == "search_material":
+        optional = {"offset", "ignore_case", "context"}
+        offset, context = args.get("offset", 0), args.get("context", 100)
+        if (
+            type(offset) is not int
+            or offset < 0
+            or type(context) is not int
+            or not 0 <= context <= 600
+            or type(args.get("ignore_case", False)) is not bool
+        ):
+            raise Problem("检索位置应为非负整数，上下文长度为 0 至 600，忽略大小写请用布尔值。")
     if tool == "read_output":
         optional = {"offset", "sha256"}
         offset, expected = args.get("offset", 0), args.get("sha256")
@@ -263,15 +283,24 @@ def use(db, identity, who, tool, args, base):
         one(db, "SELECT 1 FROM grants WHERE chat_id=? AND material_id=?", (identity["chat_id"], key))
         item = original(db, key)
         text = item["extracted"]
-        matches = []
-        start = 0
-        while len(matches) < 10:
-            i = text.find(args["query"], start)
-            if i == -1:
+        start, context = args.get("offset", 0), args.get("context", 100)
+        if start > len(text):
+            raise Problem("检索位置超出原文范围。")
+        pattern = re.compile(re.escape(args["query"]), re.I if args.get("ignore_case") else 0)
+        matches, more = [], None
+        for hit in pattern.finditer(text, start):
+            if len(matches) == 10:
+                more = hit.start()
                 break
-            first = max(0, i - 100)
-            matches.append({"offset": first, "text": text[first : i + len(args["query"]) + 100]})
-            start = i + len(args["query"])
+            first = max(0, hit.start() - context)
+            matches.append(
+                {
+                    "offset": first,
+                    "matchOffset": hit.start(),
+                    "line": text.count("\n", 0, hit.start()) + 1,
+                    "text": text[first : hit.end() + context],
+                }
+            )
         event(
             db,
             tid,
@@ -283,7 +312,7 @@ def use(db, identity, who, tool, args, base):
             + " ".join(f"{m['offset'] + 1}–{m['offset'] + len(m['text'])}" for m in matches),
             key,
         )
-        return {"name": item["name"], "sha256": item["sha256"], "matches": matches}
+        return {"name": item["name"], "sha256": item["sha256"], "matches": matches, "nextOffset": more}
     if tool == "read_output":
         name = args["name"]
         if not safe_name(name) or Path(name).suffix.lower() not in TEXT_FORMATS:
