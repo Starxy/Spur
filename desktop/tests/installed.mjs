@@ -13,7 +13,7 @@ import pkg from "../package.json" with { type: "json" }
 
 const base = await mkdtemp(join(tmpdir(), "spur-release-"))
 const distribution = join(base, "桌面 版")
-const folder = join(distribution, "desktop/release/Spur-win32-x64")
+const folder = join(distribution, "desktop/release", pkg.version, "Spur-win32-x64")
 const profile = join(base, "profile")
 const data = join(profile, "SpurV2")
 const session = join(data, "window")
@@ -106,12 +106,14 @@ try {
   if (process.argv.includes("--archive")) {
     const archive = join(release, "Spur-" + pkg.version + "-win-x64.zip")
     await mkdir(resolve(folder, ".."), { recursive: true })
-    execFileSync(join(release, "Spur-win32-x64/resources/service/python.exe"),
+    execFileSync(join(release, pkg.version, "Spur-win32-x64/resources/service/python.exe"),
       ["-I", "-B", "-m", "zipfile", "-e", archive, resolve(folder, "..")], { windowsHide: true })
   } else {
-    await cp(join(release, "Spur-win32-x64"), folder, { recursive: true })
+    await cp(join(release, pkg.version, "Spur-win32-x64"), folder, { recursive: true })
   }
   await stat(join(folder, "快速上手.md"))
+  assert.equal(JSON.parse(await readFile(join(folder, "Spur-build.json"), "utf8")).version, pkg.version)
+  await cp(resolve(import.meta.dirname, "../package.json"), join(distribution, "desktop/package.json"))
   await cp(resolve(import.meta.dirname, "../../Start-SpurV2.ps1"), join(distribution, "Start-SpurV2.ps1"))
   const wire = await getCurrentFuseWire(executable)
   assert.equal(wire[Fuse.EnableEmbeddedAsarIntegrityValidation], FuseState.ENABLE)

@@ -6,10 +6,12 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-release = Path(__file__).resolve().parent / "release"
-app = release / "Spur-win32-x64"
+desktop = Path(__file__).resolve().parent
+version = json.loads((desktop / "package.json").read_bytes())["version"]
+release = desktop / "release"
+app = release / version / "Spur-win32-x64"
 stamp = json.loads((app / "Spur-build.json").read_bytes())
-if stamp["name"] != "spur-desktop" or not (app / "Spur.exe").is_file():
+if stamp != {"name": "spur-desktop", "version": version} or not (app / "Spur.exe").is_file():
     raise SystemExit("请先构建 Windows 桌面包。")
 archive = release / f"Spur-{stamp['version']}-win-x64.zip"
 with tempfile.TemporaryDirectory(dir=release) as temp:
@@ -22,7 +24,7 @@ with tempfile.TemporaryDirectory(dir=release) as temp:
                 continue
             if item.suffix.lower() in {".pyc", ".sqlite", ".sqlite3", ".db", ".log", ".key", ".pem"}:
                 raise SystemExit(f"桌面包出现非发布文件 {item.name}，请重新构建。")
-            bundle.write(item, item.relative_to(release).as_posix())
+            bundle.write(item, item.relative_to(app.parent).as_posix())
     with zipfile.ZipFile(output) as bundle:
         bad = bundle.testzip()
         if bad:

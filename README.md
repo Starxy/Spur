@@ -6,7 +6,7 @@
 
 ## 在 Windows 上启动
 
-**拿到桌面包后，完整解压，双击 `Spur.exe`。** 本机构建的位置是 `desktop\release\Spur-win32-x64\Spur.exe`。保留同目录的运行文件和 `resources`。桌面包内含窗口、界面和 Python 3.12，无需另装 Node.js、Python 或 uv。给成员发送消息仍需在本机安装并登录 Codex 或 Antigravity 命令行。
+**拿到桌面包后，完整解压，双击 `Spur.exe`。** 本机构建的位置是 `desktop\release\0.3.0\Spur-win32-x64\Spur.exe`。如果旧版仍在托盘中，先保存草稿并退出旧版。不同版本共用本机工作台，同一时间只打开一个实例。保留同目录的运行文件和 `resources`。桌面包内含窗口、界面和 Python 3.12，无需另装 Node.js、Python 或 uv。给成员发送消息仍需在本机安装并登录 Codex 或 Antigravity 命令行。
 
 原网页后台仍在运行时，请先保存网页里尚未发送的草稿。等现有任务结束后，在桌面版提示中选择“切换到桌面版”。工作台沿用原来的成员、会话和材料，升级数据库前自动备份。
 

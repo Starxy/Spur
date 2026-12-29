@@ -10,7 +10,7 @@ if (process.platform !== "win32" || process.arch !== "x64") throw Error("请在 
 const root = import.meta.dirname
 const backend = resolve(root, "../backend")
 const build = join(root, "build")
-const release = join(root, "release", "Spur-win32-x64")
+const release = join(root, "release", pkg.version, "Spur-win32-x64")
 mkdirSync(build, { recursive: true })
 const stage = mkdtempSync(join(build, "pack-"))
 const service = join(stage, "service")
@@ -47,11 +47,18 @@ function bundlePython() {
     filter(file) {
       const name = relative(src, file).replaceAll("\\", "/")
       return !name || name === "schema.sql" || /^\w+\.py$/.test(name) ||
-        /^methods(\/[\w-]+)*(?:\.(md|json|py))?$/.test(name) && !name.includes("__pycache__")
+        /^methods(\/[\w-]+)*(?:\.(md|json|py|yaml|csv))?$/.test(name) && !name.includes("__pycache__")
     },
   })
-  run(join(service, "python.exe"), ["-I", "-B", "-c",
-    "import win32api, win32job, yaml, sqlite3, pypdf, spur.desktop, spur.bridge; assert len(spur.desktop.skill_home.resources.methods()) >= 6"])
+  run(join(service, "python.exe"), ["-I", "-B", "-X", "utf8", "-c", `
+import sys, win32api, win32job, yaml, sqlite3, pypdf, spur.desktop, spur.bridge
+from pathlib import Path
+from spur import skill_packages, starters
+for key, (slug, _) in starters.STARTERS.items():
+    source = skill_packages.load(Path(sys.argv[1]) / slug)
+    assert starters.package(key).checksum == source.checksum, slug
+print("Verified", len(starters.STARTERS), "complete skill packages")
+`, join(src, "methods")])
 }
 
 function prepareUI() {

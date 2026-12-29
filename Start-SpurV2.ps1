@@ -15,7 +15,14 @@ $backend = Join-Path $PSScriptRoot "backend"
 $frontend = Join-Path $PSScriptRoot "frontend"
 $python = Join-Path $backend ".venv\Scripts\python.exe"
 $desktop = Join-Path $PSScriptRoot "desktop"
-$package = Join-Path $desktop "release\Spur-win32-x64"
+$release = Join-Path $desktop "release"
+$manifest = Join-Path $desktop "package.json"
+if (Test-Path -LiteralPath $manifest) {
+    $version = (Get-Content -LiteralPath $manifest -Raw -Encoding UTF8 | ConvertFrom-Json).version
+    if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid desktop version." }
+    $release = Join-Path $release $version
+}
+$package = Join-Path $release "Spur-win32-x64"
 $executable = Join-Path $package "Spur.exe"
 $runtime = Join-Path $package "resources\service\python.exe"
 
