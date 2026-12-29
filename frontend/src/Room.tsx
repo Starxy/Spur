@@ -164,11 +164,15 @@ function Details({ room, desk, edit, stage }: DetailProps) {
   )
 }
 
-function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; desk: Desk; drafts: GroupDrafts }) {
+type ViewProps = Omit<PageProps, "id"> & {
+  room: Room
+  plan?: Assignment
+  assign: (plan?: Assignment) => void
+}
+function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1180px)").matches)
   const [panel, show] = useState(wide)
   const [editing, edit] = useState<Kind>()
-  const [plan, assign] = useState<Assignment>()
   const [transition, setTransition] = useState<{ stage: Stage; revision: number; from: Stage }>()
   const stage = transition?.stage
   const change = (stage: Stage) => setTransition({ stage, revision: room.revision, from: room.stage })
@@ -352,11 +356,17 @@ function RoomView({ room, route, desk, drafts }: { room: Room; route: Route; des
 }
 
 export function RoomPage({ id, route, desk, drafts }: PageProps) {
+  const [plan, assign] = useState<Assignment>()
   const info = useQuery({
     queryKey: ["room", id],
     queryFn: () => api<Room>("/rooms/" + id),
-    refetchInterval: (q) =>
-      !q.state.data || q.state.data.posts.some((p) => p.deliveries.some((t) => active(t.status))) ? 1100 : 5000,
+    refetchInterval: (q) => {
+      const room = q.state.data
+      if (!room || room.posts.some((p) => p.deliveries.some((t) => active(t.status)))) return 1100
+      // Another window may answer while the researcher is still typing.
+      const deciding = room.stage === "active" && plan?.kind === "decision" && plan.ref && needsDecision(room, plan.ref)
+      return deciding ? 1100 : 5000
+    },
   })
   if (!info.data)
     return (
@@ -384,7 +394,7 @@ export function RoomPage({ id, route, desk, drafts }: PageProps) {
           </button>
         </ErrorNote>
       )}
-      <RoomView room={info.data} route={route} desk={desk} drafts={drafts} />
+      <RoomView room={info.data} route={route} desk={desk} drafts={drafts} plan={plan} assign={assign} />
     </>
   )
 }
