@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   BookOpen,
+  BookOpenCheck,
   ChevronRight,
   Download,
   FileUp,
@@ -15,6 +16,7 @@ import { api, navigate, showTime, useAction, type Skill, type Tool } from "./api
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 
 type FullSkill = Skill & { body: string }
+type Method = Pick<FullSkill, "name" | "description" | "body"> & { key: string; tools: string[] }
 type Close = { close: () => void }
 
 function field(source: string, key: string) {
@@ -76,14 +78,16 @@ function Owners({ desk, id, field }: { desk: Desk; id: string; field: "skills" |
 
 export function SkillEditor({
   initial,
+  method,
   close,
   saved,
-}: { initial?: FullSkill; saved?: (skill: Skill) => void } & Close) {
-  const [name, setName] = useState(initial?.name || "")
-  const [description, describe] = useState(initial?.description || "")
-  const [body, change] = useState(initial?.body || "")
+}: { initial?: FullSkill; method?: Method; saved?: (skill: Skill) => void } & Close) {
+  const draft = initial ?? method
+  const [name, setName] = useState(draft?.name || "")
+  const [description, describe] = useState(draft?.description || "")
+  const [body, change] = useState(draft?.body || "")
   const action = useAction()
-  const title = initial ? "保存新版本" : "新建技能"
+  const title = initial ? "保存新版本" : method ? "另存为技能" : "新建技能"
   async function load(file: File) {
     try {
       if (file.size > 120000) throw Error()
@@ -107,7 +111,9 @@ export function SkillEditor({
     <Dialog title={title} close={close} busy={action.busy} className="skill-editor">
       <div className="dialog-body form-body">
         <div className="line">
-          <span className="hint grow">只保存工作方法。导入后请核对名称、说明和正文。</span>
+          <span className="hint grow">
+            {method ? "可按课题修改。保存技能不会授权工具。" : "只保存工作方法。导入后请核对名称、说明和正文。"}
+          </span>
           <label className="import secondary small">
             <FileUp size={15} />
             导入 SKILL.md
@@ -152,7 +158,7 @@ export function SkillEditor({
           />
         </label>
         <p className="hint">
-          {initial ? "已分配的成员继续使用原版本，切换版本时再确认。" : "保存后可在成员设置中分配。"}
+          {initial ? "已分配的成员继续使用原版本，切换版本时再确认。" : saved ? "保存后在当前成员设置中选中，确认成员设置后生效。" : "保存后可在成员设置中分配。"}
           技能不扩大文件、工具和终端权限。
         </p>
         <ErrorNote message={action.error} />
@@ -180,6 +186,32 @@ export function SkillEditor({
         </button>
       </div>
     </Dialog>
+  )
+}
+
+export function MethodLibrary({ desk, saved }: { desk: Desk; saved?: (skill: Skill) => void }) {
+  const [chosen, choose] = useState<Method>()
+  const query = useQuery({ queryKey: ["methods"], queryFn: () => api<Method[]>("/methods"), staleTime: Infinity })
+  return (
+    <section className="methods" aria-label="科研方法">
+      <p className="hint">选择方法查看全文，可修改后另存为技能。工具按成员单独授权。</p>
+      {query.isPending && <Busy>正在读取科研方法…</Busy>}
+      <ErrorNote message={query.error?.message}>
+        <button className="link" type="button" onClick={() => query.refetch()}>重试读取方法</button>
+      </ErrorNote>
+      {query.data?.map((m) => (
+        <button type="button" className="list-row" key={m.key} onClick={() => choose(m)}>
+          <BookOpenCheck size={19} />
+          <span className="grow">
+            <strong>{m.name}</strong>
+            <span className="hint">{m.description}</span>
+            <span className="hint">可配合　{m.tools.map((t) => desk.data.tools.find((v) => v.id === t)?.label ?? t).join("、")}</span>
+          </span>
+          <ChevronRight size={16} />
+        </button>
+      ))}
+      {chosen && <SkillEditor method={chosen} close={() => choose(undefined)} saved={saved} />}
+    </section>
   )
 }
 
@@ -454,31 +486,25 @@ export function Resources({ desk }: { desk: Desk }) {
           </button>
         </div>
         {skill ? (
-          latest.length ? (
-            <section className="list resource-list">
-              {latest.map((s) => (
-                <button key={s.id} className="list-row" onClick={() => show(s)}>
-                  <BookOpen size={21} />
-                  <span className="grow">
-                    <strong>{s.name}</strong>　<span className="version">v{s.version}</span>
-                    <span className="hint">{s.description}</span>
-                    <span className="hint">当前版本　{owners(s.id, "skills") || "未分配"}</span>
-                  </span>
-                  <ChevronRight size={16} />
-                </button>
-              ))}
-            </section>
-          ) : (
-            <section className="resource-empty">
-              <BookOpen size={28} />
-              <h3>把常用的研究方法保存为技能</h3>
-              <p>可以从一份 SKILL.md 开始，或写下检查步骤。分配时选择具体版本。</p>
-              <button className="link" onClick={() => create(true)}>
-                编写或导入技能
-                <ChevronRight size={16} />
-              </button>
-            </section>
-          )
+          <>
+            {!!latest.length && (
+              <section className="list resource-list">
+                {latest.map((s) => (
+                  <button key={s.id} className="list-row" onClick={() => show(s)}>
+                    <BookOpen size={21} />
+                    <span className="grow">
+                      <strong>{s.name}</strong>　<span className="version">v{s.version}</span>
+                      <span className="hint">{s.description}</span>
+                      <span className="hint">当前版本　{owners(s.id, "skills") || "未分配"}</span>
+                    </span>
+                    <ChevronRight size={16} />
+                  </button>
+                ))}
+              </section>
+            )}
+            <h3>科研方法</h3>
+            <MethodLibrary desk={desk} />
+          </>
         ) : (
           <>
             <section>

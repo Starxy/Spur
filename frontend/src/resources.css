@@ -1,12 +1,13 @@
 .resources .filter-bar { margin-bottom:18px; gap:8px; flex-wrap:wrap }
 .resources .resource-list { margin-top:0 }
 .resource-list .list-row { gap:17px; padding:17px 10px }
-.resource-list .list-row>svg:first-child,.resource-runtime>svg,.resource-empty svg { color:var(--teal) }
+.resource-list .list-row>svg:first-child,.resource-runtime>svg,.methods .list-row>svg:first-child { color:var(--teal) }
 .resource-list .list-row .hint { margin-top:3px }
-.resource-empty { text-align:center; padding:56px 16px 70px; border-block:1px solid var(--border); color:var(--quiet) }
-.resource-empty h3 { margin:10px 0 8px; font-size:18px; color:var(--ink) }
-.resource-empty p { margin:auto; max-width:32em }
-.resource-empty button { margin-top:12px }
+.resources .resource-list + h3 { margin-top:28px }
+.methods,.page>.methods { margin:6px 0 20px }
+.methods .list-row { padding:13px 5px; gap:13px }
+.methods .list-row .hint { margin-top:3px; line-height:1.55 }
+.methods .list-row .hint:last-child { color:var(--teal) }
 .version { color:var(--teal); font-size:12px; font-weight:600 }
 .resource-runtime { display:flex; align-items:center; gap:14px; padding:18px; background:var(--wash); border-radius:9px }
 .tool-row { display:grid; grid-template-columns:minmax(110px,1fr) 2.4fr minmax(100px,1fr); gap:24px; padding:16px 0; border-top:1px solid var(--border); align-items:start; overflow-wrap:anywhere }
@@ -63,7 +64,6 @@ dialog.skill-editor,dialog.work-access { width:min(580px,calc(100% - 30px)) }
  .resource-runtime .grow { min-width:150px }
  .tool-row { grid-template-columns:1fr; gap:5px; font-size:13px }
  .tool-row strong .hint { display:inline; margin-left:7px }
- .resource-empty { padding:36px 4px }
  .work-access .actions { flex-wrap:wrap; gap:5px }
  .work-access .actions button { padding-inline:10px }
  .work-access .actions .quiet { padding-inline:0 }

@@ -14,7 +14,7 @@ import {
   type WorkPlan,
 } from "./api"
 import { Dialog, Icon, type Desk } from "./shared"
-import { SkillEditor, SkillView, RegisterTool } from "./Resources"
+import { MethodLibrary, SkillEditor, SkillView, RegisterTool } from "./Resources"
 
 export function skillLabels(work: WorkPlan, data: Workbench) {
   return data.skills.filter((s) => work.skills.includes(s.id)).map((s) => s.name + " v" + s.version)
@@ -123,7 +123,7 @@ export function WorkFields({
   lead?: boolean
 }) {
   const { data } = desk
-  const [add, create] = useState<"skill" | "tool">()
+  const [add, create] = useState<"skill" | "tool" | "method">()
   const [preview, show] = useState<Skill>()
   const check = data.runtimes.codex
   const python = value.environment === "python"
@@ -191,6 +191,17 @@ export function WorkFields({
           <button type="button" className="secondary small" onClick={() => set({ ...emptyPlan, skills: value.skills })}>
             阅读
           </button>
+          {["search_literature", "inspect_tables"].map((id) => (
+            <button
+              type="button"
+              className="secondary small"
+              key={id}
+              disabled={!tools.some((t) => t.id === id)}
+              onClick={() => set({ ...emptyPlan, tools: [id], skills: value.skills })}
+            >
+              {id === "search_literature" ? "查文献" : "核对样本"}
+            </button>
+          ))}
           <button type="button" className="secondary small" disabled={!canCalculate}
             onClick={() => set({ ...emptyPlan, environment: "python", tools: pythonTools, skills: value.skills })}>
             受控计算
@@ -205,6 +216,12 @@ export function WorkFields({
           {!canCalculate && (supportsPython && allowedRunner ? "计算需先通过沙箱自检。" : "成员尚未开放受控计算。")}
           {!canReview && (lead ? "复核需交给其他成员。" : "成员尚未开放读取交回件。")}
         </p>
+        {(has("search_literature") || has("inspect_tables") || has("record_finding")) && (
+          <p className="hint">
+            已选　{tools.filter((t) => has(t.id)).map((t) => t.label).join("、")}
+            {!has("record_finding") && tools.some((t) => t.id === "record_finding") && "。如需保留发现，可在下方工具中勾选研究记录。"}
+          </p>
+        )}
         {has("read_artifact") && !has("replay_python") && (
           <p className="hint">可读取获准的交回件。独立会话在发起自主委托时选择，复跑另行授权。</p>
         )}
@@ -338,15 +355,16 @@ export function WorkFields({
             <p className="hint">{limit ? "该成员尚未分配技能。" : "可保存工作方法或导入 SKILL.md。"}</p>
           )}
           {!limit && (
-            <button
-              type="button"
-              className="link"
-              disabled={value.skills.length >= 8}
-              onClick={() => create("skill")}
-            >
-              <Plus size={14} />
-              新建并分配技能
-            </button>
+            <div className="line">
+              <button type="button" className="link" disabled={value.skills.length >= 8} onClick={() => create("method")}>
+                <BookOpen size={14} />
+                从科研方法选择
+              </button>
+              <button type="button" className="link" disabled={value.skills.length >= 8} onClick={() => create("skill")}>
+                <Plus size={14} />
+                新建并分配技能
+              </button>
+            </div>
           )}
         </details>
 
@@ -441,6 +459,16 @@ export function WorkFields({
         </details>
       </div>
       {add === "skill" && <SkillEditor close={() => create(undefined)} saved={(s) => assign(s.family, s.id)} />}
+      {add === "method" && (
+        <Dialog title="科研方法" close={() => create(undefined)} className="skill-editor">
+          <div className="dialog-body">
+            <MethodLibrary desk={desk} saved={(s) => {
+              assign(s.family, s.id)
+              create(undefined)
+            }} />
+          </div>
+        </Dialog>
+      )}
       {add === "tool" && <RegisterTool close={() => create(undefined)} saved={(t) => toggle(t.id, true)} />}
       {preview && <SkillView skill={preview} desk={desk} close={() => show(undefined)} />}
     </>
