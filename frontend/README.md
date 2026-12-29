@@ -31,6 +31,10 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967、18968�
 
 单独复验科研协作可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=research`。用两段单聊验证筛选、草稿和返回。给同名原件不同内容，验证输入 `#` 后按版本选择、定位和逐层退出。群公告只能提示全组共同获准的原件。对照每份材料的版本、摘要和精确位置，检查检索失败后重试、缺失读数、成员笔记和同题会商。打开记录之前和返回之后核对投递数。
 
+从空名册打开“组会示例”，检查创建失败后重试、两次进入同一课题和编辑委托。确认发送前没有模型轮次。用两位同伴分别答复，在“报告与决定”中核对同轮回执、请示方案和实际答复。模拟另一窗口先答，旧窗口保留未发文字。长报告中只把明确的行内编号链接到已送达来源，代码块、未知编号和普通链接保持原样。逐层按 Esc 回到触发位置。
+
+后端对应 `test_example.py`、`test_discussions.py`、`test_decisions.py`、`test_literature.py`、`test_tables.py`、`test_research.py` 和 `test_notebook.py`。在 `backend/tests` 中查看。表格用同一联合键区分共同编号、一一对应和有限数值。文献用同 DOI 不同摘要、单有标题、零命中和无法解析的题录验证覆盖范围。给工具执行途中撤回权限，结果不能写入新记录。真实模型的[合成组会试验](../docs/科研会商实测.md)与界面模拟分别复验。
+
 检查空名册、表单和模板，上传后核对原件与下载，确认引用跟随消息投递。覆盖回执丢失、重试、排队中断、撤权、切换模型服务、成员停用与恢复。窄屏还要核对 Esc 返回焦点、中文输入法、长文件名、切换单聊时的草稿和滚动路径。
 
 单聊用两个页面复验授权。让一个页面继续展示旧名册，在另一页更换运行时或修改模型和终端。回到旧页面打开单聊，核对发送栏、授权窗口、会话设置和实际投递。再在确认窗口打开后变更成员，旧窗口不得代为确认。模型列表中故意保留其他可用型号但移除默认型号，创建表单应等待明确选择。
@@ -75,7 +79,8 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967、18968�
 
 ## 代码入口
 
-- `frontend/src/main.tsx` 管导航、连接和路由。成员设置、材料权限和单聊分别位于 `Members.tsx`、`Files.tsx` 和 `Chat.tsx`，消息与工作记录在 `Turn.tsx`。
+- `frontend/src/main.tsx` 管连接和路由。`Navigation.tsx` 组织会话列表与工作入口，`Example.tsx` 预览示例。成员设置、材料权限和单聊分别位于 `Members.tsx`、`Files.tsx` 和 `Chat.tsx`，消息与工作记录在 `Turn.tsx`。
+- `MaterialMentions.tsx` 插入已授权版本，`ResearchLog.tsx` 展示检索与对表记录，`Discussions.tsx` 汇集同题答复，`ReportBody.tsx` 在报告正文定位来源。
 - `Rooms.tsx` 管课题和群聊设置，`Room.tsx` 管资料栏和切换，`RoomMessages.tsx` 管发送，`RoomTimeline.tsx` 展示消息、委派、报告与决定。
 - `Resources.tsx` 管技能版本和本机 MCP 服务，`WorkFields.tsx` 复用成员设置和课题内授权。`backend/spur/resources.py` 校验权限，`external.py` 连接指定的本机工具。
 - `backend/spur/rooms.py` 保存课题、分工、群历史、委托和投递。`collaboration.py` 核对成员身份、权限和工作关系，处理协作工具。
