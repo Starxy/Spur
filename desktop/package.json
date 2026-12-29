@@ -6,7 +6,10 @@
   "description": "Spur 科研团队工作台",
   "main": "main.cjs",
   "scripts": {
-    "test": "node --test tests/*.test.cjs"
+    "build:ui": "npm --prefix ../frontend run build -- --outDir build/desktop",
+    "start": "npm run build:ui && electron .",
+    "test": "node --test tests/*.test.cjs",
+    "test:window": "npm run build:ui && node tests/window.cjs"
   },
   "engines": { "node": ">=24" },
   "devDependencies": {
