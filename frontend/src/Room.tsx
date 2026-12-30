@@ -18,6 +18,7 @@ import { WorkSummary, scopeText } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import { MaterialLink } from "./Files"
 import { RoomEditor } from "./Rooms"
+import { RoomDirectoryButton } from "./RoomDirectory"
 import { ProjectOverview, QuestionWork } from "./ProjectOverview"
 import { Notebook } from "./ResearchLog"
 import { AssignmentForm, type Assignment, type GroupDrafts } from "./RoomMessages"
@@ -68,7 +69,7 @@ function Details({ room, desk, edit, stage }: DetailProps) {
               {m.member_id === room.lead_id && <span className="lead-tag">负责人</span>}
               <span className="hint">{m.disabled ? "已停用" : m.duty || m.role}</span>
               <span className="hint">
-                {names[m.runtime]} · {m.materials.length} 份材料{m.library?.length ? " · 资料集 " + m.library.length + " 份" : ""}{m.can_ask ? " · 可咨询" : ""}
+                {names[m.runtime]}{!!m.materials.length && " · " + m.materials.length + " 份材料"}{m.library?.length ? " · 资料集 " + m.library.length + " 份" : ""}{m.can_ask ? " · 可咨询" : ""}
               </span>
               {project && (m.terminal !== "off" || m.tools.length > 0) && (
                 <span className="hint">{scopeText(m)}</span>
@@ -78,22 +79,21 @@ function Details({ room, desk, edit, stage }: DetailProps) {
           </button>
         ))}
         {!members.length && <p className="hint">还没有成员。</p>}
-        <p className="hint">群聊关闭终端。{project && "委托使用独立工作区。"}</p>
+
       </section>
-      <section>
+      {!!files.length && <section>
         <div className="line">
           <h3 className="grow">
             <ShieldCheck size={15} />
-            授权材料 <span>{files.length}</span>
+            单独分享的材料 <span>{files.length}</span>
           </h3>
           {!archived && (
             <button className="link" onClick={() => edit(room.kind)}>
-              按人授权
+              调整材料
             </button>
           )}
         </div>
-        {files.length ? (
-          files.map((f) => (
+        {files.map((f) => (
             <div key={f.id}>
               <MaterialLink desk={desk} file={f} />
               <p className="hint file-origin">
@@ -103,11 +103,8 @@ function Details({ room, desk, edit, stage }: DetailProps) {
                   .join("、")}
               </p>
             </div>
-          ))
-        ) : (
-          <p className="hint">只在材料库上传不会授权。</p>
-        )}
-      </section>
+          ))}
+      </section>}
       <section className="options">
         {!project && !archived && (
           <button onClick={() => edit("project")}>
@@ -232,6 +229,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           </button>}
         </div>
         {!project && <Notebook room={room} desk={desk} />}
+        <RoomDirectoryButton room={room} />
         {overview && live && lead ? (
           <button className="primary start-task study-start" onClick={() => assign({ kind: "brief", autonomous: true })}>
             自主研究

@@ -190,9 +190,9 @@ export function ProjectOverview({ room, desk, assign, tasks, details, edit }: Vi
           </section>
           <section className="plan-section project-resources">
             <div className="plan-heading"><h2>资料与记忆</h2></div>
-            <button className="resource-jump" onClick={details}>
-              <FileStack size={16} />授权材料<span>{files} 份</span><ChevronRight size={15} />
-            </button>
+            {!!files && <button className="resource-jump" onClick={details}>
+              <FileStack size={16} />单独分享的材料<span>{files} 份</span><ChevronRight size={15} />
+            </button>}
             <MemoryButton label="研究记忆" room={room} desk={desk} />
           </section>
         </aside>

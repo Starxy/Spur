@@ -32,6 +32,8 @@ export type SkillDirectory = {
 type Method = Pick<SavedSkill, "name" | "description" | "body">
 
 export type FolderMode = "source" | "delivery"
+export type DirectoryPick = { token: string; path: string }
+export type DirectoryAccess = "read" | "write"
 export type RegisteredFolder = {
   id: string; label: string; mode: FolderMode; path: string; inputs: number; exports: number
 }
@@ -59,6 +61,11 @@ declare global {
       confirmFolder(token: string, label: string, chosen: string[]): Response<{ id: string; materials: string[] }>
       revokeFolder(key: string): Response<{ id: string }>
       openFolder(key: string): Response<void>
+      pickRoomFolder(): Response<DirectoryPick | null>
+      discardRoomFolder(token: string): Response<void>
+      createInFolder(form: object, token: string, access: DirectoryAccess): Response<{ id: string }>
+      changeRoomFolder(key: string, revision: number, token: string | null, access: DirectoryAccess, empty: boolean): Response<void>
+      openRoomFolder(key: string): Response<void>
       onReconnect(handle: () => void): () => void
     }
   }

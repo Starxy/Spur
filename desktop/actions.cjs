@@ -69,8 +69,44 @@ function register(win, send, login, menu) {
   // Keep the reviewed paths and fingerprints on the privileged side. The
   // renderer can return only a token, a purpose label and the selected names.
   const drafts = new Map()
+  const roomPicks = new Map()
   win.webContents.on("did-start-navigation", (_event, details) => {
-    if (!details.isSameDocument) drafts.clear()
+    if (!details.isSameDocument) {
+      drafts.clear()
+      roomPicks.clear()
+    }
+  })
+  async function roomFolder(action, params) {
+    const result = await send({ op: "room_folders", action, ...params })
+    if (result.error) throw new Error(result.error)
+    return result.value
+  }
+  handle("room:pick", async () => {
+    const pick = await dialog.showOpenDialog(win, {
+      title: "选择与成员共享的工作目录", buttonLabel: "选择目录", properties: ["openDirectory", "createDirectory"],
+    })
+    if (pick.canceled || !pick.filePaths[0]) return null
+    const draft = await roomFolder("inspect", { directory: pick.filePaths[0] })
+    const token = randomUUID()
+    if (roomPicks.size >= 8) roomPicks.delete(roomPicks.keys().next().value)
+    roomPicks.set(token, draft)
+    return { path: draft.directory, token }
+  })
+  handle("room:discard", token => { roomPicks.delete(token) })
+  async function applyPick(token, access, action, params) {
+    const draft = roomPicks.get(token)
+    if (!draft && (action === "create" || token !== null)) throw new Error("请重新选择工作目录。")
+    if (!["read", "write"].includes(access)) throw new Error("请选择目录权限。")
+    const value = await roomFolder(action, { ...params, draft, access })
+    roomPicks.delete(token)
+    return value
+  }
+  handle("room:create", (form, token, access) => applyPick(token, access, "create", { form }))
+  handle("room:change", (key, revision, token, access, empty) =>
+    applyPick(token, access, "change", { key, revision, empty: empty === true }))
+  handle("room:open", async key => {
+    const { directory } = await roomFolder("open", { key })
+    if (await shell.openPath(directory)) throw new Error("无法打开工作目录，请检查文件夹。")
   })
   handle("folders:list", () => folders("list"))
   handle("folders:inspect", async (mode, key, previous) => {

@@ -18,6 +18,12 @@ contextBridge.exposeInMainWorld("spur", {
   confirmFolder: (token, label, chosen) => ipcRenderer.invoke("folders:confirm", token, label, chosen),
   revokeFolder: key => ipcRenderer.invoke("folders:revoke", key),
   openFolder: key => ipcRenderer.invoke("folders:open", key),
+  pickRoomFolder: () => ipcRenderer.invoke("room:pick"),
+  discardRoomFolder: token => ipcRenderer.invoke("room:discard", token),
+  createInFolder: (form, token, access) => ipcRenderer.invoke("room:create", form, token, access),
+  changeRoomFolder: (key, revision, token, access, empty) =>
+    ipcRenderer.invoke("room:change", key, revision, token, access, empty),
+  openRoomFolder: key => ipcRenderer.invoke("room:open", key),
   onReconnect(callback) {
     const listener = () => callback()
     ipcRenderer.on("spur:reconnected", listener)

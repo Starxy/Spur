@@ -4,6 +4,7 @@ const { expect } = require("../../frontend/node_modules/@playwright/test")
 const path = require("node:path")
 const os = require("node:os")
 const fs = require("node:fs/promises")
+const { verifyDirectories } = require("./directories.cjs")
 
 async function verifyLayout(app, page, name) {
   for (const width of [390, 320, 1440, 1280]) {
@@ -25,7 +26,7 @@ async function verifyLayout(app, page, name) {
       await expect(page.getByLabel("分配技能 量纲与数量级复核")).toBeInViewport()
     }
     const bad = await page.evaluate(() =>
-      [...document.querySelectorAll("body,.page,.compose-bar,.skill-library,.skill-row,.mention-menu,.assignment-message,.dialog-body,.plan-scroll,.room-tabs,.plan-item,.home-sheet,.todo-row,.home-report,.question-work,.assignment-extras,.report-reader,.task-row,.task-head,.task-scroll")]
+      [...document.querySelectorAll("body,.page,.compose-bar,.room-directory-dialog,.directory-commands,.directory-commands button,.chat-head,.create-directory,.directory-access,.actions,.skill-library,.skill-row,.mention-menu,.assignment-message,.dialog-body,.plan-scroll,.room-tabs,.plan-item,.home-sheet,.todo-row,.home-report,.question-work,.assignment-extras,.report-reader,.task-row,.task-head,.task-scroll")]
         .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.className || el.tagName))
     expect(bad, name + " " + width).toEqual([])
     if (name === "project-skills" || name === "chat-skills") {
@@ -292,6 +293,7 @@ async function run() {
     await verifyLayout(app, page, "commission-detail")
     await button("返回工作台").click()
     await expect(report).toBeFocused()
+    await verifyDirectories(app, page, dir, verifyLayout)
     expect(errors).toEqual([])
     console.log("OK: catalog, search, keyboard, drafts, member grants, group vs assignment, home and report, 4 widths")
   } finally {

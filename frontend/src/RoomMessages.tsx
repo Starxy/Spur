@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUp, AtSign, ChevronDown, FileStack, RotateCcw, Send, X } from "lucide-react"
+import { ArrowUp, AtSign, ChevronDown, RotateCcw, Send, X } from "lucide-react"
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
+import { directoryLabel } from "./RoomDirectory"
 import { ChooseMemory } from "./Memory"
 import { documentFile } from "./Files"
 import { commonGrants, useMentions } from "./MaterialMentions"
@@ -116,7 +117,7 @@ function Recipients({
                   {names[p.runtime]} · {p.duty || p.role}
                 </span>
               </span>
-              <span className="hint">{p.materials.length} 份材料</span>
+              {!!p.materials.length && <span className="hint">{p.materials.length} 份材料</span>}
             </label>
           ))}
         </div>
@@ -280,7 +281,6 @@ export function GroupComposer({
   }
   const picker = people.length > 4 || people.some((p) => p.name.length > 5)
   const visible = picker ? selected.slice(0, 3) : people
-  const fileCount = new Set(selected.flatMap((p) => p.materials)).size
   return (
     <div className="compose-zone group-zone">
       <div className="compose-width">
@@ -377,11 +377,8 @@ export function GroupComposer({
               <option value="note">群公告</option>
               {room.kind === "project" && <option value="decision">记录决定</option>}
             </select>
-            {!draft.unsure && (
-              <button className="attach" disabled={locked} onClick={edit}>
-                <FileStack size={14} />
-                授权材料{message && selected.length > 0 ? " " + fileCount : ""}
-              </button>
+            {!draft.unsure && !people.length && (
+              <button className="attach" disabled={locked} onClick={edit}>邀请成员</button>
             )}
             {mentions.button}
             <span className="spacer" />
@@ -648,7 +645,8 @@ export function AssignmentForm({
                 <strong>{recipient.name}</strong>　{names[recipient.runtime]}
                 {!inline && " · " + modelLabel(recipient, desk.data)}
                 <span className="hint">
-                  {recipient.duty || recipient.role}　{recipient.materials.length} 份材料
+                  {recipient.duty || recipient.role} · {directoryLabel(initial)}
+                  {!!recipient.materials.length && " · " + recipient.materials.length + " 份材料"}
                   {!!recipient.library?.length && " · 资料集 " + recipient.library.length + " 份"}
                 </span>
               </span>

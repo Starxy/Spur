@@ -162,6 +162,7 @@ function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number 
         <div>
           <p>{a.runtime_version || "版本未确认"} · {a.method || "连接未确认"}</p>
           <p>实际模型　{a.actual_model || "未确认"} · 推理强度 {a.effort || "未确认"}</p>
+          {a.scope.directory && <p>工作目录　{a.scope.directory.access === "write" ? "可修改" : "只读"}</p>}
           <p>{tools}　{a.scope.tools.join("、") || "无"}</p>
           <p>{a.scope.runtime === "codex" ? "会话累计" : "本次用量"}　{total == null ? "未知" : total.toLocaleString() + " tokens"}</p>
           {a.scope.epoch !== undefined && <p>课题授权代次　{a.scope.epoch}</p>}

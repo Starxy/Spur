@@ -101,7 +101,7 @@ export function Capabilities({
   const replay = person.tools.includes("replay_python")
   const notebook = person.tools.includes("record_finding")
   const missing = configured?.skills.filter((s) => !person.skills.includes(s)) || []
-  if (!count) notes.push(single ? "还没授权材料，请在发送栏选择版本。" : "尚未在课题中给这位成员授权材料。")
+  if (!count && single) notes.push("需要引用已有材料时，可在发送栏选择版本。")
   if (missing.length)
     notes.push("课题未启用成员技能 " + skillLabels({ ...person, skills: missing }, data).join("、") + "。")
   else if (!person.skills.length)
@@ -123,14 +123,14 @@ export function Capabilities({
       "可向「" + dest.destination + "」写出新文件，无法读取目录或覆盖原件。")
   }
   if (route === "direct") notes.push("直接指派关闭派工、文件复核和同伴咨询。")
-  if (route === "team") notes.push("每位成员只看到本人获准的材料。负责人可查询名册并委派核验。")
+  if (route === "team") notes.push("负责人可以委派核验。单独附加的材料按人分享。")
   if (person.runtime === "codex" && check.models.some((m) => m.id === person.model && !m.default))
     notes.push("此 Codex 模型请求 low 推理强度。实际强度以连接回执为准。")
   return (
     <details className={single ? "capabilities" : "capabilities scope-list"}>
       <summary>
         {team ? "可派工给 " + (scope.length - 1) + " 位同伴 · 查看各自授权" : "本轮权限"}
-        {team ? <span className="hint">团队权限 · {accessText(...scope)}</span> : " · " + accessText(person)}
+        {team ? <span className="hint">独立工作区 · {accessText(...scope)}</span> : (single ? " · " : " · 独立工作区 · ") + accessText(person)}
         {!!issue && " · 连接待核对"}
       </summary>
       {children || <>

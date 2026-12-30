@@ -14,7 +14,7 @@ from tests.simulator import SimulatedConnections, simulated_app
 
 base = Path(sys.argv[1]).resolve()
 os.environ["LOCALAPPDATA"] = str(base / "appdata")
-paths = Paths(base / "store", base / "disabled")
+paths = Paths(base / "store", base / "disabled", desktop=True)
 worker = Worker(paths, SimulatedConnections(paths))
 desktop.create_app = simulated_app
 asyncio.run(desktop.serve(paths, sys.stdin.buffer, sys.stdout.buffer, worker=worker))

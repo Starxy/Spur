@@ -5,6 +5,8 @@ import { Avatar } from "./Avatar"
 import { EnginePicker } from "./EnginePicker"
 import { FileIcon, Import } from "./Files"
 import { RoomList } from "./RoomList"
+import { desktop, local } from "./desktop"
+import { NewRoomDirectory, directoryLabel, useDirectoryChoice } from "./RoomDirectory"
 import {
   api,
   emptyPlan,
@@ -232,6 +234,7 @@ export function RoomEditor({
   close: () => void
 }) {
   const [initial] = useState(room)
+  const folder = useDirectoryChoice()
   const project = kind === "project"
   const promote = initial?.kind === "group" && project
   const [title, name] = useState(initial?.title || "")
@@ -261,7 +264,7 @@ export function RoomEditor({
   const missingSearch = choices.filter(p => p.library?.length && !p.tools.includes("search_material"))
   const modelChanges = choices.filter(p => p.engine?.runtime !== initial?.members.find(m => m.member_id === p.member_id)?.engine?.runtime ||
     p.engine?.model !== initial?.members.find(m => m.member_id === p.member_id)?.engine?.model)
-  const invalid = !data.title || (project ? !data.goal : choices.length < 2) || choices.length > 16 || stale || !!missingSearch.length
+  const invalid = folder.busy || !data.title || (project ? !data.goal : choices.length < 2) || choices.length > 16 || stale || !!missingSearch.length
   const scopeChanged =
     !!initial &&
     (promote ||
@@ -277,10 +280,12 @@ export function RoomEditor({
     set(checked ? [...choices, choose(m)] : choices.filter((p) => p.member_id !== m.id))
   }
   async function save() {
-    const result = await api<Room>("/rooms" + (initial ? "/" + initial.id : ""), initial ? "PUT" : "POST", {
-      ...data,
-      revision: initial?.revision,
-    })
+    const result = !initial && folder.choice && desktop
+      ? await local(desktop.createInFolder(data, folder.choice.token, folder.access))
+      : await api<Room>("/rooms" + (initial ? "/" + initial.id : ""), initial ? "PUT" : "POST", {
+        ...data,
+        revision: initial?.revision,
+      })
     close()
     if (!initial || promote) goRoom(result.id, promote ? "discussion" : undefined)
   }
@@ -289,7 +294,7 @@ export function RoomEditor({
       className="room-editor"
       title={promote ? "将群聊转为课题" : (initial ? "管理" : "新建") + (project ? "课题" : "群聊")}
       close={close}
-      busy={action.busy}
+      busy={action.busy || folder.busy}
     >
       <form
         onSubmit={(e) => {
@@ -308,7 +313,7 @@ export function RoomEditor({
               maxLength={100}
               value={title}
               onChange={(e) => name(e.target.value)}
-              placeholder={project ? "例如，样本覆盖核对" : "例如，周三读书会"}
+              placeholder={project ? "例如，样本覆盖核对" : "例如，论文讨论"}
             />
           </label>
           <label>
@@ -322,6 +327,7 @@ export function RoomEditor({
               placeholder={project ? "要回答什么问题？有哪些限制？" : "这次想讨论什么？"}
             />
           </label>
+          {!initial && <NewRoomDirectory field={folder} />}
           {project && (
             <label>
               课题负责人
@@ -353,8 +359,8 @@ export function RoomEditor({
           {project && (
             <p className="hint">
               {lead
-                ? "仅在你发起自主委托后，负责人可以查询名册、派工、接收提交和汇报。"
-                : "你可以直接指定接手人。以后也能授权一位成员带队。"}
+                ? "日常讨论由负责人先答，也可以点名其他成员。"
+                : "你可以随时指定成员回答问题。"}
             </p>
           )}
           <div>
@@ -424,12 +430,12 @@ export function RoomEditor({
                       {selected && (
                         <button
                           type="button"
-                          className="secondary small"
+                          className="quiet small"
                           aria-label={m.name + "的材料"}
                           onClick={() => pick(m)}
                         >
                           <FileStack size={14} />
-                          材料 {selected.materials.length + (selected.library?.length ?? 0)}
+                          {selected.materials.length || selected.library?.length ? "材料 " + (selected.materials.length + (selected.library?.length ?? 0)) : "另附材料"}
                         </button>
                       )}
                     </div>
@@ -498,9 +504,8 @@ export function RoomEditor({
           <div className="recipient">
             <ShieldCheck size={16} />
             <div>
-              {project ? "群聊关闭终端。每份委托按成员权限分配独立工作区。" : "每人使用独立会话，终端关闭。"}
-              <p>所选模型只用于本{project ? "课题" : "群聊"}，不改变成员的单聊或其他课题。</p>
-              <p>成员共享名称、目标和分工。材料按人授权，成员可以在答复中引用原文。</p>
+              {initial && <p>成员共享工作目录 · {directoryLabel(initial)}</p>}
+              名称、主题和讨论在成员间共享，单聊保留在原会话。
             </div>
           </div>
         </div>

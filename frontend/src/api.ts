@@ -162,6 +162,7 @@ export type Attempt = {
   usage: { totalTokens?: number } | null
   scope: {
     runtime: Runtime
+    directory?: { id: string; access: "read" | "write" }
     tools: string[]
     materials: { id: string; sha256: string }[]
     library?: { id: string; sha256: string }[]
@@ -501,7 +502,9 @@ export type RoomPost = {
     selection: Partial<Carry>
   }
 }
+export type RoomDirectory = { id: string; path: string; access: "read" | "write"; managed: boolean; desktop_only?: false }
 export type Room = RoomInfo & {
+  directory?: RoomDirectory | { desktop_only: true } | null
   questions: ProjectQuestion[]
   example_brief?: string | null
   members: Participant[]
