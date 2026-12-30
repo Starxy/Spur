@@ -92,14 +92,22 @@ async function verify(restart) {
     await page.keyboard.press("Escape")
     await directory.waitFor({ state: "hidden" })
     assert.ok(await choose.evaluate(el => el === document.activeElement))
+    const compose = page.getByLabel("群消息内容")
+    await compose.fill("请核对 #核对记录")
+    await page.getByRole("option", { name: /核对记录\.md/ }).waitFor()
+    await compose.press("Enter")
+    assert.equal(await compose.inputValue(), "请核对 #「核对记录.md」 ")
+    await compose.fill("")
     const fontLoaded = await page.evaluate(async () => (await document.fonts.load('16px "Manrope Variable"', "Spur")).length)
     assert.ok(fontLoaded > 0)
     const counts = await page.evaluate(async () => {
-      const s = await (await fetch("/api/state", { headers: { "X-Spur-Client": "v2" } })).json()
-      return [s.members.map(m => m.name).sort(), s.rooms.length, s.materials.length, s.chats.length,
+      const options = { headers: { "X-Spur-Client": "v2" } }
+      const s = await (await fetch("/api/state", options)).json()
+      const room = await (await fetch("/api/rooms/" + s.rooms[0].id, options)).json()
+      return [s.members.map(m => m.name).sort(), s.rooms.length, s.materials.length, s.chats.length, room.posts.length,
         s.skills.filter(k => k.category === "general").length, s.skills.filter(k => k.category === "research").length]
     })
-    assert.deepEqual(counts, [["Miles", "Nora", "Zoe"], 1, 6, 0, 6, 13])
+    assert.deepEqual(counts, [["Miles", "Nora", "Zoe"], 1, 6, 0, 0, 6, 13])
     const launch = page.getByRole("button", { name: "自主研究", exact: true })
     await launch.press("Enter")
     const study = page.getByRole("dialog", { name: "自主研究", exact: true })
@@ -187,7 +195,7 @@ try {
   assert.equal(wire[Fuse.RunAsNode], FuseState.DISABLE)
   await verify(false)
   await verify(true)
-  console.log("OK: relocated Windows build, isolated runtime, default recipient, persistent project folder, one instance, skill files, shutdown and restart")
+  console.log("OK: relocated Windows build, isolated runtime, default recipient, persistent project folder and file picker, one instance, skill files, shutdown and restart")
 } finally {
   await rm(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 220 })
 }
