@@ -99,7 +99,12 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
 .welcome-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:20px }
 .chat-welcome .welcome-actions button { margin-top:0; font-size:13px }
 .group-post .answer+.answer { margin-top:20px }
-.mentions { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+.mentions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0 }
+.mentions>.hint { padding-inline:3px 4px; white-space:nowrap }
+.group-compose .compose-bar { padding-top:6px; border-top:1px solid var(--border) }
+.group-compose .study-start { white-space:nowrap; flex:none; color:var(--muted); font-weight:520; padding-inline:7px; border-radius:8px }
+.group-compose .study-start:hover { background:var(--wash); color:var(--accent) }
+.group-compose .choose-people { color:var(--muted); background:transparent; border-color:var(--border) }
 .chip { font-size:12px; display:inline-flex; gap:5px; padding:4px 8px; min-height:30px; border-radius:18px; background:var(--wash); color:var(--muted); border:1px solid transparent }
 .chip .ellipsis { max-width:7em }
 .chip[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); border-color:var(--accent-border); font-weight:600 }
@@ -246,7 +251,8 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
   .room-tabs { gap:clamp(9px,4vw,25px); min-height:43px }
   .room-tabs button { font-size:13px; padding-inline:1px; gap:3px }
   .group-feed { gap:17px }
-  .mentions { gap:4px; flex-wrap:nowrap; overflow:auto; padding:3px; margin:-3px }
+  .mentions { gap:4px; flex-wrap:wrap; padding:2px 0 }
+  .mentions>.hint { display:none!important }
   .chip { min-height:34px; padding-inline:7px; flex:none }
   .chip .ellipsis { max-width:5em }
   .group-post .answer+.answer { margin-top:20px }
@@ -279,6 +285,8 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
   .group-compose .compose-bar .attach { font-size:12px; padding-inline:6px }
   .chip .rs-avatar { display:none }
   .group-compose .chip { padding-inline:6px }
+  .group-compose .study-start { font-size:12px; padding-inline:4px; gap:4px }
+  .group-compose .study-start svg { display:none }
 }
 
 @media(min-width:700px) {

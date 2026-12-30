@@ -7,9 +7,10 @@ import { Avatar } from "./Avatar"
 import { memoryChanged, MemoryButton } from "./Memory"
 import { QuestionEditor } from "./QuestionEditor"
 import { Status, TaskRow, type View } from "./RoomTimeline"
-import { AssignmentForm, type Assignment } from "./RoomMessages"
+import { AssignmentForm, GroupComposer, publicPost, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { finished, isReturn, isTask, openProgress, taskSections, type TaskProgress } from "./taskProgress"
 import { goRoom, returnToHome, type ProjectQuestion, type Room } from "./api"
+import { excerpt } from "./excerpt"
 import "./project.css"
 
 type Item = { question: ProjectQuestion; work: TaskProgress[] }
@@ -108,8 +109,8 @@ function WorkList({ room, tasks, title, more }: { room: Room; tasks: TaskProgres
   </section>
 }
 
-export function ProjectOverview({ room, desk, assign, tasks, details, edit }: View & {
-  tasks: TaskProgress[]; details: () => void; edit: () => void
+export function ProjectOverview({ room, desk, assign, tasks, details, edit, drafts }: View & {
+  tasks: TaskProgress[]; details: () => void; edit: () => void; drafts: GroupDrafts
 }) {
   const [owner, filterOwner] = useState<string>()
   const [editing, open] = useState<string>()
@@ -130,7 +131,8 @@ export function ProjectOverview({ room, desk, assign, tasks, details, edit }: Vi
   const unplanned = tasks.filter(t => !t.root.project_question && t.root.epoch === room.epoch)
   const active = taskSections(unplanned.filter(t => t.group !== "history"))
   const recent = unplanned.filter(t => t.group === "history")
-  const showPlan = !!items.length || !unplanned.length
+  const showPlan = !!items.length || !!room.example_brief
+  const lastPost = room.posts.findLast(p => p.epoch === room.epoch && publicPost(p))
   const row = (item: Item) => <QuestionRow key={item.question.id} room={room} item={item} assign={assign}
     edit={() => open(item.question.id)} />
   const live = room.stage === "active"
@@ -139,6 +141,19 @@ export function ProjectOverview({ room, desk, assign, tasks, details, edit }: Vi
     <div className="plan-sheet">
       <div className="plan-columns">
         <div className="plan-main">
+          {live && !!people.length && <div className="project-compose">
+            <GroupComposer key={room.id + "/" + room.epoch} room={room} desk={desk} drafts={drafts} edit={edit}
+              clear={() => undefined} study={room.lead_id ? assign : undefined}
+              latest={() => { if (location.hash === "#room/" + room.id) goRoom(room.id, "discussion") }} />
+          </div>}
+          {live && !people.length && <div className="plan-blank">
+            <button className="secondary" onClick={edit}><Plus size={16} />邀请成员</button>
+          </div>}
+          {lastPost && <button className="last-discussion" onClick={() => goRoom(room.id, "discussion")}>
+            <MessageCircle size={15} />最近讨论
+            <span className="grow ellipsis">{excerpt(lastPost.body.slice(0, 140))}</span>
+            <ChevronRight size={15} />
+          </button>}
           {filterPerson && <div className="plan-filters">
             <button onClick={() => filterOwner(undefined)}>{filterPerson.name}<X size={14} aria-label="清除成员" /></button>
           </div>}

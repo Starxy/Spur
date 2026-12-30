@@ -152,7 +152,7 @@ export function GroupFeed({
                         <CornerUpLeft size={13} />
                         引用
                       </button>
-                      {project && !!people.length && (
+                      {project && !!people.length && !!room.example_brief && (
                         <button className="quiet small" onClick={() =>
                           assign({ kind: room.lead_id ? "brief" : "assign_task", quote: { post: p.id } })
                         }>
@@ -202,18 +202,18 @@ export function GroupFeed({
                 )}
               </div>
               <h2>{room.example_brief ? "已有委托草稿" : people.length ? "开始" + (project ? "课题讨论" : "群聊") : "邀请成员一起工作"}</h2>
-              <p className="intro">{room.goal || "点名需要答复的成员，或在群里留一条公告。"}</p>
+              <p className="intro">{room.goal || "直接提问，或请成员查阅、修改工作目录里的文件。"}</p>
               {live && (
                 <div className="welcome-actions">
                   <button className="secondary" onClick={edit}>
-                    {people.length ? "分工与材料" : "邀请成员"}
+                    {people.length ? "调整分工" : "邀请成员"}
                   </button>
-                  {project && !!people.length && (
+                  {project && !!people.length && !!room.example_brief && (
                     <button
                       className="primary"
                       onClick={() => assign({ kind: room.lead_id ? "brief" : "assign_task" })}
                     >
-                      {room.example_brief ? "查看委托草稿" : room.lead_id ? "交给负责人" : "指派任务"}
+                      查看委托草稿
                     </button>
                   )}
                 </div>
@@ -237,6 +237,7 @@ export function GroupFeed({
           clear={() => setQuote(undefined)}
           edit={edit}
           latest={latest}
+          study={project && room.lead_id ? assign : undefined}
         />
       )}
     </div>

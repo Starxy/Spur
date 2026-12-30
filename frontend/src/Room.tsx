@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   Archive,
-  ArrowUpRight,
   ChevronRight,
   FileClock,
   FolderUp,
@@ -223,21 +222,17 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           </h1>
           {!overview && <button className="room-summary" onClick={() => show(!panel)}>
             <span className="ellipsis">
-              {project ? "课题" : "临时群聊"} · {people.length} 位成员
+              {project ? "课题" : "群聊"} · {people.length} 位成员
               {project ? " · " + (lead ? "负责人 " + lead.name : "研究者带队") : ""}
             </span>
           </button>}
         </div>
         {!project && <Notebook room={room} desk={desk} />}
         <RoomDirectoryButton room={room} />
-        {overview && live && lead ? (
-          <button className="primary start-task study-start" onClick={() => assign({ kind: "brief", autonomous: true })}>
-            自主研究
-          </button>
-        ) : project && !route.question && live && !!people.length && (
-          <button className={(tab === "reports" || task ? "secondary" : "primary") + " start-task"}
+        {project && !route.question && live && !!people.length && (
+          <button className="secondary start-task" aria-label="发起委托"
             onClick={() => assign({ kind: lead ? "brief" : "assign_task" })}>
-            {overview && <Plus size={17} />}发起委托
+            <Plus size={16} />发起委托
           </button>
         )}
         {!project && live && (
@@ -250,10 +245,6 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
         </Icon>
         {overview && !!room.goal && <div className="project-aim">
           <p className="pre">{room.goal}</p>
-          {live && lead && <button type="button" className="link detailed-start"
-            onClick={() => assign({ kind: "brief" })}>
-            发起委托<ArrowUpRight size={15} />
-          </button>}
         </div>}
       </div>
       <div className="thread-body">
@@ -312,7 +303,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           {project && route.question ? (
             <QuestionWork key={route.question} {...view} questionId={route.question} edit={editRoom} />
           ) : overview ? (
-            <ProjectOverview {...view} tasks={tasks} edit={editRoom} details={() => show(true)} />
+            <ProjectOverview {...view} drafts={drafts} tasks={tasks} edit={editRoom} details={() => show(true)} />
           ) : tab === "tasks" ? (
             task ? (
               <TaskDetail key={task.root.id} task={task} anchor={route.post} {...view} />

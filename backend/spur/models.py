@@ -159,14 +159,12 @@ class Room(Input):
         ):
             raise ValueError("成员或授权重复")
         if self.kind == "group" and (self.lead_id or len(ids) < 2):
-            raise ValueError("临时群聊至少需要两位成员。")
+            raise ValueError("群聊至少需要两位成员。")
         if self.kind == "group" and any(
             p.terminal != "off" or p.environment != "standard" or p.tools or p.skills
             for p in self.members
         ):
             raise ValueError("群聊不能开放委托工作区。")
-        if self.kind == "project" and not self.goal:
-            raise ValueError("请填写课题目标。")
         if self.lead_id and self.lead_id not in ids:
             raise ValueError("负责人必须在课题内。")
         if not self.lead_id and any(p.can_ask for p in self.members):

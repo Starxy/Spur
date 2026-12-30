@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUp, AtSign, ChevronDown, RotateCcw, Send, X } from "lucide-react"
+import { ArrowUp, AtSign, Network, RotateCcw, Send, X } from "lucide-react"
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
@@ -126,7 +126,7 @@ function Recipients({
         <button className="secondary" onClick={close}>
           取消
         </button>
-        <button className="primary" onClick={() => save(selected)}>
+        <button className="primary" disabled={!selected.length} onClick={() => save(selected)}>
           确定（{selected.length}）
         </button>
       </div>
@@ -202,6 +202,7 @@ export function GroupComposer({
   clear,
   edit,
   latest,
+  study,
 }: {
   room: Room
   desk: Desk
@@ -210,14 +211,21 @@ export function GroupComposer({
   clear: () => void
   edit: () => void
   latest: () => void
+  study?: (plan: Assignment) => void
 }) {
   const key = room.id + "/" + room.epoch
   const input = useRef<HTMLTextAreaElement>(null)
   const people = room.members.filter((p) => !p.disabled)
+  const last = room.posts.findLast(p => p.epoch === room.epoch && p.kind === "message")
+  const previous = last?.recipients.length === 1 ? last.recipients[0] : undefined
+  const first = people.find(p => p.member_id === previous) ||
+    people.find(p => p.member_id === room.lead_id) || people[0]
+  const fallback = first ? [first.member_id] : []
   const [draft, setDraft] = useState<RoomDraft>(
-    () => drafts.get(key) || { kind: "message", body: "", recipients: [] }
+    () => drafts.get(key) || { kind: "message", body: "", recipients: fallback }
   )
   const [picking, pick] = useState(false)
+  const refocus = useRef(false)
   const message = draft.kind === "message"
   function update(d: RoomDraft) {
     drafts.set(key, d)
@@ -226,13 +234,20 @@ export function GroupComposer({
   const action = usePost<NewPost>(
     room,
     (post) => {
-      update({ kind: "message", body: "", recipients: post.kind === "message" ? post.recipients : [] })
+      const recipients = post.kind === "message" && post.recipients.length === 1 ? post.recipients : fallback
+      refocus.current = true
+      update({ kind: "message", body: "", recipients })
       latest()
-      requestAnimationFrame(() => input.current?.focus())
     },
     (unsure) => update({ ...draft, unsure })
   )
   const locked = !!draft.unsure || action.busy
+  useEffect(() => {
+    // The acknowledgement can arrive before React re-enables the textarea.
+    if (locked || !refocus.current) return
+    refocus.current = false
+    if (canRestoreFocus()) input.current?.focus({ preventScroll: true })
+  }, [draft, locked])
   const shared = commonGrants(room.members)
   const mentions = useMentions({
     input,
@@ -255,14 +270,10 @@ export function GroupComposer({
     input.current?.focus()
     clear()
   }, [quote, locked])
-  const all = people.length > 0 && people.length === draft.recipients.length
   const canSend = !action.busy && (draft.unsure || (draft.body.trim() && (!message || !!draft.recipients.length)))
   const selected = people.filter((p) => draft.recipients.includes(p.member_id))
-  const toggle = (mid: string) => {
-    const recipients = draft.recipients.includes(mid)
-      ? draft.recipients.filter((x) => x !== mid)
-      : [...draft.recipients, mid]
-    update({ ...draft, recipients })
+  function address(recipients: string[]) {
+    update({ ...draft, recipients: recipients.length ? recipients : fallback })
     input.current?.focus()
   }
   function send() {
@@ -280,7 +291,7 @@ export function GroupComposer({
     )
   }
   const picker = people.length > 4 || people.some((p) => p.name.length > 5)
-  const visible = picker ? selected.slice(0, 3) : people
+  const visible = picker ? selected.slice(0, 2) : people
   return (
     <div className="compose-zone group-zone">
       <div className="compose-width">
@@ -295,42 +306,6 @@ export function GroupComposer({
               </Icon>
             </div>
           )}
-          {message && people.length > 0 && (
-            <div className="mentions" aria-label="接收成员">
-              <button
-                className="chip"
-                aria-pressed={all}
-                disabled={locked}
-                onClick={() => {
-                  update({ ...draft, recipients: all ? [] : people.map((p) => p.member_id) })
-                  input.current?.focus()
-                }}
-              >
-                <AtSign size={14} />
-                全员
-              </button>
-              {visible.map((p) => (
-                <button
-                  className="chip"
-                  key={p.member_id}
-                  aria-label={"点名" + p.name}
-                  title={p.name + " · " + names[p.runtime] + " · " + p.materials.length + " 份授权"}
-                  aria-pressed={draft.recipients.includes(p.member_id)}
-                  onClick={() => toggle(p.member_id)}
-                  disabled={locked}
-                >
-                  <Avatar color={p.color} size={19} />
-                  <span className="ellipsis">{p.name}</span>
-                </button>
-              ))}
-              {picker && (
-                <button className="chip" disabled={locked} onClick={() => pick(true)}>
-                  点名 {selected.length} / {people.length}
-                  <ChevronDown size={13} />
-                </button>
-              )}
-            </div>
-          )}
           <textarea
             ref={input}
             aria-label="群消息内容"
@@ -339,9 +314,7 @@ export function GroupComposer({
             disabled={locked}
             placeholder={
               message
-                ? selected.length
-                  ? "想讨论什么？"
-                  : "先点名，再输入问题…"
+                ? !people.length ? "邀请成员后就能讨论" : study ? "想讨论什么，或需要改哪份文件？" : "输入问题，@ 点名成员"
                 : draft.kind === "note"
                   ? "写一条群公告…"
                   : "记录决定和理由…"
@@ -366,6 +339,24 @@ export function GroupComposer({
               }
             }}
           />
+          {message && people.length > 0 && (
+            <div className="mentions" role="group" aria-label="接收成员">
+              <span className="hint">回复人</span>
+              {visible.map(p => (
+                <button className="chip" type="button" key={p.member_id} aria-label={"点名" + p.name}
+                  aria-pressed={draft.recipients.includes(p.member_id)}
+                  title={p.name + " · " + (p.duty || p.role) + " · " + names[p.runtime]}
+                  onClick={() => address([p.member_id])} disabled={locked}>
+                  <Avatar color={p.color} size={20} /><span className="ellipsis">{p.name}</span>
+                </button>
+              ))}
+              {people.length > 1 && <button type="button" className="chip choose-people" aria-label="点名成员"
+                title="选择一位或多位成员" disabled={locked} onClick={() => pick(true)}>
+                <AtSign size={15} />
+                {picker && selected.length > visible.length ? "另 " + (selected.length - visible.length) + " 位" : picker ? "选择成员" : "多人"}
+              </button>}
+            </div>
+          )}
           <div className="compose-bar">
             <select
               aria-label="消息类型"
@@ -381,11 +372,19 @@ export function GroupComposer({
               <button className="attach" disabled={locked} onClick={edit}>邀请成员</button>
             )}
             {mentions.button}
+            {study && message && !draft.quote && !draft.unsure && (
+              <button type="button" className="quiet study-start" disabled={locked} onClick={() =>
+                study({ kind: "brief", autonomous: true, fromDraft: draft.body.trim(), onSent: () => {
+                  if (drafts.get(key) === draft) update({ ...draft, body: "" })
+                } })}>
+                <Network size={15} />自主研究
+              </button>
+            )}
             <span className="spacer" />
             {draft.unsure && (
               <button
                 className="quiet small"
-                onClick={() => update({ kind: "message", body: "", recipients: [] })}
+                onClick={() => update({ kind: "message", body: "", recipients: fallback })}
                 disabled={action.busy}
               >
                 放弃重试
@@ -408,7 +407,7 @@ export function GroupComposer({
             ids={draft.recipients}
             close={() => pick(false)}
             save={(recipients) => {
-              update({ ...draft, recipients })
+              address(recipients)
               pick(false)
               requestAnimationFrame(() => input.current?.focus())
             }}
@@ -421,6 +420,8 @@ export function GroupComposer({
 
 export type Assignment = {
   autonomous?: boolean
+  fromDraft?: string
+  onSent?: () => void
   question?: ProjectQuestion
   kind: "brief" | "assign_task" | "decision" | "follow_up"
   choice?: string
@@ -467,8 +468,8 @@ export function AssignmentForm({
   const [memories, chooseNotes] = useState<MemoryNote[]>([])
   const example = plan.kind === "brief" && !plan.quote && !plan.ref && !plan.report && !question ? initial.example_brief : ""
   const [detailed, editDetails] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" :
-    question?.prompt || question?.title || example || "")
-  const [study, changeStudy] = useState(question?.title || initial.goal)
+    plan.fromDraft || question?.prompt || question?.title || example || "")
+  const [study, changeStudy] = useState(plan.fromDraft || question?.title || initial.goal)
   const [body, write] = autonomous ? [study, changeStudy] as const : [detailed, editDetails] as const
   function changeAssignment(next: "brief" | "assign_task") {
     if (next === kind) return
@@ -526,6 +527,7 @@ export function AssignmentForm({
   const action = usePost<NewPost>(
     initial,
     (p) => {
+      plan.onSent?.()
       if (!inline) close()
       if (inline && location.hash !== "#room/" + room.id + "/question/" + question?.id) return
       if (location.hash.startsWith("#room/" + room.id)) goRoom(room.id, "tasks", plan.ref?.root_id || p.id)

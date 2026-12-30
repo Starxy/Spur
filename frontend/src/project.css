@@ -44,7 +44,6 @@
 .project-aim { grid-column:1/-1; display:flex; align-items:baseline; gap:12px; font-size:15px; line-height:1.8; color:var(--muted) }
 .project-aim p { min-width:0; text-wrap:pretty;
   max-width:76ch; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3 }
-.project-aim .detailed-start { flex:none; font-size:14px; gap:3px; padding:4px 5px; font-weight:550; margin-left:auto }
 .room.overview .room-tabs { padding:0; margin:10px var(--gutter) 0; gap:30px; min-height:49px }
 .room.overview .room-tabs>button { font-size:14px; padding-inline:2px }
 .room-tabs>button { white-space:nowrap }
@@ -147,7 +146,6 @@
   .room.overview>.chat-head { padding:13px 10px 6px 49px; gap:8px 3px }
   .room.overview .room-name h1 { font-size:17px }
   .room.overview .project-aim { margin-left:calc(var(--page-pad) - 49px); padding-right:7px; gap:8px; align-items:center }
-  .project-aim .detailed-start { min-height:36px; padding-inline:5px; font-size:13px }
   .room.overview .start-task { padding:7px 10px; font-size:13px; min-height:34px }
   .room.overview .start-task svg { display:none }
   .room.overview .room-tabs,.room .room-tabs { margin-inline:0; padding-inline:14px; align-items:stretch; gap:12px; min-height:44px }
@@ -160,11 +158,9 @@
   .room .room-tabs .notebook-button { min-width:24px }
 }
 @media(max-width:380px) {
-  .room.overview>.chat-head { grid-template-columns:minmax(0,1fr) auto auto }
-  .room.overview .room-directory-button { grid-area:2/3; justify-self:end }
-  .room.overview .project-aim { grid-column:1/3; grid-row:2; padding-right:0 }
-  .room.overview .study-start { padding-inline:5px; font-size:12px }
-  .room.overview>.chat-head .start-task:not(.study-start) { width:34px; height:34px; font-size:0; gap:0; padding:0 }
+  .room.overview>.chat-head { padding-left:46px; column-gap:1px; grid-template-columns:minmax(0,1fr) auto auto auto }
+  .room.overview .project-aim { margin-left:calc(var(--page-pad) - 46px) }
+  .room.overview>.chat-head .start-task { width:34px; height:34px; font-size:0; gap:0; padding:0 }
   .room.overview .start-task svg { display:block; width:19px; height:19px }
 }
 @media(max-width:360px) {
@@ -197,4 +193,19 @@
   .study-rationale,.study-progress,.study-report section { padding:9px 11px }
   .study-progress,.study-scope,.study-rationale { font-size:13px }
   .assign .assignment-message .line { flex-wrap:wrap; gap:2px 8px }
+}
+
+.project-compose { margin-bottom:25px; min-width:0 }
+.project-compose .group-zone { padding:0; background:transparent; overflow:visible; max-height:none }
+.project-compose .compose-width { padding:0; margin:0; max-width:100% }
+.project-compose .composer { padding:14px 15px 12px; border-radius:14px }
+.project-compose .composer textarea { min-height:48px }
+.project-compose .mention-menu { position:static; max-height:min(200px,26dvh); box-shadow:none; width:100% }
+.last-discussion { color:var(--quiet); width:100%; font-size:13px; padding:8px 3px; margin:-12px 0 20px; gap:8px }
+.last-discussion .grow { margin-left:8px; text-align:left; color:var(--muted) }
+.last-discussion:hover,.last-discussion:hover .grow { color:var(--accent) }
+@media(max-width:600px) {
+  .project-compose { margin-bottom:19px }
+  .project-compose .composer { padding:12px 9px 8px }
+  .project-compose .composer textarea { min-height:41px }
 }

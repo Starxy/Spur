@@ -155,7 +155,7 @@ def save(path: WriteTarget, form: Room, key=None):
             if old["stage"] == "archived":
                 raise Problem("请先恢复已归档的记录。")
             if old["kind"] == "project" and form.kind != "project":
-                raise Problem("课题不能转回临时群聊。")
+                raise Problem("课题不能转回群聊。")
         for p in form.members:
             person = service.member(db, p.member_id)
             service.check_enabled(person)

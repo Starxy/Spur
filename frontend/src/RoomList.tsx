@@ -40,7 +40,7 @@ export function RoomList({ desk, rooms, work = false }: { desk: Desk; rooms: Roo
             <span className="grow">
               <strong title={r.title}>{r.title}</strong>
               <span className="hint">
-                <span>{r.kind === "group" ? "临时群聊" : lead ? "负责人 " + lead.name : "研究者带队"}</span>
+                <span>{r.kind === "group" ? "群聊" : lead ? "负责人 " + lead.name : "研究者带队"}</span>
                 <span>{people.length} 位成员</span>
               </span>
             </span>

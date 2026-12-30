@@ -97,7 +97,7 @@ export function RoomsPage({ desk }: { desk: Desk }) {
             </div>
             <h3>{available.length >= 2 ? "先讨论，还是直接交给团队？" : "从第一个课题开始"}</h3>
             <p>
-              临时群聊可以点名多人，也可以转为课题。
+              群聊可以点名多人，也可以转为课题。
               <br />
               课题会保存目标、委托、报告和你的决定。
             </p>
@@ -264,7 +264,7 @@ export function RoomEditor({
   const missingSearch = choices.filter(p => p.library?.length && !p.tools.includes("search_material"))
   const modelChanges = choices.filter(p => p.engine?.runtime !== initial?.members.find(m => m.member_id === p.member_id)?.engine?.runtime ||
     p.engine?.model !== initial?.members.find(m => m.member_id === p.member_id)?.engine?.model)
-  const invalid = folder.busy || !data.title || (project ? !data.goal : choices.length < 2) || choices.length > 16 || stale || !!missingSearch.length
+  const invalid = folder.busy || !data.title || (!project && choices.length < 2) || choices.length > 16 || stale || !!missingSearch.length
   const scopeChanged =
     !!initial &&
     (promote ||
@@ -317,14 +317,13 @@ export function RoomEditor({
             />
           </label>
           <label>
-            {project ? "课题目标" : "讨论主题（可选）"}
+            {project ? "课题目标（可选）" : "讨论主题（可选）"}
             <textarea
               value={goal}
               onChange={(e) => describe(e.target.value)}
-              required={project}
               rows={2}
               maxLength={3000}
-              placeholder={project ? "要回答什么问题？有哪些限制？" : "这次想讨论什么？"}
+              placeholder={project ? "可以先留空，直接从讨论开始" : "这次想讨论什么？"}
             />
           </label>
           {!initial && <NewRoomDirectory field={folder} />}
@@ -360,7 +359,7 @@ export function RoomEditor({
             <p className="hint">
               {lead
                 ? "日常讨论由负责人先答，也可以点名其他成员。"
-                : "你可以随时指定成员回答问题。"}
+                : "默认由第一位成员答复，可以随时更换。"}
             </p>
           )}
           <div>
@@ -564,7 +563,7 @@ export function RoomEditor({
             将取消这个{initial?.kind === "project" ? "课题" : "群聊"}
             的旧队列，请求中断在途工作，并为成员启用新会话。历史记录仅供你查看。
           </p>
-          <p>已发给模型的内容无法撤回。{promote ? "转为课题后不能转回临时群聊。" : ""}</p>
+          <p>已发给模型的内容无法撤回。{promote ? "转为课题后不能转回群聊。" : ""}</p>
         </Confirm>
       )}
     </Dialog>

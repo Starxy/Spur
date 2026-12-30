@@ -46,7 +46,7 @@ async function createProject(p: Page, tag: string, grants?: string[][]) {
   const response = await p.request.post("/api/rooms", {
     headers,
     data: {
-      title: tag + "组会",
+      title: tag + "讨论",
       goal: "核查批次",
       kind: "project",
       lead_id: members[0].id,
@@ -56,7 +56,7 @@ async function createProject(p: Page, tag: string, grants?: string[][]) {
   expect(response.ok()).toBeTruthy()
   const room = await response.json()
   await p.goto("/#room/" + room.id)
-  await expect(p.locator(".room .chat-head h1")).toHaveText(tag + "组会")
+  await expect(p.locator(".room .chat-head h1")).toHaveText(tag + "讨论")
   return { members, room }
 }
 async function detail(p: Page, id: string): Promise<Room> {
@@ -762,4 +762,71 @@ test("从自动催交到核对数字，受限报告可返回证据并按原目�
   await expect(previous.getByRole("button", { name: "预览 测量.csv" })).toBeFocused()
   await click(p, "查看报告")
   await expect(p.locator(".official")).toBeFocused()
+})
+
+test("概览直接提问和改稿，独立选择回复人，保留讨论草稿和委托选择", async ({ page: p }) => {
+  const { room, members } = await createProject(p, "日常")
+  const editor = p.getByLabel("群消息内容")
+  const leader = button(p, "点名日常统筹")
+  const reviewer = button(p, "点名日常复核")
+  await expect(leader).toHaveAttribute("aria-pressed", "true")
+  await expect(reviewer).toHaveAttribute("aria-pressed", "false")
+  await expect(p.locator(".project-compose")).not.toContainText(/阶段|授权材料|研究进度/)
+  await expect(p.locator(".room-tabs button").first()).toHaveAttribute("aria-current", "page")
+  await editor.fill("最近的表里，为什么两批人数不一样？")
+  await click(p, "自主研究")
+  await expect(dialog(p).getByLabel("研究问题", { exact: true })).toHaveValue("最近的表里，为什么两批人数不一样？")
+  await p.keyboard.press("Escape")
+  await expect(editor).toHaveValue("最近的表里，为什么两批人数不一样？")
+  expect((await detail(p, room.id)).posts).toHaveLength(0)
+  await editor.press("Enter")
+  await expect(p).toHaveURL(/\/discussion$/)
+  await expect(p.locator(".group-post .answer .markdown")).toHaveCount(1)
+  await editor.fill("只看另一张表。")
+  await click(p, "概览")
+  await expect(editor).toHaveValue("只看另一张表。")
+  await reviewer.click()
+  await expect(leader).toHaveAttribute("aria-pressed", "false")
+  await expect(reviewer).toHaveAttribute("aria-pressed", "true")
+  await editor.press("Enter")
+  await expect(p.locator(".group-post .answer .markdown")).toHaveCount(2)
+  await expect(reviewer).toHaveAttribute("aria-pressed", "true")
+  await click(p, "概览")
+  await expect(p.locator(".last-discussion")).toContainText("只看另一张表。")
+  for (const width of [320, 390, 1280, 1440]) await fit(p, width)
+  const state = await detail(p, room.id)
+  expect(state.questions).toHaveLength(0)
+  expect(state.posts.map(post => [post.kind, post.recipients])).toEqual([
+    ["message", [members[0].id]], ["message", [members[1].id]],
+  ])
+  expect(state.posts.every(post => post.deliveries.length === 1)).toBe(true)
+  await click(p, "工作目录")
+  await expect(dialog(p)).toContainText("当前目录")
+  await expect(dialog(p)).toContainText("可修改目录文件")
+  await expect(dialog(p)).not.toContainText("更换目录")
+  await p.keyboard.press("Escape")
+  await expect(button(p, "工作目录")).toBeFocused()
+})
+
+test("新建课题只填名称也能开始讨论，自动创建工作目录", async ({ page: p }) => {
+  const members = await setup(p, "随手")
+  await p.goto("/#rooms")
+  await click(p, "新建课题")
+  await dialog(p).getByLabel("课题名称").fill("先聊一个想法")
+  await dialog(p).getByLabel("邀请随手复核").check()
+  await click(p, "创建课题")
+  const editor = p.getByLabel("群消息内容")
+  await expect(editor).toBeVisible()
+  const key = p.url().split("/").at(-1)!
+  const room = await detail(p, key)
+  expect(room.goal).toBe("")
+  expect(room.directory).toMatchObject({ access: "write", managed: true })
+  expect(room.posts).toHaveLength(0)
+  await expect(button(p, "点名随手复核")).toHaveAttribute("aria-pressed", "true")
+  await editor.fill("想了解一下这个方向。")
+  await editor.press("Enter")
+  await expect(p.locator(".group-post .answer .markdown")).toHaveCount(1)
+  const [first] = (await detail(p, key)).posts
+  expect(first.recipients).toEqual([members[1].id])
+  expect(first.deliveries[0].attempts?.[0].scope.directory).toMatchObject({ access: "write" })
 })
