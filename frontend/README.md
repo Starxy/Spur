@@ -35,9 +35,9 @@ npm --prefix desktop run test:installed -- --archive
 ```
 
 - `test:window` 使用真实 Electron 窗口和临时 Python 服务，模拟模型、登录确认和文件选择。验证四种宽度、键盘返回、保留未发送草稿、断线恢复、原件另存、技能版本冲突、目录用途和撤权。
-- `test:team` 验证空名册、已有成员、重新打开已有课题、按成员分配、单聊和课题的 `$` 选择器。用键盘从待办打开委托草稿、取消并检查焦点，再从报告进入原委托、返回工作台。`test:import` 核对文件夹、多技能 ZIP、错误恢复、原包导出与重导入，以及 Office 文件的提取和版本核对。二者均覆盖 320、390、1280 与 1440 像素宽度。
+- `test:team` 用临时本机目录验证选择文件夹、`#` 引用、读取与写回、修改前后对照、还原、切换只读和重新打开。系统选择器和模型回答使用替身，IPC、工具、数据库和磁盘改动实际执行。另验证空名册、已有成员、重新打开已有课题、按成员分配、单聊和课题的 `$` 选择器。用键盘从待办打开委托草稿、取消并检查焦点，再从报告进入原委托、返回工作台。`test:import` 核对文件夹、多技能 ZIP、错误恢复、原包导出与重导入，以及 Office 文件的提取和版本核对。二者均覆盖 320、390、1280 与 1440 像素宽度。
 - `test:sandbox` 需要本机 Codex 命令行及可用的 Windows 沙箱。用独立空配置和打包的 Python 运行四份仓库自带的技能脚本，覆盖样本对齐、题录去重、配对实验与共同人数检查，核对工具进程写入前后的字节、重复调用和撤权。已有 Spur 专用登录时，`npm --prefix desktop run test:sandbox -- --connected` 还会通过受控 Python 生成并回读 Word 和 Excel 文件。以上测试只执行本地命令，不创建模型对话。
-- `archive` 验证 ZIP 内每个文件并生成 SHA-256。最后一项检查把生成的压缩包解压到含中文和空格的路径，用精简的 PATH 和临时用户目录两次启动 `Spur.exe`。仅在此测试进程显式启用临时调试端口，核对桌面窗口、单实例、技能持久化和脚本启停。省略 `-- --archive` 可直接测试发布目录。
+- `archive` 验证 ZIP 内每个文件并生成 SHA-256。最后一项检查把生成的压缩包解压到含中文和空格的路径，用精简的 PATH 和临时用户目录两次启动 `Spur.exe`。仅在此测试进程显式启用临时调试端口，核对桌面窗口、单实例、默认回复人、课题目录及其中原件的持久化、井号引用不触发投递、技能持久化和脚本启停。省略 `-- --archive` 可直接测试发布目录。
 
 ### 后台与网页兼容入口
 
@@ -63,7 +63,7 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18973
 
 确认空名册和课题列表没有示例入口，再通过测试接口准备核对任务。检查重复创建、打开已有课题和编辑委托，确认发送前没有模型轮次。用两位同伴分别答复，在“报告与决定”中核对同轮回执、请示方案和实际答复。模拟另一窗口先答，旧窗口保留未发文字。长报告中只把明确的行内编号链接到已送达来源，代码块、未知编号和普通链接保持原样。逐层按 Esc 回到触发位置。
 
-后端对应 `test_example.py`、`test_discussions.py`、`test_decisions.py`、`test_literature.py`、`test_tables.py`、`test_research.py` 和 `test_notebook.py`。在 `backend/tests` 中查看。表格用同一联合键区分共同编号、一一对应和有限数值。文献用同 DOI 不同摘要、单有标题、零命中和无法解析的题录验证覆盖范围。给工具执行途中撤回权限，结果不能写入新记录。真实模型的[合成组会试验](../docs/科研会商实测.md)与界面模拟分别复验。
+后端对应 `test_example.py`、`test_discussions.py`、`test_decisions.py`、`test_literature.py`、`test_tables.py`、`test_research.py` 和 `test_notebook.py`。在 `backend/tests` 中查看。表格用同一联合键区分共同编号、一一对应和有限数值。文献用同 DOI 不同摘要、单有标题、零命中和无法解析的题录验证覆盖范围。给工具执行途中撤回权限，结果不能写入新记录。真实模型的[合成材料会商试验](../docs/科研会商实测.md)与界面模拟分别复验。
 
 检查空名册、表单和模板，上传后核对原件与下载，确认引用跟随消息投递。覆盖回执丢失、重试、排队中断、撤权、切换模型服务、成员停用与恢复。窄屏还要核对 Esc 返回焦点、中文输入法、长文件名、切换单聊时的草稿和滚动路径。
 
@@ -111,7 +111,7 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18973
 
 - `frontend/src/main.tsx` 管连接和路由。`Home.tsx` 与 `backend/spur/inbox.py` 汇集跨课题待办和报告。`Navigation.tsx` 组织会话列表与工作入口。成员设置、材料权限和单聊分别位于 `Members.tsx`、`Files.tsx` 和 `Chat.tsx`，消息与工作记录在 `Turn.tsx`。
 - `MaterialMentions.tsx` 插入已授权版本，`ResearchLog.tsx` 展示检索与对表记录，`Discussions.tsx` 汇集同题答复，`ReportBody.tsx` 在报告正文定位来源。
-- `Rooms.tsx` 管课题和群聊设置，`Room.tsx` 管资料栏和切换，`RoomMessages.tsx` 管发送。`taskProgress.ts` 汇总委托状态，供概览、群聊和任务列表共用。`Reports.tsx` 管报告列表和单条阅读，`RoomTimeline.tsx` 展示消息、委派、报告与决定。
+- `Rooms.tsx` 管课题和群聊设置，`Room.tsx` 管资料栏和切换，`RoomMessages.tsx` 管发送，`RoomDirectory.tsx` 管目录和修改记录，`MaterialMentions.tsx` 提供文件与技能选择。`taskProgress.ts` 汇总委托状态，供概览、群聊和任务列表共用。`Reports.tsx` 管报告列表和单条阅读，`RoomTimeline.tsx` 展示消息、委派、报告与决定。
 - `ProjectOverview.tsx` 与 `QuestionEditor.tsx` 展示关注的问题、分工和历史结论，`Memory.tsx` 管团队、课题与任务笔记，`Discovery.tsx` 预览公开题录。后端分别见 `backend/spur/agenda.py`、`memory.py`、`discovery.py`。
 - `Resources.tsx` 管技能版本和本机 MCP 服务，`WorkFields.tsx` 复用成员设置和课题内授权。`backend/spur/resources.py` 校验权限，`external.py` 连接指定的本机工具。
 - `backend/spur/rooms.py` 保存课题、分工、群历史、委托和投递。`collaboration.py` 核对成员身份、权限和工作关系，处理协作工具。
