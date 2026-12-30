@@ -225,6 +225,33 @@ def walk(folder, root, budget):
             yield from walk(child, root, budget)
 
 
+def suggestions(paths, key, folder_id):
+    """Offer relative filenames to the composer without opening any file contents."""
+
+    def current():
+        with transaction(paths.database, write=False) as db:
+            record = room_folders.binding(db, key)
+            if not record or record["id"] != folder_id or not (paths.desktop or record["managed"]):
+                raise Problem("工作目录已变化，请重新打开。", 404)
+            return desktop_folders.current(record)
+
+    try:
+        root = current()
+        files = []
+        more = False
+        for item in walk(root, root, [4096]):
+            if item["size"] > materials.MAX_BYTES:
+                continue
+            if len(files) >= 1024:
+                more = True
+                break
+            files.append({"path": item["path"], "size": item["size"]})
+        current()
+        return {"files": files, "more": more}
+    except OSError:
+        raise Problem("无法列出工作目录，请核对文件夹位置。") from None
+
+
 def search(record, root, folder, query, offset):
     import re
 

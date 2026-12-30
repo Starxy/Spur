@@ -297,6 +297,55 @@ test("群引用只显示所有成员共同获准的版本，公告不启动成�
   expect(updated.posts[0].deliveries).toEqual([])
 })
 
+test("概览和委托都能用井号引用本机相对路径，区分同名随附版本，选择不投递", async ({ page: p }) => {
+  const version = await upload(p, "结果.md", "已保存的单独版本")
+  const lead = await create<Member>(p, "members", {
+    name: "目录核对", role: "阅读", runtime: "codex", model: "gpt-6.2-sol",
+  })
+  const room = await create<Room>(p, "rooms", {
+    kind: "project", title: "工作目录和版本", lead_id: lead.id,
+    members: [{ member_id: lead.id, revision: lead.revision, materials: [version] }],
+  })
+  let requests = 0
+  let release!: () => void
+  const loading = new Promise<void>(resolve => { release = resolve })
+  await p.route("**/api/rooms/*/directory/*/files", async route => {
+    requests++
+    await loading
+    await route.fulfill({ json: { files: [{ path: "报告/结果.md", size: 30 }], more: false } })
+  })
+  await p.goto("/#room/" + room.id)
+  const input = p.getByLabel("群消息内容")
+  await expect(input).toBeVisible()
+  expect(requests).toBe(0)
+  await input.fill("请看#结果")
+  const menu = p.getByRole("listbox", { name: "全组获准材料" })
+  await expect(menu).toContainText("正在查找文件")
+  await input.press("Enter")
+  await expect(input).toHaveValue("请看#结果")
+  release()
+  await expect(menu.getByRole("option")).toHaveCount(2)
+  await expect(menu).toContainText("工作目录")
+  await expect(menu).toContainText("随附版本")
+  for (const width of [1440, 390, 320]) await fit(p, width)
+  await input.press("Enter")
+  await expect(input).toHaveValue("请看#「报告/结果.md」 ")
+  await expect(menu).toHaveCount(0)
+  await p.getByRole("button", { name: "发起委托", exact: true }).click()
+  const draft = p.getByLabel("委托内容")
+  await draft.fill("核对 #")
+  const files = p.getByRole("listbox", { name: "工作目录文件" })
+  await expect(files.getByRole("option")).toHaveCount(1)
+  await fit(p, 320)
+  await draft.press("Enter")
+  await expect(draft).toHaveValue("核对 #「报告/结果.md」 ")
+  await p.keyboard.press("Escape")
+  await expect(input).toHaveValue("请看#「报告/结果.md」 ")
+  const detail: Room = await (await p.request.get("/api/rooms/" + room.id, { headers })).json()
+  expect(detail.posts).toEqual([])
+  expect(detail.members[0].materials).toEqual([version])
+})
+
 test("按同题会商比较两份正式答复，从报告定位相关投递再返回", async ({ page: p }) => {
   const members = []
   const papers = [await upload(p, "会商题录.json", JSON.stringify([{

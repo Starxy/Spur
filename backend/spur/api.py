@@ -248,6 +248,10 @@ def create_app(
             result["directory"] = {"desktop_only": True}
         return result
 
+    @app.get("/api/rooms/{key}/directory/{folder_id}/files")
+    def directory_files(key: Id, folder_id: Id):
+        return room_files.suggestions(paths, key, folder_id)
+
     @app.get("/api/rooms/{key}/changes")
     def file_history(key: Id):
         with transaction(db, write=False) as conn:

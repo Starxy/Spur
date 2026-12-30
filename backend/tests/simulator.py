@@ -98,7 +98,7 @@ class SimulatedConnections(Connections):
             answer = "还需要题号清单和导出记录，才能判断能否扩大规模。"
         simulate_tools = job.body in (
             "模拟查先例和核对样本",
-            "把摘要里的样本人数改为 480 人。",
+            "把 #「摘要.md」 里的样本人数改为 480 人。",
             "摘要里现在写了多少人？",
         )
         if (job.team and job.team["tools"]) or simulate_tools:
@@ -123,10 +123,14 @@ class SimulatedConnections(Connections):
         def deliver(tool, body, **args):
             return use(tool, request_id=new_id(), body=body, **args)
 
-        if job.body in ("把摘要里的样本人数改为 480 人。", "摘要里现在写了多少人？"):
-            found = use("search_room_files", query="样本")
-            (hit,) = found["matches"]
-            item = use("read_room_file", path=hit["path"])
+        if job.body in ("把 #「摘要.md」 里的样本人数改为 480 人。", "摘要里现在写了多少人？"):
+            if "#「" in job.body:
+                path = job.body.split("#「")[1].split("」")[0]
+            else:
+                found = use("search_room_files", query="样本")
+                (hit,) = found["matches"]
+                path = hit["path"]
+            item = use("read_room_file", path=path)
             if job.body == "摘要里现在写了多少人？":
                 assert "edit_room_file" not in job.tools
                 return item["text"]

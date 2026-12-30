@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type RefObject } from "react"
+import { useQuery } from "@tanstack/react-query"
 import { BookOpenCheck, Hash } from "lucide-react"
-import { showTime, size, skillTitle, type Material, type Skill } from "./api"
+import { api, showTime, size, skillTitle, type Material, type Room, type Skill } from "./api"
 import { FileIcon } from "./Files"
 import { Dialog, Icon, type Desk } from "./shared"
 
@@ -105,6 +106,9 @@ function RelatedMethods({ options, remaining, insert }: {
   )
 }
 
+type LocalFile = { path: string; size: number }
+type Suggestion = LocalFile | Material | Skill
+
 type Field = {
   input: RefObject<HTMLTextAreaElement | null>
   files: Material[]
@@ -114,23 +118,41 @@ type Field = {
   update: (value: string) => void
   locked: boolean
   group?: boolean
+  room?: Room
 }
 
-export function useMentions({ input, files, skills = [], canRun, body, update, locked, group }: Field) {
+export function useMentions({ input, files, skills = [], canRun, body, update, locked, group, room }: Field) {
   const id = useId()
   const cursor = useRef<number | null>(null)
-  const [range, setRange] = useState<{ start: number; end: number; picker?: boolean }>()
+  const [range, setRange] = useState<{ start: number; end: number; picker?: "file" | "skill" }>()
   const [index, select] = useState(0)
   const methods = group ? [] : skills.filter(s => s.slug)
-  const method = range && (range.picker || body[range.start] === "$")
-  const query = range && !range.picker && body.slice(range.start + 1, range.end).toLowerCase()
-  const matches: (Material | Skill)[] = !range || locked ? [] : method
+  const method = range?.picker === "skill" || (range && !range.picker && body[range.start] === "$")
+  const filePicker = range?.picker === "file" || (range && !range.picker && body[range.start] === "#")
+  const query = range ? body.slice(range.start + (range.picker ? 0 : 1), range.end).toLowerCase() : ""
+  const folder = room?.directory && !room.directory.desktop_only ? room.directory : undefined
+  const browse = !!folder && !!filePicker && !locked && !query.startsWith("「")
+  const suggestions = useQuery({
+    queryKey: ["directory-index", room?.id, browse ? folder?.id : null],
+    queryFn: () => api<{ files: LocalFile[]; more: boolean }>("/rooms/" + room!.id + "/directory/" + folder!.id + "/files"),
+    enabled: browse,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  })
+  const local = browse && !suggestions.isError ? suggestions.data?.files.filter(
+    file => !query || file.path.toLowerCase().includes(query)
+  ) || [] : []
+  const matches: Suggestion[] = !range || locked ? [] : method
     ? methods.filter(s => !query || skillTitle(s).toLowerCase().includes(query) || s.slug?.toLowerCase().includes(query))
-    : body[range.start] !== "#" ? [] : files.filter(f =>
-        !query || f.name.toLowerCase().includes(query) || f.sha256.startsWith(query)
-      )
+    : !filePicker ? [] : [
+        ...local.slice(0, 30),
+        ...files.filter(f => !query || f.name.toLowerCase().includes(query) || f.sha256.startsWith(query)),
+      ]
+  const loading = browse && suggestions.isPending
+  const empty = browse && !loading && matches.length === 0 && !query
   const active = matches[index] ? index : 0
-  const open = matches.length > 0
+  const open = matches.length > 0 || loading || empty
   const related = !open && !locked ? relatedMethods(methods, body) : undefined
   useLayoutEffect(() => {
     if (cursor.current === null) return
@@ -151,7 +173,7 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
     const resize = new ResizeObserver(reveal)
     resize.observe(section)
     return () => resize.disconnect()
-  }, [id, open, active, query, input])
+  }, [id, open, active, query, input, loading])
 
   function replace(start: number, end: number, value: string) {
     const inputElement = input.current
@@ -161,26 +183,32 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
     cursor.current = start + value.length
     update(next)
   }
-  function choose(item: Material | Skill) {
+  function choose(item: Suggestion) {
     if (!range) return
     const gap = range.start && /[a-zA-Z0-9_$-]/.test(body[range.start - 1]) ? " " : ""
-    const text = "size" in item ? token(item) : gap + "$" + item.slug
+    const text = "path" in item ? "#「" + item.path + "」" : "size" in item ? token(item) : gap + "$" + item.slug
     replace(range.start, range.end, text + " ")
     setRange(undefined)
   }
   const field = {
     "aria-controls": open ? id : undefined,
     "aria-autocomplete": "list" as const,
-    "aria-activedescendant": open ? id + active : undefined,
+    "aria-activedescendant": matches.length ? id + active : undefined,
     onBlur: () => setRange(undefined),
     onClick: () => setRange(undefined),
     onChange: (e: ChangeEvent<HTMLTextAreaElement>) => {
       const { value, selectionStart: end } = e.currentTarget
+      if (range?.picker === "file" && end >= range.start && !/[#$\r\n]/.test(value.slice(range.start, end))) {
+        setRange({ ...range, end })
+        select(0)
+        update(value)
+        return
+      }
       const start = Math.max(value.lastIndexOf("#", end - 1), methods.length ? value.lastIndexOf("$", end - 1) : -1)
       const query = value.slice(start + 1, end)
       const valid = value[start] === "$"
         ? !/\s/.test(query) && (!start || !/[a-zA-Z0-9_$-]/.test(value[start - 1]))
-        : (range?.start === start || !start || /[\s，。；：（(]/.test(value[start - 1])) && !/^\s|[\r\n]/.test(query)
+        : (range?.start === start || !start || (folder && /[\u3400-\u9fff]/.test(value[start - 1])) || /[\s，。；：（(]/.test(value[start - 1])) && !/^\s|[\r\n]/.test(query)
       if (start >= 0 && end > start && !locked && valid) {
         setRange({ start, end })
         select(0)
@@ -190,9 +218,13 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
   }
   function handleKey(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (!open || e.nativeEvent.isComposing || e.keyCode === 229) return false
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if ((loading || empty) && e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault()
+      return true
+    }
+    if (matches.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
       select((active + (e.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length)
-    } else if (e.key === "Enter" && !e.shiftKey) choose(matches[active])
+    } else if (matches.length && e.key === "Enter" && !e.shiftKey) choose(matches[active])
     else if (e.key === "Escape") {
       e.stopPropagation()
       setRange(undefined)
@@ -215,20 +247,25 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
           const el = input.current!
           const start = el.selectionEnd
           el.focus({ preventScroll: true })
-          setRange(method && open ? undefined : { start, end: start, picker: true })
+          setRange(method && open ? undefined : { start, end: start, picker: "skill" })
           select(0)
         }}>
         <BookOpenCheck size={16} /><span>技能</span>
       </button>
     ),
-    button: !!files.length && (
-      <Icon label={group ? "引用全组获准的材料" : "引用已授权材料"} className="mention-trigger"
+    button: (!!files.length || !!folder) && (
+      <Icon label={folder ? "引用文件 (#)" : group ? "引用全组获准的材料" : "引用已授权材料"} className="mention-trigger"
         disabled={locked} onMouseDown={(e) => e.preventDefault()}
         onClick={() => {
           const el = input.current!
           const start = el.selectionEnd
-          replace(start, start, "#")
-          setRange({ start, end: start + 1 })
+          if (folder) {
+            el.focus({ preventScroll: true })
+            setRange(filePicker && open ? undefined : { start, end: start, picker: "file" })
+          } else {
+            replace(start, start, "#")
+            setRange({ start, end: start + 1 })
+          }
           select(0)
         }}>
         <Hash size={17} />
@@ -239,17 +276,25 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
         remaining={(input.current?.maxLength ?? 32000) - body.length}
         insert={names => replace(related.end, related.end, names)} />
     ) : open && (
-      <div className="mention-menu" role="listbox" id={id} aria-label={method ? "可点名的技能" : group ? "全组获准材料" : "已授权材料版本"}>
+      <div className="mention-menu" role="listbox" id={id} aria-label={method ? "可点名的技能" : browse && !group ? "工作目录文件" : group ? "全组获准材料" : "已授权材料版本"}>
         <span className="hint">{method ? "仅列本次已分配的技能 · 输入 $ 和名称可筛选" :
+          loading ? "正在查找文件…" : empty ? suggestions.error?.message || "目录里还没有可引用的文件" :
+          browse ? "输入文件名筛选" + (local.length > 30 || suggestions.data?.more ? " · 仅显示部分结果" : "") :
           (group ? "仅列全组获准的版本" : "引用本次已授权的版本") + " · 按文件名或版本号查找"}</span>
         {matches.map((f, i) => (
-          <button type="button" key={f.id} className="file-link" id={id + i} role="option" tabIndex={-1}
+          <button type="button" key={"path" in f ? f.path : f.id} className="file-link" id={id + i} role="option" tabIndex={-1}
             aria-selected={i === active} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(f)}>
-            {"size" in f ? <>
+            {"path" in f ? <>
+              <FileIcon name={f.path} />
+              <span className="grow">
+                <strong>{f.path}</strong>
+                <span className="hint">工作目录　{size(f.size)}</span>
+              </span>
+            </> : "size" in f ? <>
               <FileIcon name={f.name} />
               <span className="grow">
                 <strong>{f.name}</strong>
-                <span className="hint">{f.sha256.slice(0, 12)}　{size(f.size)}　{showTime(f.created_at, true)}</span>
+                <span className="hint">{browse && "随附版本　"}{f.sha256.slice(0, 12)}　{size(f.size)}　{showTime(f.created_at, true)}</span>
               </span>
             </> : <>
               <BookOpenCheck size={16} />

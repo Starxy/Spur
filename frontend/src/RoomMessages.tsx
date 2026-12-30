@@ -256,6 +256,7 @@ export function GroupComposer({
     update: (body) => update({ ...draft, body }),
     locked,
     group: true,
+    room,
   })
   useEffect(() => {
     if (!quote || locked) return
@@ -552,6 +553,7 @@ export function AssignmentForm({
   }, [inline])
   const mentions = useMentions({
     input: editor, body, update: write, locked: locked || stale, files: [],
+    room: newWork ? initial : undefined,
     skills: desk.data.skills.filter(s => recipient?.skills.includes(s.id) &&
       (!prior || prior.session.member.skills.includes(s.id))),
     canRun: recipient?.tools.includes("run_python"),
@@ -688,6 +690,7 @@ export function AssignmentForm({
                   setAutonomous(!autonomous)
                   editor.current?.focus()
                 }}>{autonomous ? "改为详细委托" : "只提研究问题"}</button>}
+              {mentions.button}
               {!autonomous && mentions.skillButton}
             </div>
             {mentions.menu}

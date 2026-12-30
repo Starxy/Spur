@@ -122,6 +122,27 @@ def test_default_shared_folder_without_upload_or_terminal(paths, kind):
         )
 
 
+def test_composer_suggests_only_current_relative_names_without_reading_files(paths, monkeypatch):
+    room, _, _ = create(paths)
+    key = room["id"]
+    folder = room["directory"]
+    root = Path(folder["path"])
+    (root / "初稿").mkdir()
+    (root / "初稿/正文.md").write_bytes(b"private")
+    (root / ".hidden.md").write_bytes(b"hidden")
+    (root / "ignore.bin").write_bytes(b"ignored")
+    url = f"/api/rooms/{key}/directory/{folder['id']}/files"
+    with make_client(paths) as api:
+        monkeypatch.setattr(room_files, "read", lambda *_: pytest.fail("must not read contents"))
+        assert api.get(url).json() == {"files": [{"path": "初稿/正文.md", "size": 7}], "more": False}
+        assert api.get(url.replace(key, new_id())).status_code == 404
+        (root / "草稿.txt").write_bytes(b"second")
+        assert len(api.get(url).json()["files"]) == 2
+        assert not jobs.claim(paths) and not rooms.detail(paths.database, key)["posts"]
+        room_folders.change(paths, {"key": key, "revision": 1, "access": "read"})
+        assert api.get(url).status_code == 404
+
+
 def test_directory_grants_rotate_sessions_and_never_follow_a_replacement(paths, chosen):
     paths = replace(paths, desktop=True)
     (chosen / "old.md").write_text("secret", "utf-8")
@@ -174,6 +195,7 @@ def test_existing_folder_is_native_only_and_validated_twice(paths, chosen):
         assert api.put(url, json={"directory": str(chosen)}).status_code == 422
         assert api.post("/api/rooms", json={"directory": str(chosen)}).status_code == 422
         assert api.get(url + "/changes").json() == []
+        assert api.get(url + "/directory/" + room["directory"]["id"] + "/files").status_code == 404
     chosen.rename(chosen.with_name(chosen.name + "-before"))
     chosen.mkdir()
     with pytest.raises(Problem, match="已更换"):
