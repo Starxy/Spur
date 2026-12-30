@@ -52,7 +52,7 @@ async function direct(page: Page, name: string, note = false) {
   return chat
 }
 
-test("空名册和课题页不展示示例入口，已有组会仍可查看委托，确认前不投递", async ({ page: p }) => {
+test("空名册和课题页不展示示例入口，已有课题仍可查看委托，确认前不投递", async ({ page: p }) => {
   await p.goto("/#members")
   await expect(p.locator(".welcome")).toBeVisible()
   await expect(p.locator(".welcome")).not.toContainText("示例")
@@ -66,14 +66,14 @@ test("空名册和课题页不展示示例入口，已有组会仍可查看委�
   expect(await create(p, "example", data)).toMatchObject({ room_id })
   await p.reload()
   await p.locator(".room-list button").first().click()
-  await expect(p.getByRole("heading", { name: "组会委托待确认" })).toBeVisible()
+  await expect(p.getByRole("heading", { name: "已有委托草稿" })).toBeVisible()
   await expect(p).toHaveURL(new RegExp("#room/" + room_id + "$"))
   const state = await (await p.request.get("/api/state", { headers })).json()
   expect(state.members).toHaveLength(3)
   expect(state.rooms).toHaveLength(1)
   expect(state.materials).toHaveLength(6)
   await p.reload()
-  await p.getByRole("button", { name: "查看示例委托" }).press("Enter")
+  await p.getByRole("button", { name: "查看委托草稿" }).press("Enter")
   const box = p.getByRole("textbox", { name: "委托内容" })
   await expect(box).toHaveValue(/114 组[\s\S]*两项方案和代价/)
   await p.getByRole("button", { name: "直接指派", exact: true }).click()

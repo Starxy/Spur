@@ -1,4 +1,4 @@
-"""An opt-in synthetic group meeting. Creating the project never dispatches a turn."""
+"""An opt-in comparison of three clocks. Creating the project never dispatches a turn."""
 
 import unicodedata
 from itertools import count
@@ -11,11 +11,11 @@ from .db import Problem, encode, transaction
 from .models import Engine, Input, Member, Participant, Room, Runtime, Skill
 
 KEY = "station_clocks"
-TITLE = "台站时钟能否精简 · 组会示例"
-GOAL = "只用已有合成材料，判断下次组会能否建议只维护一种台站时钟。"
+TITLE = "台站时钟能否精简"
+GOAL = "现有证据是否支持只维护一种台站时钟？"
 BRIEF = research_case.QUESTION + (
     "\n\n这是一次同题会商。负责人没有原件，文献员仅有题录，数据员仅有观测字典和三张表。"
-    "请发起一次专题会商，让两位同伴各自只查自己所负责的部分，提供可以在组会上转述的证据和限制。"
+    "请发起一次专题会商，让两位同伴各自只查自己所负责的部分，说明依据和限制。"
     "不要把其他人的材料发给同伴。收到两人的正式答复后，请让我在先按现状汇报和等补证后再汇报之间选择，"
     "列出两项方案和代价。等我答复后按我的决定提交正式文字报告。"
 )
@@ -56,7 +56,7 @@ def plan(db):
     methods = {m["key"]: m for m in resources.methods()}
     sources = research_case.sources()
     roles = [
-        ("知远", "负责人，核对证据和判据，统筹组会汇报。", "jade", "brief", "convene", None, ()),
+        ("知远", "负责人，核对证据和判据，汇总研究建议。", "jade", "brief", "convene", None, ()),
         (
             "青禾",
             "文献员，核查先例和文献证据，标注检索范围。",

@@ -201,7 +201,7 @@ export function GroupFeed({
                   <MessageSquareText size={36} />
                 )}
               </div>
-              <h2>{room.example_brief ? "组会委托待确认" : people.length ? "开始" + (project ? "课题讨论" : "群聊") : "邀请成员一起工作"}</h2>
+              <h2>{room.example_brief ? "已有委托草稿" : people.length ? "开始" + (project ? "课题讨论" : "群聊") : "邀请成员一起工作"}</h2>
               <p className="intro">{room.goal || "点名需要答复的成员，或在群里留一条公告。"}</p>
               {live && (
                 <div className="welcome-actions">
@@ -213,7 +213,7 @@ export function GroupFeed({
                       className="primary"
                       onClick={() => assign({ kind: room.lead_id ? "brief" : "assign_task" })}
                     >
-                      {room.example_brief ? "查看示例委托" : room.lead_id ? "交给负责人" : "指派任务"}
+                      {room.example_brief ? "查看委托草稿" : room.lead_id ? "交给负责人" : "指派任务"}
                     </button>
                   )}
                 </div>

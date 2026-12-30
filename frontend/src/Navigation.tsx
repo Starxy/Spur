@@ -119,9 +119,7 @@ function ConversationRow({ item, route, close }: { item: Item; route: Route; clo
     : roomState(item.room)
   const description = direct
     ? item.chat.title || "新单聊"
-    : item.room.question_count
-      ? "已解决 " + item.room.resolved_count + " / " + item.room.question_count + " 个问题"
-      : filters[item.kind] + " · " + item.room.member_ids.length + " 位成员"
+    : filters[item.kind] + " · " + item.room.member_ids.length + " 位成员"
   const preview = (direct ? item.chat.preview : item.room.preview)?.replaceAll("**", "").replace(/\s+/g, " ").trim()
   return (
     <button type="button" className="conversation-row" title={title + " · " + description}

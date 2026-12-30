@@ -398,7 +398,7 @@ class SimulatedConnections(Connections):
         if kind == "brief" and job.body == "模拟研究取舍":
             deliver(
                 "request_decision",
-                "有 113 组数值齐全，预定门槛是 114 组。组会前先做哪一步？",
+                "有 113 组数值齐全，预定门槛是 114 组。先做哪一步？",
                 options=[
                     {
                         "label": "沿用原判据，补查缺失记录",

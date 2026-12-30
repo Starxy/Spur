@@ -21,7 +21,7 @@ type Inbox = {
   decisions: Submission[]
   review: Submission[]
   issues: (Entry & { kind: string; text: string | null; reason: keyof typeof problemText })[]
-  questions: (Entry & { text: string; phase: string; owner: string | null; report_id: string | null })[]
+  questions: (Entry & { text: string; owner: string | null; report_id: string | null })[]
   reports: Submission[]
   more: boolean
 }
@@ -38,7 +38,7 @@ function reportLink(p: Submission) {
 }
 
 function ProjectLink({ project }: { project: RoomSummary }) {
-  const { title, stage, active, resolved_count, question_count, member_ids } = project
+  const { title, stage, active, member_ids } = project
   const info = roomState(project)
   const attention = stage === "active" && (project.decisions || project.issues)
   return <a className="home-project" href={"#room/" + project.id}>
@@ -46,8 +46,7 @@ function ProjectLink({ project }: { project: RoomSummary }) {
     <span className="grow">
       <strong>{title}</strong>
       <span className="home-meta">
-        {question_count ? <span>已解决 {resolved_count} / {question_count} 个问题</span> :
-          <span>{member_ids.length ? member_ids.length + " 位成员" : "待安排成员"}</span>}
+        <span>{member_ids.length ? member_ids.length + " 位成员" : "待安排成员"}</span>
         {info && <span className={attention ? "warn-text" : active && stage === "active" ? "in-progress" : ""}>{info}</span>}
       </span>
     </span>
@@ -130,7 +129,7 @@ export function Home({ desk }: { desk: Desk }) {
     }),
     ...data.questions.filter(actionable).map(q => ({
       item: q, icon: Circle, status: q.report_id ? "待判断" : q.owner ? "待委托" : "待分派",
-      text: q.text, who: [project && q.phase, q.owner].filter(Boolean).join(" · "),
+      text: q.text, who: q.owner || "",
       href: "#room/" + q.room_id + (q.report_id ? "/reports/" + q.report_id : "/question/" + q.id),
     })),
   ] : []

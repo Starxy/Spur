@@ -9,7 +9,7 @@ KEY = "aging_design"
 TITLE = "多组学衰老时钟与疾病风险"
 GOAL = "在同一批人中，联合蛋白和代谢时钟，比单一时钟和常规指标更能预测新发疾病吗？"
 BRIEF = (
-    "下次组会要决定，是否值得为联合衰老时钟做一轮验证。"
+    "联合衰老时钟值得做一轮验证吗？"
     "请组织一次会商，让负责文献的同伴找最接近的先例和反例，负责数据的同伴核对可比较的共同样本与缺件。"
     "只转述获准共享的依据和限制。收到两边意见后，提交一页方案，说明最小可行比较、"
     "主要评价指标、如何防止泄漏，以及哪种结果会让我们停止。缺少依据时标出需要我决定的取舍。"
@@ -71,7 +71,7 @@ GUIDE = f"""# 要不要做一轮联合验证
 同龄人的健康状况可能很不一样。这里的时钟是从一组测量值估计年龄的模型。
 我们想知道，年龄估计相对同龄人偏离多少，能否为未来风险提供额外信息。
 
-## 本次组会
+## 研究问题
 
 团队已有研究动机。现在从文献和资源入手，为下一轮验证选一个主要比较。先考虑单一终点，
 再讨论何时扩展到其他系统。允许提出不做、缩小范围或先补证据。交回可以改变决定的依据和异议。
@@ -81,7 +81,7 @@ GUIDE = f"""# 要不要做一轮联合验证
 
 ## 资料范围
 
-这是从真实研究方向改编的组会练习。题录与文献笔记取自公开研究。终点覆盖表和成员分工均为虚构。
+题录与文献笔记取自公开研究。终点覆盖表和成员分工均为虚构。
 没有参与者原始记录、队列访问许可或团队未发表结果。组内可以交换这些练习材料的摘要、出处和限制。
 先用已有材料提出方案，不运行真实数据分析。"""
 
@@ -128,7 +128,7 @@ COUNTS = """endpoint,pool,a,b,both,eligible,events
 感觉系统,12000,7200,9000,6100,4980,110
 """
 
-DESIGN = """# 拟在组会比较的选择
+DESIGN = """# 可用的比较方案
 
 1. 只用年龄、性别和基线可得的常规指标。先明确这些指标，所有比较复用相同的参照和人群。
 2. 分别加入蛋白时钟偏离或代谢时钟偏离。写清训练目标、年龄偏离怎么算、如何避免用到验证集的信息。
@@ -164,26 +164,22 @@ ASSIGNMENTS = {
 
 QUESTIONS = [
     {
-        "phase": "方向探索",
         "owner": "Miles",
         "title": "联合两类组学本身有新意吗？",
         "prompt": "用最接近的先例检验原始设想。",
         "resolution": "Du 等已联合分析 17 个结局。在较完整的临床基线下，联合特征的平均风险排序略逊于只加蛋白。下一步核对两种时钟偏离能否互补。见文献笔记 P4、P5。",
     },
     {
-        "phase": "文献调研",
         "owner": "Nora",
         "title": "已有研究比较过哪几种时钟？",
         "prompt": "查先例题录和文献笔记，按研究而非论文篇数汇总。逐项对照年龄目标、基准、结局和验证方式。找出最接近的反例，说明尚未核实的空白、必须回看的原件与下一条检索式。请交回带记录号的对照表。",
     },
     {
-        "phase": "数据资源调查",
         "owner": "Zoe",
         "title": "哪些终点有可比较的共同样本？",
         "prompt": "按资源清单逐行核对终点覆盖表。计算共同人数的上下界，区分未知、零和矛盾。建议一个优先核查的终点，列出真正开做前还需取得的定义、统计量和许可。请交回可复算的依据。",
     },
     {
-        "phase": "研究方案设计",
         "owner": "Miles",
         "title": "怎样验证联合时钟的额外价值？",
         "prompt": BRIEF,
@@ -228,7 +224,7 @@ def seed(db, project, owners):
     scope = dict(room_id=room, room_revision=project["revision"], version=0)
     memory.save(db, memory.Note(id=new_id(), body=PROJECT_NOTE, **scope))
     for entry in QUESTIONS:
-        owner, phase = entry["owner"], entry["phase"]
+        owner = entry["owner"]
         question = agenda.Question(
             id=new_id(),
             revision=project["revision"],
@@ -237,7 +233,7 @@ def seed(db, project, owners):
             **{k: v for k, v in entry.items() if k != "owner"},
         )
         agenda.save(db, room, question)
-        if phase == "文献调研":
+        if "literature" in ASSIGNMENTS[owner][1]:
             memory.save(
                 db, memory.Note(id=new_id(), question_id=question.id, body=QUESTION_NOTE, **scope)
             )

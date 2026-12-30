@@ -57,11 +57,11 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18973
 
 用 `npm run test:e2e --prefix frontend -- --project=autonomy` 从课题分工为一人授权资料集，回查检索回执与原文。对照 320、390、1280 和 1440 像素的界面，检查关闭原件后焦点逐级返回，查看记录不会新增投递。后端 `test_library.py` 覆盖旧库升级、同名版本、跨课题干扰、短词、翻页、撤权和工作区隔离。
 
-单独复验课题概览可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=planning`。从调研示例核对进度、待办与分工，模拟保存失败、结论重开、记忆变更、题录断线和切换来源。浏览器测试用替代的题录响应。要取桌面截图，可把 `SPUR_TEST_SHOTS` 环境变量设为已存在的临时绝对目录，运行 `npm --prefix desktop run test:team`，再恢复原环境。见[界面设计与验证](../docs/科研工作台界面设计与验证.md)。
+单独复验课题概览可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=planning`。从调研示例核对关注的问题、交回与分工，模拟保存失败、结论重开、记忆变更、题录断线和切换来源。浏览器测试用替代的题录响应。要取桌面截图，可把 `SPUR_TEST_SHOTS` 环境变量设为已存在的临时绝对目录，运行 `npm --prefix desktop run test:team`，再恢复原环境。见[界面设计与验证](../docs/科研工作台界面设计与验证.md)。
 
 单独复验科研协作可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=research`。用两段单聊验证筛选、草稿和返回。给同名原件不同内容，验证输入 `#` 后按版本选择、定位和逐层退出。群公告只能提示全组共同获准的原件。对照每份材料的版本、摘要和精确位置，检查检索失败后重试、缺失读数、成员笔记和同题会商。打开记录之前和返回之后核对投递数。
 
-确认空名册和课题列表没有示例入口，再通过测试接口准备组会课题。检查重复创建、打开已有课题和编辑委托，确认发送前没有模型轮次。用两位同伴分别答复，在“报告与决定”中核对同轮回执、请示方案和实际答复。模拟另一窗口先答，旧窗口保留未发文字。长报告中只把明确的行内编号链接到已送达来源，代码块、未知编号和普通链接保持原样。逐层按 Esc 回到触发位置。
+确认空名册和课题列表没有示例入口，再通过测试接口准备核对任务。检查重复创建、打开已有课题和编辑委托，确认发送前没有模型轮次。用两位同伴分别答复，在“报告与决定”中核对同轮回执、请示方案和实际答复。模拟另一窗口先答，旧窗口保留未发文字。长报告中只把明确的行内编号链接到已送达来源，代码块、未知编号和普通链接保持原样。逐层按 Esc 回到触发位置。
 
 后端对应 `test_example.py`、`test_discussions.py`、`test_decisions.py`、`test_literature.py`、`test_tables.py`、`test_research.py` 和 `test_notebook.py`。在 `backend/tests` 中查看。表格用同一联合键区分共同编号、一一对应和有限数值。文献用同 DOI 不同摘要、单有标题、零命中和无法解析的题录验证覆盖范围。给工具执行途中撤回权限，结果不能写入新记录。真实模型的[合成组会试验](../docs/科研会商实测.md)与界面模拟分别复验。
 
@@ -112,7 +112,7 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18973
 - `frontend/src/main.tsx` 管连接和路由。`Home.tsx` 与 `backend/spur/inbox.py` 汇集跨课题待办和报告。`Navigation.tsx` 组织会话列表与工作入口。成员设置、材料权限和单聊分别位于 `Members.tsx`、`Files.tsx` 和 `Chat.tsx`，消息与工作记录在 `Turn.tsx`。
 - `MaterialMentions.tsx` 插入已授权版本，`ResearchLog.tsx` 展示检索与对表记录，`Discussions.tsx` 汇集同题答复，`ReportBody.tsx` 在报告正文定位来源。
 - `Rooms.tsx` 管课题和群聊设置，`Room.tsx` 管资料栏和切换，`RoomMessages.tsx` 管发送。`taskProgress.ts` 汇总委托状态，供概览、群聊和任务列表共用。`Reports.tsx` 管报告列表和单条阅读，`RoomTimeline.tsx` 展示消息、委派、报告与决定。
-- `ProjectOverview.tsx` 与 `QuestionEditor.tsx` 展示研究进度、分工和问题版本，`Memory.tsx` 管团队、课题与任务笔记，`Discovery.tsx` 预览公开题录。后端分别见 `backend/spur/agenda.py`、`memory.py`、`discovery.py`。
+- `ProjectOverview.tsx` 与 `QuestionEditor.tsx` 展示关注的问题、分工和历史结论，`Memory.tsx` 管团队、课题与任务笔记，`Discovery.tsx` 预览公开题录。后端分别见 `backend/spur/agenda.py`、`memory.py`、`discovery.py`。
 - `Resources.tsx` 管技能版本和本机 MCP 服务，`WorkFields.tsx` 复用成员设置和课题内授权。`backend/spur/resources.py` 校验权限，`external.py` 连接指定的本机工具。
 - `backend/spur/rooms.py` 保存课题、分工、群历史、委托和投递。`collaboration.py` 核对成员身份、权限和工作关系，处理协作工具。
 - `backend/spur/service.py` 负责成员与授权版本。`jobs.py` 在数据库事务中领取和记录工作，`worker.py` 分配后台执行并核对缺失回执。

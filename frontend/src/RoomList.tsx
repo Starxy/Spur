@@ -42,7 +42,6 @@ export function RoomList({ desk, rooms, work = false }: { desk: Desk; rooms: Roo
               <span className="hint">
                 <span>{r.kind === "group" ? "临时群聊" : lead ? "负责人 " + lead.name : "研究者带队"}</span>
                 <span>{people.length} 位成员</span>
-                {!!r.question_count && <span>已解决 {r.resolved_count} / {r.question_count} 个问题</span>}
               </span>
             </span>
             <span className="faces-line">

@@ -28,20 +28,17 @@ async function fit(p: Page) {
   }
 }
 
-test("课题列表直接进入已有课题，分工与阶段可筛选，查看记忆不唤醒成员", async ({ page: p }) => {
+test("课题列表直接进入已有课题，按成员筛选问题，查看记忆不唤醒成员", async ({ page: p }) => {
   const id = await project(p)
   await p.goto("/#rooms")
   await expect(p.locator(".rooms")).not.toContainText("从示例开始")
   await p.locator(".room-list button").filter({ hasText: "多组学衰老时钟与疾病风险" }).press("Enter")
-  await expect(p.locator(".progress-label")).toContainText("1 / 4")
+  await expect(p.getByRole("heading", { name: "关注的问题" })).toBeVisible()
   await expect(p.locator(".plan-item:not(.concluded)")).toHaveCount(3)
   await expect(p.locator(".person-on-plan")).toHaveCount(3)
   await fit(p)
-  const phase = p.locator(".phase-index button").filter({ hasText: "文献调研" })
-  await phase.press("Enter")
-  await expect(p.locator(".plan-item")).toHaveCount(1)
-  await expect(p.locator(".plan-item")).toContainText("Nora")
-  await phase.press("Enter")
+  await expect(p.locator(".plan-sheet")).not.toContainText(/研究进度|已解决|方向探索|文献调研|数据资源调查|研究方案设计/)
+  await expect(p.locator(".phase-index")).toHaveCount(0)
   await b(p, "筛选 Zoe 的问题").click()
   await expect(p.locator(".plan-item")).toHaveCount(1)
   await b(p, "筛选 Zoe 的问题").click()
@@ -69,7 +66,7 @@ test("研究计划的失败恢复、重开和版本回查", async ({ page: p }) 
   const edit = p.locator("dialog.question-editor")
   const title = "如何处理版本不一致的先例？"
   await edit.getByLabel("研究问题", { exact: true }).fill(title)
-  await edit.getByLabel("阶段").fill("版本核对")
+  await expect(edit.getByLabel("阶段")).toHaveCount(0)
   await edit.getByLabel("接手人").selectOption({ index: 1 })
   await edit.getByLabel("委托草稿").fill("先核对两项研究的来源。")
   await fit(p)
@@ -94,7 +91,7 @@ test("研究计划的失败恢复、重开和版本回查", async ({ page: p }) 
   await expect(selected).toBeFocused()
 })
 
-test("列表和后台工作保留完整课题与进度，窄屏导航可返回", async ({ page: p }) => {
+test("列表和后台工作保留完整课题和成员信息，窄屏导航可返回", async ({ page: p }) => {
   const id = await project(p)
   const room: Room = await api(p, "rooms/" + id)
   for (const [page, title] of [["rooms", "课题与群聊"], ["work", "后台工作"], ["materials", "材料库"],
@@ -107,7 +104,8 @@ test("列表和后台工作保留完整课题与进度，窄屏导航可返回",
       await expect.poll(() => p.locator(".page").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
       if (page !== "work" && page !== "rooms") continue
       const row = p.locator(".room-list button").filter({ hasText: room.title })
-      await expect(row).toContainText("已解决 1 / " + room.questions.length + " 个问题")
+      await expect(row).toContainText("位成员")
+      await expect(row).not.toContainText("已解决")
       for (const locator of [row.locator("strong"), row.locator(".hint")]) {
         await expect.poll(() => locator.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
           el.scrollHeight <= el.clientHeight + 1)).toBe(true)
@@ -121,7 +119,7 @@ test("列表和后台工作保留完整课题与进度，窄屏导航可返回",
   await expect(p.locator("dialog .rail-alert")).toHaveCount(0)
   await b(p.locator("dialog"), "课题与群聊").press("Enter")
   await p.locator(".room-list button").filter({ hasText: room.title }).press("Enter")
-  await expect(p.locator(".progress-label")).toContainText("1 / " + room.questions.length)
+  await expect(p.locator(".plan-item")).toHaveCount(room.questions.length)
 })
 
 test("选用记忆、版本核对和交回后记入任务，对应到原始回执", async ({ page: p }) => {
@@ -176,7 +174,7 @@ test("选用记忆、版本核对和交回后记入任务，对应到原始回�
     await expect(dialog(p, "记下要点")).toHaveCount(0)
   }
   await b(p, "概览").click()
-  await expect(p.locator(".question-name").filter({ hasText: "文献调研" })).toContainText("待判断")
+  await expect(p.locator(".question-name").filter({ hasText: "已有研究比较过哪几种时钟" })).toContainText("待判断")
   await b(p, "委托给 Miles · 怎样验证联合时钟的额外价值？").click()
   await b(d, "选择记忆").click()
   await expect(choose).toContainText("合并方案前复查先例")
@@ -195,7 +193,7 @@ test("选用记忆、版本核对和交回后记入任务，对应到原始回�
   await expect(dialog(p, "研究记忆")).toHaveCount(0)
   const affected = p.locator(".plan-item").filter({ hasText: "所用记忆有变化" })
   await expect(affected).toHaveCount(1)
-  await expect(affected).toContainText("文献调研")
+  await expect(affected).toContainText("已有研究比较过哪几种时钟")
   await affected.locator(".plan-next").click()
   const report = p.locator(".official")
   await report.locator("summary").filter({ hasText: "所用记忆有变化" }).click()

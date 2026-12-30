@@ -82,7 +82,7 @@ async function run() {
     await expect(page.locator(".rooms")).not.toContainText("示例")
     await verifyLayout(app, page, "new-team")
     await prepareProject("test/reading")
-    await button("查看示例委托").waitFor()
+    await button("查看委托草稿").waitFor()
     const { rid, cid, nora, zoe, count } = await page.evaluate(async () => {
       const api = async (p, data) => {
         const res = await fetch("/api/" + p, {
@@ -167,10 +167,10 @@ async function run() {
     await expect(menu).toHaveCount(0)
     await go("rooms", "")
     await page.locator(".room-list button").filter({ hasText: "文献选句核对" }).press("Enter")
-    await button("查看示例委托").waitFor()
+    await button("查看委托草稿").waitFor()
     expect(page.url()).toContain(rid)
     await expect(button("点名技能")).toHaveCount(0)
-    await button("查看示例委托").press("Enter")
+    await button("查看委托草稿").press("Enter")
     const body = page.getByLabel("委托内容")
     await expect(body).toHaveValue(/每篇只选五句/)
     await button("点名技能").press("Enter")
@@ -230,7 +230,7 @@ async function run() {
     await expect(menu).toContainText("$claim-evidence")
     await go("rooms", "")
     await page.locator(".room-list button").filter({ hasText: "文献选句核对" }).click()
-    await button("查看示例委托").click()
+    await button("查看委托草稿").click()
     await button("直接指派").click()
     await page.getByLabel("接手人").selectOption(zoe)
     await body.fill("复算 $")
@@ -241,7 +241,8 @@ async function run() {
     await go("rooms", "")
     await prepareProject("design-example")
     await expect(page.locator(".person-on-plan").filter({ hasText: "Iris" })).toBeVisible()
-    await expect(page.locator(".progress-label")).toContainText("1 / 4")
+    await expect(page.locator(".plan-sheet")).not.toContainText(/研究进度|已解决|文献调研/)
+    await expect(page.locator(".plan-item")).toHaveCount(4)
     await verifyLayout(app, page, "project-overview")
     const dataTask = page.locator(".plan-item").filter({ hasText: "共同样本" })
     await expect(dataTask).toContainText("Maya")
@@ -257,7 +258,7 @@ async function run() {
     await page.keyboard.press("Escape")
     await expect(button("研究记忆")).toBeFocused()
     await go("room", rid)
-    await expect(button("查看示例委托")).toBeVisible()
+    await expect(button("查看委托草稿")).toBeVisible()
     // The simulated team hands in a report for a different project. Check
     // both the entry link and its return path over the desktop protocol.
     await button("发起委托").click()

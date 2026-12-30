@@ -1,6 +1,6 @@
 ---
 name: data-feasibility
-description: "组会前盘点数据资源、核查可用字段和权限，或在申请数据和决定分析范围前检查共同样本及事件数。"
+description: "盘点数据资源、核查可用字段和权限，或在申请数据和决定分析范围前检查共同样本及事件数。"
 metadata:
   display-name: "数据资源与可行性调查"
 ---

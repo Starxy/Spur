@@ -308,7 +308,7 @@ export function RoomEditor({
               maxLength={100}
               value={title}
               onChange={(e) => name(e.target.value)}
-              placeholder={project ? "例如，组会结果核对" : "例如，周三读书会"}
+              placeholder={project ? "例如，样本覆盖核对" : "例如，周三读书会"}
             />
           </label>
           <label>

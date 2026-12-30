@@ -24,7 +24,7 @@ function Versions({ room, item }: { room: Room; item: ProjectQuestion }) {
         const owner = room.versions.flatMap(s => s.settings.members).find(m => m.member_id === v.owner_id)
         return <div key={v.version}>
           <span className="hint">第 {v.version} 版 · {showTime(v.updated_at, true)} · {owner?.name || "未分派"}</span>
-          <strong>{v.phase && v.phase + " · "}{v.title}</strong>
+          <strong>{v.title}</strong>
           {v.prompt && <p className="pre">{v.prompt}</p>}
           {v.resolution && <p className="pre">结论　{v.resolution}</p>}
         </div>
@@ -61,7 +61,7 @@ export function Conclusion({ room, question, close }: {
           <strong className="pre">{title}</strong>
           <label>我的结论
             <textarea data-focus required rows={5} value={resolution} maxLength={1500} disabled={action.busy}
-              onChange={e => write(e.target.value)} placeholder="保存后，这个问题将标记为已解决。" />
+              onChange={e => write(e.target.value)} placeholder="写下你对这个问题的判断" />
           </label>
           <ErrorNote message={stale ? "问题或分工已更新，请核对后再记录结论。当前输入已保留。" : action.error} />
         </div>
@@ -74,12 +74,11 @@ export function Conclusion({ room, question, close }: {
   )
 }
 
-export function QuestionEditor({ room, desk, item, tasks, close, phase, owner }: {
+export function QuestionEditor({ room, desk, item, tasks, close, owner }: {
   room: Room
   desk: Desk
   item?: ProjectQuestion
   tasks: RoomPost[]
-  phase?: string
   owner?: string
   close: () => void
 }) {
@@ -87,14 +86,13 @@ export function QuestionEditor({ room, desk, item, tasks, close, phase, owner }:
   const [version] = useState(item?.version || 0)
   const [record, set] = useState<DraftQuestion>(() => ({
     id: item?.id || recordId(), version,
-    title: item?.title || "", phase: item?.phase ?? phase ?? "",
+    title: item?.title || "", phase: item?.phase ?? "",
     owner_id: item ? item.owner_id : owner || null,
     prompt: item?.prompt || "", resolution: item?.resolution || "",
   }))
   const action = useAction()
   const owners = room.members.filter(m => !m.disabled)
   const ownerGone = record.owner_id && !owners.some(m => m.member_id === record.owner_id)
-  const phaseNames = [...new Set(room.questions.map(q => q.phase).filter(Boolean))]
   const running = tasks.find(t => !finished(room, t))
   const stale = room.revision !== revision || (item && version !== item.version)
   const readOnly = room.stage === "archived" || !!running
@@ -112,29 +110,21 @@ export function QuestionEditor({ room, desk, item, tasks, close, phase, owner }:
             <input required data-focus={!readOnly || undefined} value={record.title} maxLength={140}
               disabled={readOnly || action.busy} onChange={e => set({ ...record, title: e.target.value })} />
           </label>
-          <div className="form-grid">
-            <label>阶段
-              <input list="phase-options" maxLength={32} value={record.phase}
-                disabled={readOnly || action.busy} placeholder="如文献调研"
-                onChange={e => set({ ...record, phase: e.target.value })} />
-              <datalist id="phase-options">{phaseNames.map(p => <option key={p}>{p}</option>)}</datalist>
-            </label>
-            <label>接手人
-              <select disabled={readOnly || action.busy} value={record.owner_id || ""}
-                onChange={e => set({ ...record, owner_id: e.target.value || null })}>
-                <option value="">待分派</option>
-                {ownerGone && <option disabled value={record.owner_id!}>原成员已离开</option>}
-                {owners.map(p => <option key={p.member_id} value={p.member_id}>{p.name} · {p.role}</option>)}
-              </select>
-            </label>
-          </div>
+          <label>接手人
+            <select disabled={readOnly || action.busy} value={record.owner_id || ""}
+              onChange={e => set({ ...record, owner_id: e.target.value || null })}>
+              <option value="">待分派</option>
+              {ownerGone && <option disabled value={record.owner_id!}>原成员已离开</option>}
+              {owners.map(p => <option key={p.member_id} value={p.member_id}>{p.name} · {p.role}</option>)}
+            </select>
+          </label>
           <label>委托草稿
             <textarea rows={4} value={record.prompt} disabled={readOnly || action.busy} maxLength={4000}
               placeholder="希望对方查什么，交回哪些依据？" onChange={e => set({ ...record, prompt: e.target.value })} />
           </label>
           <label>我的结论
             <textarea rows={3} value={record.resolution} disabled={readOnly || action.busy} maxLength={1500}
-              placeholder="写下结论后，这个问题会归入已解决" onChange={e => set({ ...record, resolution: e.target.value })} />
+              placeholder="有结论时再填" onChange={e => set({ ...record, resolution: e.target.value })} />
           </label>
           {item?.resolution && !readOnly && <button type="button" className="link reopen"
             onClick={() => set({ ...record, resolution: record.resolution ? "" : item.resolution })}>
@@ -153,7 +143,6 @@ export function QuestionEditor({ room, desk, item, tasks, close, phase, owner }:
           <ErrorNote message={stale ? "问题或课题已更新。草稿仍在本页，请核对新版本。" : action.error} />
         </div>
         <div className="actions">
-          {!readOnly && <span className="grow hint">只保存计划，不发送</span>}
           <button type="button" className="secondary" disabled={action.busy} onClick={close}>{readOnly ? "返回" : "取消"}</button>
           {!readOnly && <button type="submit" className="primary"
             disabled={action.busy || !!stale || !!ownerGone || !record.title.trim()}>
