@@ -32,12 +32,14 @@ npm --prefix desktop run package
 npm --prefix desktop run test:sandbox
 npm --prefix desktop run archive
 npm --prefix desktop run test:installed -- --archive
+npm --prefix desktop run test:installed -- --archive --codex
 ```
 
 - `test:window` 使用真实 Electron 窗口和临时 Python 服务，模拟模型、登录确认和文件选择。验证四种宽度、键盘返回、保留未发送草稿、断线恢复、原件另存、技能版本冲突、目录用途和撤权。
 - `test:team` 用临时本机目录验证选择文件夹、`#` 引用、读取与写回、修改前后对照、还原、切换只读和重新打开。系统选择器和模型回答使用替身，IPC、工具、数据库和磁盘改动实际执行。另验证空名册、已有成员、重新打开已有课题、按成员分配、单聊和课题的 `$` 选择器。用键盘从待办打开委托草稿、取消并检查焦点，再从报告进入原委托、返回工作台。`test:import` 核对文件夹、多技能 ZIP、错误恢复、原包导出与重导入，以及 Office 文件的提取和版本核对。二者均覆盖 320、390、1280 与 1440 像素宽度。
 - `test:sandbox` 需要本机 Codex 命令行及可用的 Windows 沙箱。用独立空配置和打包的 Python 运行四份仓库自带的技能脚本，覆盖样本对齐、题录去重、配对实验与共同人数检查，核对工具进程写入前后的字节、重复调用和撤权。已有 Spur 专用登录时，`npm --prefix desktop run test:sandbox -- --connected` 还会通过受控 Python 生成并回读 Word 和 Excel 文件。以上测试只执行本地命令，不创建模型对话。
-- `archive` 验证 ZIP 内每个文件并生成 SHA-256。最后一项检查把生成的压缩包解压到含中文和空格的路径，用精简的 PATH 和临时用户目录两次启动 `Spur.exe`。仅在此测试进程显式启用临时调试端口，核对桌面窗口、单实例、默认回复人、课题目录及其中原件的持久化、井号引用不触发投递、技能持久化和脚本启停。省略 `-- --archive` 可直接测试发布目录。
+- `archive` 验证 ZIP 内每个文件并生成 SHA-256。`test:installed` 把压缩包解压到含中文和空格的路径，用精简的 PATH 和临时用户目录两次启动 `Spur.exe`。测试用 Windows 自带的 .NET Framework 编译 `desktop/tests/Provider.cs`，模拟两种命令行，依次检查未安装、安装后重新检测、取消登录、仅登录 agy 并开始使用、补连 Codex 和重启跳过引导。加 `--codex` 交换登录顺序。测试不会登录个人账号，也不会请求模型答复。
+- 只有测试进程会开启临时调试端口。两次运行还核对桌面窗口、单实例、默认回复人、课题目录及其中原件的持久化、井号引用不触发投递、技能持久化和脚本启停。省略 `--archive` 可直接测试发布目录。
 
 ### 后台与网页兼容入口
 
@@ -51,7 +53,9 @@ npm run check --prefix frontend
 npm run test:e2e --prefix frontend
 ```
 
-Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18973 跑单聊、团队、环境、科研协作、研究计划、自主研究和工作台七组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
+Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18974 跑单聊、团队、环境、科研协作、研究计划、自主研究、工作台和首次连接八组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
+
+单独复验首次连接可运行 `npm run test:e2e --prefix frontend -- --project=connections`。检查无可用模型时的提示、跳过和重试、只连接一个服务时的成员配置、登录失效后的恢复及未发草稿。截图保存在 `frontend/test-results`。后端对应 `test_connections.py` 和 `test_welcome.py`。
 
 单独复验首页可运行 `npm run test:e2e --prefix frontend -- --project=home`。用空工作台、单个课题和多个课题，检查从请示、问题、报告进入原件后能沿原路返回。窄屏实际点击左上角并用键盘走一遍，核对筛选、滚动和焦点。对照未分派、分工变更、待判断和异常投递，确认打开草稿、阅读报告和保存个人结论都不会新增投递。模拟首次读取和追加报告时断线，确认已有报告可读、重试不投递。后端 `tests/test_inbox.py` 另测私下交回、失效授权、暂停与归档、异常去重和待核对交付。
 
