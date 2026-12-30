@@ -191,7 +191,7 @@ function Composer({
   const action = useAction()
   const editor = useRef<HTMLTextAreaElement>(null)
   const selected = draft.quote && chat.turns.find((t) => t.id === draft.quote && t.session_id === session)
-  const ahead = chat.turns.filter((t) => t.session_id === session && active(t.status)).length
+  const ahead = chat.turns.some((t) => t.session_id === session && active(t.status))
   const waiting = chat.turns.some((t) => t.session_id === session && ["blocked", "unknown"].includes(t.status))
   const canSend = draft.body.trim() && !action.busy && !stale
   const check = desk.data.runtimes[member.runtime]
@@ -340,7 +340,7 @@ function Composer({
                 )}
                 <button
                   className="primary send"
-                  title={draft.unsure ? "用原请求重试" : "发送消息（Enter）"}
+                  title={draft.unsure ? "用原请求重试" : "Enter 发送，Shift + Enter 换行"}
                   aria-label={draft.unsure ? "用原请求重试" : "发送消息"}
                   disabled={!canSend}
                   onClick={send}
@@ -350,16 +350,9 @@ function Composer({
               </div>
             </div>
             <Capabilities desk={desk} person={member} count={chat.materials.length} route="chat" />
-            <div className="caption">
-              <span>
-                {waiting
-                  ? "前一轮待处理，新消息将排队。"
-                  : ahead
-                    ? "工作进行中，新消息将按顺序排队。"
-                    : "消息和获准材料可发送至所选模型服务。仅用合成材料。"}
-              </span>
-              <span>Enter 发送　Shift + Enter 换行</span>
-            </div>
+            {(waiting || ahead) && <p className="caption" role="status">
+              {waiting ? "前一轮待处理，新消息将排队。" : "工作进行中，新消息将按顺序排队。"}
+            </p>}
           </>
         )}
       </div>

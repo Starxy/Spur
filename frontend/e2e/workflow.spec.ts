@@ -98,6 +98,8 @@ test("群公告、点名、引用、按人选材料、升级课题与归档", as
   await click(p, "创建群聊")
   const box = p.getByLabel("群消息内容")
   await expect(box).toBeVisible()
+  await expect(p.locator(".compose-zone")).not.toContainText(/全组可见|点名后才发送/)
+  await expect(button(p, "发送群消息")).toBeDisabled()
   const key = p.url().split("/").at(-1)!
   await p.getByLabel("消息类型").selectOption("note")
   await box.fill("周三只看已有资料。")

@@ -28,13 +28,11 @@ async function fit(p: Page) {
   }
 }
 
-test("调研示例从预览进入课题，分工与阶段可筛选，查看记忆不唤醒成员", async ({ page: p }) => {
+test("课题列表直接进入已有课题，分工与阶段可筛选，查看记忆不唤醒成员", async ({ page: p }) => {
+  const id = await project(p)
   await p.goto("/#rooms")
-  await b(p, "调研与方案示例").press("Enter")
-  const preview = dialog(p, "多组学衰老时钟与疾病风险")
-  await expect(preview).toContainText("4 个问题")
-  await expect(preview).toContainText("公开题录")
-  await b(preview, "创建课题，暂不发送").click()
+  await expect(p.locator(".rooms")).not.toContainText("从示例开始")
+  await p.locator(".room-list button").filter({ hasText: "多组学衰老时钟与疾病风险" }).press("Enter")
   await expect(p.locator(".progress-label")).toContainText("1 / 4")
   await expect(p.locator(".plan-item:not(.concluded)")).toHaveCount(3)
   await expect(p.locator(".person-on-plan")).toHaveCount(3)
@@ -59,7 +57,6 @@ test("调研示例从预览进入课题，分工与阶段可筛选，查看记�
   await expect(p.locator(".memory-row")).toHaveCount(2)
   await p.keyboard.press("Escape")
   await expect(b(p, "研究记忆")).toBeFocused()
-  const id = await project(p)
   const room: Room = await api(p, "rooms/" + id)
   expect(room.posts).toEqual([])
   expect((await api(p, "state")).chats).toEqual([])

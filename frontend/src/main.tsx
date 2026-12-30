@@ -71,7 +71,6 @@ function Connections({ desk, close }: { desk: Desk; close: () => void }) {
   return (
     <Dialog className="connections" title="运行连接" close={close}>
       <div className="dialog-body">
-        <p className="hint">本机后台连接所选软件。检查连接会核对模型和工作环境，不向模型发送消息。</p>
         {(["codex", "agy"] as Runtime[]).map((name) => {
           const check = desk.data.runtimes[name]
           const preferred = check.models.find((m) => m.default)
@@ -153,7 +152,6 @@ function Connections({ desk, close }: { desk: Desk; close: () => void }) {
           )
         })}
         <ErrorNote message={action.error} />
-        <p className="hint">仅供本机单人使用。请使用合成材料，消息和获准内容可能发送给对应的模型服务。</p>
       </div>
     </Dialog>
   )

@@ -8,28 +8,6 @@
 .room-start .rs-avatar + .rs-avatar,.chat-welcome .faces-line .rs-avatar + .rs-avatar { margin-left:3px }
 .rooms .heading>.line { flex:none }
 .rooms .heading { margin-bottom:12px }
-.example-choices { margin:-8px 0 17px }
-.example-choices>summary { width:fit-content; font-size:13px; color:var(--muted); padding:7px 0 }
-.example-choices>summary:hover { color:var(--accent) }
-.room-examples { flex-wrap:wrap; gap:4px 13px; margin:2px 0 0 -5px }
-.room-examples>button { font-size:13px }
-.room-examples>button:not(:first-child) { color:var(--muted); font-weight:450 }
-.room-examples>button:not(:first-child) svg { display:none }
-.reading-example .dialog-body>p.hint { margin:6px 0 14px }
-.reading-example .example-member .grow { overflow-wrap:anywhere }
-.welcome-lead .line { gap:14px }
-dialog.example { width:min(620px,calc(100% - 32px)) }
-.example-models { margin:15px 0; gap:12px 24px }
-.example-models label { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
-.example-models select { width:auto; margin:0 }
-.example-member { display:flex; align-items:flex-start; gap:12px; padding:13px 0; border-block-start:1px solid var(--border) }
-.example-member p { font-size:13px }
-.example-member p+p { margin-top:2px }
-.example summary { color:var(--accent); cursor:pointer; font-size:13px; padding-block:3px; width:fit-content }
-.example .pre,.example pre { background:var(--wash); padding:12px; margin:6px 0; font-size:13px; border-radius:8px }
-.example pre { max-height:220px; overflow:auto }
-.example-brief { border-top:1px solid var(--border); padding-block:10px }
-.example .dialog-inner>.error { margin:6px 18px }
 .room-list .list-row { min-height:82px }
 .room-list .grow strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
 .room-list .grow .hint { display:flex; flex-wrap:wrap; gap:3px 12px; line-height:1.55 }
@@ -58,14 +36,11 @@ dialog.room-editor { width:min(660px,calc(100% - 36px)) }
 .engine-picker label { display:flex; align-items:center; gap:10px; font-size:13px; white-space:nowrap; color:var(--muted) }
 .engine-picker label select { flex:1; margin:0; min-width:0; width:0; min-height:34px; padding:5px 8px; font-size:13px; color:var(--ink); text-overflow:ellipsis }
 .engine-picker .hint { white-space:normal; overflow-wrap:anywhere }
-.engine-picker .engine-selected { display:none }
-.example-member .engine-picker { margin:7px 0 9px }
 .candidate label.line.grow .hint { overflow-wrap:anywhere }
 .candidate .engine-picker label { cursor:auto }
 .candidate .engine-picker label select { cursor:pointer }
 @media(max-width:560px) {
   .engine-picker label select { min-height:38px }
-  .example .engine-picker .engine-selected { display:block; margin-top:3px; font-size:12px }
 }
 .team-picker .access-files { max-height:42dvh }
 .team-picker .segments { width:fit-content; margin-bottom:9px }
@@ -205,7 +180,6 @@ dialog.assign { width:min(600px,calc(100% - 24px)) }
 .report-list .record-actions { margin-top:9px }
 @media(max-width:760px) {
   .rooms .heading { flex-wrap:wrap; gap:16px }
-  .welcome-lead .line { justify-content:center }
   .rooms .heading>.line { flex-shrink:1 }
   .room-list .faces-line { display:none }
   .task-head { padding-inline:10px; gap:7px }
@@ -224,8 +198,6 @@ dialog.assign { width:min(600px,calc(100% - 24px)) }
   .room-list .list-row { align-items:flex-start }
   .room-list .grow .hint { gap:2px 10px }
   .rooms .heading>.line,.rooms .heading>.line>button { flex:1 }
-  .rooms .room-examples { gap:4px 6px }
-  .rooms .example-choices { margin:0 0 12px }
   .room-list .list-row>svg,.tasks .list-row>svg { display:none }
   .room-update time { font-size:11px }
   .rooms .segments button { padding-inline:11px }

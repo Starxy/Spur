@@ -2,7 +2,6 @@ import { useState } from "react"
 import { Check, Eye, FileStack, FolderPlus, MessagesSquare, ShieldCheck, UserPlus } from "lucide-react"
 import { ProjectAccess, accessText } from "./WorkFields"
 import { Avatar } from "./Avatar"
-import { Example, ReadingExample } from "./Example"
 import { EnginePicker } from "./EnginePicker"
 import { FileIcon, Import } from "./Files"
 import { RoomList } from "./RoomList"
@@ -54,14 +53,6 @@ export function RoomsPage({ desk }: { desk: Desk }) {
             </button>
           </div>
         </div>
-        <details className="example-choices" open={!rooms.length}>
-          <summary>从示例开始</summary>
-          <div className="line room-examples">
-            <ReadingExample desk={desk} design />
-            <ReadingExample desk={desk} />
-            <Example desk={desk} />
-          </div>
-        </details>
         {rooms.length > 0 ? (
           <>
             <div className="filter-bar">
@@ -509,7 +500,7 @@ export function RoomEditor({
             <div>
               {project ? "群聊关闭终端。每份委托按成员权限分配独立工作区。" : "每人使用独立会话，终端关闭。"}
               <p>所选模型只用于本{project ? "课题" : "群聊"}，不改变成员的单聊或其他课题。</p>
-              <p>名称、目标和分工对成员可见。材料按人授权，回答中引用的内容可能随消息传给同伴。只用合成材料。</p>
+              <p>成员共享名称、目标和分工。材料按人授权，成员可以在答复中引用原文。</p>
             </div>
           </div>
         </div>

@@ -177,7 +177,7 @@ input::placeholder,textarea::placeholder { color:var(--quiet) }
 .faces legend { margin-bottom:9px; padding:0 }
 .faces button { padding:3px; border:2px solid transparent; border-radius:13px }
 .faces button[aria-pressed=true] { border-color:var(--accent) }
-.connections section { margin:18px 0; padding:16px 0 0; border-top:1px solid var(--border) }
+.connections section+section { margin-top:18px; padding-top:16px; border-top:1px solid var(--border) }
 .connections section>.line,.connections section>p { margin:0 0 9px; font-size:13px }
 .connections section>p:not(.success,.warning) { color:var(--muted) }
 .connections code { display:block; color:var(--ink); margin:6px 0; background:var(--wash); font:13px/1.6 var(--mono); padding:7px 10px; border-radius:6px }

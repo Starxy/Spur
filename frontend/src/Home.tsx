@@ -178,7 +178,7 @@ export function Home({ desk }: { desk: Desk }) {
           <Folder size={32} />
           <h2>从一个研究问题开始</h2>
           <p>建好课题后，就能在这里查看各组的待办和报告。</p>
-          <button className="link" onClick={() => navigate("rooms")}>查看课题与示例<ArrowUpRight size={15} /></button>
+          <button className="link" onClick={() => navigate("rooms")}>查看课题与群聊<ArrowUpRight size={15} /></button>
         </div>
       ) : <div className="home-body">
         <div className="home-feed">

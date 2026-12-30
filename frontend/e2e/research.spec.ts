@@ -52,35 +52,22 @@ async function direct(page: Page, name: string, note = false) {
   return chat
 }
 
-test("从空工作台预览组会示例，重试不会重复组队，确认前不投递", async ({ page: p }) => {
+test("空名册和课题页不展示示例入口，已有组会仍可查看委托，确认前不投递", async ({ page: p }) => {
   await p.goto("/#members")
-  const example = p.getByRole("button", { name: "组会示例" })
-  await example.press("Enter")
-  const panel = p.locator("dialog.example")
-  await expect(panel.locator(".example-member")).toHaveCount(3)
-  await panel.getByText("查看方法与 2 份材料").click()
-  await panel.getByText("增补.ris").click()
-  await expect(panel.locator("pre:visible")).toContainText("simulation only")
-  for (const width of [1440, 1280, 390, 320]) await fit(p, width)
-  await p.keyboard.press("Escape")
-  await expect(example).toBeFocused()
-  await example.click()
-  await panel.getByRole("checkbox").uncheck()
-  await panel.getByLabel("负责人使用").selectOption("agy")
-  await expect(panel.locator(".example-member").filter({ hasText: "Antigravity" })).toHaveCount(3)
-  await p.route("**/api/example", async (route) => {
-    const result = await route.fetch()
-    expect(result.ok()).toBeTruthy()
-    await route.abort()
-  }, { times: 1 })
-  const createButton = panel.getByRole("button", { name: "创建示例，暂不发送" })
-  await createButton.click()
-  await expect(p.getByRole("alert")).toBeVisible()
-  // A separate tab or the background refresh may already have dismissed the first-run view.
+  await expect(p.locator(".welcome")).toBeVisible()
+  await expect(p.locator(".welcome")).not.toContainText("示例")
   await p.goto("/#rooms")
-  await example.click()
+  await expect(p.locator(".room-start")).toBeVisible()
+  await expect(p.locator(".rooms")).not.toContainText("示例")
+  for (const width of [1440, 1280, 390, 320]) await fit(p, width)
+  const { version } = await (await p.request.get("/api/example", { headers })).json()
+  const data = { version, lead: "agy", mixed: false }
+  const { room_id } = await create<{room_id: string}>(p, "example", data)
+  expect(await create(p, "example", data)).toMatchObject({ room_id })
+  await p.reload()
+  await p.locator(".room-list button").first().click()
   await expect(p.getByRole("heading", { name: "组会委托待确认" })).toBeVisible()
-  const roomId = p.url().split("/").at(-1)!
+  await expect(p).toHaveURL(new RegExp("#room/" + room_id + "$"))
   const state = await (await p.request.get("/api/state", { headers })).json()
   expect(state.members).toHaveLength(3)
   expect(state.rooms).toHaveLength(1)
@@ -96,7 +83,7 @@ test("从空工作台预览组会示例，重试不会重复组队，确认前�
   await expect(p.getByLabel("允许自动跟进")).not.toBeChecked()
   await fit(p, 320)
   await p.keyboard.press("Escape")
-  const room = await (await p.request.get("/api/rooms/" + roomId, { headers })).json()
+  const room = await (await p.request.get("/api/rooms/" + room_id, { headers })).json()
   expect(room.posts).toEqual([])
 })
 

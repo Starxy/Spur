@@ -13,7 +13,6 @@ import {
 } from "lucide-react"
 import { skillLabels, toolLabels, environmentTitle } from "./WorkFields"
 import { Avatar } from "./Avatar"
-import { Example, ReadingExample } from "./Example"
 import { MemoryButton } from "./Memory"
 import { Research } from "./Research"
 import { RoomList } from "./RoomList"
@@ -69,14 +68,10 @@ function Welcome({ desk }: { desk: Desk }) {
             <br className="desktop-break" />
             就能直接单聊、一起核对材料。
           </p>
-          <div className="line">
-            <button className="primary" onClick={() => edit({})}>
-              <UserPlus size={17} />
-              创建成员
-            </button>
-            <ReadingExample desk={desk} design />
-            <Example desk={desk} />
-          </div>
+          <button className="primary" onClick={() => edit({})}>
+            <UserPlus size={17} />
+            创建成员
+          </button>
         </div>
         <Research />
       </div>

@@ -83,23 +83,17 @@ test("资料集按成员和版本授权，报告可回看当次命中与原文",
   await expect(p.locator(".official .markdown").first()).toContainText("00000000000000000000000000000000")
 })
 
-test("示例和课题分工支持逐人选择模型，修改只影响本课题", async ({ page: p }) => {
-  await p.goto("/#rooms")
-  await p.locator(".example-choices > summary").press("Enter")
-  await button(p, "SciKG 示例").press("Enter")
-  const preview = p.locator("dialog.reading-example")
-  const choices = preview.locator(".engine-picker select")
-  await expect(choices).toHaveCount(3)
-  await expect(preview.locator("header button svg, .dialog-head button svg").first()).toBeVisible()
-  await expect(preview.locator(".actions .primary")).toHaveCSS("color", "rgb(255, 255, 255)")
-  await choices.first().selectOption("agy/gemini-4-neon")
-  await choices.nth(1).selectOption("codex/gpt-6.3-astra")
-  await fit(p, "example-model")
-  await expect(preview.locator(".engine-selected").first()).toBeVisible()
-  await expect(preview.locator(".engine-selected").first()).toContainText("gemini-4-neon")
-  await button(preview, "创建课题，暂不发送").click()
-  await expect(preview).toHaveCount(0)
-  const { room_id } = await get(p, "reading-example")
+test("课题分工支持逐人选择模型，修改只影响本课题", async ({ page: p }) => {
+  const preview = await get(p, "reading-example")
+  const res = await p.request.post("/api/reading-example", { headers, data: {
+    version: preview.version, engines: {
+      [preview.members[0].name]: { runtime: "agy", model: "gemini-4-neon" },
+      [preview.members[1].name]: { runtime: "codex", model: "gpt-6.3-astra" },
+    },
+  } })
+  expect(res.ok()).toBeTruthy()
+  const { room_id } = await res.json()
+  await p.goto("/#room/" + room_id)
   const detail = async (): Promise<Room> => get(p, "rooms/" + room_id)
   const room = await detail()
   const [lead, peer] = room.members
@@ -107,6 +101,9 @@ test("示例和课题分工支持逐人选择模型，修改只影响本课题",
   expect(room.posts).toHaveLength(0)
   await button(p, "调整分工").press("Enter")
   const editor = dialog(p, "管理课题")
+  await expect(editor.locator(".dialog-head button svg").first()).toBeVisible()
+  await expect(editor.locator(".actions .primary")).toHaveCSS("color", "rgb(255, 255, 255)")
+  await expect(editor.locator(".candidate").filter({ hasText: lead.name })).toContainText("gemini-4-neon")
   const control = (name: string) => editor.getByLabel(name + " 的模型", { exact: true })
   for (const member of [lead, peer]) await editor.getByLabel(member.name + "的模型与权限", { exact: true }).press("Enter")
   await control(lead.name).selectOption("codex/gpt-6.2-sol")

@@ -397,21 +397,13 @@ export function GroupComposer({
             <button
               className="primary send"
               aria-label={draft.unsure ? "用原请求重试" : "发送群消息"}
-              title={draft.unsure ? "用原请求重试" : "发送群消息（Enter）"}
+              title={draft.unsure ? "用原请求重试" : "Enter 发送，Shift + Enter 换行"}
               disabled={!canSend}
               onClick={send}
             >
               {action.busy ? <Busy /> : draft.unsure ? <RotateCcw size={17} /> : <ArrowUp size={20} />}
             </button>
           </div>
-        </div>
-        <div className="caption">
-          <span>
-            {message
-              ? "全组可见 · " + (selected.length ? "唤起 " + selected.length + " 人" : "点名后才发送")
-              : "全组可见 · 不唤起成员"}
-          </span>
-          <span>Enter 发送　Shift + Enter 换行</span>
         </div>
         {picking && (
           <Recipients

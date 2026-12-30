@@ -106,7 +106,7 @@
 .to-bottom { position:absolute; right:18px; bottom:178px; background:white; border-radius:50%; border:1px solid var(--border); box-shadow:0 3px 9px #1f23281a }
 .quote { display:flex; align-items:center; gap:8px; padding:2px 5px 2px 11px; background:var(--wash); border-left:2px solid var(--accent-border); border-radius:5px; color:var(--muted); font-size:13px }
 .quote>span { flex:1 }
-.compose-bar,.caption { display:flex; align-items:center; flex-wrap:nowrap; gap:7px }
+.compose-bar { display:flex; align-items:center; flex-wrap:nowrap; gap:7px }
 .compose-bar .attach { font-size:13px; min-height:34px; padding:5px 10px; border-radius:18px; background:var(--wash); color:var(--accent); font-weight:560; flex:none }
 .compose-bar .attach:hover { background:var(--accent-soft) }
 .compose-bar .mention-trigger { border-radius:50%; flex:none }
@@ -133,8 +133,7 @@
 .compose-bar .model-line { display:flex; gap:6px; justify-content:flex-start; font-size:12px; color:var(--quiet); padding:5px 7px; min-height:34px }
 .send { border-radius:50%; width:36px; min-height:36px; padding:0; flex:none }
 .send:disabled { background:var(--hover); color:var(--quiet) }
-.caption { padding:9px 3px 0; color:var(--quiet); font-size:12px; justify-content:space-between }
-.caption span:last-child { flex:none }
+.caption { padding:9px 3px 0; color:var(--quiet); font-size:12px }
 .context { width:286px; background:var(--wash); border-left:1px solid var(--border); overflow:auto; flex:none }
 @media (width < 1180px) {
   .context { display:none }
@@ -158,9 +157,6 @@
 .access-log>div { padding:8px 0 8px 13px; border-left:1px solid var(--border) }
 .access-log .link { max-width:100%; margin-top:4px; padding:0; justify-content:flex-start; min-height:25px; font-size:12px; overflow-wrap:anywhere; text-align:left }
 .options button { display:flex; justify-content:flex-start; min-height:38px; width:100%; gap:9px; color:var(--muted); padding:6px }
-@media (max-width:1260px) {
-  .caption span:last-child { display:none }
-}
 @media (max-width:900px) {
   .in-chat .top { display:flex; position:absolute; z-index:1; left:9px; top:12px; min-height:40px; padding:0; border:0 }
   .in-chat>.offline,.in-chat>.note { order:1; flex:none }

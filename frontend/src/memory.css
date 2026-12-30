@@ -32,9 +32,6 @@ dialog.memory-list,dialog.note-edit,dialog.question-editor { width:min(590px,cal
 .question-editor .hint.grow { line-height:1.4 }
 .question-editor .reopen { align-self:flex-start; margin:-12px 0 0 -7px }
 .question-editor .form-grid { grid-template-columns:minmax(0,1fr) minmax(0,1.15fr) }
-.plan-preview { font-size:13px; margin-bottom:14px }
-.plan-preview details { padding-inline-start:16px }
-.plan-preview details summary { color:var(--ink) }
 @media(max-width:450px) {
   .memory-choice>.hint { display:block; margin:0 }
   .question-editor .actions,.memory-list .actions { padding-inline:12px; flex-wrap:wrap; gap:8px }
