@@ -210,7 +210,9 @@ test("多条记录只打开选中的请示或报告，能回到原列表且不�
   await expect(target).toBeFocused()
   await expect(page.locator(".handoff")).toHaveCount(1)
   await expect(page.locator(".report-reader")).not.toContainText(request.body)
-  await expect(target).toContainText("本次导出是否完整")
+  await expect(target.locator(".reading-head h2")).toHaveText("本次导出是否完整？")
+  await expect(target.locator(".reading-head")).toContainText("正式报告")
+  await expect(button(page, "查看原委托")).not.toContainText("本次导出是否完整")
   for (const width of [1440, 1280, 390, 320]) {
     await page.setViewportSize({ width, height: 720 })
     await expect(button(page, "继续这个问题")).toBeInViewport()

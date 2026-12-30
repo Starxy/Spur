@@ -645,7 +645,8 @@ export function AssignmentForm({
             <div className="line recipient">
               <Avatar color={recipient.color} size={35} />
               <span className="grow">
-                <strong>{recipient.name}</strong>　{names[recipient.runtime]} · {modelLabel(recipient, desk.data)}
+                <strong>{recipient.name}</strong>　{names[recipient.runtime]}
+                {!inline && " · " + modelLabel(recipient, desk.data)}
                 <span className="hint">
                   {recipient.duty || recipient.role}　{recipient.materials.length} 份材料
                   {!!recipient.library?.length && " · 资料集 " + recipient.library.length + " 份"}

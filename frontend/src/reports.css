@@ -11,7 +11,7 @@
 .report-row:hover .line-clamp,.report-row:hover>svg { color:var(--accent) }
 .report-list { position:relative; padding-top:clamp(24px,4vh,44px) }
 .report-list .all-reports { float:right; position:relative; z-index:1; gap:6px; color:var(--muted); margin-right:-8px }
-.reading-head h2 { font-size:24px; letter-spacing:-.02em; line-height:34px }
+.reading-head h2 { font-size:24px; letter-spacing:-.02em; line-height:34px; text-wrap:pretty }
 .reading-head .line { margin-top:16px; gap:6px 10px; font-size:15px; flex-wrap:wrap }
 .reading-head time { font-size:13px }
 .report-list .handoff:focus-visible .reading-head h2 { box-shadow:-3px 0 var(--focus); padding-left:10px; margin-left:-13px }
@@ -32,6 +32,7 @@
 .report-context { margin-top:30px; border-top:1px solid var(--border); padding-top:12px; color:var(--quiet) }
 .report-context .original-request { width:100%; min-height:40px; gap:8px; text-align:left; font-size:14px; color:var(--muted) }
 .original-request .grow { padding-left:8px; color:var(--quiet); font-size:13px }
+.original-request svg:last-child { margin-left:auto }
 .original-request:hover { color:var(--accent); background:var(--wash) }
 .report-context .draft-links { margin:4px 0 0 -6px }
 .report-context :is(.link,summary) { color:var(--quiet) }
@@ -49,5 +50,6 @@
   .report-context :is(button,summary) { min-height:36px }
   .report-context .original-request { display:grid; grid-template-columns:auto 1fr auto; gap:4px 8px; padding-block:6px }
   .original-request .grow { grid-column:2; grid-row:2; padding:0 }
-  .original-request svg:last-child { grid-column:3; grid-row:1 / 3 }
+  .original-request svg:last-child { grid-column:3; grid-row:1 }
+  .original-request .grow+svg { grid-row:1 / 3 }
 }

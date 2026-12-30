@@ -678,6 +678,11 @@ export function Record({
   const continued = next && !next.stopped_at && (next.epoch === room.epoch ||
     room.posts.some((p) => p.root_id === next.id && (p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === next.id))))
   const question = isReport ? latestQuestion(room, root) : undefined
+  // A short request can identify the report without guessing a title from a long or revised brief.
+  const showRequestTitle = summary && isReport && !question && root.body.length <= 48 &&
+    (root.research_goal?.versions.length ?? 0) <= 1 && excerpt(root.body) === root.body
+  const subject = question?.title || (showRequestTitle ? root.body : undefined)
+  const reportKind = post.kind === "submit_result" ? "直接交回" : "正式报告"
   const [deciding, decide] = useState<ProjectQuestion>()
   const resolved = root.project_question && room.questions.some(q => q.id === root.project_question?.id && q.resolution)
   const canContinue = isReport && !continued && !resolved &&
@@ -707,12 +712,12 @@ export function Record({
         (check?.incomplete ? " incomplete" : check && !check.submitted ? " text-only" : "")}
     >
       {summary ? <header className="reading-head">
-        <h2>{question?.title || (need ? "待你决定" : post.kind === "request_decision" ? "成员请示" :
-          post.kind === "decision" ? "我的决定" : post.kind === "submit_result" ? "直接交回" : "正式报告")}</h2>
+        <h2>{subject || (need ? "待你决定" : post.kind === "request_decision" ? "成员请示" :
+          post.kind === "decision" ? "我的决定" : reportKind)}</h2>
         <div className="line">
           {sender ? <Avatar size={30} color={sender.color} /> : <span className="researcher">我</span>}
           {sender && <strong>{sender.name}</strong>}
-          {question && <span className="hint">{post.kind === "submit_result" ? "直接交回" : "正式报告"}</span>}
+          {subject && <span className="hint">{reportKind}</span>}
           {!sender && target && <span>回复 {target.name}</span>}
           <time dateTime={post.created_at}>{showTime(post.created_at, true)}</time>
           {decision && <span className="hint">已答复</span>}
@@ -905,7 +910,7 @@ export function Record({
         {summary && root.id !== post.id && <footer className="report-context">
           <button className="original-request" aria-label="查看原委托" onClick={() => goRoom(room.id, "tasks", root.id)}>
             <CornerUpLeft size={16} />查看原委托
-            <span className="grow ellipsis">{excerpt(root.body.slice(0, 180))}</span>
+            {subject !== root.body && <span className="grow ellipsis">{excerpt(root.body.slice(0, 180))}</span>}
             <ChevronRight size={15} />
           </button>
           {isReport && <>
