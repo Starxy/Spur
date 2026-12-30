@@ -292,7 +292,7 @@ export function SkillView({
           )}
           <span className="hint">SHA-256 {selected.sha256.slice(0, 12)}</span>
         </div>
-        <p>{selected.description}</p>
+        <p>{selected.catalog_name ? selected.short_description : selected.description}</p>
         {result.data?.slug && <div className="line pack-mention">
           <code>{"$" + result.data.slug}</code>
           <span className="hint">{result.data.explicit_only ? "仅在消息中点名时使用" : "按需使用，也可在消息中点名"}</span>

@@ -112,6 +112,8 @@ def catalog(db):
         if linked := siblings.get(skill["id"]):
             skill["related_slugs"] = linked
         key = starters.by_checksum().get(skill["sha256"])
+        if not key and (key := starters.PREVIOUS.get(skill["sha256"])):
+            skill["catalog_name"] = starters.catalog()[key]["name"]
         if key:
             skill.update(
                 starter=key,

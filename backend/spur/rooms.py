@@ -857,7 +857,7 @@ def summaries(db):
 
 
 def detail(path, key):
-    from . import room_folders
+    from . import design_case, room_folders
 
     with transaction(path, write=False) as db:
         group = room(db, key)
@@ -971,16 +971,17 @@ def detail(path, key):
             (key,),
         ):
             by_turn[a["turn_id"]]["artifacts"].append(a)
-        example = None
-        if not posts and group["revision"] == 1:
-            example = db.execute("SELECT brief FROM example_projects WHERE room_id=?", (key,)).fetchone()
+        example = db.execute(
+            "SELECT name,brief FROM example_projects WHERE room_id=?", (key,)
+        ).fetchone()
+        suggestion = design_case.suggest_brief(example, questions)
         return {
             **group,
             "members": members,
             "directory": room_folders.summary(db, key),
             "posts": posts,
             "questions": questions,
-            "example_brief": example["brief"] if example else None,
+            "example_brief": suggestion if not posts and group["revision"] == 1 else None,
             "versions": versions,
             "max_deliveries": MAX_DELIVERIES,
             "supervision_limits": {

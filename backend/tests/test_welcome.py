@@ -126,3 +126,56 @@ def test_existing_roster_previews_resolved_grants_and_returns_to_saved_example(p
         assert client.get("/api/design-example").json() == {"room_id": saved["id"]}
         assert client.post("/api/design-example", json={"version": plan["version"]}).json()["added"] == 0
         assert len(service.overview(paths.database)["members"]) == 4
+
+
+def test_use_current_suggestion_only_for_untouched_original_design_draft(paths):
+    key = welcome.install(paths)["room_id"]
+    initial = rooms.detail(paths.database, key)
+    question = next(q for q in initial["questions"] if q["prompt"] == design_case.BRIEF)
+    old = "下次组会要决定，是否值得为联合衰老时钟做一轮验证。" + design_case.BRIEF.split("？", 1)[1]
+    with transaction(paths.database) as db:
+        db.execute("UPDATE example_projects SET brief=? WHERE room_id=?", (old, key))
+        db.execute("UPDATE project_questions SET prompt=? WHERE id=?", (old, question["id"]))
+    after = rooms.detail(paths.database, key)
+    assert after["example_brief"] == design_case.BRIEF
+    saved = next(q for q in after["questions"] if q["id"] == question["id"])
+    assert saved["prompt"] == old and saved["suggested_prompt"] == design_case.BRIEF
+    for custom, version in [(old + " 我自己核对。", 1), (old, 2)]:
+        with transaction(paths.database) as db:
+            db.execute(
+                "UPDATE project_questions SET prompt=?,version=? WHERE id=?",
+                (custom, version, question["id"]),
+            )
+        after = rooms.detail(paths.database, key)
+        assert all("suggested_prompt" not in q for q in after["questions"])
+
+
+def test_saved_starter_labels_do_not_change_skill_versions_or_user_edits(paths, monkeypatch):
+    from spur import skill_packages
+
+    current = starters.package("brief")
+    original = current.method.name
+
+    def prepare(title):
+        files = dict(current.files)
+        files["SKILL.md"] = files["SKILL.md"].replace(original.encode(), title.encode())
+        return skill_packages.Package(current.slug, files, skill_packages.parse(files["SKILL.md"]))
+
+    prior = prepare("原来的简报名称")
+    monkeypatch.setitem(starters.PREVIOUS, prior.checksum, "brief")
+    old = resources.create_skill(paths.database, prior.method, package=prior)
+    catalog = service.overview(paths.database)["skills"]
+    assert len(catalog) == 1
+    display = catalog[0]
+    assert display["starter"] == "brief" and display["category"] == "research"
+    assert display["catalog_name"] == original and display["name"] == "原来的简报名称"
+    assert display["sha256"] == prior.checksum and display["id"] == old["id"]
+    with transaction(paths.database, write=False) as db:
+        saved, files = resources.skill_snapshot(db, old["id"])
+        assert saved["name"] == prior.method.name and files == prior.files
+    user = prepare("我的简报")
+    created = resources.create_skill(
+        paths.database, user.method.model_copy(update={"previous": old["id"]}), package=user
+    )
+    item = next(s for s in service.overview(paths.database)["skills"] if s["id"] == created["id"])
+    assert "starter" not in item and "catalog_name" not in item

@@ -59,6 +59,30 @@ test("课题列表直接进入已有课题，按成员筛选问题，查看记�
   expect((await api(p, "state")).chats).toEqual([])
 })
 
+test("旧课题的默认委托采用新措辞，打开和取消仍保留原始版本", async ({ page: p }) => {
+  const id = await project(p)
+  const original: Room = await api(p, "rooms/" + id)
+  const room = structuredClone(original)
+  const title = "怎样验证联合时钟的额外价值？"
+  const q = room.questions.find(item => item.title === title)!
+  q.suggested_prompt = q.prompt
+  q.prompt = "旧版安装包的初始内容"
+  await p.route("**/api/rooms/" + id, route => route.fulfill({ json: room }))
+  await p.goto("/#room/" + id)
+  await b(p, "委托给 Miles · " + title).click()
+  const form = dialog(p, "发起委托")
+  await expect(form.getByLabel("委托内容")).toHaveValue(q.suggested_prompt)
+  await b(form, "只提研究问题").click()
+  await expect(dialog(p, "自主研究").getByLabel("研究问题", { exact: true })).toHaveValue(title)
+  await p.keyboard.press("Escape")
+  await b(p, "查看分工 · " + title).click()
+  await expect(p.getByLabel("委托草稿")).toHaveValue(q.suggested_prompt)
+  await p.keyboard.press("Escape")
+  const saved: Room = await api(p, "rooms/" + id)
+  expect(saved.questions).toEqual(original.questions)
+  expect(saved.posts).toEqual(original.posts)
+})
+
 test("研究计划的失败恢复、重开和版本回查", async ({ page: p }) => {
   const id = await project(p)
   await p.goto("/#room/" + id)

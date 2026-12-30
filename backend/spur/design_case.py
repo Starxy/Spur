@@ -4,6 +4,7 @@ import json
 
 from . import agenda, memory
 from .db import new_id
+from .materials import digest
 
 KEY = "aging_design"
 TITLE = "多组学衰老时钟与疾病风险"
@@ -14,6 +15,24 @@ BRIEF = (
     "只转述获准共享的依据和限制。收到两边意见后，提交一页方案，说明最小可行比较、"
     "主要评价指标、如何防止泄漏，以及哪种结果会让我们停止。缺少依据时标出需要我决定的取舍。"
 )
+
+
+PREVIOUS_BRIEF = "73691ab457908d5162a90b321cf2ced2a8479a1a51d7caed1e3f697665772e9c"
+DESIGN_QUESTION = "怎样验证联合时钟的额外价值？"
+
+
+def suggest_brief(example, questions):
+    """Adapt the shipped draft only. Keep stored versions and issued work verbatim."""
+    if not example:
+        return None
+    original = example["brief"]
+    if example["name"] != KEY or digest(original.encode()) != PREVIOUS_BRIEF:
+        return original
+    for q in questions:
+        if q["version"] == 1 and q["prompt"] == original and q["title"] == DESIGN_QUESTION:
+            q["suggested_prompt"] = BRIEF
+    return BRIEF
+
 
 # Keep the investigation reproducible offline. Titles and identifiers are bibliographic metadata.
 PAPERS = [
@@ -181,7 +200,7 @@ QUESTIONS = [
     },
     {
         "owner": "Miles",
-        "title": "怎样验证联合时钟的额外价值？",
+        "title": DESIGN_QUESTION,
         "prompt": BRIEF,
     },
 ]

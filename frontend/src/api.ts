@@ -31,6 +31,7 @@ export type Skill = {
   asset_count?: number
   slug?: string
   starter?: string
+  catalog_name?: string
   category?: "general" | "research"
   notes?: string[]
   explicit_only?: boolean
@@ -41,7 +42,8 @@ export type Skill = {
 }
 // A local display-name takes precedence. Codex labels never change the stored
 // name, version family, or the command inserted into a message.
-export function skillTitle(s: Pick<Skill, "name" | "slug" | "display_name">) {
+export function skillTitle(s: Pick<Skill, "name" | "slug" | "display_name" | "catalog_name">) {
+  if (s.catalog_name) return s.catalog_name
   return s.name === s.slug && s.display_name ? s.display_name : s.name
 }
 export type Tool = {
@@ -411,6 +413,7 @@ export type ProjectQuestion = VersionRef & {
   phase: string
   owner_id: string | null
   prompt: string
+  suggested_prompt?: string
   resolution: string
   updated_at: string
 }

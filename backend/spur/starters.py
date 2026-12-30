@@ -37,6 +37,15 @@ STARTERS = {
 
 GENERAL = {"decide", "deliver", "summary", "compare", "schedule", "office"}
 
+# Exact packages shipped before the terminology update (6ffc044). Only use
+# this map to present the catalog, never to install, run or grant a version.
+PREVIOUS = {
+    "4d457b632ad052de854b6b69337c769152feca415a351ad71a0d2bf5ce8a3fa7": "evidence",
+    "9207b71a84e4a77d72ce1e18af38c8614a8a16fba1ae5d54927c3134c11c2f55": "map",
+    "a33e69040767b815f678edcd31694515065e51ccaa3e83e259b666851ce926b7": "feasibility",
+    "1b86db794e3b8840bf6e748afb84c5c453581e4acba259c9ade1dcc1ad21aa86": "brief",
+}
+
 
 def package(key):
     if key not in STARTERS:

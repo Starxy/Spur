@@ -88,7 +88,7 @@ export function QuestionEditor({ room, desk, item, tasks, close, owner }: {
     id: item?.id || recordId(), version,
     title: item?.title || "", phase: item?.phase ?? "",
     owner_id: item ? item.owner_id : owner || null,
-    prompt: item?.prompt || "", resolution: item?.resolution || "",
+    prompt: item?.suggested_prompt ?? item?.prompt ?? "", resolution: item?.resolution || "",
   }))
   const action = useAction()
   const owners = room.members.filter(m => !m.disabled)

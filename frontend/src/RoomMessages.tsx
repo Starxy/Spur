@@ -466,10 +466,11 @@ export function AssignmentForm({
   const [member, select] = useState(plan.target || "")
   const [goal, setGoal] = useState<ResearchGoal>()
   const question = plan.question
+  const prompt = question?.suggested_prompt ?? question?.prompt
   const [memories, chooseNotes] = useState<MemoryNote[]>([])
   const example = plan.kind === "brief" && !plan.quote && !plan.ref && !plan.report && !question ? initial.example_brief : ""
   const [detailed, editDetails] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" :
-    plan.fromDraft || question?.prompt || question?.title || example || "")
+    plan.fromDraft || prompt || question?.title || example || "")
   const [study, changeStudy] = useState(plan.fromDraft || question?.title || initial.goal)
   const [body, write] = autonomous ? [study, changeStudy] as const : [detailed, editDetails] as const
   function changeAssignment(next: "brief" | "assign_task") {
@@ -686,7 +687,7 @@ export function AssignmentForm({
               </label>
               {canSwitch && <button type="button" className="link small" disabled={locked}
                 onClick={() => {
-                  if (!autonomous && detailed && detailed !== example && detailed !== question?.prompt && study === (question?.title || initial.goal)) changeStudy(detailed)
+                  if (!autonomous && detailed && detailed !== example && detailed !== prompt && study === (question?.title || initial.goal)) changeStudy(detailed)
                   setAutonomous(!autonomous)
                   editor.current?.focus()
                 }}>{autonomous ? "改为详细委托" : "只提研究问题"}</button>}
