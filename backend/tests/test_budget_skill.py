@@ -2,8 +2,7 @@ import json
 
 import pytest
 
-from spur.reading_case import sources
-
+from .reading_case import sources
 from .test_method_scripts import execute, prepare
 
 

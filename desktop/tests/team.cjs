@@ -73,7 +73,7 @@ async function run() {
         return res.json()
       }, path)
       await page.reload()
-      await page.locator(".room-list button").filter({ hasText: path === "reading-example" ? "SciKG" : "多组学衰老时钟" }).press("Enter")
+      await page.locator(".room-list button").filter({ hasText: path === "test/reading" ? "文献选句核对" : "多组学衰老时钟" }).press("Enter")
       await expect(page).toHaveURL(new RegExp("#room/" + room.room_id + "$"))
     }
     await page.getByText("组建你的科研团队").waitFor()
@@ -81,7 +81,7 @@ async function run() {
     await expect(page.locator(".room-start")).toBeVisible()
     await expect(page.locator(".rooms")).not.toContainText("示例")
     await verifyLayout(app, page, "new-team")
-    await prepareProject("reading-example")
+    await prepareProject("test/reading")
     await button("查看示例委托").waitFor()
     const { rid, cid, nora, zoe, count } = await page.evaluate(async () => {
       const api = async (p, data) => {
@@ -92,7 +92,7 @@ async function run() {
         if (!res.ok) throw Error("fixture setup: " + p)
         return res.json()
       }
-      const rid = (await api("reading-example")).room_id
+      const rid = (await api("test/reading")).room_id
       const data = await api("state")
       if (data.members.length !== 3 || data.rooms.length !== 1 || data.chats.length)
         throw Error("Duplicate work or unintended messages")
@@ -166,13 +166,13 @@ async function run() {
     await input.fill("预算 $200")
     await expect(menu).toHaveCount(0)
     await go("rooms", "")
-    await page.locator(".room-list button").filter({ hasText: "SciKG" }).press("Enter")
+    await page.locator(".room-list button").filter({ hasText: "文献选句核对" }).press("Enter")
     await button("查看示例委托").waitFor()
     expect(page.url()).toContain(rid)
     await expect(button("点名技能")).toHaveCount(0)
     await button("查看示例委托").press("Enter")
     const body = page.getByLabel("委托内容")
-    await expect(body).toHaveValue(/组会/)
+    await expect(body).toHaveValue(/每篇只选五句/)
     await button("点名技能").press("Enter")
     await expect(menu.getByRole("option")).toHaveCount(3)
     await expect(menu).not.toContainText("$evidence-budget")
@@ -229,7 +229,7 @@ async function run() {
     await input.fill("请用 $claim")
     await expect(menu).toContainText("$claim-evidence")
     await go("rooms", "")
-    await page.locator(".room-list button").filter({ hasText: "SciKG" }).click()
+    await page.locator(".room-list button").filter({ hasText: "文献选句核对" }).click()
     await button("查看示例委托").click()
     await button("直接指派").click()
     await page.getByLabel("接手人").selectOption(zoe)
@@ -268,7 +268,7 @@ async function run() {
     await expect(page.locator(".todo-row")).toHaveCount(3)
     const report = page.locator(".home-report").first()
     await expect(report).toContainText("Q48")
-    await expect(report).toContainText("SciKG")
+    await expect(report).toContainText("文献选句核对")
     await verifyLayout(app, page, "home")
     const todo = page.locator(".todo-row").filter({ hasText: "共同样本" })
     await todo.press("Enter")

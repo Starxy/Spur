@@ -84,8 +84,8 @@ test("资料集按成员和版本授权，报告可回看当次命中与原文",
 })
 
 test("课题分工支持逐人选择模型，修改只影响本课题", async ({ page: p }) => {
-  const preview = await get(p, "reading-example")
-  const res = await p.request.post("/api/reading-example", { headers, data: {
+  const preview = await get(p, "test/reading")
+  const res = await p.request.post("/api/test/reading", { headers, data: {
     version: preview.version, engines: {
       [preview.members[0].name]: { runtime: "agy", model: "gemini-4-neon" },
       [preview.members[1].name]: { runtime: "codex", model: "gpt-6.3-astra" },

@@ -2,7 +2,7 @@ import csv
 import json
 import re
 
-from spur import reading_case as case
+from . import reading_case as case
 
 
 def rows(source):

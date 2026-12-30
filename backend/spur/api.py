@@ -168,19 +168,6 @@ def create_app(
     def create_example(form: example.Selection):
         return example.create(db, form)
 
-    @app.get("/api/reading-example")
-    def preview_reading_example():
-        return welcome.preview(paths)
-
-    @app.post("/api/reading-example")
-    def reading_example(form: welcome.Selection | None = None):
-        return welcome.install(
-            paths,
-            request_team=True,
-            version=form.version if form else None,
-            engines=form.engines if form else None,
-        )
-
     @app.get("/api/design-example")
     def preview_design_example():
         return welcome.preview(paths, case=design_case)

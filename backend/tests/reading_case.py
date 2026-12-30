@@ -1,26 +1,33 @@
-"""A reproducible, invented fixed-budget evidence audit for the SciKG reading group."""
+"""Synthetic evidence fixture used only by tests."""
 
 import csv
 import io
 import json
 
-KEY = "scikg_five_sentences"
-TITLE = "SciKG · 五句证据够不够？"
+KEY = "test_reading"
+TITLE = "文献选句核对"
 GOAL = "用 12 篇合成短文，比较两种每篇只选五句的读法。决定哪些断言必须回到原文核实。"
-BRIEF = (
-    "下次组会要决定，读完每篇的五句摘录就可以停吗？请负责人组织一次专题会商，"
-    "让方法审查员从原句复核一个收益、一个退步和一处仍有缺口的例子，"
-    "请数据分析员用获准的出处核对脚本从两张选句表独立复算。"
-    "收到两人的正式答复后，请按约定分开报告局部读对和核实操作成效的分母、得失与限制，"
-    "给出能执行的回查规则，提交一份简明组会报告。只用本课题的合成材料。"
-)
-GUIDE = """# SciKG 读文组 · 固定五句复核
+BRIEF = "请核对每篇只选五句是否足够。比较两张选句表，给出需要回查原文的条件。"
+ASSIGNMENTS = {
+    "Miles": ("汇总两种读法的取舍，给出回查条件。", ("question", "brief", "writing"), ("选句约定.md",)),
+    "Nora": (
+        "核对判据、原文、反例和限制条件，区分题录与实际证据。",
+        ("literature", "evidence", "question"),
+        ("选句约定.md", "逐句原文.md", "合成题录.json", "标注判据.csv", "邻近五句.csv", "回引五句.csv"),
+    ),
+    "Zoe": (
+        "独立复算两份选句表的逐篇变化与复测覆盖，保留计算结果。",
+        ("coverage", "experiment", "evidence"),
+        ("选句约定.md", "标注判据.csv", "邻近五句.csv", "回引五句.csv"),
+    ),
+}
+GUIDE = """# 固定五句复核
 
 本练习改编自组内的论文出处复核问题。文献、句子、选句和数字全部合成。
 我们把论文中的条件和效果换成仪器、软件与测量，保留远距离定义、限定语和独立复测的难点。
 这些结果不代表原课题的结果，也不能用于估计真实论文上的表现。
 
-## 组会要决定什么
+## 要核对什么
 
 是否用引入首读引文的五句摘录替代人工回看原文？比较“邻近”和“回引”。
 两种都只能看同篇的五个不同句号编号，顺序不计，不能借用另一种方法读过的句子。
@@ -165,7 +172,7 @@ def sources():
         return table("paper_id s1 s2 s3 s4 s5", rows[::-1] if reverse else rows)
 
     return {
-        "组会约定.md": GUIDE,
+        "选句约定.md": GUIDE,
         "合成题录.json": json.dumps(index, indent=2, ensure_ascii=False) + "\n",
         "逐句原文.md": "\n".join(originals) + "\n",
         "标注判据.csv": table("paper_id definition observation boundary confirmation", criteria),

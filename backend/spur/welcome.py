@@ -9,7 +9,6 @@ from . import (
     design_case,
     example,
     materials,
-    reading_case,
     resources,
     rooms,
     service,
@@ -31,35 +30,20 @@ TEAM = {
         "color": "jade",
         "role": "研究规划",
         "instructions": "先弄清这次要作的决定与约束。简单任务直接交付。多人参与时按专长分工，核对依据，保留分歧和下一步。",
-        "duty": "负责组会，汇总两种读法的取舍，给出回查条件。",
-        "skills": ("question", "brief", "writing"),
         "personal": ("schedule", "decide", "deliver", "compare", "contrast"),
         "tools": ["convene", "record_finding", "search_material"],
-        "files": ("组会约定.md",),
     },
     "Nora": {
         "color": "indigo",
         "role": "统计方法审查",
         "instructions": "审查研究设计、比较条件与统计假设。优先查可能推翻结论的证据，引用时标明原文位置和缺口。",
-        "duty": "核对判据、原文、反例和限制条件，区分题录与实际证据。",
-        "skills": ("literature", "evidence", "question"),
         "personal": ("compare", "decide", "deliver", "quantity", "contrast", "claim"),
         "tools": ["search_material", "search_literature", "record_finding"],
-        "files": (
-            "组会约定.md",
-            "逐句原文.md",
-            "合成题录.json",
-            "标注判据.csv",
-            "邻近五句.csv",
-            "回引五句.csv",
-        ),
     },
     "Zoe": {
         "color": "sky",
         "role": "数据分析",
         "instructions": "核对输入版本、配对键与分母。优先用可复算程序检查数字并举反例。交回时给出计算依据、产物和限制。",
-        "duty": "独立复算两份选句表的逐篇变化与复测覆盖，保留计算结果。",
-        "skills": ("coverage", "experiment", "evidence"),
         "personal": (
             "summary",
             "decide",
@@ -71,7 +55,6 @@ TEAM = {
             "office",
         ),
         "tools": ["inspect_tables", "record_finding", "write_output", "read_output", "run_python"],
-        "files": ("组会约定.md", "标注判据.csv", "邻近五句.csv", "回引五句.csv"),
     },
 }
 
@@ -108,24 +91,15 @@ def settings(runtime=None, mixed=None, python=None):
     )
 
 
-def brief_for(python, skills, case):
-    if case is design_case:
-        return case.BRIEF
-    if python and "evidence" in skills:
-        return reading_case.BRIEF
-    return reading_case.BRIEF.replace("用获准的出处核对脚本", "")
-
-
 def roster(db, runtime, mixed, python, case):
     used = {p[0] for p in db.execute("SELECT name_key FROM members")}
     for name, role in TEAM.items():
         label = name
-        if case is design_case:
-            duty, skills, files = case.ASSIGNMENTS[name]
-            personal = tuple(k for k in role["personal"] if k not in skills)
-            role = {**role, "duty": duty, "skills": skills, "files": files, "personal": personal}
-            if name.casefold() in used:
-                label = {"Miles": "Owen", "Nora": "Iris", "Zoe": "Maya"}[name]
+        duty, skills, files = case.ASSIGNMENTS[name]
+        personal = tuple(k for k in role["personal"] if k not in skills)
+        role = {**role, "duty": duty, "skills": skills, "files": files, "personal": personal}
+        if case is design_case and name.casefold() in used:
+            label = {"Miles": "Owen", "Nora": "Iris", "Zoe": "Maya"}[name]
         provider = "agy" if mixed and name == "Nora" else runtime
         tools = [t for t in role["tools"] if python or t != "run_python"]
         yield name, role, example.unused(label, used), provider, tools
@@ -138,7 +112,7 @@ def describe(db, ids, additions, runtime, mixed, python, case):
     plan = {
         "title": case.TITLE,
         "goal": case.GOAL,
-        "brief": brief_for(python, available, case),
+        "brief": case.BRIEF,
         "sources": case.sources(),
         "install": [b.method.name for b in additions.values()],
         "members": [
@@ -168,7 +142,7 @@ def existing(db, case):
     return row[0] if row else None
 
 
-def preview(paths, case=reading_case):
+def preview(paths, case=design_case):
     with transaction(paths.database, write=False) as db:
         if room := existing(db, case):
             return {"room_id": room}
@@ -222,8 +196,7 @@ def team(db, skills, runtime, mixed, python, case, engines):
     )
     if case is design_case:
         case.seed(db, project, owners)
-    brief = brief_for(python, skills, case)
-    db.execute("INSERT INTO example_projects VALUES (?,?,?)", (case.KEY, project["id"], brief))
+    db.execute("INSERT INTO example_projects VALUES (?,?,?)", (case.KEY, project["id"], case.BRIEF))
     return project["id"]
 
 
@@ -235,7 +208,7 @@ def install(
     mixed=None,
     python=None,
     version=None,
-    case=reading_case,
+    case=design_case,
     engines=None,
 ):
     """Seed a new account once. Existing rosters enroll only at the user's request."""

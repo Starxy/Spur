@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from spur import api, reading_case, resources, rooms, service, skill_home, starters, welcome
+from spur import api, design_case, resources, rooms, service, skill_home, starters, welcome
 from spur.db import new_id, transaction
 from spur.models import Member, Skill, Stage, Work
 from spur.worker import Worker
@@ -27,7 +27,8 @@ def test_startup_and_opening_a_second_time_do_not_start_the_brief(paths):
             key = client.get("/api/design-example").json()["room_id"]
             assert state["rooms"][0]["id"] == key
             assert rooms.detail(paths.database, key)["posts"] == []
-            assert client.get("/api/reading-example").json()["title"] == reading_case.TITLE
+            assert client.get("/api/reading-example").status_code == 404
+            assert client.post("/api/reading-example", json={}).status_code == 404
 
 
 def test_first_start_installs_reusable_versions_without_dispatch(paths):
@@ -40,12 +41,12 @@ def test_first_start_installs_reusable_versions_without_dispatch(paths):
     assert first["added"] + second["added"] == len(starters.STARTERS)
     project = rooms.detail(paths.database, key)
     assert project["posts"] == [] and project["example_brief"]
-    assert project["title"] == reading_case.TITLE
+    assert project["title"] == design_case.TITLE
     lead, review, data = project["members"]
     assert [p["name"] for p in project["members"]] == ["Miles", "Nora", "Zoe"]
     assert [p["runtime"] for p in project["members"]] == ["codex", "agy", "codex"]
     assert lead["can_ask"] and project["lead_id"] == lead["member_id"]
-    assert len(lead["materials"]) == 1 and set(data["materials"]) < set(review["materials"])
+    assert len(lead["materials"]) == 2 and set(data["materials"]) != set(review["materials"])
     assert data["environment"] == "python" and all(m["terminal"] == "off" for m in project["members"])
     assert all(item["state"] == "same" for item in skill_home.scan(paths)["items"])
     with transaction(paths.database, write=False) as db:
@@ -54,10 +55,12 @@ def test_first_start_installs_reusable_versions_without_dispatch(paths):
             member = service.member(db, participant["member_id"])
             assert set(participant["skills"]) < set(member["skills"])
             role = welcome.TEAM[member["name"]]
-            assert len(member["skills"]) == len(role["skills"]) + len(role["personal"])
+            assert len(member["skills"]) == len(
+                set(design_case.ASSIGNMENTS[member["name"]][1]) | set(role["personal"])
+            )
             assert not any(tool.startswith("export_") for tool in member["tools"])
         assert all(resources.skill_snapshot(db, i)[1] for p in project["members"] for i in p["skills"])
-        assert db.execute("SELECT count(*) FROM materials").fetchone()[0] == 6
+        assert db.execute("SELECT count(*) FROM materials").fetchone()[0] == len(design_case.sources())
     file = paths.skills / "evidence-budget/scripts/audit.py"
     file.write_text("raise RuntimeError", encoding="utf-8")
     rooms.change_stage(paths.database, key, Stage(stage="archived", revision=1))
@@ -89,30 +92,30 @@ def test_no_implicit_enrollment_or_execution_of_user_skill(paths):
     assert user.read_text() == "do not touch"
     key = welcome.install(paths, request_team=True, python=False, mixed=False, runtime="agy")["room_id"]
     project = rooms.detail(paths.database, key)
-    assert project["members"][0]["name"] == "Miles 2"
+    assert project["members"][0]["name"] == "Owen"
     assert all(
         private["id"] not in p["skills"] and "run_python" not in p["tools"] for p in project["members"]
     )
     assert all(p["runtime"] == "agy" for p in project["members"])
-    assert "脚本" not in project["example_brief"]
+    assert project["example_brief"] == design_case.BRIEF
     assert welcome.install(paths, request_team=True)["room_id"] == key
 
 
 def test_existing_roster_previews_resolved_grants_and_returns_to_saved_example(paths):
     app = api.create_app(paths, worker=Worker(paths, SimulatedConnections(paths)))
     with TestClient(app, base_url=BASE, headers=HEADERS) as client:
-        preview = client.get("/api/reading-example").json()
+        preview = client.get("/api/design-example").json()
         assert len(preview["members"]) == 3 and len(preview["sources"]) == 6
         assert not paths.skills.exists()
         assert not service.overview(paths.database)["members"]
         service.save_member(paths.database, Member(name="Miles", role="已有", model="m", runtime="agy"))
-        stale = client.post("/api/reading-example", json={"version": preview["version"]})
+        stale = client.post("/api/design-example", json={"version": preview["version"]})
         assert stale.status_code == 409
         before = service.overview(paths.database)
         assert len(before["members"]) == 1 and not before["skills"] and not before["materials"]
-        plan = client.get("/api/reading-example").json()
-        assert plan["members"][0]["name"] == "Miles 2"
-        result = client.post("/api/reading-example", json={"version": plan["version"]}).json()
+        plan = client.get("/api/design-example").json()
+        assert plan["members"][0]["name"] == "Owen"
+        result = client.post("/api/design-example", json={"version": plan["version"]}).json()
         saved = rooms.detail(paths.database, result["room_id"])
         assert not saved["posts"] and saved["example_brief"] == plan["brief"]
         for actual, shown in zip(saved["members"], plan["members"], strict=True):
@@ -120,8 +123,6 @@ def test_existing_roster_previews_resolved_grants_and_returns_to_saved_example(p
             assert actual["runtime"] == shown["runtime"]
             assert sorted(actual["tools"]) == sorted(shown["tools"])
             assert len(actual["materials"]) == len(shown["files"])
-        assert client.get("/api/reading-example").json() == {"room_id": saved["id"]}
-        assert (
-            client.post("/api/reading-example", json={"version": plan["version"]}).json()["added"] == 0
-        )
+        assert client.get("/api/design-example").json() == {"room_id": saved["id"]}
+        assert client.post("/api/design-example", json={"version": plan["version"]}).json()["added"] == 0
         assert len(service.overview(paths.database)["members"]) == 4

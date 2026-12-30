@@ -7,6 +7,7 @@ from spur.jobs import claim
 from spur.models import Member, Post
 from spur.native import prompt
 
+from . import reading_case
 from .test_api import make_client
 from .test_method_scripts import execute, prepare
 
@@ -27,7 +28,7 @@ def test_design_sample_sources_and_checks(paths):
 
 
 def test_two_projects_keep_existing_people_and_materials(paths):
-    old = welcome.install(paths, request_team=True)["room_id"]
+    old = welcome.install(paths, request_team=True, case=reading_case)["room_id"]
     before = rooms.detail(paths.database, old)
     with make_client(paths) as client:
         url = "/api/design-example"
@@ -42,7 +43,7 @@ def test_two_projects_keep_existing_people_and_materials(paths):
         preview = client.get(url).json()
         room = client.post(url, json={"version": preview["version"]}).json()["room_id"]
         assert client.get(url).json() == {"room_id": room}
-        assert client.get("/api/reading-example").json() == {"room_id": old}
+        assert client.get("/api/reading-example").status_code == 404
         assert rooms.detail(paths.database, old) == before
         item = rooms.detail(paths.database, room)
         assert item["title"] == design_case.TITLE and not item["posts"]

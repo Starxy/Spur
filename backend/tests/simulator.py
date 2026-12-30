@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import uvicorn
 
+from spur import welcome
 from spur.api import create_app
 from spur.bridge import handle
 from spur.config import Paths, model_option
@@ -18,7 +19,24 @@ from spur.materials import read_material
 from spur.worker import Connections, Worker
 from spur.workspace import prepare_files, workspace
 
+from . import reading_case
 from .office_fixture import BOOK, archive
+
+
+def simulated_app(paths, *args, **kwargs):
+    app = create_app(paths, *args, **kwargs)
+
+    @app.get("/api/test/reading")
+    def preview():
+        return welcome.preview(paths, reading_case)
+
+    @app.post("/api/test/reading")
+    def create(form: welcome.Selection):
+        return welcome.install(
+            paths, request_team=True, version=form.version, engines=form.engines, case=reading_case
+        )
+
+    return app
 
 
 class SimulatedConnections(Connections):
@@ -425,7 +443,7 @@ if __name__ == "__main__":
         paths = Paths(Path(base), Path(base) / "disabled")
         port = int(os.environ.get("SPUR_TEST_PORT", "18965"))
         ui = Path(__file__).resolve().parents[2] / "frontend" / "build" / "test"
-        app = create_app(paths, port, ui, Worker(paths, SimulatedConnections(paths)))
+        app = simulated_app(paths, port, ui, Worker(paths, SimulatedConnections(paths)))
 
         @app.get("/api/test/mcp")
         def fixture_info():
