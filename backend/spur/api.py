@@ -57,6 +57,7 @@ from .models import (
     StopWork,
     Title,
 )
+from .signin import BrowserLogin
 from .worker import Worker, reconcile
 
 
@@ -74,6 +75,7 @@ def create_app(
 ):
     runner = worker or Worker(paths)
     db = paths.database
+    signin = BrowserLogin(paths, runner.connections.refresh)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -91,6 +93,7 @@ def create_app(
                 await run_in_threadpool(runner.close)
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    app.state.signin = signin
 
     @app.middleware("http")
     async def local(request: Request, call_next):
@@ -160,8 +163,26 @@ def create_app(
 
     @app.post("/api/runtimes/{name}/check")
     def recheck(name: Runtime):
+        if signin.provider == name:
+            raise Problem("请先完成或取消登录。")
         runner.connections.refresh(name)
         return {"checking": True}
+
+    # Packaged windows use the frame-checked private pipe. The optional local
+    # website also requires the browser's explicit same-origin POST header.
+    if defaults and not paths.desktop:
+
+        @app.post("/api/runtimes/{name}/{action}")
+        async def web_login(request: Request, name: Runtime, action: Literal["login", "cancel-login"]):
+            if request.headers.get("origin") != f"http://{request.headers['host']}":
+                raise Problem("请从本机工作台登录。", 403)
+            if action == "cancel-login":
+                if signin.provider == name:
+                    signin.cancel()
+                return True
+            if runner.connections.snapshot()[name].get("state") not in ("login", "error", "no_models"):
+                raise Problem("请先检查此服务的登录状态。")
+            return await signin.start(name)
 
     @app.get("/api/research/{key}")
     def research_result(key: Id):

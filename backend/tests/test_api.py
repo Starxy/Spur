@@ -1,4 +1,5 @@
 import time
+from unittest.mock import AsyncMock
 from urllib.parse import quote
 
 import pytest
@@ -23,6 +24,23 @@ MEMBER = {
 def make_client(paths):
     app = create_app(paths, worker=Worker(paths, SimulatedConnections(paths)))
     return TestClient(app, base_url=BASE, headers=HEADERS)
+
+
+def test_login_requires_the_local_web_origin_and_a_disconnected_service(paths):
+    conn = SimulatedConnections(paths)
+    app = create_app(paths, worker=Worker(paths, conn), defaults=True)
+    app.state.signin.start = AsyncMock(return_value=True)
+    with TestClient(app, base_url=BASE, headers=HEADERS) as client:
+        target = "/api/runtimes/agy/login"
+        local = {"Origin": BASE}
+        assert client.post(target).status_code == 403
+        assert client.post(target, headers={"Origin": "https://example.org"}).status_code == 403
+        assert client.post(target, headers=local).status_code == 409
+        assert client.post("/api/runtimes/other/login", headers=local).status_code == 422
+        app.state.signin.start.assert_not_called()
+        conn.checks["agy"].update(state="login", models=[], error="未登录")
+        assert client.post(target, headers=local).json() is True
+        app.state.signin.start.assert_awaited_once_with("agy")
 
 
 @pytest.fixture

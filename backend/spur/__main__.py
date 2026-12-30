@@ -10,10 +10,9 @@ import uvicorn
 from filelock import FileLock, Timeout
 
 from .api import create_app
-from .codex import profile_env
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, new_id
-from .wire import environment, executable
+from .signin import login_command
 from .worker import RUNTIMES, failure
 
 
@@ -60,16 +59,6 @@ class Server(uvicorn.Server):
 
     async def on_tick(self, counter: int):
         return self.signal.exists() or await super().on_tick(counter)
-
-
-def login_command(paths: Paths, name: str):
-    paths.prepare()
-    if name == "agy":
-        return [executable("agy"), "login"], environment()
-    if name == "codex":
-        args = [executable("codex"), "-c", 'cli_auth_credentials_store="file"', "login"]
-        return args, profile_env(paths, create=True)
-    raise Problem("请选择 Codex 或 Antigravity。", 400)
 
 
 def login(paths: Paths, *, console=False, name="codex"):

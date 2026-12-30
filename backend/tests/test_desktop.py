@@ -14,10 +14,11 @@ import pytest
 import uvicorn
 from filelock import FileLock
 
-from spur import desktop
-from spur.__main__ import Server, login, login_command, running
+from spur import desktop, signin
+from spur.__main__ import Server, login, running
 from spur.api import create_app
 from spur.db import Problem, encode, new_id
+from spur.signin import BrowserLogin, login_command
 from spur.worker import Worker
 from tests.simulator import SimulatedConnections
 from tests.test_api import HEADERS, MEMBER, create_chat, wait_for
@@ -66,7 +67,7 @@ def test_no_network_database_survives_desktop_close(paths, monkeypatch):
 
 
 def test_login_runs_only_the_dedicated_provider_command(paths, monkeypatch):
-    monkeypatch.setattr("spur.__main__.executable", lambda name: name)
+    monkeypatch.setattr(signin, "executable", lambda name: name)
 
     def pretend(command, *, cwd, env, creationflags):
         assert command == ["codex", "-c", 'cli_auth_credentials_store="file"', "login"]
@@ -82,7 +83,7 @@ def test_login_runs_only_the_dedicated_provider_command(paths, monkeypatch):
 
 
 def test_login_only_accepts_known_providers_and_keeps_profiles_separate(paths, monkeypatch):
-    monkeypatch.setattr("spur.__main__.executable", lambda name: name)
+    monkeypatch.setattr(signin, "executable", lambda name: name)
     monkeypatch.setenv("CODEX_HOME", "private-codex")
     monkeypatch.setenv("GEMINI_API_KEY", "private-google")
     args, env = login_command(paths, "agy")
@@ -95,13 +96,12 @@ def test_login_only_accepts_known_providers_and_keeps_profiles_separate(paths, m
 
 @pytest.mark.parametrize("name", ["codex", "agy"])
 def test_desktop_signin_checks_the_selected_runtime_automatically(paths, monkeypatch, name):
-    monkeypatch.setattr("spur.__main__.executable", lambda name: name)
+    monkeypatch.setattr("spur.signin.executable", lambda name: name)
     proc = Mock(returncode=0, wait=AsyncMock(return_value=0))
     spawn = AsyncMock(return_value=proc)
-    recheck = AsyncMock()
+    recheck = Mock()
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
-    monkeypatch.setattr(desktop, "request", recheck)
-    signin = desktop.BrowserLogin(paths, None)
+    signin = BrowserLogin(paths, recheck)
     reply = asyncio.run(desktop.dispatch(paths, None, {"op": "login", "name": name}, signin))
     assert reply == {"value": True}
     assert spawn.call_args.args == tuple(login_command(paths, name)[0])
@@ -109,13 +109,12 @@ def test_desktop_signin_checks_the_selected_runtime_automatically(paths, monkeyp
     assert options["cwd"] == paths.root
     assert all(options[k] == subprocess.DEVNULL for k in ("stdin", "stdout", "stderr"))
     assert options["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    recheck.assert_awaited_once_with(None, {"method": "POST", "path": f"/api/runtimes/{name}/check"})
+    recheck.assert_called_once_with(name)
 
 
 def test_desktop_signin_never_overlaps_work_and_can_be_cancelled(paths, monkeypatch):
-    monkeypatch.setattr("spur.__main__.executable", lambda name: name)
-    monkeypatch.setattr(desktop, "request", AsyncMock())
-    monkeypatch.setattr(desktop, "active", lambda _: 1)
+    monkeypatch.setattr(signin, "executable", lambda name: name)
+    monkeypatch.setattr(signin, "active", lambda _: 1)
     started = asyncio.Event()
     proc = Mock(returncode=None)
 
@@ -130,11 +129,11 @@ def test_desktop_signin_never_overlaps_work_and_can_be_cancelled(paths, monkeypa
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
 
     async def exercise():
-        signin = desktop.BrowserLogin(paths, None)
+        signin = BrowserLogin(paths, Mock())
         with pytest.raises(Problem, match="任务"):
             await signin.start("codex")
         spawn.assert_not_called()
-        monkeypatch.setattr(desktop, "active", lambda _: 0)
+        monkeypatch.setattr("spur.signin.active", lambda _: 0)
         task = asyncio.create_task(signin.start("codex"))
         await asyncio.wait_for(started.wait(), timeout=2)
         with pytest.raises(Problem, match="取消"):
