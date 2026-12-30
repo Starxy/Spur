@@ -3,11 +3,13 @@ import {
   ArrowDown,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   CircleHelp,
   CircleStop,
   CornerUpLeft,
   FileCheck2,
+  List,
   ListChecks,
   MessageSquareText,
   Send,
@@ -40,7 +42,7 @@ import {
   type RoomDraft,
   type RoomPost,
 } from "./api"
-import { Back, Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
+import { Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
 import { GroupComposer, isTask, Proposal, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { GoalHistory } from "./Goals"
 import { memoryChanged, MemoryButton, SelectedMemory } from "./Memory"
@@ -637,14 +639,15 @@ function Receipt({ t, desk, room }: { t: Delivery; desk: Desk; room: Room }) {
   const who = t.session.member
   const last = t.events.at(-1)
   const busy = active(t.status)
+  const done = t.status === "done" && !t.error
   return (
-    <div className="receipt">
-      <div className="line">
+    <div className={"receipt" + (done ? " completed" : "")}>
+      {!done && <div className="line">
         <Avatar size={20} color={who.color} working={busy} />
         <strong>{who.name}</strong>
         <span className="hint">{names[who.runtime]}</span>
         {t.status === "done" ? <span className="hint">本轮结束</span> : <StatusLabel value={t.status} />}
-      </div>
+      </div>}
       {busy && last && <p className="hint">{last.kind === "progress" ? last.detail : last.title}</p>}
       <ResearchRecords desk={desk} turn={t} />
       <RunHistory turn={t} />
@@ -683,7 +686,8 @@ export function Record({
   desk,
   assign,
   summary = false,
-}: View & { post: RoomPost; root: RoomPost; summary?: boolean }) {
+  awaitingInput = false,
+}: View & { post: RoomPost; root: RoomPost; summary?: boolean; awaitingInput?: boolean }) {
   const sender = historical(room, post, post.sender_id)
   const target = historical(room, post, post.recipients[0])
   const reference = room.posts.find((p) => p.id === post.reply_to)
@@ -786,7 +790,6 @@ export function Record({
           <StudyReview room={room} post={post} summary={summary} />}
         {!summary && (post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
         {(post.id === root.id || (isReport && memoryChanged(root))) && <SelectedMemory root={root} />}
-        {isTask(post) && <MemoryButton room={room} desk={desk} root={root} label="任务记忆" />}
         {isReport && (
           <div className="line report-sources">
             <Discussions room={room} root={root} desk={desk} reveal={jump} />
@@ -795,11 +798,6 @@ export function Record({
         )}
         {sender && isReport ? <ReportBody desk={desk} room={room} post={post} /> :
           sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
-        {!summary && (post.draft || (isReport && room.stage !== "archived")) && <div className="line draft-links">
-          <Sources room={room} post={post} desk={desk} />
-          <DraftButton room={room} post={post} desk={desk} />
-          {isReport && room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}
-        </div>}
         {post.options && (
           <div className="proposals" role="group" aria-label="成员提出的方案">
             {post.options.map((item) => canAct && need ? (
@@ -859,7 +857,7 @@ export function Record({
             </button>
           )}
           {canContinue && (
-            <button className={summary && (!question || check?.incomplete) ? "primary" : "secondary small"} onClick={() => assign({
+            <button className={!question || check?.incomplete ? "primary" : "secondary small"} onClick={() => assign({
               kind: root.kind === "brief" && room.lead_id ? "brief" : "assign_task",
               target: room.members.some((p) => p.member_id === post.sender_id) ? post.sender_id! : undefined,
               report: post,
@@ -894,7 +892,7 @@ export function Record({
           )}
           {canFollow && (
             <button
-              className="link small"
+              className={post.can_close || awaitingInput ? "primary" : "link small"}
               onClick={() => assign({ kind: "follow_up", ref: post, target: target.member_id })}
             >
               <Send size={13} />
@@ -908,10 +906,16 @@ export function Record({
             </button>
           )}
           {sender && <Copy value={post.body} label="复制" />}
+          {isTask(post) && <MemoryButton room={room} desk={desk} root={root} label="任务记忆" />}
           {summary && publicPost(post) && (
             <button className="link small" onClick={() => goPost(room.id, post.id)}>返回群聊<ChevronRight size={13} /></button>
           )}
         </div>
+        {!summary && (post.draft || (isReport && room.stage !== "archived")) && <div className="line draft-links">
+          <Sources room={room} post={post} desk={desk} />
+          <DraftButton room={room} post={post} desk={desk} />
+          {isReport && room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}
+        </div>}
         {deciding && <Conclusion room={room} question={deciding} close={() => decide(undefined)} />}
         {question?.resolution && <section className="my-conclusion">
           <strong>我的结论</strong><p className="pre">{question.resolution}</p>
@@ -965,16 +969,24 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
   const posts = room.posts.filter((p) => p.root_id === root.id)
   const turns = posts.flatMap((p) => p.deliveries)
   const closed = finished(room, root)
-  const stuck =
-    !closed &&
-    room.stage === "active" &&
-    !turns.some((t) => active(t.status)) &&
-    !posts.some((p) => needsDecision(room, p))
-  const issue = turns.some((t) => t.current && (t.status === "unknown" || t.status === "blocked"))
+  const question = posts.find(p => needsDecision(room, p))
+  const stuck = !closed && room.stage === "active" && !turns.some(t => active(t.status)) && !question
+  const issue = posts.find(p => p.deliveries.some(t => t.current && (t.status === "unknown" || t.status === "blocked")))
   const scrolling = useRef<HTMLDivElement>(null)
   const stick = useRef(!closed)
   const [below, setBelow] = useState(false)
   const last = posts.at(-1)!
+  const returned = last.kind === "submit_report" || (last.kind === "submit_result" && last.reply_to === root.id)
+  // When someone follows work live, keep the steps they were reading in place.
+  // A completed task opens with the original request followed by the result.
+  const [revisiting] = useState(closed)
+  const steps = posts.slice(1, -1)
+  const compact = revisiting && returned && steps.length > 0 &&
+    !steps.some(p => p.failure || p.can_close || p.delivery_check?.incomplete ||
+      (p.review && p.review.verdict !== "verified") || p.deliveries.some(t => t.status !== "done" || t.error))
+  const awaitingInput = stuck && !issue && !posts.some(p => p.can_close)
+  const record = (post: RoomPost) => <Record key={post.id} {...view} root={root} post={post}
+    awaitingInput={awaitingInput && post.id === root.id} />
   function bottom() {
     const el = scrolling.current
     if (el) {
@@ -993,28 +1005,27 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
   usePostAnchor(anchor)
   return (
     <div className="chat">
-      <div className="task-head">
-        <Back label="返回全部委托" onClick={() => goRoom(room.id, "tasks")} />
-        <div className="grow">
-          <strong className="ellipsis" title={root.body}>
-            {root.body}
-          </strong>
-          <span className="hint">
-            {root.autonomous && "自主研究 · "}{turns.length} / {room.max_deliveries} 轮投递 · 仅按委托关系传递
-          </span>
+      <div className="task-head work-width">
+        <button className="quiet all-tasks" aria-label="返回全部委托" onClick={() => goRoom(room.id, "tasks")}>
+          <List size={16} />全部委托
+        </button>
+        <div className="line task-state">
+          {question ? <button className="line" aria-label="查看请示" onClick={() => jump(question.id)}>
+            <Status room={room} root={root} /><ChevronDown size={14} />
+          </button> : !closed && issue ? <button className="line warn-text" onClick={() => jump(issue.id)}>
+            核对投递<ChevronDown size={14} />
+          </button> : <Status room={room} root={root} />}
+          {!closed && <span className="hint">{turns.length} / {room.max_deliveries} 轮投递</span>}
         </div>
-        <Status room={room} root={root} />
         {!closed && !!root.supervision?.version && (
           <button className="link small" onClick={() => jump(root.id)}>
             {root.supervision.enabled ? "跟进记录" : "跟进已暂停"}
           </button>
         )}
-        {closed &&
-          (last.kind === "submit_report" || (last.kind === "submit_result" && last.reply_to === root.id)) && (
-            <button className="link small" onClick={() => jump(last.id)}>
-              {root.kind === "brief" ? "查看报告" : "查看结果"}
-            </button>
-          )}
+        {issue && question && <button className="link small" onClick={() => jump(issue.id)}>核对投递</button>}
+        {returned && <button className="link small" onClick={() => jump(last.id)}>
+          {root.kind === "brief" ? "查看报告" : "查看结果"}
+        </button>}
         {!closed && (
           <button className="quiet small" onClick={() => stop(room.revision)}>
             <CircleStop size={15} />
@@ -1034,17 +1045,18 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
         }}
       >
         <div className="work-width">
-          {posts.map((p) => (
-            <Record key={p.id} {...view} root={root} post={p} />
-          ))}
-          {stuck && (issue || !posts.some((p) => p.can_close)) && (
-            <p className="warning note">
-              {issue
-                ? "有投递需要处理，请检查对应成员的工作记录。"
-                : turns.length >= room.max_deliveries
-                  ? "已到投递上限。请核对已有结果后结束委托。"
-                  : "本轮已结束，仍缺正式提交。可以在原委托或对应问题下补充要求。"}
-            </p>
+          {compact ? <>
+            {record(root)}
+            <details className="task-history">
+              <summary>协作过程<span>{steps.length} 条记录</span></summary>
+              {steps.map(record)}
+            </details>
+            {record(last)}
+          </> : posts.map(record)}
+          {awaitingInput && (
+            turns.length >= room.max_deliveries ? <p className="warning note">已到投递上限。请核对已有结果后结束委托。</p> :
+              !turns.some(t => t.error) && !root.supervision?.reason &&
+                <p className="warning note">还没有正式交回。可以补充要求，请成员继续。</p>
           )}
         </div>
       </div>

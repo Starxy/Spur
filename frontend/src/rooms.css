@@ -115,12 +115,33 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
 .tasks .list-row { min-height:78px }
 .tasks .hint { font-size:12px; line-height:1.6; margin-top:3px }
 .tasks .success,.tasks .warn-text,.tasks .status { flex:none; font-size:12px; gap:4px }
-.task-head { display:flex; align-items:center; gap:12px; min-height:66px; padding:9px 23px 9px 18px; border-bottom:1px solid var(--border); background:var(--wash); flex:none; font-size:13px }
-.task-head .hint { margin-top:3px }
-.task-head>.quiet { color:var(--danger) }
+.task-head.work-width {
+  display:flex; align-items:center; gap:4px 10px; flex-wrap:wrap; min-height:56px;
+  padding-block:12px; flex:none; font-size:14px;
+}
+.task-head .all-tasks { color:var(--muted); margin-left:-8px; margin-right:auto; font-size:14px }
+.task-head .task-state { gap:8px; font-size:13px }
+.task-head .task-state button { gap:3px; min-height:26px; color:var(--amber); padding:0 }
+.task-head .task-state>.hint { margin:0 }
+.task-head>.quiet:hover { color:var(--danger) }
+.task-head>.all-tasks:hover { color:var(--accent) }
 .task-scroll { scroll-padding:20px }
+.task-scroll>.work-width { padding-top:10px }
 .task-scroll:focus-visible { outline-offset:-3px }
 .task-scroll+.to-bottom { bottom:22px }
+.task-history { margin:0 0 24px; border-block:1px solid var(--border) }
+.task-history>summary { padding:14px 4px; color:var(--muted); font-size:14px; font-weight:580 }
+.task-history>summary span { margin-left:12px; font-weight:450; font-size:13px; color:var(--quiet) }
+.task-history>summary:hover { color:var(--accent) }
+.task-history[open]>summary { margin-bottom:16px }
+.task-scroll .handoff:has(+.task-history)::before { display:none }
+.task-scroll .record-actions:empty { display:none }
+.task-scroll .record-actions { flex-wrap:wrap }
+.task-scroll .official .record-actions { margin:16px 0 8px; gap:10px }
+.task-scroll .official .record-actions>.primary { margin:0 }
+.task-scroll>.work-width>.handoff:first-child .handoff-content>p.pre { font-weight:540; font-size:16px; line-height:1.8 }
+.task-scroll .record-actions .memory-link,.task-scroll .draft-links .link { font-size:13px; color:var(--quiet) }
+.task-scroll .record-actions .memory-link:hover,.task-scroll .draft-links .link:hover { color:var(--accent) }
 .handoff { position:relative; scroll-margin:10px }
 .handoff:focus { outline:none }
 .handoff:focus .handoff-head { box-shadow:-3px 0 var(--accent); padding-left:10px; margin-left:-6px }
@@ -167,6 +188,8 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
 .receipt .line strong { color:var(--ink) }
 .receipt .line .hint:last-child { margin-left:auto }
 .receipt .answer-actions { margin-top:5px }
+.receipt.completed { padding:0; border:0; margin-top:5px }
+.receipt.completed .answer-actions { margin-top:0 }
 .receipt .turn-controls .status { display:none }
 .receipt .turn-controls:empty { display:none }
 .receipt .events summary,.runtime-answer summary { min-height:29px }
@@ -183,7 +206,7 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
   .rooms .heading { flex-wrap:wrap; gap:16px }
   .rooms .heading>.line { flex-shrink:1 }
   .room-list .faces-line { display:none }
-  .task-head { padding-inline:10px; gap:7px }
+  .task-head.work-width { gap:4px 6px }
   .room-tabs { padding-inline:14px; gap:16px }
 }
 @media(max-width:620px) {
@@ -227,10 +250,11 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
   .group-zone { max-height:49dvh }
   .state-line,.activity-strip { padding-inline:15px; gap:9px }
   .work-width { padding:19px 15px 35px }
-  .task-head { flex-wrap:wrap; gap:1px 6px; padding:7px 13px }
-  .task-head>.grow { flex-basis:calc(100% - 48px) }
-  .task-head>.success,.task-head>.hint,.task-head>.status,.task-head>.warn-text { margin-left:45px }
-  .task-head>.quiet,.task-head>.link { margin-left:auto }
+  .task-head.work-width { gap:2px 5px; min-height:48px; padding:6px 15px }
+  .task-head .task-state { flex-direction:column; align-items:flex-start; gap:0 }
+  .task-head .task-state span { font-size:12px }
+  .task-head button { min-height:36px; padding-inline:6px }
+  .task-head .all-tasks { font-size:13px; gap:4px; margin-left:-6px }
   .handoff-content { margin-left:0; padding:10px 0 20px }
   .task-scroll .handoff:not(:last-child)::before { display:none }
   .handoff+.handoff { padding-top:18px; border-top:1px solid var(--border) }

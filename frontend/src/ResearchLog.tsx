@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { BookOpenText, ChevronRight, FileSearch, NotebookPen, Table2 } from "lucide-react"
-import { api, goPost, goRoom, showTime, type Conversation, type Finding, type ResearchRun, type Room, type Turn } from "./api"
+import { api, focusPost, goPost, goRoom, showTime, type Conversation, type Finding, type ResearchRun, type Room, type Turn } from "./api"
 import { Avatar } from "./Avatar"
 import { Busy, Dialog, ErrorNote, SearchBox, type Desk, type SourceLocation } from "./shared"
 import "./research.css"
@@ -388,11 +388,8 @@ function notebook(scope: Scope) {
       member: turn.session.member,
       historical: post.epoch !== room.epoch,
       reveal() {
-        const target = document.getElementById("post-" + post.id)
-        if (target) {
-          target.focus({ preventScroll: true })
-          target.scrollIntoView({ block: "start" })
-        } else if (post.kind === "message") goPost(room.id, post.id)
+        if (document.getElementById("post-" + post.id)) focusPost(post.id)
+        else if (post.kind === "message") goPost(room.id, post.id)
         else goRoom(room.id, "tasks", post.root_id, post.id)
       },
     }))

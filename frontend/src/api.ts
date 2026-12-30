@@ -682,6 +682,8 @@ export function canRestoreFocus() {
 export function focusPost(id: string) {
   const target = document.getElementById("answer-" + id) || document.getElementById("post-" + id)
   if (target) {
+    const history = target.closest<HTMLDetailsElement>("details.task-history")
+    if (history) history.open = true
     target.focus({ preventScroll: true })
     target.scrollIntoView({ block: target.offsetHeight > window.innerHeight / 2 ? "start" : "center" })
   }
