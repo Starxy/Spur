@@ -96,7 +96,10 @@ export function suggestedModel(check: Check) {
 }
 
 export function defaultRuntime(data: Workbench): Runtime {
-  return providers.find(name => suggestedModel(data.runtimes[name])) || "codex"
+  return providers.find(name => {
+    const check = data.runtimes[name]
+    return !check.checking && !check.error && check.models.length > 0
+  }) || "codex"
 }
 
 export function modelLabel(m: Pick<Setup, "runtime" | "model">, data: Workbench) {

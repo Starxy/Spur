@@ -83,7 +83,7 @@ function Details({ data, name }: { data: Workbench; name: Runtime }) {
   return (
     <details className="connection-details">
       <summary>连接详情</summary>
-      {model && <p>新成员默认模型　{modelLabel({ runtime: name, model }, data)}</p>}
+      {model && <p>新建成员默认使用 {modelLabel({ runtime: name, model }, data)}</p>}
       {name === "codex" ? <>
         <p>Spur 单独保存 Codex 的登录和会话。</p>
         {check.checking_tools && <Busy>正在检查终端和 Python，已有模型可以使用</Busy>}
