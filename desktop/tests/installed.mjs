@@ -1,5 +1,5 @@
 // Exercise the actual portable folder. No development PATH, personal profile
-// or installed provider executables. DevTools transport exists only for this test.
+// or personal provider executables. DevTools transport exists only for this test.
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
@@ -18,6 +18,7 @@ const profile = join(base, "profile")
 const data = join(profile, "SpurV2")
 const session = join(data, "window")
 const executable = join(folder, "Spur.exe")
+const provider = process.argv.includes("--codex") ? "codex" : "agy"
 const { SYSTEMDRIVE, SYSTEMROOT, WINDIR, COMSPEC, PATHEXT } = process.env
 const env = {
   SYSTEMDRIVE, SYSTEMROOT, WINDIR, COMSPEC, PATHEXT, PATH: join(SYSTEMROOT, "System32"),
@@ -42,6 +43,62 @@ async function check(proc, condition) {
   throw Error("Timed out waiting for " + condition + "\n" + proc.diagnostics)
 }
 
+async function connect(page, proc) {
+  const welcome = page.getByRole("heading", { name: "欢迎使用 Spur" })
+  const begin = page.getByRole("button", { name: "开始使用" })
+  await welcome.waitFor()
+  await page.getByRole("link", { name: "Codex 安装指南" }).waitFor()
+  await page.getByRole("link", { name: "Antigravity 安装指南" }).waitFor()
+  assert(await begin.isDisabled())
+  const fixture = join(base, "provider.exe")
+  execFileSync(join(SYSTEMROOT, "Microsoft.NET/Framework64/v4.0.30319/csc.exe"), [
+    "/nologo", "/reference:System.Web.Extensions.dll", "/out:" + fixture, join(import.meta.dirname, "Provider.cs"),
+  ], { cwd: base, windowsHide: true })
+  await writeFile(join(profile, "spur-test-profile"), "yes", { flag: "wx" })
+  for (const [name, path] of [["codex", "Programs/OpenAI/Codex/bin"], ["agy", "agy/bin"]]) {
+    await mkdir(join(profile, path), { recursive: true })
+    await cp(fixture, join(profile, path, name + ".exe"))
+  }
+  await page.getByRole("button", { name: "重新检测" }).click()
+  const login = name => page.getByRole("button", { name: name === "codex" ? "使用 ChatGPT 登录" : "使用 Google 登录" })
+  await login("codex").waitFor()
+  await login("agy").waitFor()
+  await writeFile(join(profile, "hold"), "yes", { flag: "wx" })
+  await login(provider).click()
+  await check(proc, () => stat(join(profile, "waiting")).catch(() => null))
+  await page.getByRole("button", { name: "取消登录" }).click()
+  await login(provider).waitFor()
+  assert(await begin.isDisabled())
+  await rm(join(profile, "hold"))
+  await login(provider).click()
+  await page.getByText(/已连接，\d+ 个模型可用/).waitFor()
+  await begin.click()
+  await welcome.waitFor({ state: "hidden" })
+  console.log("OK: no CLI, live install discovery, cancel, sign in and start with only " + provider)
+}
+
+async function verifyTeam(page, restart) {
+  const state = () => page.evaluate(async () => (await fetch("/api/state", { headers: { "X-Spur-Client": "v2" } })).json())
+  const first = await state()
+  assert(!first.setup_required)
+  assert.equal(first.members.length, 3)
+  assert(first.members.every(m => m.runtime === provider && m.model === "account-" + provider && m.environment === "standard"))
+  assert.equal(await page.locator(".first-connection").count(), 0)
+  await page.keyboard.press("Control+,")
+  const dialog = page.getByRole("dialog", { name: "运行连接" })
+  if (!restart) {
+    const other = provider === "agy" ? "使用 ChatGPT 登录" : "使用 Google 登录"
+    await dialog.getByRole("button", { name: other }).click()
+  }
+  await dialog.getByText(/已连接，\d+ 个模型可用/).nth(1).waitFor()
+  await page.keyboard.press("Escape")
+  await dialog.waitFor({ state: "hidden" })
+  assert.deepEqual((await state()).members, first.members)
+  assert.equal(await readFile(join(profile, "test-login"), "utf8"), "ok")
+  assert.equal(await readFile(join(data, "codex-profile", "test-login"), "utf8"), "ok")
+  await assert.rejects(stat(join(profile, "unexpected-request")), { code: "ENOENT" })
+}
+
 async function verify(restart) {
   const portFile = join(session, "DevToolsActivePort")
   await rm(portFile, { force: true })
@@ -55,7 +112,9 @@ async function verify(restart) {
     const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, { timeout: 8000 })
     const page = await check(proc, async () => browser.contexts()[0].pages().find(p => p.url().split("#")[0] === "spur://desk/"))
     page.setDefaultTimeout(10000)
+    if (!restart) await connect(page, proc)
     await page.getByRole("heading", { name: "工作台", exact: true }).waitFor()
+    await verifyTeam(page, restart)
     const project = page.getByRole("link", { name: "进入课题 · 多组学衰老时钟与疾病风险" })
     await project.waitFor()
     // The project title comes from /state. Count items only after /inbox has rendered.
