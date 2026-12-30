@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
-import { cp, mkdir, mkdtemp, readFile, rm, stat } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { setTimeout as pause } from "node:timers/promises"
@@ -74,6 +74,24 @@ async function verify(restart) {
     await project.press("Enter")
     await page.getByRole("heading", { name: "多组学衰老时钟与疾病风险" }).waitFor()
     await page.getByText("怎样验证联合时钟的额外价值？", { exact: true }).waitFor()
+    assert.doesNotMatch(await page.locator(".room").innerText(), /研究进度|研究阶段|组会|SciKG/)
+    await page.getByLabel("群消息内容").waitFor()
+    assert.equal(await page.getByRole("button", { name: "点名Miles", exact: true }).getAttribute("aria-pressed"), "true")
+    const choose = page.getByRole("button", { name: "工作目录", exact: true })
+    await choose.press("Enter")
+    const directory = page.getByRole("dialog", { name: "工作目录" })
+    await directory.waitFor()
+    const path = await directory.locator(".directory-path").innerText()
+    const parent = join(profile, ".spur", "projects")
+    assert.equal(resolve(path, ".."), parent)
+    assert.ok((await stat(path)).isDirectory())
+    const memo = join(path, "核对记录.md")
+    if (!restart) await writeFile(memo, "独立目录，原件由研究者管理。", { flag: "wx" })
+    assert.equal(await readFile(memo, "utf8"), "独立目录，原件由研究者管理。")
+    assert.equal(await directory.getByRole("button", { name: "可修改" }).getAttribute("aria-pressed"), "true")
+    await page.keyboard.press("Escape")
+    await directory.waitFor({ state: "hidden" })
+    assert.ok(await choose.evaluate(el => el === document.activeElement))
     const fontLoaded = await page.evaluate(async () => (await document.fonts.load('16px "Manrope Variable"', "Spur")).length)
     assert.ok(fontLoaded > 0)
     const counts = await page.evaluate(async () => {
@@ -169,7 +187,7 @@ try {
   assert.equal(wire[Fuse.RunAsNode], FuseState.DISABLE)
   await verify(false)
   await verify(true)
-  console.log("OK: relocated Windows build, isolated runtime, one instance, skill files, shutdown and restart")
+  console.log("OK: relocated Windows build, isolated runtime, default recipient, persistent project folder, one instance, skill files, shutdown and restart")
 } finally {
   await rm(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 220 })
 }
