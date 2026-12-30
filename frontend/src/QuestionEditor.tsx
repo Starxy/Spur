@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { ArrowRight, History, Save } from "lucide-react"
 import { api, goRoom, recordId, showTime, useAction, type ProjectQuestion, type Room, type RoomPost } from "./api"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
-import { finished } from "./RoomTimeline"
+import { finished } from "./taskProgress"
 import { MemoryButton } from "./Memory"
 
 function Versions({ room, item }: { room: Room; item: ProjectQuestion }) {

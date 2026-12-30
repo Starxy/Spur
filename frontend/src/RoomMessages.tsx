@@ -28,7 +28,6 @@ import {
 import { Busy, Dialog, ErrorNote, Icon, type Desk } from "./shared"
 
 export const publicPost = (p: RoomPost) => p.root_id === p.id && ["message", "decision", "note"].includes(p.kind)
-export const isTask = (p: RoomPost) => p.root_id === p.id && ["brief", "assign_task"].includes(p.kind)
 export function source(room: Room, ref?: RoomDraft["quote"]) {
   if (!ref) return ""
   const p = room.posts.find((x) => x.id === ref.post)
@@ -629,7 +628,7 @@ export function AssignmentForm({
           {direct && !question?.owner_id && (
             <label>
               接手人
-              <select value={member} required disabled={locked} onChange={(e) => {
+              <select value={member} required data-focus={!member || undefined} disabled={locked} onChange={(e) => {
                 chooseNotes([])
                 select(e.target.value)
               }}>

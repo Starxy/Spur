@@ -43,7 +43,8 @@ import {
   type RoomPost,
 } from "./api"
 import { Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
-import { GroupComposer, isTask, Proposal, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
+import { GroupComposer, Proposal, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
+import { answered, current, finished, isReturn, isTask, latestQuestion, needsDecision, openProgress, taskSections, type TaskProgress } from "./taskProgress"
 import { GoalHistory } from "./Goals"
 import { memoryChanged, MemoryButton, SelectedMemory } from "./Memory"
 import { DraftButton, Sources } from "./MemoryDrafts"
@@ -68,27 +69,6 @@ const kinds = {
   reminder: "成员催交",
 }
 
-const current = (r: Room, p: RoomPost) => p.epoch === r.epoch && r.stage === "active"
-export const answered = (room: Room, p: RoomPost) =>
-  room.posts.some((x) => x.reply_to === p.id && ["decision", "submit_result", "reply_message"].includes(x.kind))
-export const finished = (room: Room, root: RoomPost) =>
-  !!root.stopped_at ||
-  root.epoch !== room.epoch ||
-  room.posts.some(
-    (p) =>
-      p.root_id === root.id &&
-      (p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === root.id))
-  )
-export function needsDecision(room: Room, p: RoomPost) {
-  if (p.kind !== "request_decision") return false
-  const root = room.posts.find((r) => r.id === p.root_id)
-  return !!root && !finished(room, root) && !answered(room, p)
-}
-export function latestQuestion(room: Room, root: RoomPost) {
-  const id = root.project_question?.id
-  if (!id || !current(room, root) || room.posts.findLast(p => p.project_question?.id === id)?.id !== root.id) return
-  return room.questions.find(q => q.id === id)
-}
 function usePostAnchor(anchor?: string) {
   useLayoutEffect(() => {
     if (!anchor) return
@@ -263,12 +243,9 @@ export function GroupFeed({
   )
 }
 
-export function Status({ room, root }: { room: Room; root: RoomPost }) {
-  const steps = room.posts.filter((p) => p.root_id === root.id)
-  const turns = steps.flatMap((p) => p.deliveries)
-  const result = steps.find(
-    (p) => p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === root.id)
-  )
+export function Status({ room, task }: { room: Room; task: TaskProgress }) {
+  const { root, turns, result, working, issue, request, waiting } = task
+  if (task.group === "judgment") return <span className="warn-text">待判断</span>
   if (result?.delivery_check?.incomplete) return <span className="warn-text">提交有待核对</span>
   if (result?.delivery_check && !result.delivery_check.submitted)
     return <span className="hint">{root.kind === "brief" ? "已汇报" : "已交回"} · 仅文字</span>
@@ -281,16 +258,34 @@ export function Status({ room, root }: { room: Room; root: RoomPost }) {
     )
   if (root.stopped_at || root.epoch !== room.epoch) return <span className="hint">已停止</span>
   if (room.stage === "paused") return <span className="hint">已暂停</span>
-  if (steps.some((p) => needsDecision(room, p))) return <span className="warn-text">等你决定</span>
-  if (turns.some((t) => t.current && (t.status === "unknown" || t.status === "blocked")))
-    return <span className="warn-text">待处理</span>
-  const working = turns.find((t) => active(t.status))
+  if (request) return <span className="warn-text">等你决定</span>
+  if (issue) return <span className="warn-text">核对投递</span>
   if (working) return <StatusLabel value={working.status} />
+  if (waiting) return <span className="warn-text">待交回</span>
   return <span className="warn-text">{turns.some((t) => t.status === "failed") ? "执行失败" : "待处理"}</span>
 }
 
-export function TaskList({ room, assign }: View) {
-  const roots = room.posts.filter(isTask).reverse()
+export function TaskRow({ room, task, overview = false }: { room: Room; task: TaskProgress; overview?: boolean }) {
+  const { root, request, issue, waiting, last } = task
+  const focus = request || issue || waiting
+  const person = historical(room, focus || root, request?.sender_id || focus?.recipients[0] || root.recipients[0])
+  const open = () => overview ? openProgress(room, task) : goRoom(room.id, "tasks", root.id, focus?.id)
+  return <button className={"task-row " + (overview ? "recent-task" : "list-row")} onClick={open}>
+    <Avatar size={overview ? 30 : 36} color={person?.color} />
+    <span className="grow">
+      <strong className="line-clamp">{excerpt((request || root).body.slice(0, 240))}</strong>
+      <span className="hint">
+        <span>{person?.name}{!overview && !request && " · " + stepTitle(focus || root, room)}</span>
+        <time dateTime={last.created_at}>{showTime(last.created_at)}</time>
+        {memoryChanged(root) && <span className="warn-text">　所用记忆有变化</span>}
+      </span>
+    </span>
+    <span className="task-outcome"><Status room={room} task={task} /></span>
+    <ChevronRight size={15} />
+  </button>
+}
+
+export function TaskList({ room, assign, tasks }: View & { tasks: TaskProgress[] }) {
   return (
     <div className="page-scroll">
       <div className="work-width">
@@ -302,38 +297,19 @@ export function TaskList({ room, assign }: View) {
             </button>
           )}
         </div>
-        {!roots.length ? (
+        {!tasks.length ? (
           <div className="empty-view">
             <ListChecks size={29} />
             <h3>还没有委托</h3>
             <p>交给负责人组织协作，或指定一位成员独立完成。</p>
           </div>
         ) : (
-          <div className="list tasks">
-            {roots.map((root) => {
-              const thread = room.posts.filter((p) => p.root_id === root.id)
-              const person = historical(room, root, root.recipients[0])!
-              const last = thread.at(-1)!
-              return (
-                <button className="list-row" key={root.id} onClick={() => goRoom(room.id, "tasks", root.id)}>
-                  <Avatar size={36} color={person.color} />
-                  <span className="grow">
-                    <strong className="line-clamp">{root.body}</strong>
-                    <span className="hint">
-                      {person.name} · {stepTitle(root, room)}　{thread.flatMap((p) => p.deliveries).length} 轮投递
-                      {root.research_goal && " · 目标第 " + root.research_goal.versions.at(-1)?.revision + " 版"}
-                    </span>
-                    <span className="hint">
-                      {showTime(last.created_at, true)}　{stepTitle(last, room)}
-                      {memoryChanged(root) && <span className="warn-text">　所用记忆有变化</span>}
-                    </span>
-                  </span>
-                  <Status room={room} root={root} />
-                  <ChevronRight size={15} />
-                </button>
-              )
-            })}
-          </div>
+          taskSections(tasks).map(section => <section className="task-section" key={section.title}>
+            <h3>{section.title} <span className="count">{section.items.length}</span></h3>
+            <div className="list tasks">
+              {section.items.map(task => <TaskRow key={task.root.id} room={room} task={task} />)}
+            </div>
+          </section>)
         )}
       </div>
     </div>
@@ -407,6 +383,12 @@ function ReviewLink({ room, review, desk }: { room: Room; review: RoomPost; desk
             ))}
           </div>
           <div className="actions">
+            <button className="link" onClick={() => {
+              setOpen(false)
+              goRoom(room.id, "tasks", task.root_id, task.id)
+            }}>
+              查看送审要求<ArrowRight size={15} />
+            </button>
             <button className="secondary" onClick={() => setOpen(false)}>
               返回报告
             </button>
@@ -691,7 +673,7 @@ export function Record({
   const sender = historical(room, post, post.sender_id)
   const target = historical(room, post, post.recipients[0])
   const reference = room.posts.find((p) => p.id === post.reply_to)
-  const isReport = post.kind === "submit_report" || (post.kind === "submit_result" && post.reply_to === root.id)
+  const isReport = isReturn(post)
   const next = room.posts.find((p) => p.id === post.continued_by)
   const continued = next && !next.stopped_at && (next.epoch === room.epoch ||
     room.posts.some((p) => p.root_id === next.id && (p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === next.id))))
@@ -963,28 +945,22 @@ export function Record({
   )
 }
 
-export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; anchor?: string }) {
+export function TaskDetail({ task, anchor, ...view }: View & { task: TaskProgress; anchor?: string }) {
   const { room } = view
   const [stopping, stop] = useState<number>()
-  const posts = room.posts.filter((p) => p.root_id === root.id)
-  const turns = posts.flatMap((p) => p.deliveries)
-  const closed = finished(room, root)
-  const question = posts.find(p => needsDecision(room, p))
-  const stuck = !closed && room.stage === "active" && !turns.some(t => active(t.status)) && !question
-  const issue = posts.find(p => p.deliveries.some(t => t.current && (t.status === "unknown" || t.status === "blocked")))
+  const { root, posts, turns, closed, request, issue, last, result } = task
+  const attention = !closed && (request || issue)
   const scrolling = useRef<HTMLDivElement>(null)
   const stick = useRef(!closed)
   const [below, setBelow] = useState(false)
-  const last = posts.at(-1)!
-  const returned = last.kind === "submit_report" || (last.kind === "submit_result" && last.reply_to === root.id)
   // When someone follows work live, keep the steps they were reading in place.
   // A completed task opens with the original request followed by the result.
   const [revisiting] = useState(closed)
   const steps = posts.slice(1, -1)
-  const compact = revisiting && returned && steps.length > 0 &&
+  const compact = revisiting && result === last && steps.length > 0 &&
     !steps.some(p => p.failure || p.can_close || p.delivery_check?.incomplete ||
       (p.review && p.review.verdict !== "verified") || p.deliveries.some(t => t.status !== "done" || t.error))
-  const awaitingInput = stuck && !issue && !posts.some(p => p.can_close)
+  const awaitingInput = task.group === "attention" && !issue && !task.waiting
   const record = (post: RoomPost) => <Record key={post.id} {...view} root={root} post={post}
     awaitingInput={awaitingInput && post.id === root.id} />
   function bottom() {
@@ -1010,11 +986,10 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
           <List size={16} />全部委托
         </button>
         <div className="line task-state">
-          {question ? <button className="line" aria-label="查看请示" onClick={() => jump(question.id)}>
-            <Status room={room} root={root} /><ChevronDown size={14} />
-          </button> : !closed && issue ? <button className="line warn-text" onClick={() => jump(issue.id)}>
-            核对投递<ChevronDown size={14} />
-          </button> : <Status room={room} root={root} />}
+          {attention ? <button className="line" aria-label={request ? "查看请示" : "核对投递"}
+            onClick={() => jump(attention.id)}>
+            <Status room={room} task={task} /><ChevronDown size={14} />
+          </button> : <Status room={room} task={task} />}
           {!closed && <span className="hint">{turns.length} / {room.max_deliveries} 轮投递</span>}
         </div>
         {!closed && !!root.supervision?.version && (
@@ -1022,8 +997,8 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
             {root.supervision.enabled ? "跟进记录" : "跟进已暂停"}
           </button>
         )}
-        {issue && question && <button className="link small" onClick={() => jump(issue.id)}>核对投递</button>}
-        {returned && <button className="link small" onClick={() => jump(last.id)}>
+        {issue && request && <button className="link small" onClick={() => jump(issue.id)}>核对投递</button>}
+        {result && <button className="link small" onClick={() => jump(result.id)}>
           {root.kind === "brief" ? "查看报告" : "查看结果"}
         </button>}
         {!closed && (

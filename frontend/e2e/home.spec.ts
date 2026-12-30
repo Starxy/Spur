@@ -404,3 +404,52 @@ test("没有参与成员时可在原页添加，分工生效后才能委托", as
   await expect(page.locator(".plan-sheet")).toContainText(q.title)
   expect((await get<Room>(page, path)).posts).toHaveLength(0)
 })
+
+test("概览、群聊提醒和任务列表优先显示请示，能直接查看对应的请示和交回", async ({ page }) => {
+  const design = await sample(page)
+  const lead = design.members.find(m => m.member_id === design.lead_id)!
+  const room = await create(page, "rooms", {
+    title: "进展与下一步", kind: "project", goal: "核对各组的记录", lead_id: lead.member_id,
+    members: [{ member_id: lead.member_id, revision: lead.revision }],
+  })
+  const path = "rooms/" + room.id
+  const read = () => get<Room>(page, path)
+  for (const body of ["模拟研究取舍", "本轮模拟成员失败", "核对缺失记录"]) {
+    await create(page, path + "/posts", {
+      id: record(), revision: room.revision, kind: "brief", body, recipients: [lead.member_id],
+    })
+  }
+  await expect.poll(async () => (await read()).posts.some(p => p.kind === "submit_report")).toBeTruthy()
+  const posts = (await read()).posts
+  const request = posts.find(p => p.kind === "request_decision")!
+  const result = posts.find(p => p.kind === "submit_report")!
+  const writes: string[] = []
+  page.on("request", req => { if (req.method() !== "GET") writes.push(req.url()) })
+  await page.goto("/#room/" + room.id)
+  const tasks = page.locator(".recent-task")
+  await expect(tasks).toHaveCount(3)
+  await expect(tasks.first()).toContainText(request.body)
+  await expect(tasks.nth(1)).toContainText("执行失败")
+  await expect(page.locator(".plan-main")).not.toContainText("还没有研究问题")
+  await expect(button(page, "添加问题")).toBeVisible()
+  for (const width of [1440, 1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(tasks.first()).toBeInViewport()
+    await expect.poll(() => tasks.evaluateAll(els => els.some(e => e.scrollWidth > e.clientWidth + 1))).toBeFalsy()
+  }
+  await tasks.first().press("Enter")
+  await expect(page.locator("#post-" + request.id)).toBeFocused()
+  await expect(page.locator(".report-reader")).toBeVisible()
+  await button(page, "概览").click()
+  await tasks.last().click()
+  await expect(page.locator("#post-" + result.id)).toBeFocused()
+  await button(page, "群聊").click()
+  await page.locator(".activity-strip").click()
+  await expect(page.locator("#post-" + request.id)).toBeFocused()
+  await page.getByRole("button", { name: /^委托与任务/ }).click()
+  await expect(page.locator(".task-section h3")).toHaveText(["待处理 2", "历史委托 1"])
+  await page.locator(".tasks .list-row").first().click()
+  await expect(page.locator("#post-" + request.id)).toBeFocused()
+  await expect(page.locator(".task-scroll")).toBeVisible()
+  expect(writes).toEqual([])
+})

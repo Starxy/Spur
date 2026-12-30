@@ -3,13 +3,14 @@ import { ChevronRight, CornerUpLeft, FileCheck2, List } from "lucide-react"
 import { Avatar } from "./Avatar"
 import { canRestoreFocus, goRoom, historical, showTime, type Room, type RoomPost } from "./api"
 import { excerpt } from "./excerpt"
-import { latestQuestion, needsDecision, Record, type View } from "./RoomTimeline"
+import { Record, type View } from "./RoomTimeline"
+import { current, isReturn, latestQuestion, needsDecision } from "./taskProgress"
 import "./reports.css"
 
 function ReportRow({ room, post, root, judgment }: { room: Room; post: RoomPost; root?: RoomPost; judgment?: string }) {
   const author = historical(room, post, post.sender_id)
   const question = post.kind === "request_decision"
-  const pending = needsDecision(room, post)
+  const pending = current(room, post) && needsDecision(room, post)
   const label = question ? pending ? "待决定" : "成员请示"
     : post.kind === "decision" ? "我的决定" : post.kind === "submit_report" ? "正式报告" : "直接交回"
   return (
@@ -38,10 +39,7 @@ function ReportRow({ room, post, root, judgment }: { room: Room; post: RoomPost;
 
 export function Reports({ anchor, ...view }: View & { anchor?: string }) {
   const { room } = view
-  const posts = room.posts.filter(p =>
-    ["submit_report", "request_decision", "decision"].includes(p.kind) ||
-    (p.kind === "submit_result" && p.reply_to === p.root_id)
-  ).reverse()
+  const posts = room.posts.filter(p => isReturn(p) || p.kind === "request_decision" || p.kind === "decision").reverse()
   // Only an explicit link pins a record. The index follows new submissions.
   const selected = anchor ? posts.find(p => p.id === anchor) : posts.length === 1 ? posts[0] : undefined
   const root = selected && room.posts.find(p => p.id === selected.root_id)
@@ -75,7 +73,8 @@ export function Reports({ anchor, ...view }: View & { anchor?: string }) {
     const question = task && latestQuestion(room, task)
     if (question && !question.resolution) judgments.set(p.id, question.title)
   }
-  const priority = (p: RoomPost) => needsDecision(room, p) ? 3 : p.delivery_check?.incomplete ? 2 : judgments.has(p.id) ? 1 : 0
+  const priority = (p: RoomPost) => !current(room, p) ? 0 : needsDecision(room, p) ? 3 :
+    p.delivery_check?.incomplete ? 2 : judgments.has(p.id) ? 1 : 0
   const urgent = posts.filter(priority).sort((a, b) => priority(b) - priority(a))
   const other = posts.filter(p => !priority(p))
   const row = (p: RoomPost) => <ReportRow key={p.id} room={room} post={p} root={roots.get(p.root_id)} judgment={judgments.get(p.id)} />

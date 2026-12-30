@@ -104,7 +104,10 @@
 .person-on-plan[aria-pressed=true] { background:var(--accent-soft); color:var(--accent) }
 .person-on-plan .lead-tag { font-size:11px; vertical-align:1px }
 .recent-task { width:100%; min-height:68px; gap:11px; padding:12px 5px; border-bottom:1px solid var(--border); border-radius:0 }
-.recent-task small { display:block; font-size:12px; line-height:1.8; color:var(--quiet) }
+.recent-task .grow>.hint { font-size:12px; line-height:1.8; margin-top:4px; color:var(--quiet) }
+.recent-task>.grow>strong { font-size:15px; line-height:1.6 }
+.recent-task:hover strong { color:var(--accent) }
+.plan-main>.add-plan { color:var(--accent); margin:14px 0 0 -8px }
 .recent-task>.grow { overflow:hidden }
 .plan-blank { display:flex; align-items:center; gap:12px; padding:24px 0; color:var(--quiet); font-size:14px; flex-wrap:wrap }
 .project-resources .resource-jump,.project-resources .memory-link {
@@ -150,6 +153,14 @@
   .room.overview .start-task { padding:7px 11px; font-size:13px }
 }
 @media(max-width:600px) {
+  .task-row.recent-task,.tasks .task-row {
+    display:grid; grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; padding:14px 0;
+  }
+  .task-row>.rs-avatar,.task-row>svg { display:none }
+  .task-row>.grow { display:contents }
+  .task-row>.grow>strong { grid-column:1/-1; font-size:15px; line-height:1.65 }
+  .task-row>.grow>.hint { grid-column:1; margin:0; line-height:1.6 }
+  .task-row .task-outcome { font-size:12px; grid-column:2 }
   .room.overview { --page-pad:17px }
   .room.overview>.chat-head { padding:13px 10px 6px 49px; gap:8px 3px }
   .room.overview .room-name h1 { font-size:17px }

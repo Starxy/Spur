@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import {
   Archive,
@@ -20,8 +20,10 @@ import { MaterialLink } from "./Files"
 import { RoomEditor } from "./Rooms"
 import { ProjectOverview, QuestionWork } from "./ProjectOverview"
 import { Notebook } from "./ResearchLog"
-import { AssignmentForm, isTask, type Assignment, type GroupDrafts } from "./RoomMessages"
-import { finished, GroupFeed, needsDecision, TaskDetail, TaskList } from "./RoomTimeline"
+import { AssignmentForm, type Assignment, type GroupDrafts } from "./RoomMessages"
+import { GroupFeed, TaskDetail, TaskList } from "./RoomTimeline"
+import { needsDecision, openProgress, taskProgress } from "./taskProgress"
+import { excerpt } from "./excerpt"
 import { Reports } from "./Reports"
 import { active, api, goRoom, names, navigate, returnToHome, showTime, type Kind, type Room, type Route, type Stage } from "./api"
 import { Back, Busy, Confirm, Dialog, ErrorNote, Icon, type Desk } from "./shared"
@@ -185,16 +187,14 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
   const live = room.stage === "active"
   const people = room.members.filter((m) => !m.disabled)
   const lead = people.find((p) => p.member_id === room.lead_id)
-  const tasks = room.posts.filter(isTask)
-  const pending = tasks.filter((p) => !finished(room, p))
-  const requests = room.posts.filter((p) => needsDecision(room, p))
-  const decisions = requests.length
-  const reports = room.posts.filter(
-    (p) => p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === p.root_id)
-  )
-  const incomplete = reports.filter((p) => p.delivery_check?.incomplete)
-  const alerts = decisions + incomplete.length
-  const task = tasks.find((p) => p.id === route.task)
+  const tasks = useMemo(() => taskProgress(room), [room])
+  const pending = tasks.filter(t => !t.closed)
+  const decisions = live ? tasks.reduce((count, task) => count + task.requests.length, 0) : 0
+  const reports = tasks.filter(t => t.result)
+  const incomplete = reports.filter(t => t.group === "review").length
+  const judgments = reports.filter(t => t.group === "judgment").length
+  const alerts = decisions + incomplete + judgments
+  const task = tasks.find(t => t.root.id === route.task)
   const tab = project ? route.tab : undefined
   const view = { room, desk, assign }
   const editRoom = () => edit(room.kind)
@@ -213,17 +213,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
     if (!wide || overview) show(false)
     assign(undefined)
   }, [route.tab, route.task, route.post, route.question])
-  const running = pending.filter((t) =>
-    room.posts.some((p) => p.root_id === t.id && p.deliveries.some((d) => active(d.status)))
-  )
-  const attention = pending.filter((task) => {
-    const thread = room.posts.filter((p) => p.root_id === task.id)
-    return !running.includes(task) || thread.some((p) =>
-      p.deliveries.some((t) => t.current && ["blocked", "unknown"].includes(t.status))
-    )
-  })
-  const recent = requests.at(-1) || attention.at(-1) || incomplete.at(-1) || running.at(-1) || reports.at(-1) || tasks.at(-1)
-  const showReport = !attention.length && (!!incomplete.length || (!pending.length && !!reports.length))
+  const recent = tasks.find(t => t.root.epoch === room.epoch)
   return (
     <div className={"thread room" + (overview ? " overview" : "")}>
       <div className="chat-head">
@@ -288,7 +278,9 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
               >
                 报告与决定
                 {alerts ? (
-                  <span className="attention" title={decisions + " 项等你决定，" + incomplete.length + " 份待核对"}>{alerts}</span>
+                  <span className="attention" title={[
+                    decisions && decisions + " 项等你决定", incomplete && incomplete + " 份待核对", judgments && judgments + " 项待判断",
+                  ].filter(Boolean).join("，")}>{alerts}</span>
                 ) : (
                   !!reports.length && <span>{reports.length}</span>
                 )}
@@ -309,36 +301,25 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           {tab === "discussion" && recent && live && (
             <button
               className="activity-strip"
-              onClick={() =>
-                decisions || showReport ? goRoom(room.id, "reports") : goRoom(room.id, "tasks", recent.id)
-              }
+              onClick={() => openProgress(room, recent)}
             >
               <span>
-                {decisions
-                  ? decisions + " 项等你决定"
-                  : attention.length
-                    ? attention.length + " 项待处理"
-                    : incomplete.length
-                      ? incomplete.length + " 份待核对"
-                    : running.length
-                      ? running.length + " 项进行中"
-                      : showReport
-                        ? "最新提交"
-                        : "最近委托"}
+                {{ decision: "等你决定", review: "待核对", attention: "待处理", judgment: "待判断",
+                  working: "进行中", history: recent.result ? "最新提交" : "最近委托" }[recent.group]}
               </span>
-              <span className="ellipsis grow">{recent.body.replaceAll("**", "")}</span>
+              <span className="ellipsis grow">{excerpt((recent.request || recent.result || recent.root).body.slice(0, 180))}</span>
               <ChevronRight size={14} />
             </button>
           )}
           {project && route.question ? (
             <QuestionWork key={route.question} {...view} questionId={route.question} edit={editRoom} />
           ) : overview ? (
-            <ProjectOverview {...view} edit={editRoom} details={() => show(true)} />
+            <ProjectOverview {...view} tasks={tasks} edit={editRoom} details={() => show(true)} />
           ) : tab === "tasks" ? (
             task ? (
-              <TaskDetail key={task.id} root={task} anchor={route.post} {...view} />
+              <TaskDetail key={task.root.id} task={task} anchor={route.post} {...view} />
             ) : (
-              <TaskList {...view} />
+              <TaskList tasks={tasks} {...view} />
             )
           ) : tab === "reports" ? (
             <Reports {...view} anchor={route.post} />
