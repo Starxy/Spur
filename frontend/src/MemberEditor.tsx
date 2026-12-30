@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Avatar } from "./Avatar"
 import { WorkFields, accessText } from "./WorkFields"
 import {
-  api, colors, emptyPlan, navigate, settings, unavailable, useAction,
+  api, colors, defaultRuntime, emptyPlan, navigate, settings, suggestedModel, unavailable, useAction,
   type Member, type Runtime, type Setup,
 } from "./api"
 import { Busy, Confirm, Dialog, ErrorNote, type Desk, type Editor } from "./shared"
@@ -19,7 +19,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           name: "",
           role: "",
           instructions: "",
-          runtime: "codex",
+          runtime: defaultRuntime(desk.data),
           model: "",
           color: "jade",
           ...emptyPlan,
@@ -30,7 +30,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
   const action = useAction()
   const [confirm, setConfirm] = useState(false)
   const check = data.runtimes[draft.runtime]
-  const defaultModel = check.models.find((o) => o.default)?.id || ""
+  const defaultModel = suggestedModel(check)
   const model = draft.model || defaultModel
   const actual: Setup = {
     ...draft,

@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react"
 import { AlertCircle, ArrowLeft, Check, Copy as CopyIcon, LoaderCircle, MessageCirclePlus, Search, X } from "lucide-react"
+import type { SignIn } from "./Connections"
 import {
   active,
   goChat,
@@ -22,6 +23,7 @@ export type SourceLocation = { sha256: string } & (
 )
 export type Desk = {
   data: Workbench
+  signIn: SignIn
   edit: (editor: Editor) => void
   connections: () => void
   start: () => void

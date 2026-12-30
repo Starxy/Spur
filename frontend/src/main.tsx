@@ -3,14 +3,13 @@ import { createRoot } from "react-dom/client"
 import { QueryClientProvider, useQuery } from "@tanstack/react-query"
 import {
   ArrowLeft,
-  CheckCircle2,
   ChevronRight,
   CircleAlert,
   Menu,
   Plus,
-  RefreshCw,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
+import { Connections, FirstConnection, useSignIn } from "./Connections"
 import { MemberEditor } from "./MemberEditor"
 import { Resources } from "./Resources"
 import { RoomsPage } from "./Rooms"
@@ -21,16 +20,13 @@ import {
   api,
   client,
   goChat,
-  modelLabel,
   names,
   newChat,
   readRoute,
   returnToHome,
-  showTime,
   useAction,
   type Draft,
   type RoomDraft,
-  type Runtime,
   type Workbench,
 } from "./api"
 import { Busy, Dialog, ErrorNote, Icon, type Desk, type Editor, type SourceLocation } from "./shared"
@@ -40,7 +36,7 @@ import "./chat.css"
 import "./rooms.css"
 import "./resources.css"
 import { latestConversation, Mark, Navigation } from "./Navigation"
-import { desktop, local } from "./desktop"
+import { desktop } from "./desktop"
 import { DesktopBar } from "./DesktopBar"
 
 if (desktop) document.documentElement.classList.add("app-window")
@@ -65,97 +61,6 @@ const RoomPage = loadScreen(() => import("./Room").then(m => m.RoomPage))
 const Members = loadScreen(() => import("./Members").then(m => m.Members))
 const Person = loadScreen(() => import("./Members").then(m => m.Person))
 const Work = loadScreen(() => import("./Members").then(m => m.Work))
-
-function Connections({ desk, close }: { desk: Desk; close: () => void }) {
-  const action = useAction()
-  return (
-    <Dialog className="connections" title="运行连接" close={close}>
-      <div className="dialog-body">
-        {(["codex", "agy"] as Runtime[]).map((name) => {
-          const check = desk.data.runtimes[name]
-          const preferred = check.models.find((m) => m.default)
-          return (
-            <section key={name}>
-              <div className="line">
-                <h3 className="grow">{names[name]}</h3>
-                <button
-                  className="secondary small"
-                  disabled={check.checking || action.busy}
-                  onClick={() => action.run(() => api("/runtimes/" + name + "/check", "POST"))}
-                >
-                  {check.checking ? <Busy /> : <RefreshCw size={14} />}重新检查
-                </button>
-              </div>
-              {check.checking ? (
-                <Busy>正在检查…</Busy>
-              ) : (
-                <>
-                  <ErrorNote message={check.error} />
-                  {!check.error && (
-                    <div className="line success">
-                      <CheckCircle2 size={15} />
-                      {check.models.length} 个模型可用
-                      <span className="hint">{check.version}</span>
-                    </div>
-                  )}
-                  {!check.error && (
-                    <p className={preferred ? "hint" : "warn-text"}>
-                      {preferred
-                        ? "新建成员默认使用 " + modelLabel({ runtime: name, model: preferred.id }, desk.data)
-                        : "默认模型不可用，新建成员时请手动选择。"}
-                    </p>
-                  )}
-                  {name === "codex" ? (
-                    <>
-                      <p>使用 Spur 专用的登录和会话目录。个人 Codex 的聊天不会在这里接续。</p>
-                      {check.terminal.length > 0 && (
-                        <p className="line success">
-                          <CheckCircle2 size={15} />
-                          只读{check.terminal.includes("write") && "、仅 outputs 可写"}及相邻目录访问限制已通过检查
-                        </p>
-                      )}
-                      {check.python && (
-                        <p className="line success">
-                          <CheckCircle2 size={15} />
-                          Python 3.12 已通过运行、目录隔离和本机连接限制检查
-                        </p>
-                      )}
-                      {check.python_error && <p className="warning note">{check.python_error}</p>}
-                      {check.terminal_error && <p className="warning note">{check.terminal_error}</p>}
-                      {check.error && (desktop ? (
-                        <button
-                          className="secondary small"
-                          disabled={action.busy}
-                          onClick={() => action.run(async () => {
-                            if (desktop && await local(desktop.loginCodex()))
-                              await api("/runtimes/codex/check", "POST")
-                          })}
-                        >
-                          登录 Spur 专用 Codex
-                        </button>
-                      ) : (
-                        <p>
-                          在 V2 目录登录后，点击重新检查。<code>.\\Start-SpurV2.ps1 -Login</code>
-                        </p>
-                      ))}
-                    </>
-                  ) : (
-                    <p>
-                      按会话分配独立目录，使用本机 Antigravity 登录。原生终端关闭。运行 Python 需要另行授权，并使用
-                      Spur 专用 Codex 沙箱。
-                    </p>
-                  )}
-                  {check.checked_at && <span className="hint">检查于 {showTime(check.checked_at, true)}</span>}
-                </>
-              )}
-            </section>
-          )
-        })}
-        <ErrorNote message={action.error} />
-      </div>
-    </Dialog>
-  )
-}
 
 function NewChat({ desk, close }: { desk: Desk; close: () => void }) {
   const action = useAction()
@@ -205,6 +110,8 @@ function NewChat({ desk, close }: { desk: Desk; close: () => void }) {
 }
 
 function App() {
+  const signIn = useSignIn()
+  const [skipped, skipSetup] = useState(false)
   const [route, setRoute] = useState(() => location.hash ? readRoute() : undefined)
   const [side, setSide] = useState(true)
   const [drawer, setDrawer] = useState(false)
@@ -223,14 +130,15 @@ function App() {
       !q.state.data ||
       q.state.data.chats.some((c) => active(c.status)) ||
       q.state.data.rooms.some((r) => r.active) ||
-      Object.values(q.state.data.runtimes).some((c) => c.checking)
+      Object.values(q.state.data.runtimes).some((c) => c.checking || c.checking_tools)
         ? 1300
         : 6000,
   })
   // Enter the personal inbox once. A deep link or a refresh never changes the reader's place.
   const landed = useRef(false)
+  const setup = state.data?.setup_required && !skipped
   useLayoutEffect(() => {
-    if (!state.data || landed.current) return
+    if (!state.data || landed.current || setup) return
     landed.current = true
     if (location.hash) {
       if (!route) setRoute(readRoute())
@@ -241,7 +149,7 @@ function App() {
     if (latest) history.replaceState({}, "", "#" + latest)
     setRoute(readRoute())
     if (latest && !hasProjects && window.matchMedia("(max-width: 900px)").matches) setDrawer(true)
-  }, [state.data, route])
+  }, [state.data, route, setup])
   useEffect(() => {
     // A fresh hash entry has no state. Tag the initial entry too, so using
     // Back to revisit a deep link never treats Home as its origin.
@@ -267,7 +175,12 @@ function App() {
   }, [])
   useLayoutEffect(() => {
     main.current?.focus({ preventScroll: true })
-  }, [route])
+  }, [route, setup])
+  if (state.data && setup)
+    return <>
+      {desktop && <DesktopBar />}
+      <FirstConnection data={state.data} signIn={signIn} offline={state.isError} skip={() => skipSetup(true)} />
+    </>
   if (!state.data || !route)
     return <>
       {desktop && <DesktopBar />}
@@ -286,8 +199,14 @@ function App() {
   const data = state.data
   const desk: Desk = {
     data,
+    signIn,
     edit,
-    connections: () => connections(true),
+    connections: () => {
+      if (data.setup_required && !editor) {
+        landed.current = false
+        skipSetup(false)
+      } else connections(true)
+    },
     preview: (id, location) => showPreview({ id, location }),
     start: () => {
       if (!data.members.some((m) => !m.disabled)) edit({})

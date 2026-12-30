@@ -626,7 +626,7 @@ export function Resources({ desk }: { desk: Desk }) {
           <div className="grow">
             <strong>Python 3.12 标准库</strong>
             <span className="hint">
-              {runtimes.codex.checking
+              {runtimes.codex.checking || runtimes.codex.checking_tools
                 ? "正在检查实验环境"
                 : runtimes.codex.python
                   ? "已通过专用沙箱自检。成员启用后可独立运行实验。"

@@ -73,6 +73,10 @@ export type Member = Setup & {
 }
 export type Engine = Pick<Setup, "runtime" | "model">
 export type Check = {
+  state: "checking" | "ready" | "missing" | "login" | "no_models" | "error"
+  suggested?: string
+  personal_signed_in?: boolean
+  checking_tools?: boolean
   models: { id: string; name: string; default: boolean; effort?: string | null }[]
   terminal: Mode[]
   terminal_error?: string
@@ -84,6 +88,17 @@ export type Check = {
   checked_at?: string
 }
 export const names = { codex: "Codex", agy: "Antigravity" }
+export const providers: Runtime[] = ["codex", "agy"]
+
+export function suggestedModel(check: Check) {
+  if (check.checking || check.error) return ""
+  return check.models.find(m => m.id === check.suggested)?.id || check.models.find(m => m.default)?.id || ""
+}
+
+export function defaultRuntime(data: Workbench): Runtime {
+  return providers.find(name => suggestedModel(data.runtimes[name])) || "codex"
+}
+
 export function modelLabel(m: Pick<Setup, "runtime" | "model">, data: Workbench) {
   const effort = data.runtimes[m.runtime].models.find((o) => o.id === m.model)?.effort
   return effort ? m.model + " · " + effort : m.model
@@ -116,6 +131,7 @@ export type Chat = {
 }
 export type Summary = Chat & { status: Status | null; material_count: number; queued: number; preview?: string | null }
 export type Workbench = {
+  setup_required: boolean
   skills: Skill[]
   tools: Tool[]
   members: Member[]
@@ -719,11 +735,12 @@ export function settings(m: Setup): Setup {
   return { name, role, runtime, model, color, instructions, ...plan(m) }
 }
 export function unavailable(member: Pick<Setup, "model" | "terminal" | "environment" | "tools">, check: Check, sandbox?: Check) {
-  if ((member.environment === "python" || member.tools.includes("replay_python")) && sandbox && !sandbox.python)
-    return sandbox.checking ? "正在检查 Python 环境" : sandbox.python_error || "请检查专用 Codex 的 Python 环境。"
   if (check.checking) return "正在检查连接"
   if (check.error) return check.error
   if (!check.models.some((m) => m.id === member.model)) return "模型不可用，请调整成员设置。"
+  if ((member.environment === "python" || member.tools.includes("replay_python")) && sandbox && !sandbox.python)
+    return sandbox.checking || sandbox.checking_tools ? "正在检查 Python 环境" : sandbox.python_error || "请检查专用 Codex 的 Python 环境。"
+  if (member.terminal !== "off" && check.checking_tools) return "正在检查终端"
   if (member.terminal !== "off" && !check.terminal.includes(member.terminal)) return "终端未通过自检，请检查连接。"
   return ""
 }

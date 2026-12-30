@@ -124,7 +124,7 @@ export function Capabilities({
   }
   if (route === "direct") notes.push("直接指派关闭派工、文件复核和同伴咨询。")
   if (route === "team") notes.push("负责人可以委派核验。单独附加的材料按人分享。")
-  if (person.runtime === "codex" && check.models.some((m) => m.id === person.model && !m.default))
+  if (person.runtime === "codex" && check.models.some((m) => m.id === person.model && !m.effort))
     notes.push("此 Codex 模型请求 low 推理强度。实际强度以连接回执为准。")
   return (
     <details className={single ? "capabilities" : "capabilities scope-list"}>
@@ -354,7 +354,7 @@ export function WorkFields({
         {((allowedRunner && tooMany(pythonTools) && supportsPython) || value.tools.length === 16) && (
           <p>最多选择 16 项工具。启用 Python 实验需为保存和运行保留两项。</p>
         )}
-        {supportsPython && !check.python && !check.checking && (
+        {supportsPython && !check.python && !check.checking && !check.checking_tools && (
           <button type="button" className="link" onClick={desk.connections}>
             Python 环境未就绪，检查连接
           </button>

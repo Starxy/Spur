@@ -10,6 +10,7 @@ const suites = [
   { name: "planning", port: "18971", testMatch: /planning\.spec\.ts$/ },
   { name: "autonomy", port: "18972", testMatch: /autonomy\.spec\.ts$/ },
   { name: "home", port: "18973", testMatch: /home\.spec\.ts$/ },
+  { name: "connections", port: "18974", testMatch: /connections\.spec\.ts$/ },
 ]
 const address = (port: string) => "http://127.0.0.1:" + port
 
@@ -20,13 +21,13 @@ export default defineConfig({
   timeout: 45000,
   use: { browserName: "chromium", viewport: { width: 1440, height: 900 }, locale: "zh-CN" },
   projects: suites.map(({ port, ...suite }) => ({ ...suite, use: { baseURL: address(port) } })),
-  webServer: suites.map(({ port }) => ({
+  webServer: suites.map(({ name, port }) => ({
     cwd: "../backend",
     command:
       process.platform === "win32"
         ? ".venv\\Scripts\\python.exe -X utf8 -m tests.simulator"
         : ".venv/bin/python -X utf8 -m tests.simulator",
-    env: { SPUR_TEST_PORT: port },
+    env: { SPUR_TEST_PORT: port, SPUR_TEST_SETUP: name === "connections" ? "1" : "0" },
     url: address(port),
     reuseExistingServer: false,
   })),

@@ -1,0 +1,76 @@
+.first-connection {
+  overflow:auto;
+  display:flex;
+  padding:40px clamp(20px,6vw,64px);
+}
+.connection-content { width:min(100%,650px); margin:auto; padding-bottom:5vh; min-width:0 }
+.connection-content header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:30px }
+.connection-content h1 { font-size:clamp(24px,2.6vw,32px); font-weight:680; letter-spacing:-.025em }
+.connection-content header p { color:var(--muted); margin-top:12px; font-size:15px; line-height:1.85 }
+.connection-content .research-art { width:39% }
+.service-list { border-block:1px solid var(--border) }
+.service-row { padding:22px 0; overflow-wrap:anywhere }
+.service-row+.service-row { border-top:1px solid var(--border) }
+.service-summary { display:flex; align-items:center; gap:14px }
+.connection-mark { display:flex; width:22px; flex:none; justify-content:center; color:var(--quiet) }
+.connection-mark.connected,.connection-mark .busy { color:var(--accent) }
+.service-state { min-width:0; flex:1; color:var(--quiet); font-size:13px }
+.service-state h2 { color:var(--ink); font-size:17px; margin:0 0 4px; letter-spacing:0 }
+.service-state h2 span { color:var(--quiet); font-size:14px; font-weight:500 }
+.service-actions { display:flex; gap:6px; align-items:center; flex-wrap:wrap }
+.service-actions:empty { display:none }
+.service-actions a { display:inline-flex; align-items:center; gap:5px; font-size:13px; min-height:34px; text-decoration:none }
+.service-actions a:hover { text-decoration:underline }
+.service-actions .secondary { font-size:13px; padding:6px 12px }
+.first-connection .service-actions .secondary { min-width:150px }
+.connection-content .error { margin-top:14px }
+.connection-content footer { margin-top:24px; display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.connection-content footer .primary { min-height:42px; min-width:128px }
+.connection-content footer .quiet { min-height:40px }
+dialog.connections { width:min(560px,calc(100% - 24px)) }
+.connections .dialog-body { padding-block:0 }
+.connections .service-state h2 { font-size:15px }
+.connections .service-summary { flex-wrap:wrap; gap:10px }
+.connections .service-actions { justify-content:flex-end }
+.connections .service-row .secondary { min-height:34px }
+.connection-details { margin:10px 0 0 32px; font-size:13px; color:var(--muted) }
+.connection-details summary { color:var(--quiet); cursor:pointer; width:fit-content; font-size:12px }
+.connection-details p,.connection-details .busy { margin-top:8px }
+@media (max-width:620px) {
+  .first-connection { padding:24px 20px }
+  .connection-content { padding-bottom:0 }
+  .connection-content header { flex-direction:column-reverse; text-align:center; margin-bottom:24px; gap:10px }
+  .connection-content .research-art { width:min(54%,180px) }
+  .connection-content header p { font-size:14px; margin-top:8px; line-height:1.65 }
+  .service-row { padding:17px 0 }
+  .service-summary { gap:10px }
+  .service-state h2 { font-size:16px }
+  .connection-content footer { gap:6px; margin-top:18px }
+  .connection-content footer .primary { min-width:104px }
+  .connection-content footer .quiet { padding-inline:4px }
+}
+@media (max-width:490px) {
+  .service-summary,.connections .service-summary {
+    display:grid; grid-template-columns:20px minmax(0,1fr); row-gap:10px; align-items:start;
+  }
+  .connection-mark { padding-top:2px }
+  .service-actions,.connections .service-actions { grid-column:2; justify-content:flex-start }
+  .service-actions .secondary,.first-connection .service-actions .secondary { min-width:0; min-height:36px }
+  .connection-details { margin-left:30px }
+}
+@media (max-width:360px) {
+  .first-connection { padding-inline:16px }
+  .connection-content footer .primary { min-width:89px }
+  .connection-content footer .quiet { font-size:12px }
+}
+@media (max-height:630px) {
+  .first-connection { padding-block:18px }
+  .connection-content { padding-bottom:0 }
+  .connection-content header { margin-bottom:16px }
+  .connection-content .research-art { width:170px }
+  .first-connection .service-row { padding-block:14px }
+  .connection-content footer { margin-top:14px }
+}
+@media (max-height:630px) and (max-width:620px) {
+  .connection-content .research-art { display:none }
+}

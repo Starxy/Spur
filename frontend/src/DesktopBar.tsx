@@ -163,6 +163,7 @@ export function DesktopBar({ desk }: { desk?: Desk }) {
     <>
       <div className="window-bar">
         <div className="window-brand"><Mark /><strong>Spur</strong></div>
+        {desk && <>
         <Icon label="后退" title="后退 · Alt + ←" disabled={!nav.back} onClick={() => history.back()}>
           <ArrowLeft size={17} />
         </Icon>
@@ -173,6 +174,7 @@ export function DesktopBar({ desk }: { desk?: Desk }) {
           title="快速查找 · Ctrl + K" disabled={!desk} onClick={() => setFind(true)}>
           <Search size={15} /><span>快速查找</span><kbd>Ctrl K</kbd>
         </button>
+        </>}
         <Icon label="桌面菜单" className="window-menu" onClick={() => void desktop?.menu()}><Ellipsis size={18} /></Icon>
       </div>
       {desk && find && <QuickFind desk={desk} close={() => setFind(false)} preview={preview} />}

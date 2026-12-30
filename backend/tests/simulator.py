@@ -463,6 +463,33 @@ class SimulatedConnections(Connections):
         return "已正式交回意见。"
 
 
+class FirstRunConnections(SimulatedConnections):
+    def __init__(self, paths):
+        super().__init__(paths)
+        self.linked = set()
+
+    def refresh(self, name):
+        super().refresh(name)
+        check = self.checks[name]
+        if name not in self.linked:
+            check.update(
+                state="login",
+                error="需要登录",
+                models=[],
+                python=False,
+                terminal=[],
+                personal_signed_in=name == "codex",
+            )
+        else:
+            key = f"account-{name}"
+            check.update(suggested=key, models=[model_option(name, key, key)])
+
+    async def login(self, name):
+        self.linked.add(name)
+        self.refresh(name)
+        return True
+
+
 if __name__ == "__main__":
     from .mcp_fixture import local_mcp
 
@@ -470,7 +497,16 @@ if __name__ == "__main__":
         paths = Paths(Path(base), Path(base) / "disabled")
         port = int(os.environ.get("SPUR_TEST_PORT", "18965"))
         ui = Path(__file__).resolve().parents[2] / "frontend" / "build" / "test"
-        app = simulated_app(paths, port, ui, Worker(paths, SimulatedConnections(paths)))
+        setup = os.environ.get("SPUR_TEST_SETUP") == "1"
+        conn = FirstRunConnections(paths) if setup else SimulatedConnections(paths)
+        app = simulated_app(paths, port, ui, Worker(paths, conn), defaults=setup)
+        if setup:
+            app.state.signin.start = conn.login
+
+            @app.post("/api/test/disconnect/{name}")
+            def disconnect(name: str):
+                conn.linked.discard(name)
+                conn.refresh(name)
 
         @app.get("/api/test/mcp")
         def fixture_info():

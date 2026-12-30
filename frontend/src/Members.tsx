@@ -58,20 +58,22 @@ const templates: Partial<Setup>[] = [
 
 function Welcome({ desk }: { desk: Desk }) {
   const { edit } = desk
+  const setup = desk.data.setup_required
   return (
     <div className="welcome">
       <div className="welcome-lead">
         <div>
           <h1>组建你的科研团队</h1>
-          <p>
+          {setup ? <p>连接 Codex 或 Antigravity，<br />自动为三位成员配好模型。</p> : <p>
             为第一位 AI 成员设定职责和模型，
             <br className="desktop-break" />
             就能直接单聊、一起核对材料。
-          </p>
-          <button className="primary" onClick={() => edit({})}>
+          </p>}
+          {setup ? <button className="primary" onClick={desk.connections}>连接 AI 服务</button>
+          : <button className="primary" onClick={() => edit({})}>
             <UserPlus size={17} />
             创建成员
-          </button>
+          </button>}
         </div>
         <Research />
       </div>
