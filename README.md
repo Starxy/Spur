@@ -10,7 +10,7 @@
 
 原网页后台仍在运行时，请先保存网页里尚未发送的草稿。等现有任务结束后，在桌面版提示中选择“切换到桌面版”。工作台沿用原来的成员、会话和材料，升级数据库前自动备份。
 
-**从源码启动**时，需要 Windows x64、uv 和 Node.js 24 或更新版本。在 V2 仓库根目录打开 PowerShell，首次运行会按锁文件安装依赖并生成桌面包。
+**从源码启动**时，请使用 [Spur 的 `main` 分支](https://github.com/Starxy/Spur/tree/main)。在包含 `Start-SpurV2.ps1` 的仓库根目录打开 PowerShell。首次构建需要 Windows x64、uv 和 Node.js 24 或更新版本，脚本会按锁文件安装依赖并生成桌面包。
 
 ```powershell
 .\Start-SpurV2.ps1
@@ -100,4 +100,4 @@
 | 怎样对照真实原生会话、单聊、直接指派和团队？ | [真实智能体对照评测](docs/真实智能体对照评测.md) |
 | 日常交付、指令、推理、科学计算和论文问答表现怎样？ | [通用与科研评测及离线复验](docs/通用与科研评测.md) |
 
-V2 在 `main` 分支开发。旧工作台及其运行说明保留在 [V1 分支](https://github.com/Starxy/Spur/tree/v1)。
+旧工作台及其运行说明保留在 [V1 分支](https://github.com/Starxy/Spur/tree/v1)。
