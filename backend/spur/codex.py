@@ -255,11 +255,18 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
         for skill in visible
         if Path(skill["path"]) not in enabled
     ]
-    # Only these explicitly granted tools can change private experiment files.
+    # Only individually authorized operations may write to either workspace.
     # Never expand the terminal policy or approve a server-wide category.
     grants = {
         key: {"approval_mode": "approve"}
-        for key in ("write_output", "run_python", "replay_python", "record_finding")
+        for key in (
+            "write_output",
+            "run_python",
+            "replay_python",
+            "record_finding",
+            "write_room_file",
+            "edit_room_file",
+        )
         if key in job.tools
     }
     if job.paths.desktop:

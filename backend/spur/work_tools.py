@@ -11,6 +11,8 @@ from . import (
     notebook,
     research_tools,
     resources,
+    room_files,
+    room_folders,
     skill_packages,
 )
 from .db import Problem, event, one, transaction
@@ -58,6 +60,8 @@ INPUTS = {
 
 
 def describe(db, tool):
+    if tool in room_files.TOOLS:
+        return room_files.describe(tool)
     if tool.startswith(desktop_folders.PREFIX):
         return desktop_folders.describe(db, tool)
     if tool in notebook.TOOLS:
@@ -135,10 +139,15 @@ def describe(db, tool):
     }
 
 
-def names(identity, who):
+def names(db, identity, who):
     person = json.loads(identity["member_json"])
     team = {"tools": who.tools} if who else None
-    return [*(who.tools if who else []), *resources.optional_tools(person, team)]
+    folder = room_folders.for_turn(db, identity["id"]) if who else None
+    return [
+        *(who.tools if who else []),
+        *resources.optional_tools(person, team),
+        *room_files.tools(folder),
+    ]
 
 
 def authorize(db, ticket, tool):
@@ -146,10 +155,11 @@ def authorize(db, ticket, tool):
 
     identity = ticket_identity(db, ticket)
     who = collaboration.actor(db, identity["id"])
-    if identity["status"] == "preparing" or tool not in names(identity, who):
+    if identity["status"] == "preparing" or tool not in names(db, identity, who):
         raise Problem("本轮未授权这项工具或尚未发送。")
     if who and (
         tool in ("write_output", "run_python", "replay_python", "record_finding")
+        or tool in room_files.WRITE
         or tool.startswith(("ext_", desktop_folders.PREFIX))
     ):
         goals.ensure_current(db, identity["id"])
@@ -354,8 +364,16 @@ def use(db, identity, who, tool, args, base):
 def invoke(path, ticket, tool, args):
     try:
         research = tool in research_tools.TOOLS
-        with transaction(path, write=not research) as db:
+        reading = tool in room_files.READ
+        with transaction(path, write=not (research or reading)) as db:
             identity, who = authorize(db, ticket, tool)
+            if tool in room_files.TOOLS:
+                room_files.validate(tool, args)
+                record = room_folders.for_turn(db, identity["id"])
+                if reading:
+                    result = room_files.inspect(record, tool, args)
+                else:
+                    return room_files.write(db, record, identity["id"], tool, args)
             if tool.startswith(desktop_folders.PREFIX):
                 return desktop_folders.export(db, path.parent, identity, tool, args)
             if tool in notebook.TOOLS:
@@ -366,6 +384,13 @@ def invoke(path, ticket, tool, args):
                 validate(tool, args)
                 if tool not in ("run_python", "replay_python"):
                     return use(db, identity, who, tool, args, path.parent)
+        if reading:
+            with transaction(path) as db:
+                identity, _ = authorize(db, ticket, tool)
+                desktop_folders.current(record)
+                label = room_files.READ_LABELS[tool]
+                event(db, identity["id"], "file", label, args.get("path", "."))
+                return result
         if research:
             # Scanning a long table must not block a pause or a revocation.
             # Recheck the ticket and grants after leaving the read snapshot.

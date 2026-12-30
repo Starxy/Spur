@@ -631,4 +631,32 @@ CREATE TABLE IF NOT EXISTS plan_reports (
     limits_json TEXT NOT NULL
 ) STRICT;
 
-PRAGMA user_version = 21;
+-- A room has one live directory. Retired bindings keep file history attached
+-- to the original location; neither a path nor a permission is supplied by MCP.
+CREATE TABLE IF NOT EXISTS room_folders (
+    id TEXT PRIMARY KEY,
+    room_id TEXT NOT NULL REFERENCES rooms,
+    path TEXT NOT NULL,
+    identity TEXT NOT NULL,
+    managed INTEGER NOT NULL CHECK(managed IN (0,1)),
+    access TEXT NOT NULL CHECK(access IN ('read','write')),
+    created_at TEXT NOT NULL,
+    retired_at TEXT
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS current_room_folder ON room_folders(room_id) WHERE retired_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS room_edits (
+    id TEXT PRIMARY KEY,
+    folder_id TEXT NOT NULL REFERENCES room_folders,
+    turn_id TEXT NOT NULL REFERENCES turns(id),
+    path TEXT NOT NULL,
+    previous BLOB,
+    sha256 TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    reverted_at TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS edits_by_folder ON room_edits(folder_id,created_at);
+CREATE INDEX IF NOT EXISTS edits_by_turn ON room_edits(turn_id);
+
+PRAGMA user_version = 22;

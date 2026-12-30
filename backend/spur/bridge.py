@@ -43,7 +43,7 @@ def handle(path: Path, token: str, method: str, params: dict):
         with transaction(path, write=False) as db:
             identity = ticket_identity(db, token)
             who = collaboration.actor(db, identity["id"])
-            tools = desktop_folders.available(db, work_tools.names(identity, who))
+            tools = desktop_folders.available(db, work_tools.names(db, identity, who))
             return {"tools": [READER, *(work_tools.describe(db, name) for name in tools)]}
     if method == "tools/call":
         name = params["name"]

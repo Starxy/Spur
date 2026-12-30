@@ -5,7 +5,18 @@ import secrets
 import time
 from dataclasses import dataclass, field
 
-from . import collaboration, desktop_folders, goals, memory, receipts, resources, rooms, supervision
+from . import (
+    collaboration,
+    desktop_folders,
+    goals,
+    memory,
+    receipts,
+    resources,
+    room_files,
+    room_folders,
+    rooms,
+    supervision,
+)
 from .config import DEFAULT_MODELS, EFFORT, Paths
 from .db import Problem, event, now, one, transaction
 from .materials import digest
@@ -33,6 +44,7 @@ class Job:
     sent: bool = False
     last_update: float = 0
     team: dict | None = None
+    directory: dict | None = None
     skills: list[dict] = field(default_factory=list)
     python: str | None = None
     attempt: int | None = None
@@ -45,6 +57,7 @@ class Job:
             "read_material",
             *(self.team["tools"] if self.team else []),
             *resources.optional_tools(self.member, self.team),
+            *room_files.tools(self.directory),
         ]
 
     @property
@@ -242,6 +255,7 @@ def claim(paths: Paths) -> Job | None:
             row["quote"],
             token,
             team=collaboration.context(db, row["id"]),
+            directory=room_folders.claim(db, row["id"], paths.desktop),
         )
         job.attempt = receipts.begin(db, job, row)
         return job

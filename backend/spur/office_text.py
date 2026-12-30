@@ -2,9 +2,12 @@
 
 import io
 import posixpath
+import re
 import zipfile
 import zlib
 from xml.etree import ElementTree as ET
+from xml.parsers import expat
+from xml.sax.saxutils import escape
 
 from .db import Problem
 
@@ -174,3 +177,127 @@ def extract(ext, data, limit):
     if not content:
         raise Problem("未提取到可读的 Office 正文。图片、扫描件请先转成文字。", 422)
     return "\n".join(content)
+
+
+def paragraph_spans(raw):
+    """Locate ordinary text runs without reserializing namespaces or layout XML."""
+    if len(raw) > MAX_XML or b"\0" in raw or b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
+        raise Problem("该 Office 部件不支持编辑。")
+    raw.decode("utf-8-sig")
+    parser = expat.ParserCreate("UTF-8", "}")
+    paragraphs = []
+    runs = []
+    text = []
+    start_index = None
+
+    def opened(name, _attrs):
+        nonlocal start_index
+        kind = name.rsplit("}", 1)[-1]
+        if kind in ("p", "tab", "br", "cr") and runs:
+            paragraphs.append(runs.copy())
+            runs.clear()
+        if kind == "t":
+            start_index = parser.CurrentByteIndex
+            text.clear()
+
+    def closed(name):
+        nonlocal start_index
+        kind = name.rsplit("}", 1)[-1]
+        if kind == "p" and runs:
+            paragraphs.append(runs.copy())
+            runs.clear()
+        if kind == "t" and start_index is not None:
+            end = parser.CurrentByteIndex
+            begin = raw.find(b">", start_index, end) + 1
+            tag = raw[start_index:begin]
+            if (
+                text
+                and tag
+                and tag.count(b'"') % 2 == 0
+                and tag.count(b"'") % 2 == 0
+                and b"<" not in raw[begin:end]
+            ):
+                runs.append((begin, end, "".join(text)))
+            start_index = None
+            text.clear()
+
+    def characters(value):
+        if start_index is not None:
+            text.append(value)
+
+    parser.StartElementHandler = opened
+    parser.EndElementHandler = closed
+    parser.CharacterDataHandler = characters
+    parser.Parse(raw, True)
+    return paragraphs
+
+
+def patch_runs(runs, old, new):
+    text = "".join(value for _, _, value in runs)
+    index = text.find(old)
+    if index == -1:
+        return []
+    end = index + len(old)
+    offset = 0
+    changes = []
+    for start, stop, value in runs:
+        if offset < end and offset + len(value) > index:
+            before = value[: max(0, index - offset)]
+            after = value[max(0, end - offset) :]
+            revised = before + (new if not changes else "") + after
+            changes.append((start, stop, escape(revised).encode("utf-8")))
+        offset += len(value)
+    return changes
+
+
+def replace_span(ext, data, old, new):
+    """Replace one visible phrase, keeping all surrounding XML and other parts intact."""
+    if any(c in old + new for c in "\r\n\t"):
+        raise Problem("Word 和幻灯片请一次修改一段内的文字。")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as source:
+            parts = Parts(source)
+            if any(
+                name.lower().startswith("_xmlsignatures/") or name.lower().endswith("vbaproject.bin")
+                for name in parts.names
+            ):
+                raise Problem("带签名或宏的文档仅支持读取。")
+            names = (
+                ["word/document.xml"]
+                if ext == ".docx"
+                else [n for n in parts.names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n)]
+            )
+            edits = []
+            for name in names:
+                raw = source.read(name)
+                for runs in paragraph_spans(raw):
+                    if changes := patch_runs(runs, old, new):
+                        edits.append((name, raw, changes))
+            if len(edits) != 1:
+                raise Problem("未能定位唯一的正文片段，请缩短原文或另存修改建议。")
+            target, raw, changes = edits[0]
+            updated = io.BytesIO()
+            offset = 0
+            for first, last, value in changes:
+                updated.write(raw[offset:first])
+                updated.write(value)
+                offset = last
+            updated.write(raw[offset:])
+            result = io.BytesIO()
+            with zipfile.ZipFile(result, "w") as output:
+                output.comment = source.comment
+                for entry in source.infolist():
+                    value = updated.getvalue() if entry.filename == target else source.read(entry)
+                    output.writestr(entry, value)
+            return result.getvalue()
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        RuntimeError,
+        zipfile.BadZipFile,
+        expat.ExpatError,
+        zlib.error,
+        EOFError,
+    ) as exc:
+        raise Problem("未能安全修改 Office 文档，已保留原件。") from exc

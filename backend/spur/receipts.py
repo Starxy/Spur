@@ -49,6 +49,8 @@ def begin(db, job, row):
         "source_report_id": prior.get("report_id"),
         "references": prior.get("references", []),
     }
+    if job.directory:
+        scope["directory"] = job.directory
     if library := set(job.member.get("library", ())):
         scope["library"] = [m for m in scope["materials"] if m["id"] in library]
         scope["materials"] = [m for m in scope["materials"] if m["id"] not in library]

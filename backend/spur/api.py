@@ -25,6 +25,8 @@ from . import (
     memory,
     research_tools,
     resources,
+    room_files,
+    room_folders,
     rooms,
     service,
     skill_import,
@@ -81,6 +83,7 @@ def create_app(
             init(db)
             if defaults:
                 welcome.install(paths, case=design_case)
+            room_folders.provision(paths)
             runner.start()
             try:
                 yield
@@ -166,7 +169,9 @@ def create_app(
 
     @app.post("/api/example")
     def create_example(form: example.Selection):
-        return example.create(db, form)
+        result = example.create(db, form)
+        room_folders.provision(paths)
+        return result
 
     @app.get("/api/design-example")
     def preview_design_example():
@@ -176,9 +181,11 @@ def create_app(
     def install_design_example(form: welcome.Selection):
         if not form.version:
             raise Problem("请先预览示例和分工。")
-        return welcome.install(
+        result = welcome.install(
             paths, request_team=True, version=form.version, case=design_case, engines=form.engines
         )
+        room_folders.provision(paths)
+        return result
 
     @app.post("/api/skill-import")
     def import_skills(form: skill_import.Request):
@@ -232,11 +239,26 @@ def create_app(
 
     @app.post("/api/rooms")
     def create_room(form: Room):
-        return rooms.save(db, form)
+        return room_folders.create(paths, form)
 
     @app.get("/api/rooms/{key}")
     def room_detail(key: Id):
-        return rooms.detail(db, key)
+        result = rooms.detail(db, key)
+        if (folder := result["directory"]) and not paths.desktop and not folder["managed"]:
+            result["directory"] = {"desktop_only": True}
+        return result
+
+    @app.get("/api/rooms/{key}/changes")
+    def file_history(key: Id):
+        with transaction(db, write=False) as conn:
+            folder = room_folders.binding(conn, key)
+            if not folder or not (paths.desktop or folder["managed"]):
+                return []
+            return room_files.history(conn, key)
+
+    @app.post("/api/rooms/{key}/changes/{change}/restore")
+    def restore_file(key: Id, change: Id, form: Revision):
+        return room_files.restore(paths, key, change, form.revision)
 
     @app.put("/api/rooms/{key}")
     def edit_room(key: Id, form: EditRoom):

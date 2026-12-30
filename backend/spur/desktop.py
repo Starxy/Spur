@@ -18,7 +18,7 @@ if __name__ == "__main__":
     # python -I -B -u <absolute path>. Only the bundled application is added.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from spur import desktop_folders, skill_home
+from spur import desktop_folders, room_folders, skill_home
 from spur.__main__ import login, running, stop
 from spur.api import create_app
 from spur.config import PORT, Paths
@@ -99,6 +99,8 @@ async def dispatch(paths, client, msg):
         return {"value": await asyncio.to_thread(notices, paths)}
     if msg.get("op") == "skills":
         return {"value": await asyncio.to_thread(skill_home.command, paths, msg)}
+    if msg.get("op") == "room_folders":
+        return {"value": await asyncio.to_thread(room_folders.command, paths, msg)}
     if msg.get("op") == "folders":
         return {"value": await asyncio.to_thread(desktop_folders.command, paths, msg)}
     raise Problem("未知桌面操作。", 400)

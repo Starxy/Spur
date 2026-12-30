@@ -842,6 +842,8 @@ def summaries(db):
 
 
 def detail(path, key):
+    from . import room_folders
+
     with transaction(path, write=False) as db:
         group = room(db, key)
         members = roster(db, key)
@@ -959,6 +961,7 @@ def detail(path, key):
         return {
             **group,
             "members": members,
+            "directory": room_folders.summary(db, key),
             "posts": posts,
             "questions": questions,
             "example_brief": example["brief"] if example else None,
