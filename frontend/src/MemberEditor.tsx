@@ -1,0 +1,243 @@
+import { useState } from "react"
+import { Avatar } from "./Avatar"
+import { WorkFields, accessText } from "./WorkFields"
+import {
+  api, colors, emptyPlan, navigate, settings, unavailable, useAction,
+  type Member, type Runtime, type Setup,
+} from "./api"
+import { Busy, Confirm, Dialog, ErrorNote, type Desk, type Editor } from "./shared"
+
+const colorNames = ["蓝芽", "金猫", "天蓝色文件", "紫云", "粉色山峰", "紫兔", "橙色小屋", "绿叶"]
+
+export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Editor; close: () => void }) {
+  const current = editor.member
+  const extra = editor.addSkill
+  const [draft, setDraft] = useState<Setup>(() =>
+    current
+      ? { ...settings(current), skills: extra ? [...current.skills, extra.id].sort() : current.skills }
+      : {
+          name: "",
+          role: "",
+          instructions: "",
+          runtime: "codex",
+          model: "",
+          color: "jade",
+          ...emptyPlan,
+          ...editor.template,
+        }
+  )
+  const { data } = desk
+  const action = useAction()
+  const [confirm, setConfirm] = useState(false)
+  const check = data.runtimes[draft.runtime]
+  const defaultModel = check.models.find((o) => o.default)?.id || ""
+  const model = draft.model || defaultModel
+  const actual: Setup = {
+    ...draft,
+    model,
+    name: draft.name.trim(),
+    role: draft.role.trim(),
+    instructions: draft.instructions.trim(),
+  }
+  const warning = unavailable(actual, check, data.runtimes.codex)
+  const changes = current ? (Object.keys(actual) as (keyof Setup)[]).filter(
+    (k) => k !== "color" && JSON.stringify(actual[k]) !== JSON.stringify(current[k])
+  ) : []
+  const onlyAddedSkills = current && changes.length === 1 && changes[0] === "skills" &&
+    actual.skills.length > current.skills.length && current.skills.every(id => actual.skills.includes(id))
+  const inRooms = data.rooms.filter(r => r.member_ids.includes(current?.id || ""))
+  const affects = changes.length > 0 &&
+    (data.chats.some(c => c.member_id === current?.id) || (!onlyAddedSkills && inRooms.length > 0))
+  const update = (values: Partial<Setup>) => {
+    setDraft({ ...draft, ...values })
+    action.setError("")
+  }
+  const submit = async () => {
+    const result = current
+      ? await api<Member>("/members/" + current.id, "PUT", {
+          ...actual,
+          revision: current.revision,
+          disabled: !!current.disabled,
+        })
+      : await api<Member>("/members", "POST", actual)
+    return result
+  }
+  function saved(member: Member) {
+    if (!current) {
+      if (editor.onCreated) editor.onCreated(member)
+      else navigate("person", member.id)
+    }
+    close()
+  }
+  return (
+    <Dialog title={current ? "编辑成员" : "创建成员"} close={close} className="member-editor" busy={action.busy}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (affects) setConfirm(true)
+          else void action.run(submit, saved)
+        }}
+      >
+        <div className="dialog-body form-body member-identity">
+          <fieldset className="faces">
+            <legend>成员头像</legend>
+            {colors.map((c, i) => (
+              <button
+                key={c}
+                type="button"
+                aria-label={colorNames[i]}
+                title={colorNames[i]}
+                aria-pressed={draft.color === c}
+                onClick={() => update({ color: c })}
+              >
+                <Avatar color={c} size={38} />
+              </button>
+            ))}
+          </fieldset>
+          <div className="form-grid">
+            <label>
+              名字
+              <input
+                data-focus
+                required
+                maxLength={32}
+                placeholder="例如，Nora"
+                value={draft.name}
+                onChange={(e) => update({ name: e.target.value })}
+              />
+            </label>
+            <label>
+              职责
+              <input
+                required
+                maxLength={80}
+                placeholder="例如，统计方法审查"
+                value={draft.role}
+                onChange={(e) => update({ role: e.target.value })}
+              />
+            </label>
+          </div>
+          <div className="form-grid">
+            <label>
+              模型服务
+              <select
+                aria-label="模型服务"
+                value={draft.runtime}
+                onChange={(e) => {
+                  const runtime = e.target.value as Runtime
+                  update({ runtime, model: "", ...emptyPlan })
+                }}
+              >
+                <option value="codex">Codex</option>
+                <option value="agy">Antigravity (agy)</option>
+              </select>
+            </label>
+            <label>
+              模型
+              <select aria-label="模型" value={model} onChange={(e) => update({ model: e.target.value })} required>
+                {!model && (
+                  <option value="">
+                    {check.checking ? "正在读取模型…" : check.models.length ? "默认模型不可用，请选择" : "暂时没有可用模型"}
+                  </option>
+                )}
+                {model && !check.models.some((o) => o.id === model) && (
+                  <option value={model}>{model}（未核实）</option>
+                )}
+                {check.models.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.id}{o.effort && " · " + o.effort}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {warning && (
+            <div className="warning note">
+              {warning}{" "}
+              <button type="button" className="link" onClick={desk.connections}>
+                运行连接
+              </button>
+            </div>
+          )}
+          <details className="member-option">
+            <summary>角色指令 <span className="hint">{actual.instructions || "可选"}</span></summary>
+            <textarea
+              rows={4}
+              aria-label="角色指令"
+              value={draft.instructions}
+              maxLength={8000}
+              placeholder="希望成员如何分析、引用材料和说明不确定性？"
+              onChange={(e) => update({ instructions: e.target.value })}
+            />
+          </details>
+          {onlyAddedSkills && extra && draft.skills.includes(extra.id) && (
+            <div className="note" role="status">
+              已为 {draft.name} 勾选“{extra.name}” v{extra.version}。保存设置后生效，工具和课题授权不变。
+            </div>
+          )}
+          <details className="member-option member-permissions">
+            <summary>技能与权限
+              <span className="hint">
+                {accessText(draft)}
+                {!!draft.skills.length && " · " + draft.skills.length + " 项技能"}
+                {!!draft.tools.length && " · " + draft.tools.length + " 项工具"}
+              </span>
+            </summary>
+            <div className="form-body">
+              <WorkFields desk={desk} value={draft} update={update} runtime={draft.runtime} />
+            </div>
+          </details>
+          <span className="hint">单聊使用这些权限。课题需单独授权，群聊不继承。</span>
+        </div>
+        <ErrorNote message={action.error} />
+        <div className="actions">
+          <button type="button" className="secondary" disabled={action.busy} onClick={close}>
+            取消
+          </button>
+          <button
+            type="submit"
+            className="primary"
+            disabled={action.busy || !actual.name || !actual.role || !model || (!current && !!warning)}
+          >
+            {action.busy && <Busy />}
+            {current ? "保存设置" : "创建成员"}
+          </button>
+        </div>
+      </form>
+      {confirm && onlyAddedSkills ? (
+        <Confirm
+          title="给单聊新增技能？"
+          label="新增并收回单聊材料"
+          close={() => setConfirm(false)}
+          onConfirm={async () => { await submit() }}
+          afterConfirm={close}
+        >
+          <p>该成员的单聊将取消排队、请求中断进行中的工作，并从新会话开始。已有记录可回看，材料需重新授权。</p>
+          <p>群聊和课题继续原有安排。要在课题中使用新技能，请另行勾选委托权限。</p>
+        </Confirm>
+      ) : confirm && (
+        <Confirm
+          title={
+            inRooms.length
+              ? "更改成员的工作设置？"
+              : "更改所有单聊的成员设置？"
+          }
+          close={() => setConfirm(false)}
+          label="更改并收回授权"
+          onConfirm={async () => { await submit() }}
+          afterConfirm={close}
+        >
+          <p>将收回该成员已有的材料与课题工作权限，取消排队并请求中断正在进行的工作。旧会话保留给你回看。</p>
+          <p>之后从独立的新会话开始，需要重新选择可分享的材料。</p>
+          {inRooms.length > 0 && (
+            <p>
+              同时停止所在群聊和课题的现有安排，收回该成员的负责人权限。涉及{" "}
+              {inRooms.map((r) => r.title).join("、")}
+              。
+            </p>
+          )}
+        </Confirm>
+      )}
+    </Dialog>
+  )
+}

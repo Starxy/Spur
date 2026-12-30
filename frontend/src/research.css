@@ -1,5 +1,5 @@
 .research-records { display:grid; gap:3px; margin-top:9px; grid-template-columns:minmax(0,1fr) }
-.research-link { justify-self:start; max-width:100%; min-height:34px; gap:8px; padding:6px 9px; border:1px solid var(--border); color:var(--teal); font-size:13px; background:var(--surface) }
+.research-link { justify-self:start; max-width:100%; min-height:34px; gap:8px; padding:6px 9px; border:1px solid var(--border); color:var(--accent); font-size:13px; background:var(--surface) }
 .research-link span { min-width:0; flex:1; overflow-wrap:anywhere; text-align:left }
 dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-align:left }
 .research-detail .dialog-body { overflow-wrap:anywhere; font-size:14px; line-height:1.7 }
@@ -12,9 +12,9 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 .research-detail .digest p { margin-top:7px; font-family:var(--mono) }
 .literature-hit,.table-profile,.run-scope { border-top:1px solid var(--border); padding:14px 0; margin-top:12px }
 .literature-hit+.literature-hit,.table-profile+.table-profile { margin-top:0 }
-.literature-hit[aria-current] { border-left:3px solid var(--teal); padding-left:13px }
+.literature-hit[aria-current] { border-left:3px solid var(--accent); padding-left:13px }
 .literature-hit .hit-terms { color:var(--quiet); font-size:12px; margin-top:8px }
-.literature-hit blockquote { border-left:2px solid #b4cdc6; margin:6px 0; padding:1px 0 1px 12px; white-space:pre-wrap }
+.literature-hit blockquote { border-left:2px solid var(--accent-border); margin:6px 0; padding:1px 0 1px 12px; white-space:pre-wrap }
 .link.original { text-align:left; margin-left:-5px; overflow-wrap:anywhere; max-width:100% }
 .link.original small { font:12px var(--mono); color:var(--quiet) }
 .scope-file { display:flex; gap:4px 14px; flex-wrap:wrap; align-items:center; justify-content:space-between; font-size:13px; margin-top:6px }
@@ -26,8 +26,8 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 .table-profile .sample-lines { font-size:13px; gap:4px; margin:3px 0; color:var(--amber) }
 .research-records>details { margin-top:3px; color:var(--quiet); font-size:13px }
 .research-records>details summary { padding-block:5px }
-.research-records>details[open] summary { color:var(--teal) }
-.notebook-entry { border-left:2px solid #b9ccc8; color:var(--ink); padding:2px 0 2px 12px; margin-block:10px; line-height:1.65; overflow-wrap:anywhere }
+.research-records>details[open] summary { color:var(--accent) }
+.notebook-entry { border-left:2px solid var(--control-border); color:var(--ink); padding:2px 0 2px 12px; margin-block:10px; line-height:1.65; overflow-wrap:anywhere }
 .notebook-entry p { margin:2px 0 }
 .notebook-entry blockquote { margin:7px 0; color:var(--quiet); font-size:13px }
 .notebook-entry .research-link { margin-top:6px }
@@ -36,7 +36,7 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 .discussion-link { margin:8px 10px 3px -5px }
 .report-sources { gap:1px 12px }
 .report-sources .link { margin:0 0 7px -5px }
-.markdown .report-citation { display:inline; padding:0 3px; background:var(--aqua); color:var(--teal);
+.markdown .report-citation { display:inline; padding:0 3px; background:var(--accent-soft); color:var(--accent);
   font-size:.94em; line-height:inherit; border-radius:4px; text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere }
 .report-citation svg { vertical-align:-2px; margin-right:3px }
 .discussion-text { margin:6px 0 }
@@ -50,7 +50,7 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 .opinion>.markdown { margin-block:8px }
 .opinion>.line:last-child { margin:4px 0 0 -6px; gap:0 7px }
 .response-records { margin-top:8px }
-.response-records>summary { padding-block:4px; color:var(--teal); font-size:13px }
+.response-records>summary { padding-block:4px; color:var(--accent); font-size:13px }
 .research-filter { display:grid; padding:17px 22px 10px; gap:11px; border-bottom:1px solid var(--border) }
 .research-filter .search { max-width:none; width:100%; margin:0 }
 .research-filter .segments { justify-self:start; flex-wrap:wrap }
@@ -64,6 +64,9 @@ dialog.drawer.research-detail { width:min(510px,100vw); color:var(--ink); text-a
 }
 @media (max-width:540px) {
   .research-link { font-size:12px; gap:6px; min-height:37px }
+  .report-sources { column-gap:8px }
+  .report-sources .link { gap:5px; padding-inline:4px; min-height:36px }
+  .report-sources .discussion-link svg:last-child { display:none }
   .research-detail .dialog-body { padding:16px 18px }
   .research-filter { padding:13px 16px 10px }
   .research-filter .segments button { padding-inline:7px }

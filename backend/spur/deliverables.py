@@ -180,17 +180,20 @@ def check(db, root, task, turn):
     return evaluate(posts, task)
 
 
-def outstanding(db):
+def outstanding(db, *, room=None, current_only=False):
     """Use the same checks as the report, with no bodies, events or file contents."""
     records = rows(
         db,
-        """
+        f"""
         SELECT p.id,p.root_id,p.room_id,p.kind,p.reply_to FROM room_posts a
         JOIN rooms r ON r.id=a.room_id AND r.stage!='archived'
         JOIN room_posts p ON p.root_id=a.root_id
         WHERE (a.kind='submit_report' OR (a.kind='submit_result' AND a.reply_to=a.root_id))
+        {"AND p.room_id=:room" if room else ""}
+        {"AND a.epoch=r.epoch" if current_only else ""}
         AND p.kind IN ('brief','assign_task','submit_result','submit_report')
         ORDER BY p.seq""",
+        {"room": room},
     )
     if not records:
         return {}

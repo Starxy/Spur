@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react"
-import { AlertCircle, ArrowLeft, Check, Copy as CopyIcon, LoaderCircle, MessageCirclePlus, X } from "lucide-react"
+import { AlertCircle, ArrowLeft, Check, Copy as CopyIcon, LoaderCircle, MessageCirclePlus, Search, X } from "lucide-react"
 import {
   active,
   goChat,
@@ -33,6 +33,20 @@ export function Icon({ label, children, ...props }: ButtonHTMLAttributes<HTMLBut
     <button type="button" title={label} aria-label={label} {...props} className={"icon " + (props.className || "")}>
       {children}
     </button>
+  )
+}
+
+export function SearchBox({ value, set, hint }: { value: string; set: (value: string) => void; hint: string }) {
+  return (
+    <div className="search">
+      <Search size={15} />
+      <input aria-label={hint} placeholder={hint} value={value} onChange={(e) => set(e.target.value)} />
+      {value && (
+        <Icon label="清除搜索" onClick={() => set("")}>
+          <X size={14} />
+        </Icon>
+      )}
+    </div>
   )
 }
 

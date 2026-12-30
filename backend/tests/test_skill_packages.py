@@ -34,6 +34,57 @@ def test_home_contains_only_opt_in_copies(paths):
     assert set(edited.files) == set(FILES)
 
 
+@pytest.mark.parametrize("code", [5, 32])
+def test_working_copy_retries_a_short_windows_directory_lock(paths, monkeypatch, code):
+    rename = Path.rename
+    attempts = []
+
+    def locked(source, target):
+        attempts.append(source)
+        if len(attempts) == 1:
+            error = PermissionError("folder in use")
+            error.winerror = code
+            raise error
+        return rename(source, target)
+
+    monkeypatch.setattr(Path, "rename", locked)
+    saved = packages.write_new(paths, "synthetic-review", FILES)
+    assert len(attempts) == 2 and attempts[0] == attempts[1]
+    assert packages.load(paths.skills / saved.slug).files == FILES
+    assert list(paths.skills.iterdir()) == [paths.skills / saved.slug]
+
+
+@pytest.mark.parametrize(("code", "attempts"), [(5, 4), (1314, 1)])
+def test_working_copy_propagates_persistent_or_unrelated_denials(paths, monkeypatch, code, attempts):
+    calls = []
+
+    def denied(source, target):
+        calls.append(source)
+        error = PermissionError("denied")
+        error.winerror = code
+        raise error
+
+    monkeypatch.setattr(Path, "rename", denied)
+    with pytest.raises(PermissionError, match="denied"):
+        packages.write_new(paths, "synthetic-review", FILES)
+    assert len(calls) == attempts
+    assert not list(paths.skills.iterdir())
+
+
+def test_retry_never_overwrites_a_new_working_copy(paths, monkeypatch):
+    def competing_copy(source, target):
+        target.mkdir()
+        (target / "SKILL.md").write_bytes(b"local changes")
+        error = PermissionError("busy")
+        error.winerror = 5
+        raise error
+
+    monkeypatch.setattr(Path, "rename", competing_copy)
+    with pytest.raises(Problem, match="不会覆盖"):
+        packages.write_new(paths, "synthetic-review", FILES)
+    assert (paths.skills / "synthetic-review" / "SKILL.md").read_bytes() == b"local changes"
+
+
 def test_bom_crlf_descriptive_title_and_permissions_are_plain_data():
     raw = (
         "---\nname: test-method\nmetadata:\n  display-name: 样本核查\ndescription: 'Check: zero'\n"

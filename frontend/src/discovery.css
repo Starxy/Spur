@@ -9,8 +9,8 @@ dialog.discovery { width:min(720px,calc(100% - 24px)) }
 .lookup-item input { margin-top:3px }
 .lookup-item strong { color:var(--ink); font-size:15px; font-weight:620 }
 .lookup-item .grow span { display:block }
-.lookup-item:has(input:checked) strong { color:var(--teal) }
-.lookup-item:has(input:checked) { background:#f0f8f4 }
+.lookup-item:has(input:checked) strong { color:var(--accent) }
+.lookup-item:has(input:checked) { background:var(--accent-soft) }
 .library-tools { display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end }
 @media(max-width:640px) {
   .lookup-fields { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px }

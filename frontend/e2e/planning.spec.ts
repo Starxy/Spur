@@ -119,9 +119,9 @@ test("列表和后台工作保留完整课题与进度，窄屏导航可返回",
   }
   await p.setViewportSize({ width: 320, height: 720 })
   await b(p, "打开导航").press("Enter")
-  await b(p.locator("dialog"), "待办").press("Enter")
+  await p.locator("dialog").getByLabel("会话类型").selectOption("attention")
   await expect(p.locator("dialog .conversation-row")).toContainText(room.title)
-  await expect(p.locator("dialog .rail-number")).toHaveCount(0)
+  await expect(p.locator("dialog .rail-alert")).toHaveCount(0)
   await b(p.locator("dialog"), "课题与群聊").press("Enter")
   await p.locator(".room-list button").filter({ hasText: room.title }).press("Enter")
   await expect(p.locator(".progress-label")).toContainText("1 / " + room.questions.length)

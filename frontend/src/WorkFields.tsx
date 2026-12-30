@@ -1,9 +1,11 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { BookOpen, Eye, FolderUp, Plus, Wrench } from "lucide-react"
 import { desktop } from "./desktop"
 import {
   emptyPlan,
+  modelLabel,
   modes,
+  names,
   plan,
   skillLimit,
   skillTitle,
@@ -16,9 +18,8 @@ import {
   type Workbench,
   type WorkPlan,
 } from "./api"
-import { Dialog, Icon, type Desk } from "./shared"
+import { Dialog, Icon, SearchBox, type Desk } from "./shared"
 import { MethodLibrary, SkillEditor, SkillView, RegisterTool } from "./Resources"
-import { SearchBox } from "./Members"
 
 
 export function skillLabels(work: WorkPlan, data: Workbench) {
@@ -32,6 +33,21 @@ export function toolLabels(work: WorkPlan, data: Workbench) {
 }
 export function environmentTitle(work: WorkPlan) {
   return work.environment === "python" ? "Python 3.12" : "独立工作区"
+}
+export function accessText(...plans: WorkPlan[]) {
+  const tools = plans.flatMap(p => p.tools)
+  const terminal = plans.some(p => p.terminal === "write")
+  const runs = plans.some(p => p.environment === "python")
+  return [
+    terminal || tools.includes("write_output") ? "可保存文件" : "文件只读",
+    runs && "可运行 Python",
+    tools.includes("replay_python") && "可复跑交回程序",
+    tools.includes("record_finding") && "可记研究发现",
+    terminal ? "可执行命令" : plans.some(p => p.terminal === "read") && "只读终端",
+    tools.some(t => t.startsWith("export_")) && "可写出到目录",
+    tools.some(t => t.startsWith("ext_")) && "可调用本机服务",
+    plans.some(p => p.save_responses.some(id => p.tools.includes(id))) && "保存工具返回正文",
+  ].filter(Boolean).join(" · ")
 }
 export function scopeText(work: WorkPlan) {
   const capabilities = [
@@ -62,12 +78,14 @@ export function WorkSummary({ work, data }: { work: WorkPlan; data: Workbench })
 }
 
 export function Capabilities({
-  desk, person, count, route,
+  desk, person, count, route, scope, children,
 }: {
   desk: Desk
   person: Member | Participant
   count: number
   route: "chat" | "direct" | "team"
+  scope?: Participant[]
+  children?: ReactNode
 }) {
   const { data } = desk
   const single = route === "chat"
@@ -76,11 +94,11 @@ export function Capabilities({
     : person
   const check = data.runtimes[person.runtime]
   const issue = unavailable(person, check, data.runtimes.codex)
+  const team = scope && scope.length > 1
   const notes: string[] = []
   const runs = person.environment === "python"
   const writes = person.terminal === "write" || person.tools.includes("write_output")
   const replay = person.tools.includes("replay_python")
-  const access = runs ? "Python 实验" : replay ? "可复跑" : writes ? "可保存文件" : "文件只读"
   const notebook = person.tools.includes("record_finding")
   const missing = configured?.skills.filter((s) => !person.skills.includes(s)) || []
   if (!count) notes.push(single ? "还没授权材料，请在发送栏选择版本。" : "尚未在课题中给这位成员授权材料。")
@@ -109,13 +127,17 @@ export function Capabilities({
   if (person.runtime === "codex" && check.models.some((m) => m.id === person.model && !m.default))
     notes.push("此 Codex 模型请求 low 推理强度。实际强度以连接回执为准。")
   return (
-    <details className="capabilities">
+    <details className={single ? "capabilities" : "capabilities scope-list"}>
       <summary>
-        本轮权限 · {count} 份材料 · {person.skills.length} 项技能 · {access}
-        {notebook && " · 可记研究发现"}
+        {team ? "可派工给 " + (scope.length - 1) + " 位同伴 · 查看各自授权" : "本轮权限"}
+        {team ? <span className="hint">团队权限 · {accessText(...scope)}</span> : " · " + accessText(person)}
         {!!issue && " · 连接待核对"}
       </summary>
-      <WorkSummary work={person} data={data} />
+      {children || <>
+        <p>{names[person.runtime]} · {modelLabel(person, data)}</p>
+        <p>{count} 份材料 · {person.skills.length} 项技能</p>
+        <WorkSummary work={person} data={data} />
+      </>}
       {notes.map((line) => <p key={line}>{line}</p>)}
       {issue && <button className="link" type="button" onClick={desk.connections}>{issue}　检查连接</button>}
     </details>
@@ -325,7 +347,6 @@ export function WorkFields({
           </p>
         )}
         {has("record_finding") && <p>可在工作台保存研究发现，原件和输出文件的权限不变。</p>}
-        {!limit && <p>单聊使用个人工具。课题需另行授权，群聊不继承这些设置。</p>}
         {needTerminal && <p>该成员未启用运行工具。使用 Python 环境前需明确允许写入 outputs。</p>}
         {supportsPython && value.terminal === "read" && !needTerminal && (
           <p>只读终端不允许实验。可先关闭原生终端，再选 Python 环境。</p>

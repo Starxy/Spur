@@ -3,6 +3,9 @@ import {
   Activity,
   Blocks,
   Cable,
+  ChevronDown,
+  Home,
+  Settings,
   FileStack,
   Folders,
   MessageCircle,
@@ -15,7 +18,6 @@ import {
 } from "lucide-react"
 import { Avatar } from "./Avatar"
 import { desktop } from "./desktop"
-import { SearchBox } from "./Members"
 import {
   active,
   memberWorking,
@@ -28,7 +30,7 @@ import {
   type Summary,
   type Workbench,
 } from "./api"
-import { Busy, Icon, type Desk } from "./shared"
+import { Busy, Icon, SearchBox, type Desk } from "./shared"
 import "./navigation.css"
 
 const filters = { all: "全部", chat: "单聊", group: "群聊", project: "课题", attention: "待办" }
@@ -96,7 +98,7 @@ function when(value: string) {
   return date.getMonth() + 1 + "/" + date.getDate()
 }
 
-function roomState(r: RoomSummary) {
+export function roomState(r: RoomSummary) {
   if (r.stage === "paused") return "已暂停"
   if (r.decisions) return "等你决定"
   if (r.issues > r.review_needed) return "待处理"
@@ -126,30 +128,34 @@ function ConversationRow({ item, route, close }: { item: Item; route: Route; clo
       aria-current={selected ? "page" : undefined}
       onClick={() => { close(); location.hash = destination(item) }}>
       {direct
-        ? <Avatar color={item.member.color} size={41} working={working} />
+        ? <Avatar color={item.member.color} size={32} working={working} />
         : <span className={"channel-avatar " + item.kind}>{item.kind === "project" ? <Folders /> : <MessagesSquare />}</span>}
       <span className="conversation-copy">
         <span className="conversation-line">
           <strong className="ellipsis">{title}</strong>
-          {!direct && preview && <span className="channel-kind">{filters[item.kind]}</span>}
           {status ? (
             <span className={item.attention ? "warn-text" : working ? "success" : ""}>{status}</span>
-          ) : <time dateTime={item.time} title={showTime(item.time, true)}>{when(item.time)}</time>}
+          ) : direct || preview ? <time dateTime={item.time} title={showTime(item.time, true)}>{when(item.time)}</time> : null}
         </span>
         {direct && item.chat.title && preview && preview !== item.chat.title && <span className="ellipsis conversation-topic">{item.chat.title}</span>}
-        <span className="ellipsis conversation-preview">{preview || description}</span>
+        {(direct || preview) && <span className="ellipsis conversation-preview">{preview || description}</span>}
       </span>
     </button>
   )
 }
 
-export const pages = [
-  ["members", "我的成员", "成员", UsersRound],
+const mainPages = [
+  ["home", "工作台", "工作台", Home],
   ["rooms", "课题与群聊", "课题", Folders],
+  ["members", "我的成员", "成员", UsersRound],
   ["materials", "材料库", "材料库", FileStack],
+] as const
+const tools = [
   ["resources", "技能与工具", "技能", Blocks],
   ["work", "后台工作", "工作", Activity],
 ] as const
+
+export const pages = [...mainPages, ...tools]
 
 export function Navigation({ desk, route, collapsed = false, toggle, close = () => {} }: {
   desk: Desk
@@ -159,6 +165,17 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
   close?: () => void
 }) {
   const { members, runtimes } = desk.data
+  const [options, showOptions] = useState(false)
+  const settings = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!options) return
+    const dismiss = (e: PointerEvent) => {
+      if (!settings.current?.contains(e.target as Node)) showOptions(false)
+    }
+    window.addEventListener("pointerdown", dismiss)
+    return () => window.removeEventListener("pointerdown", dismiss)
+  }, [options])
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState<Filter>("all")
   const list = useRef<HTMLDivElement>(null)
@@ -168,14 +185,15 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
   const rows = conversations(desk.data)
   const working = rows.filter((r) => r.attention ||
     (r.kind === "chat" ? active(r.chat.status) : r.room.active || r.room.pending)).length
-  const attention = rows.filter((r) => r.attention).length
+  const attention = desk.data.rooms.filter(r => r.kind === "project" && r.stage === "active")
+    .reduce((total, r) => total + r.decisions + r.issues, 0)
   const query = search.trim().toLowerCase()
   const results = rows.filter((item) =>
     (filter === "all" || filter === item.kind || filter === "attention" && hasTodo(item))
     && find(item, query, members)
   )
   const contacts = members.filter((m) => !m.disabled && (m.name + " " + m.role).toLowerCase().includes(query))
-  const showContacts = filter === "all" && !!contacts.length
+  const showContacts = filter === "all" && !!contacts.length && (!!query || !rows.length)
   const onMessages = route.page === "chat" || route.page === "room"
   useEffect(() => {
     if (list.current) list.current.scrollTop = 0
@@ -184,6 +202,9 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
     if (!collapsed) list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" })
   }, [route.page, route.id, collapsed])
   function choose(fn: () => void) {
+    // Restore focus to the persistent control before unmounting the menu item.
+    if (options) trigger.current?.focus({ preventScroll: true })
+    showOptions(false)
     close()
     fn()
   }
@@ -192,42 +213,49 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
     setSearch("")
     setFilter("all")
     const last = rows[0]
-    if (!onMessages && last) location.hash = destination(last)
+    if (!onMessages && last) choose(() => { location.hash = destination(last) })
     else if (!last) navigate("members")
     else requestAnimationFrame(() => field.current?.querySelector("input")?.focus())
   }
+  const pageButton = ([page, label, short, Glyph]: typeof pages[number]) => (
+    <button key={page} title={label} aria-label={label}
+      aria-current={route.page === page || (page === "members" && route.page === "person") ? "page" : undefined}
+      onClick={() => choose(() => navigate(page))}>
+      <Glyph />
+      <span>{collapsed ? short : label}</span>
+      {page === "home" && !!attention && <b className="rail-alert" title={attention + " 项需要处理"} aria-hidden />}
+      {page === "work" && !!working && <span className="hint">{working} 个会话</span>}
+    </button>
+  )
+  const connections = (
+    <button title="运行连接" aria-label="运行连接" onClick={() => choose(desk.connections)}>
+      {loading ? <Busy /> : <Cable />}
+      <span>运行连接</span>
+      <span className="hint">{loading ? "检查中" : available + " / 2 可用"}</span>
+    </button>
+  )
   return (
     <nav className={collapsed ? "navigation" : "navigation expanded"} aria-label="工作台导航">
       {!collapsed && (
         <div className="inbox-heading">
           {desktop || !toggle
-            ? <strong className="workspace-name grow">研究工作台</strong>
+            ? <strong className="workspace-name grow">导航</strong>
             : <div className="brand grow"><Mark />Spur</div>}
-          <Icon label="新建单聊" onClick={() => choose(desk.start)}><SquarePen size={17} /></Icon>
           {toggle && <Icon label="收起侧栏" onClick={toggle}><PanelLeftClose size={17} /></Icon>}
         </div>
       )}
       <div className="rail">
         {collapsed && <div className="rail-mark" title="Spur V2"><Mark /></div>}
-        <button title="消息" aria-label="消息" aria-current={onMessages ? "page" : undefined} onClick={messages}>
-          <MessageCircle /><span>消息</span>
-        </button>
-        {pages.map(([page, label, short, Glyph]) => (
-          <button key={page} title={label} aria-label={label}
-            aria-current={route.page === page || (page === "members" && route.page === "person") ? "page" : undefined}
-            onClick={() => choose(() => navigate(page))}>
-            <Glyph />
-            <span>{collapsed ? short : label}</span>
-            {page === "work" && !!working && <b className="rail-number" aria-hidden>{working > 99 ? "99+" : working}</b>}
+        {mainPages.map(pageButton)}
+        {collapsed && <>
+          <button title="消息" aria-label="消息" aria-current={onMessages ? "page" : undefined} onClick={messages}>
+            <MessageCircle />
           </button>
-        ))}
-        {collapsed && <div className="spacer" />}
-        {collapsed && <Icon label="展开侧栏" onClick={toggle}><PanelLeftOpen /></Icon>}
-        {collapsed && <button title={"运行连接 · " + available + "/2 可用"} aria-label="运行连接" onClick={() => choose(desk.connections)}>
-          {loading ? <Busy /> : <Cable />}
-          <span>连接</span>
-          {!loading && <i className={available === 2 ? "ok" : ""} />}
-        </button>}
+          <div className="spacer" />
+          {tools.map(pageButton)}
+          {connections}
+          <Icon label="展开侧栏" onClick={toggle}><PanelLeftOpen /></Icon>
+        </>}
       </div>
       {!collapsed && (
         <div className="inbox">
@@ -245,12 +273,17 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
             }}>
             <SearchBox value={search} set={setSearch} hint="搜索会话或成员" />
           </div>
-          <div className="inbox-filters" role="group" aria-label="会话类型">
-            {(Object.keys(filters) as Filter[]).map((key) => (
-              <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>
-                {filters[key]}{key === "attention" && !!attention && <i aria-label={attention + " 个会话需要处理"} />}
-              </button>
-            ))}
+          <div className="inbox-filters">
+            <button className="open-recent" aria-label="消息" onClick={messages}>最近会话</button>
+            <label className="conversation-filter">
+              <select aria-label="会话类型" value={filter} onChange={e => setFilter(e.target.value as Filter)}>
+                {(Object.keys(filters) as Filter[]).map(key => (
+                  <option key={key} value={key}>{filters[key]}</option>
+                ))}
+              </select>
+              <ChevronDown size={13} />
+            </label>
+            <Icon label="新建单聊" onClick={() => choose(desk.start)}><SquarePen size={16} /></Icon>
           </div>
           <div className="inbox-list" ref={list}
             onKeyDown={(e) => {
@@ -289,11 +322,27 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
               </>
             )}
           </div>
-          <button className="inbox-footer" aria-label="运行连接" onClick={() => choose(desk.connections)}>
-            {loading ? <Busy /> : <Cable size={16} />}
-            运行连接
-            <span className={available === 2 ? "success" : ""}>{loading ? "检查中" : available + " / 2 可用"}</span>
-          </button>
+          <div className="nav-tools" ref={settings}
+            onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) showOptions(false) }}
+            onKeyDown={e => {
+              if (options && e.key === "Escape") {
+                e.preventDefault()
+                e.stopPropagation()
+                showOptions(false)
+                trigger.current?.focus()
+              }
+            }}>
+            <button className="inbox-footer" aria-label="工具与设置" ref={trigger} aria-expanded={options}
+              onClick={() => showOptions(!options)}>
+              <Settings size={18} />工具与设置
+              {!loading && available === 0 && <span className="warn-text">未连接</span>}
+              <ChevronDown size={15} />
+            </button>
+            {options && <div className="tool-list">
+              {tools.map(pageButton)}
+              {connections}
+            </div>}
+          </div>
         </div>
       )}
     </nav>

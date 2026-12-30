@@ -177,7 +177,7 @@ function launch(options) {
     main = new BrowserWindow({
       width: 1320, height: 864, minWidth: 320, minHeight: 520, backgroundColor: "#fcfcfd",
       title: "Spur", show: false, icon, autoHideMenuBar: true,
-      titleBarStyle: "hidden", titleBarOverlay: { color: "#f6f7f9", symbolColor: "#364457", height: 40 },
+      titleBarStyle: "hidden", titleBarOverlay: { color: "#f6f8fa", symbolColor: "#374151", height: 40 },
       webPreferences: {
         preload: path.join(__dirname, "preload.cjs"),
         backgroundThrottling: !options.hidden,

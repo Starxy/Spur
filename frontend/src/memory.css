@@ -3,7 +3,7 @@ dialog.memory-list,dialog.note-edit,dialog.question-editor { width:min(590px,cal
 .memory-filter,.memory-paging,.memory-selected { display:flex; align-items:center; gap:10px }
 .memory-filter { margin-bottom:12px }
 .memory-filter .quiet { flex:none }
-.memory-filter .quiet[aria-pressed=true] { background:var(--wash); color:var(--teal) }
+.memory-filter .quiet[aria-pressed=true] { background:var(--wash); color:var(--accent) }
 .memory-search { display:flex; align-items:center; flex:1; gap:8px; border:1px solid var(--border); border-radius:9px; padding-inline:10px; color:var(--quiet) }
 .memory-search:focus-within { outline:2px solid var(--focus) }
 .memory-search input[type=search]:not([type=checkbox]):not([type=file]) { margin:0; padding-inline:0; outline:0; border:none; min-width:0 }
@@ -23,7 +23,7 @@ dialog.memory-list,dialog.note-edit,dialog.question-editor { width:min(590px,cal
 .memory-list .dialog-body { min-height:120px }
 .note-context { font-size:14px; color:var(--muted); overflow-wrap:anywhere }
 .record-history { overflow-wrap:anywhere; font-size:13px }
-.record-history summary,.work-brief summary { width:fit-content; color:var(--teal); font-size:13px; cursor:pointer; padding-block:5px }
+.record-history summary { width:fit-content; color:var(--accent); font-size:13px; cursor:pointer; padding-block:5px }
 .record-history summary svg { margin-right:6px; vertical-align:-3px }
 .record-history>div,.record-history>p { margin-top:8px; padding:12px; border-radius:9px; background:var(--wash) }
 .record-history .hint { margin-bottom:3px }
@@ -43,7 +43,7 @@ dialog.memory-list,dialog.note-edit,dialog.question-editor { width:min(590px,cal
   .memory-list .actions button { font-size:13px; padding-inline:10px }
 }
 
-.draft-count { margin-left:auto; font-size:12px; color:var(--teal); white-space:nowrap }
+.draft-count { margin-left:auto; font-size:12px; color:var(--accent); white-space:nowrap }
 .memory-tabs { margin:0 0 14px; width:fit-content; max-width:100%; flex-wrap:wrap }
 .memory-search,.draft-links,.draft-sources { min-width:0 }
 .draft-links { align-items:flex-start; flex-wrap:wrap; margin-top:8px }
@@ -61,5 +61,7 @@ dialog.memory-list,dialog.note-edit,dialog.question-editor { width:min(590px,cal
 @media(max-width:450px) {
   .memory-tabs button,.draft-review .actions button { font-size:13px; padding-inline:8px }
   .draft-review .actions { gap:6px; padding-inline:12px }
+  .draft-sources { flex-basis:100% }
+  .draft-links { row-gap:2px }
   .draft-sources section { padding:6px }
 }

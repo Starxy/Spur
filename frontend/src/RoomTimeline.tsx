@@ -23,6 +23,7 @@ import { StudyReview, stances } from "./StudyReview"
 import {
   active,
   api,
+  canRestoreFocus,
   focusPost as jump,
   goRoom,
   goPost,
@@ -80,7 +81,9 @@ export function needsDecision(room: Room, p: RoomPost) {
 function usePostAnchor(anchor?: string) {
   useLayoutEffect(() => {
     if (!anchor) return
-    const frame = requestAnimationFrame(() => jump(anchor))
+    const frame = requestAnimationFrame(() => {
+      if (canRestoreFocus()) jump(anchor)
+    })
     return () => cancelAnimationFrame(frame)
   }, [anchor])
 }
@@ -765,15 +768,14 @@ function Record({
           <div className="line report-sources">
             <Discussions room={room} root={root} desk={desk} reveal={jump} />
             <Notebook room={room} root={root.id} desk={desk} />
-            <DraftButton room={room} post={post} desk={desk} />
-            {room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}
           </div>
         )}
         {sender && isReport ? <ReportBody desk={desk} room={room} post={post} /> :
           sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
-        {post.draft && <div className="line draft-links">
+        {(post.draft || (isReport && room.stage !== "archived")) && <div className="line draft-links">
           <Sources room={room} post={post} desk={desk} />
-          {!isReport && <DraftButton room={room} post={post} desk={desk} />}
+          <DraftButton room={room} post={post} desk={desk} />
+          {isReport && room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}
         </div>}
         {post.options && (
           <div className="proposals" role="group" aria-label="成员提出的方案">
@@ -1026,7 +1028,8 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
   )
 }
 
-export function Reports(view: View) {
+export function Reports({ anchor, ...view }: View & { anchor?: string }) {
+  usePostAnchor(anchor)
   const { room } = view
   const priority = (p: RoomPost) => needsDecision(room, p) ? 2 : p.delivery_check?.incomplete ? 1 : 0
   const posts = room.posts
@@ -1041,6 +1044,9 @@ export function Reports(view: View) {
     <div className="page-scroll">
       <div className="work-width report-list">
         <h2 className="work-title">报告与决定</h2>
+        {anchor && !posts.some(p => p.id === anchor) && (
+          <p className="note">未找到这条记录。请在本课题的报告与决定中重新选择。</p>
+        )}
         {posts.length ? (
           posts.map((p) => (
             <Record key={p.id} {...view} root={room.posts.find((x) => x.id === p.root_id)!} post={p} summary />

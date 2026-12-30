@@ -3,8 +3,7 @@ import { useQuery } from "@tanstack/react-query"
 import { BookOpenText, ChevronRight, FileSearch, NotebookPen, Table2 } from "lucide-react"
 import { api, goPost, goRoom, showTime, type Conversation, type Finding, type ResearchRun, type Room, type Turn } from "./api"
 import { Avatar } from "./Avatar"
-import { SearchBox } from "./Members"
-import { Busy, Dialog, ErrorNote, type Desk, type SourceLocation } from "./shared"
+import { Busy, Dialog, ErrorNote, SearchBox, type Desk, type SourceLocation } from "./shared"
 import "./research.css"
 
 type Original = { id: string; name: string; sha256: string }
@@ -462,7 +461,7 @@ export function Notebook({ desk, ...scope }: { desk: Desk } & Scope) {
     <>
       <button type="button" className={scoped ? "link notebook-link" : "quiet notebook-button"} title={label} aria-label={label}
         onClick={() => show(true)}>
-        <NotebookPen size={17} /><span>{label}</span>
+        <NotebookPen size={17} /><span>{scoped ? "本次研究记录" : label}</span>
       </button>
       {open && <ResearchIndex desk={desk} scope={scope} close={() => show(false)} />}
     </>

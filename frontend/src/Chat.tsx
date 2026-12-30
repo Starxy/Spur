@@ -77,6 +77,10 @@ function Details({
             <WorkSummary data={desk.data} work={session.member} />
           </dd>
         </dl>
+        {member.instructions && <details className="role-guidance">
+          <summary>角色指令</summary>
+          <p className="pre">{member.instructions}</p>
+        </details>}
       </div>
       <section>
         <div className="line">
@@ -396,7 +400,7 @@ function Rename({ chat, close }: { chat: Conversation; close: () => void }) {
 
 function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Desk; drafts: Map<string, Draft>; stale: boolean }) {
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1180px)").matches)
-  const [panel, setPanel] = useState(wide)
+  const [panel, setPanel] = useState(false)
   const [pop, setPop] = useState<"rename" | "access" | { reset: number }>()
   const [quote, setQuote] = useState<Turn>()
   const { scroller, stick, below, onScroll, latest: newMessages } = useTranscript()
@@ -427,7 +431,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
     const query = window.matchMedia("(min-width: 1180px)")
     function sync() {
       setWide(query.matches)
-      setPanel(query.matches)
+      if (!query.matches) setPanel(false)
     }
     query.addEventListener("change", sync)
     return () => query.removeEventListener("change", sync)
@@ -498,7 +502,6 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
                     <Avatar color={member.color} size={62} />
                     <h2>和{member.name}单聊</h2>
                     <p>{member.role}</p>
-                    {member.instructions && <p className="intro">{member.instructions}</p>}
                     <button className="secondary" onClick={access}>
                       <Plus size={16} />
                       {chat.materials.length ? "管理授权材料" : "选择要分享的材料"}

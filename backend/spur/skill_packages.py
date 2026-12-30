@@ -2,6 +2,7 @@
 
 import os
 import re
+import time
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -327,8 +328,12 @@ def write_new(paths, slug, files):
         raise Problem("请检查技能目录名或文件名。")
     root = home(paths, create=True)
     dest = root / slug
-    if dest.exists() or dest.is_symlink() or dest.is_junction():
-        raise Problem("此技能目录已存在，请检查工作副本，不会覆盖原文件。")
+
+    def check_destination():
+        if dest.exists() or dest.is_symlink() or dest.is_junction():
+            raise Problem("此技能目录已存在，请检查工作副本，不会覆盖原文件。")
+
+    check_destination()
     with TemporaryDirectory(dir=root, prefix=".preparing-") as temp:
         staging = Path(temp) / slug
         for name, data in files.items():
@@ -337,5 +342,15 @@ def write_new(paths, slug, files):
             with file.open("xb") as stream:
                 stream.write(data)
         result = load(staging)
-        staging.rename(dest)
+        # On Windows an open handle to a newly written file can briefly
+        # prevent renaming its directory. Never replace a competing copy.
+        for delay in (0.03, 0.10, 0.25, None):
+            try:
+                staging.rename(dest)
+                break
+            except PermissionError as exc:
+                if delay is None or getattr(exc, "winerror", None) not in (5, 32):
+                    raise
+                time.sleep(delay)
+                check_destination()
     return result

@@ -1,0 +1,100 @@
+.home-sheet { max-width:952px; padding:36px 48px 72px; margin:auto }
+.home-page:focus { outline:none }
+.home-heading,.home-section-head,.report-byline,.home-meta,.home-clear { display:flex; align-items:center }
+.home-heading { margin-bottom:32px; gap:14px }
+.home-heading h1 { flex:1; font-size:26px; letter-spacing:-.025em; font-weight:700 }
+.home-heading .primary { flex:none }
+.project-picker { position:relative; max-width:45%; min-width:0; margin-right:auto }
+.project-picker>svg { position:absolute; top:50%; transform:translateY(-50%); pointer-events:none; color:var(--muted) }
+.project-picker>svg:first-child { left:10px }
+.project-picker>svg:last-child { right:10px }
+.project-picker select { appearance:none; margin:0; font-size:13px; font-weight:550; min-height:38px;
+  padding:6px 32px 6px 33px; width:100%; field-sizing:content; max-width:100%; cursor:pointer }
+.project-picker select:hover { border-color:var(--control-hover); background:var(--wash) }
+.project-picker.filtered { width:50px; flex:none; margin:0 }
+.project-picker.filtered select { width:100%; padding:0; color:transparent; field-sizing:fixed }
+.project-picker.filtered option { color:var(--ink) }
+.project-picker.filtered>svg { color:var(--accent) }
+.home-section-head { min-height:42px; justify-content:space-between; margin-bottom:5px }
+.home-section-head h2 { font-size:18px; display:flex; align-items:center; gap:8px; letter-spacing:0 }
+.home-section-head .count { font-size:13px; font-weight:600; background:var(--hover); color:var(--muted); text-align:center; min-width:22px; border-radius:10px; padding:1px 6px }
+.home-section-head button { gap:4px; margin-right:0 }
+.home-section-head button[aria-expanded=true] svg { transform:rotate(180deg) }
+.home-feed>section+section { margin-top:32px }
+.home-feed>.note { margin-bottom:18px }
+.home-loading { padding:24px 0; color:var(--quiet) }
+.home-sheet a { display:flex; color:inherit; text-decoration:none; overflow-wrap:anywhere; gap:12px;
+  border-top:1px solid var(--border); padding:17px 0; align-items:flex-start; transition:background-color .15s }
+.home-sheet a:hover { background:var(--wash); box-shadow:10px 0 var(--wash),-10px 0 var(--wash) }
+.home-sheet a:focus-visible { border-radius:4px }
+.home-sheet a:hover strong,.home-sheet a:focus-visible strong { color:var(--accent-hover) }
+.home-sheet a>svg { margin-top:3px; color:var(--quiet) }
+.home-sheet a>svg:last-child { align-self:center; margin:0; color:var(--control-hover) }
+.home-sheet a.enter-project,.home-sheet a.reports-link { align-items:center; gap:4px; color:var(--accent); border:none;
+  padding:7px 0; font-weight:560; min-height:38px }
+.home-sheet a.enter-project span { text-wrap:balance }
+.home-sheet a.enter-project { min-width:0; font-size:14px; max-width:55%; line-height:1.6 }
+.home-sheet a.reports-link { font-size:13px }
+.home-sheet a.enter-project svg,.home-sheet a.reports-link svg { color:inherit }
+.home-sheet a .priority { color:var(--amber) }
+.home-sheet a .scheduled { color:var(--control-hover); stroke-width:1.75 }
+.home-meta { gap:5px 12px; margin-top:5px; color:var(--quiet); font-size:13px; line-height:1.5; flex-wrap:wrap }
+.home-meta .in-progress { color:var(--accent) }
+.home-sheet .todo-row strong,.report-snippet { font-size:15px; line-height:1.65; display:-webkit-box;
+  -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+.todo-status { align-self:center; flex:none; font-weight:550; font-size:13px; color:var(--quiet); margin-right:-6px }
+.todo-status.warn-text { color:var(--amber) }
+.report-byline { gap:4px 9px; font-size:13px; flex-wrap:wrap; line-height:1.5; color:var(--quiet) }
+.report-byline strong { color:var(--ink); font-size:15px }
+.report-byline time { margin-left:auto; font-size:12px }
+.report-snippet { margin:5px 0 8px; -webkit-line-clamp:3 }
+.home-sheet a.home-report { padding-block:20px }
+.home-clear { border-top:1px solid var(--border); gap:10px; padding:18px 0; color:var(--quiet) }
+.home-empty { margin-top:10vh }
+.home-empty h2 { font-size:20px; color:var(--ink) }
+.home-projects { display:none }
+.shell.collapsed .home-projects { display:block; margin-top:32px }
+.home-projects h2 { font-size:16px }
+.home-sheet .home-project { gap:10px; padding-block:15px; line-height:1.6 }
+.home-sheet .home-project strong { font-size:14px; font-weight:600 }
+.home-project .home-meta { font-size:12px }
+.earlier { display:flex; margin:10px auto }
+@media (max-width:1200px) {
+  .home-sheet { padding:30px 30px 50px }
+}
+@media (max-width:900px) {
+  .home-projects { display:block; margin-top:32px }
+  .home-heading .primary { margin-left:auto }
+  .home-sheet a.enter-project { flex:1; max-width:none }
+  .home-heading h1 { display:none }
+  .home-heading { justify-content:space-between; margin-bottom:19px }
+  .project-picker { flex:0 1 auto; max-width:55% }
+  .home-projects h2 { font-size:18px }
+}
+@media (max-width:620px) {
+  .home-sheet { padding:18px 18px 44px }
+  .home-heading { gap:10px; margin-bottom:15px }
+  .project-picker { margin-right:0 }
+  .project-picker select { min-height:40px }
+  .home-section-head h2 { font-size:17px }
+  .home-section-head .link,.home-section-head .quiet { min-height:40px }
+  .home-sheet a { gap:9px; padding-block:14px }
+  .home-sheet .todo-row strong { font-size:14px; -webkit-line-clamp:3 }
+  .home-sheet .todo-row>svg:last-child { display:none }
+  .todo-status { margin-right:0; font-size:12px }
+  .home-meta { font-size:12px; gap:3px 10px }
+  .home-feed>section+section,.home-projects { margin-top:20px }
+  .home-sheet a.home-report { padding-block:16px }
+  .home-sheet a.home-report .report-snippet { font-size:14px }
+}
+@media (max-width:500px) {
+  .home-heading:has(.filtered) .primary { width:40px; padding:0 }
+  .home-heading:has(.filtered) .primary span { display:none }
+  .home-heading:has(.filtered) .primary svg { width:20px; height:20px }
+}
+@media (max-width:360px) {
+  .home-sheet { padding-inline:14px }
+  .home-sheet a.enter-project { font-size:13px }
+  .home-heading .primary { padding-inline:10px }
+  .project-picker { max-width:calc(100% - 108px) }
+}

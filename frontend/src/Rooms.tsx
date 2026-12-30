@@ -1,11 +1,10 @@
 import { useState } from "react"
 import { Check, Eye, FileStack, FolderPlus, MessagesSquare, ShieldCheck, UserPlus } from "lucide-react"
-import { ProjectAccess, scopeText } from "./WorkFields"
+import { ProjectAccess, accessText } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import { Example, ReadingExample } from "./Example"
 import { EnginePicker } from "./EnginePicker"
 import { FileIcon, Import } from "./Files"
-import { SearchBox } from "./Members"
 import { RoomList } from "./RoomList"
 import {
   api,
@@ -21,7 +20,7 @@ import {
   type Participant,
   type Room,
 } from "./api"
-import { Busy, Confirm, Dialog, ErrorNote, Icon, type Desk } from "./shared"
+import { Busy, Confirm, Dialog, ErrorNote, Icon, SearchBox, type Desk } from "./shared"
 
 export function RoomsPage({ desk }: { desk: Desk }) {
   const [editor, edit] = useState<Kind>()
@@ -55,11 +54,14 @@ export function RoomsPage({ desk }: { desk: Desk }) {
             </button>
           </div>
         </div>
-        <div className="line room-examples">
-          <ReadingExample desk={desk} design />
-          <ReadingExample desk={desk} />
-          <Example desk={desk} />
-        </div>
+        <details className="example-choices" open={!rooms.length}>
+          <summary>从示例开始</summary>
+          <div className="line room-examples">
+            <ReadingExample desk={desk} design />
+            <ReadingExample desk={desk} />
+            <Example desk={desk} />
+          </div>
+        </details>
         {rooms.length > 0 ? (
           <>
             <div className="filter-bar">
@@ -404,6 +406,9 @@ export function RoomEditor({
             <div className="enrollment">
               {people.map((m) => {
                 const selected = choices.find((p) => p.member_id === m.id)
+                const access = data.members.find((p) => p.member_id === m.id)
+                const engine = selected?.engine || m
+                const confirmed = desk.data.runtimes[engine.runtime].models.some(o => o.id === engine.model)
                 return (
                   <div key={m.id} className="candidate">
                     <div className="line">
@@ -420,7 +425,8 @@ export function RoomEditor({
                           {m.name}
                           {lead === m.id && <span className="lead-tag">负责人</span>}
                           <span className="hint">
-                            {selected?.engine ? names[selected.engine.runtime] + " · " + selected.engine.model : names[m.runtime] + " · " + m.model}
+                            {names[engine.runtime]} · {engine.model}
+                            {selected && !confirmed && <span className="warn-text"> · 模型待核对</span>}
                           </span>
                         </span>
                       </label>
@@ -438,9 +444,6 @@ export function RoomEditor({
                     </div>
                     {selected && (
                       <div className="participant-settings">
-                        <EnginePicker desk={desk} name={m.name} defaultEngine={m} value={selected.engine}
-                          terminal={selected.terminal !== "off"} locked={action.busy}
-                          onChange={engine => update(m.id, { engine: engine ?? null })} />
                         <input
                           maxLength={160}
                           value={selected.duty}
@@ -448,46 +451,52 @@ export function RoomEditor({
                           placeholder={"分工默认沿用「" + m.role + "」"}
                           onChange={(e) => update(m.id, { duty: e.target.value })}
                         />
-                        {!!lead && (
-                          <label className="line">
-                            <input
-                              aria-label={"允许" + m.name + "咨询同伴"}
-                              type="checkbox"
-                              checked={selected.can_ask}
-                              onChange={(e) => update(m.id, { can_ask: e.target.checked })}
-                            />
-                            可咨询同伴
-                          </label>
-                        )}
-                        {project && (
-                          <div className="member-work line">
-                            <button
-                              type="button"
-                              className="link small"
-                              aria-label={m.name + "的委托权限"}
-                              onClick={() => permissions(m)}
-                            >
-                              <ShieldCheck size={14} />
-                              委托权限
-                            </button>
-                            <span className="hint grow">
-                              {scopeText(data.members.find((p) => p.member_id === m.id)!)}
-                              {selected.skills.length ? " · " + selected.skills.length + " 项技能" : ""}
-                              {selected.tools.length
-                                ? " · " + data.members.find((p) => p.member_id === m.id)!.tools.length + " 项工具"
-                                : ""}
-                            </span>
-                          </div>
-                        )}
-                        {!!selected.materials.length && (
-                          <div className="hint">
-                            {desk.data.materials
-                              .filter((f) => selected.materials.includes(f.id))
-                              .map((f) => f.name + " · " + f.sha256.slice(0, 6))
-                              .join("、")}
-                          </div>
-                        )}
-                        {!!selected.library?.length && <span className="hint">资料集 {selected.library.length} 份 · 仅委托可检索</span>}
+                        <details className="participant-options">
+                          <summary aria-label={m.name + (project ? "的模型与权限" : "的模型设置")}>
+                            {project ? "模型与权限" : "选择模型"}
+                            {project && access && <span>　{accessText(access)}{access.can_ask && " · 可咨询同伴"}</span>}
+                            {!!selected.library?.length && <span> · 资料集 {selected.library.length} 份</span>}
+                          </summary>
+                          <EnginePicker desk={desk} name={m.name} defaultEngine={m} value={selected.engine}
+                            terminal={selected.terminal !== "off"} locked={action.busy}
+                            onChange={engine => update(m.id, { engine: engine ?? null })} />
+                          {!!lead && (
+                            <label className="line">
+                              <input
+                                aria-label={"允许" + m.name + "咨询同伴"}
+                                type="checkbox"
+                                checked={selected.can_ask}
+                                onChange={(e) => update(m.id, { can_ask: e.target.checked })}
+                              />
+                              可咨询同伴
+                            </label>
+                          )}
+                          {project && (
+                            <div className="member-work line">
+                              <button
+                                type="button"
+                                className="link small"
+                                aria-label={m.name + "的委托权限"}
+                                onClick={() => permissions(m)}
+                              >
+                                <ShieldCheck size={14} />
+                                委托权限
+                              </button>
+                              <span className="hint grow">
+                                {selected.skills.length} 项技能 · {access?.tools.length} 项工具
+                              </span>
+                            </div>
+                          )}
+                          {!!selected.materials.length && (
+                            <div className="hint">
+                              {desk.data.materials
+                                .filter((f) => selected.materials.includes(f.id))
+                                .map((f) => f.name + " · " + f.sha256.slice(0, 6))
+                                .join("、")}
+                            </div>
+                          )}
+                          {!!selected.library?.length && <span className="hint">资料集 {selected.library.length} 份 · 仅委托可检索</span>}
+                        </details>
                       </div>
                     )}
                   </div>

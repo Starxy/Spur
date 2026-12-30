@@ -14,12 +14,12 @@
 .project-aim { grid-column:1/-1; display:flex; align-items:baseline; gap:12px; font-size:15px; line-height:1.8; color:var(--muted) }
 .project-aim p { min-width:0; text-wrap:pretty;
   max-width:76ch; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3 }
-.project-aim .study-start { flex:none; font-size:14px; gap:3px; padding:4px 5px; font-weight:600 }
+.project-aim .detailed-start { flex:none; font-size:14px; gap:3px; padding:4px 5px; font-weight:550; margin-left:auto }
 .room.overview .room-tabs { padding:0; margin:10px var(--gutter) 0; gap:30px; min-height:49px }
 .room.overview .room-tabs>button { font-size:14px; padding-inline:2px }
 .room-tabs>button { white-space:nowrap }
 .room-tabs button:focus-visible { outline-offset:-3px }
-.room-tabs button:not(:disabled):hover { background:transparent; color:var(--teal) }
+.room-tabs button:not(:disabled):hover { background:transparent; color:var(--accent) }
 .room.overview .state-line { padding-inline:var(--gutter) }
 .plan-scroll { container-type:inline-size; scroll-padding:18px; outline-offset:-3px }
 .plan-scroll:focus-visible { outline-offset:-3px }
@@ -27,21 +27,21 @@
 .plan-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:34px }
 .plan-heading h2 { font-size:17px; font-weight:635; letter-spacing:-.012em; display:flex; align-items:center; gap:9px }
 .plan-heading .quiet { color:var(--muted); padding-inline:8px; margin-right:-7px; gap:5px; font-weight:480 }
-.plan-heading .quiet:hover { color:var(--teal); background-color:var(--wash) }
+.plan-heading .quiet:hover { color:var(--accent); background-color:var(--wash) }
 .plan-heading .count { font-size:12px; min-width:21px; height:21px; text-align:center; padding:2px 6px;
-  font-weight:630; border-radius:6px; background:#eff2f1; color:#52605d }
+  font-weight:630; border-radius:6px; background:var(--wash); color:var(--muted) }
 .progress-label { color:var(--quiet); font-size:13px; font-variant-numeric:tabular-nums }
-.progress-label b { color:var(--teal); font-size:15px; font-weight:750 }
+.progress-label b { color:var(--accent); font-size:15px; font-weight:750 }
 .phase-index { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)); gap:8px; margin-top:9px }
 .phase-index button { align-items:stretch; justify-content:flex-start; flex-direction:column; color:var(--muted);
   padding-block:6px 9px; gap:11px; font-size:14px; font-weight:515; border-radius:6px; text-align:left }
-.phase-track { display:block; height:6px; background:#e3e8e6; border-radius:3px; overflow:hidden }
-.phase-track i { display:block; height:100%; background:#278568; border-radius:inherit; transition:width .3s cubic-bezier(.2,.85,.24,1) }
+.phase-track { display:block; height:6px; background:var(--border); border-radius:3px; overflow:hidden }
+.phase-track i { display:block; height:100%; background:var(--accent); border-radius:inherit; transition:width .3s cubic-bezier(.2,.85,.24,1) }
 .phase-name { display:flex; gap:7px; align-items:center; line-height:1.5; padding-inline:1px 5px; overflow-wrap:anywhere }
-.phase-name svg { color:#74837e }
+.phase-name svg { color:var(--quiet) }
 .phase-name small { margin-left:auto; white-space:nowrap; font-variant-numeric:tabular-nums }
-.phase-complete .phase-name,.phase-complete .phase-name svg { color:var(--teal) }
-.phase-index button[aria-pressed=true] { background:var(--aqua); color:var(--teal) }
+.phase-complete .phase-name,.phase-complete .phase-name svg { color:var(--accent) }
+.phase-index button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent) }
 .phase-index button:hover { background:var(--wash) }
 .plan-columns { display:grid; grid-template-columns:minmax(0,1fr) clamp(270px,28%,328px); gap:clamp(40px,4.3cqw,72px) }
 .phase-section+.plan-columns { margin-top:26px }
@@ -50,19 +50,19 @@
 .plan-section+.plan-section { margin-top:30px }
 .plan-section>.plan-heading { padding-bottom:12px; border-bottom:1px solid var(--border) }
 .plan-filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:12px }
-.plan-filters button { font-size:13px; color:var(--teal); background:var(--aqua); padding:5px 9px; overflow-wrap:anywhere }
+.plan-filters button { font-size:13px; color:var(--accent); background:var(--accent-soft); padding:5px 9px; overflow-wrap:anywhere }
 .plan-item { display:grid; grid-template-columns:minmax(0,1fr) minmax(85px,16%) auto; align-items:center;
   gap:16px; border-bottom:1px solid var(--border); min-height:82px }
 .question-name,.person-on-task,.plan-next,.recent-task,.person-on-plan,.resource-jump { justify-content:flex-start; text-align:left }
 .question-name { align-items:flex-start; padding:11px 9px; margin-left:-9px; gap:13px; line-height:1.55 }
-.question-name>svg { margin-top:4px; color:#8b9995 }
+.question-name>svg { margin-top:4px; color:var(--control-hover) }
 .question-name strong,.recent-task strong { font-size:15px; font-weight:550; text-wrap:pretty }
-.plan-next { padding:8px 4px 8px 8px; font-size:13px; font-weight:560; gap:5px; color:var(--teal) }
-.plan-item button:hover,.person-on-plan:not(:disabled):hover,.project-resources button:hover { background-color:var(--wash); color:var(--teal) }
+.plan-next { padding:8px 4px 8px 8px; font-size:13px; font-weight:560; gap:5px; color:var(--accent) }
+.plan-item button:hover,.person-on-plan:not(:disabled):hover,.project-resources button:hover { background-color:var(--wash); color:var(--accent) }
 .question-meta { margin-top:4px; gap:5px 12px; color:var(--quiet); font-size:13px }
 .person-on-task { gap:8px; padding:7px 3px; font-size:13px; font-weight:570; color:var(--muted) }
 .concluded { grid-template-columns:minmax(0,1fr) auto }
-.concluded .question-name>svg { color:var(--teal) }
+.concluded .question-name>svg { color:var(--accent) }
 .conclusion-open { height:38px; width:34px; color:var(--quiet) }
 .concluded .question-name { padding-block:15px }
 .summary-line { display:-webkit-box; -webkit-box-orient:vertical; overflow:hidden; -webkit-line-clamp:2;
@@ -71,7 +71,7 @@
 .person-on-plan strong { font-size:15px; font-weight:690 }
 .person-on-plan .summary-line { margin-top:3px }
 .person-on-plan:disabled { color:inherit; opacity:1; cursor:default }
-.person-on-plan[aria-pressed=true] { background:var(--aqua); color:var(--teal) }
+.person-on-plan[aria-pressed=true] { background:var(--accent-soft); color:var(--accent) }
 .person-on-plan .lead-tag { font-size:11px; vertical-align:1px }
 .recent-task { width:100%; min-height:68px; gap:11px; padding:12px 5px; border-bottom:1px solid var(--border); border-radius:0 }
 .recent-task small { display:block; font-size:12px; line-height:1.8; color:var(--quiet) }
@@ -124,7 +124,7 @@
   .room.overview>.chat-head { padding:13px 10px 6px 49px; gap:8px 3px }
   .room.overview .room-name h1 { font-size:17px }
   .room.overview .project-aim { margin-left:calc(var(--page-pad) - 49px); padding-right:7px; gap:8px; align-items:center }
-  .project-aim .study-start { min-height:36px; padding-inline:8px; border-radius:8px; font-size:13px; background:var(--wash) }
+  .project-aim .detailed-start { min-height:36px; padding-inline:5px; font-size:13px }
   .room.overview .start-task { padding:7px 10px; font-size:13px; min-height:34px }
   .room.overview .start-task svg { display:none }
   .room.overview .room-tabs,.room .room-tabs { margin-inline:0; padding-inline:14px; align-items:stretch; gap:12px; min-height:44px }
@@ -137,7 +137,8 @@
   .room .room-tabs .notebook-button { min-width:24px }
 }
 @media(max-width:380px) {
-  .room.overview>.chat-head .start-task { width:34px; height:34px; font-size:0; gap:0; padding:0 }
+  .room.overview .study-start { padding-inline:5px; font-size:12px }
+  .room.overview>.chat-head .start-task:not(.study-start) { width:34px; height:34px; font-size:0; gap:0; padding:0 }
   .room.overview .start-task svg { display:block; width:19px; height:19px }
 }
 @media(max-width:360px) {
@@ -147,7 +148,7 @@
   .room .room-tabs .notebook-button { padding:0 }
 }
 @media(max-height:570px) {
-  .room.overview .project-aim { display:none }
+  .room.overview .project-aim p { -webkit-line-clamp:1 }
   .room.overview>.chat-head { padding-block:9px 3px }
   .room.overview>.chat-head>.icon:first-child { top:10px }
   .room.overview .room-tabs { margin-top:0 }

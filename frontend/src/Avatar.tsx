@@ -1,9 +1,9 @@
 import type { Color } from "./api"
 
 const paints = {
-  jade: ["#dbf2ea", "#078675", "#07584d"],
+  jade: ["#e1edff", "#1967d2", "#133d86"],
   gold: ["#fff1ce", "#ef9c28", "#af5c04"],
-  sky: ["#dfedff", "#4785dc", "#1d519f"],
+  sky: ["#dff4ff", "#229acf", "#075885"],
   indigo: ["#ece7ff", "#8571de", "#4833a9"],
   rose: ["#ffe3ec", "#dd6687", "#ae335f"],
   plum: ["#f5e4fa", "#b76aca", "#822795"],

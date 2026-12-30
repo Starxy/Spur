@@ -32,8 +32,7 @@ import {
   type Member,
   type StoredFile,
 } from "./api"
-import { SearchBox } from "./Members"
-import { Busy, Dialog, ErrorNote, type Desk, type SourceLocation } from "./shared"
+import { Busy, Dialog, ErrorNote, SearchBox, type Desk, type SourceLocation } from "./shared"
 
 const accepted = ".pdf,.docx,.xlsx,.pptx,.md,.txt,.csv,.tsv,.json,.jsonl,.log,.yaml,.yml,.py,.r,.jl,.js,.ts,.tex,.bib,.ris,.sql,.toml"
 const limit = "支持可提取文字的 PDF、DOCX、XLSX、PPTX 和 UTF-8 文本、表格、代码。单份最多 8 MiB。"
@@ -50,7 +49,7 @@ function DocumentHint({ name }: { name: string }) {
 export function FileIcon({ name }: { name: string }) {
   const ext = name.split(".").at(-1)!.toLowerCase()
   const [Icon, color] = ["csv", "tsv", "xlsx"].includes(ext)
-    ? [Table2, "green"]
+    ? [Table2, "sheet"]
     : ["jpg", "jpeg", "webp", "png", "svg"].includes(ext)
       ? [FileImage, "violet"]
       : ["py", "r", "jl", "sql", "ts", "js", "json"].includes(ext)

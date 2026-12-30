@@ -557,10 +557,11 @@ export function AssignDialog({
     (stale || answered || !!fileIssue || !!reviewIssue || (!!plan.report && !handoff?.goal.question.trim())))
   const label = autonomous ? "开始自主研究" : brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : plan.ref?.can_close ? "发送催交" : "补充要求"
   const linked = question && { id: question.id, version: question.version }
+  const canFollow = brief && limits && (!plan.report || !!handoff)
   const canSwitch = brief && !plan.report && !plan.ref && !plan.quote
   const studyHelp = people.length < 2 ? "当前只有负责人，无法安排同伴调查或复核。" :
     !recipient?.can_ask ? "负责人可派工，暂未获准咨询同伴，无法发起方案复核。" :
-      "负责人自行分工、调查和汇总。合并多方结果或发现证据缺口时，会请同伴质疑方案并逐条回应。"
+      "负责人会分工、汇总，必要时请同伴复核方案。"
   return (
     <Dialog title={autonomous ? "自主研究" : plan.report ? "继续这个问题" : newWork ? "发起委托" : label} close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>
       <form
@@ -642,60 +643,6 @@ export function AssignDialog({
               </span>
             </div>
           )}
-          {recipient && (brief || recipient.materials.length > 0 || !!recipient.library?.length) && (
-            <details className="scope-list">
-              <summary>
-                {brief ? "可派工给 " + (people.length - 1) + " 位同伴 · 查看各自授权" : "查看授权的材料版本"}
-              </summary>
-              {scope.map((p) => (
-                <div key={p.member_id}>
-                  <strong>{p.name}</strong>　{names[p.runtime]} · {modelLabel(p, desk.data)}
-                  <span className="hint">
-                    {p.duty || p.role} · {p.materials.length} 份材料
-                    {!!p.library?.length && " · 资料集 " + p.library.length + " 份"}
-                    {brief && p.member_id === initial.lead_id ? " · 负责人" : ""}
-                    {brief && p.can_ask ? " · 可咨询同伴" : ""}
-                    {brief && p.can_ask && p.tools.includes("convene") &&
-                      (people.length >= 3 ? " · 可向 2 至 4 人发起专题会商" : " · 同伴不足 2 人，无法会商")}
-                  </span>
-                  <WorkSummary data={desk.data} work={p} />
-                  {!!p.library?.length && <details>
-                    <summary>按需检索的 {p.library.length} 份资料 · 不复制到工作区</summary>
-                    {desk.data.materials.filter(f => p.library?.includes(f.id)).map(f => (
-                      <button type="button" className="link" key={f.id} onClick={() => desk.preview(f.id)}>
-                        {f.name} · {f.sha256.slice(0, 8)}
-                      </button>
-                    ))}
-                  </details>}
-                  {desk.data.materials
-                    .filter((f) => p.materials.includes(f.id))
-                    .map((f) => (
-                      <button type="button" className="link" key={f.id} onClick={() => desk.preview(f.id)}>
-                        {f.name} · {f.sha256.slice(0, 8)}
-                      </button>
-                    ))}
-                </div>
-              ))}
-            </details>
-          )}
-          {brief && scope.some((p) => p.terminal !== "off" || p.tools.length > 0) && (
-            <details className="work-brief">
-              <summary>团队工具与执行范围</summary>
-              {scope
-                .filter((p) => p.terminal !== "off" || p.tools.length > 0)
-                .map((p) => (
-                  <div key={p.member_id}>
-                    <strong>{p.name}</strong>　{scopeText(p)}
-                    {p.tools.some((t) => t.startsWith("ext_")) ? " · 本机服务" : ""}
-                    {!!p.save_responses.length && " · 保存工具返回正文"}
-                  </div>
-                ))}
-              {!initial.review_issue &&
-                people.some((p) => p.tools.includes("replay_python")) && (
-                  <p>复跑会在独立沙箱执行收到的程序，可读取复核人获准的材料。</p>
-                )}
-            </details>
-          )}
           {plan.ref && <p className="pre source-text">{plan.ref.body}</p>}
           {kind === "decision" && plan.ref?.options && (
             <fieldset className="proposals" disabled={locked}>
@@ -740,7 +687,7 @@ export function AssignDialog({
               data-focus={choice ? undefined : true}
               disabled={locked}
               maxLength={16000}
-              rows={autonomous ? 4 : plan.report || plan.ref?.options ? 3 : example ? 9 : 5}
+              rows={autonomous ? 4 : plan.report || plan.ref?.options ? 3 : example ? 6 : 5}
               value={body}
               {...mentions.field}
               onKeyDown={mentions.handleKey}
@@ -749,39 +696,86 @@ export function AssignDialog({
           </div>
           {autonomous && <div className="study-scope">
             <p>{studyHelp}</p>
-            <p className="hint">问题与获准分享的摘要可交给同伴的模型服务。最多 {room.max_deliveries} 轮投递，含至多 {limits.commission} 次跟进提醒。
+            <p className="hint">问题和获准摘要可发给同伴的模型服务。最多 {room.max_deliveries} 轮投递，含最多 {limits.commission} 次跟进。
               本次不带入旧会话和记忆，不自动确认研究结论。</p>
           </div>}
+          {recipient && (
+            <Capabilities desk={desk} person={recipient} count={recipient.materials.length + (recipient.library?.length ?? 0)}
+              scope={scope} route={solo ? "direct" : "team"}>
+              {scope.map((p) => (
+                <div key={p.member_id} className="scope-person">
+                  <strong>{p.name}</strong>　{names[p.runtime]} · {modelLabel(p, desk.data)}
+                  <span className="hint">
+                    {p.duty || p.role} · {p.materials.length} 份材料
+                    {!!p.library?.length && " · 资料集 " + p.library.length + " 份"}
+                    {brief && p.member_id === initial.lead_id ? " · 负责人" : ""}
+                    {brief && p.can_ask ? " · 可咨询同伴" : ""}
+                    {brief && p.can_ask && p.tools.includes("convene") &&
+                      (people.length >= 3 ? " · 可向 2 至 4 人发起专题会商" : " · 同伴不足 2 人，无法会商")}
+                  </span>
+                  <span className="hint">{scopeText(p)}</span>
+                  <WorkSummary data={desk.data} work={p} />
+                  {!!p.library?.length && <details>
+                    <summary>按需检索的 {p.library.length} 份资料 · 不复制到工作区</summary>
+                    {desk.data.materials.filter(f => p.library?.includes(f.id)).map(f => (
+                      <button type="button" className="link" key={f.id} onClick={() => desk.preview(f.id)}>
+                        {f.name} · {f.sha256.slice(0, 8)}
+                      </button>
+                    ))}
+                  </details>}
+                  {desk.data.materials
+                    .filter((f) => p.materials.includes(f.id))
+                    .map((f) => (
+                      <button type="button" className="link" key={f.id} onClick={() => desk.preview(f.id)}>
+                        {f.name} · {f.sha256.slice(0, 8)}
+                      </button>
+                    ))}
+                </div>
+              ))}
+              {brief && !initial.review_issue && scope.some(p => p.tools.includes("replay_python")) && (
+                <p>复跑会在独立沙箱执行收到的程序，可读取复核人获准的材料。</p>
+              )}
+            </Capabilities>
+          )}
           {plan.report && recipient && <HandoffPreview selection={selection} locked={locked} />}
           {!autonomous && newWork && recipient && (!plan.report || (handoff && !handoff.view.restriction)) && (
             <ChooseMemory room={initial} chosen={memories} update={chooseNotes} recipient={recipient.name}
               question={question} locked={locked || stale}
               root={plan.report ? initial.posts.find(p => p.id === plan.report?.root_id) : undefined} />
           )}
-          {!autonomous && brief && limits && (!plan.report || handoff) && (
-            <div className="expected follow-choice">
-              <label className="review-check">
-                <input type="checkbox" disabled={locked || allowance <= 0} checked={supervise && allowance > 0}
-                  onChange={(e) => allowFollowUp(e.target.checked)} aria-describedby="follow-budget" />
-                允许自动跟进
-              </label>
-              <p className="hint" id="follow-budget">
-                {previous > 0 && <>同一目标已用 {previous} 轮。</>}
-                {allowance > 0 ? <>
-                  缺交回时最多提醒 {allowance} 轮，计入本次 {room.max_deliveries} 轮投递。同一目标累计最多 {limits.goal} 轮。
-                </> : "自动跟进额度已用完，仍可手动催交。"}
-              </p>
-            </div>
-          )}
-          {!autonomous && newWork && !plan.report && (
-            <div className="expected">
-              <label className="review-check">
-                <input type="checkbox" checked={!!goal} disabled={locked}
-                  onChange={(e) => setGoal(e.target.checked ? blankGoal : undefined)} />
-                {question || memories.length ? "补充判据与停止条件" : "保存研究目标与判据"}
-              </label>
-              {goal && <GoalFields goal={goal} set={setGoal} locked={locked} hideQuestion />}
-            </div>
+          {!autonomous && newWork && (canFollow || !plan.report) && (
+            <details className="assignment-options">
+              <summary>
+                {plan.report ? "自动跟进" : canFollow ? "跟进与判断标准" : "判断标准与停止条件"}
+                {canFollow && supervise && allowance > 0 && " · 自动提醒最多 " + allowance + " 轮"}
+                {goal && " · 保存判据"}
+              </summary>
+              {canFollow && (
+                <div className="expected follow-choice">
+                  <label className="review-check">
+                    <input type="checkbox" disabled={locked || allowance <= 0} checked={supervise && allowance > 0}
+                      onChange={(e) => allowFollowUp(e.target.checked)} aria-describedby="follow-budget" />
+                    允许自动跟进
+                  </label>
+                  <p className="hint" id="follow-budget">
+                    {previous > 0 && <>同一目标已用 {previous} 轮。</>}
+                    {allowance > 0 ? <>
+                      缺交回时最多提醒 {allowance} 轮，计入本次 {room.max_deliveries} 轮投递。同一目标累计最多 {limits.goal} 轮。
+                    </> : "自动跟进额度已用完，仍可手动催交。"}
+                  </p>
+                </div>
+              )}
+              {!plan.report && (
+                <div className="expected">
+                  <label className="review-check">
+                    <input type="checkbox" checked={!!goal} disabled={locked}
+                      onChange={(e) => setGoal(e.target.checked ? blankGoal : undefined)} />
+                    {question || memories.length ? "补充判据与停止条件" : "保存研究目标与判据"}
+                  </label>
+                  {goal && <GoalFields goal={goal} set={setGoal} locked={locked} hideQuestion />}
+                </div>
+              )}
+            </details>
           )}
           {!autonomous && newWork && (
             <details className="expected">
@@ -827,8 +821,6 @@ export function AssignDialog({
             </details>
           )}
           <ErrorNote message={fileIssue || reviewIssue} />
-          {recipient && <Capabilities desk={desk} person={recipient} count={recipient.materials.length + (recipient.library?.length ?? 0)}
-            route={solo ? "direct" : "team"} />}
           {!autonomous && newWork && <p className="hint">
             {brief ? "负责人可向同伴及其模型服务转述委托。最多 " + room.max_deliveries + " 轮投递。" :
               "只发给接手人的模型服务，不允许转派。"}

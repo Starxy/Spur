@@ -85,6 +85,7 @@ test("资料集按成员和版本授权，报告可回看当次命中与原文",
 
 test("示例和课题分工支持逐人选择模型，修改只影响本课题", async ({ page: p }) => {
   await p.goto("/#rooms")
+  await p.locator(".example-choices > summary").press("Enter")
   await button(p, "SciKG 示例").press("Enter")
   const preview = p.locator("dialog.reading-example")
   const choices = preview.locator(".engine-picker select")
@@ -107,6 +108,7 @@ test("示例和课题分工支持逐人选择模型，修改只影响本课题",
   await button(p, "调整分工").press("Enter")
   const editor = dialog(p, "管理课题")
   const control = (name: string) => editor.getByLabel(name + " 的模型", { exact: true })
+  for (const member of [lead, peer]) await editor.getByLabel(member.name + "的模型与权限", { exact: true }).press("Enter")
   await control(lead.name).selectOption("codex/gpt-6.2-sol")
   await control(peer.name).selectOption("agy/gemini-4-carbon")
   await fit(p, "project-model")

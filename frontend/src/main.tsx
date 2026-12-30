@@ -11,10 +11,11 @@ import {
   RefreshCw,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
+import { MemberEditor } from "./MemberEditor"
 import { Resources } from "./Resources"
 import { RoomsPage } from "./Rooms"
+import { Home } from "./Home"
 import { Library, Preview } from "./Files"
-import { MemberEditor, Members, Person, Work } from "./Members"
 import {
   active,
   api,
@@ -24,6 +25,7 @@ import {
   names,
   newChat,
   readRoute,
+  returnToHome,
   showTime,
   useAction,
   type Draft,
@@ -43,7 +45,7 @@ import { DesktopBar } from "./DesktopBar"
 
 if (desktop) document.documentElement.classList.add("app-window")
 
-// Keep the conversation viewer and Markdown parser out of the first load.
+// Home needs neither the Markdown renderer nor the team records on first load.
 function ReloadPage() {
   return (
     <div className="center">
@@ -55,12 +57,14 @@ function ReloadPage() {
     </div>
   )
 }
-const ChatPage = lazy(() =>
-  import("./Chat").then((m) => ({ default: m.ChatPage })).catch(() => ({ default: ReloadPage }))
-)
-const RoomPage = lazy(() =>
-  import("./Room").then((m) => ({ default: m.RoomPage })).catch(() => ({ default: ReloadPage }))
-)
+function loadScreen<P extends object>(load: () => Promise<React.ComponentType<P>>) {
+  return lazy(() => load().then(component => ({ default: component })).catch(() => ({ default: ReloadPage })))
+}
+const ChatPage = loadScreen(() => import("./Chat").then(m => m.ChatPage))
+const RoomPage = loadScreen(() => import("./Room").then(m => m.RoomPage))
+const Members = loadScreen(() => import("./Members").then(m => m.Members))
+const Person = loadScreen(() => import("./Members").then(m => m.Person))
+const Work = loadScreen(() => import("./Members").then(m => m.Work))
 
 function Connections({ desk, close }: { desk: Desk; close: () => void }) {
   const action = useAction()
@@ -203,7 +207,7 @@ function NewChat({ desk, close }: { desk: Desk; close: () => void }) {
 }
 
 function App() {
-  const [route, setRoute] = useState(readRoute)
+  const [route, setRoute] = useState(() => location.hash ? readRoute() : undefined)
   const [side, setSide] = useState(true)
   const [drawer, setDrawer] = useState(false)
   const [editor, edit] = useState<Editor>()
@@ -225,23 +229,35 @@ function App() {
         ? 1300
         : 6000,
   })
-  // Pick once on opening the workbench. Refetches must not steal the current conversation.
+  // Enter the personal inbox once. A deep link or a refresh never changes the reader's place.
   const landed = useRef(false)
   useLayoutEffect(() => {
     if (!state.data || landed.current) return
     landed.current = true
-    if (location.hash) return
-    const latest = latestConversation(state.data)
-    if (latest) {
-      history.replaceState(null, "", "#" + latest)
-      setRoute(readRoute())
-      if (window.matchMedia("(max-width: 900px)").matches &&
-        !state.data.rooms.some(r => r.kind === "project" && latest === "room/" + r.id)) setDrawer(true)
+    if (location.hash) {
+      if (!route) setRoute(readRoute())
+      return
     }
-  }, [state.data])
+    const hasProjects = state.data.rooms.some(r => r.kind === "project" && r.stage !== "archived")
+    const latest = hasProjects ? "home" : latestConversation(state.data)
+    if (latest) history.replaceState({}, "", "#" + latest)
+    setRoute(readRoute())
+    if (latest && !hasProjects && window.matchMedia("(max-width: 900px)").matches) setDrawer(true)
+  }, [state.data, route])
   useEffect(() => {
-    function sync() {
-      setRoute(readRoute())
+    // A fresh hash entry has no state. Tag the initial entry too, so using
+    // Back to revisit a deep link never treats Home as its origin.
+    if (!history.state) history.replaceState({}, "")
+    let homeSteps = history.state.homeSteps || 0
+    function sync(event: HashChangeEvent) {
+      const next = readRoute()
+      if (next.page === "room" && !history.state) {
+        const from = new URL(event.oldURL).hash
+        const sameRoom = from.startsWith("#room/" + next.id)
+        history.replaceState({ homeSteps: from === "#home" ? 1 : sameRoom && homeSteps ? homeSteps + 1 : 0 }, "")
+      }
+      homeSteps = history.state?.homeSteps || 0
+      setRoute(next)
       setDrawer(false)
       edit(undefined)
       connections(false)
@@ -254,7 +270,7 @@ function App() {
   useLayoutEffect(() => {
     main.current?.focus({ preventScroll: true })
   }, [route])
-  if (!state.data)
+  if (!state.data || !route)
     return <>
       {desktop && <DesktopBar />}
       <div className="center fill">
@@ -283,6 +299,7 @@ function App() {
   const chosen = data.members.find((m) => m.id === route.id)
   const file = data.materials.find((f) => f.id === preview?.id)
   const title = {
+    home: "工作台",
     members: "我的成员",
     resources: "技能与工具",
     materials: "材料库",
@@ -304,17 +321,13 @@ function App() {
         className={"main " + (route.page === "chat" || route.page === "room" ? "in-chat" : "")}
       >
         <div className="top">
-          <Icon className="mobile" label="打开导航" onClick={() => setDrawer(true)}>
-            {route.page === "chat" || route.page === "room" ? <ArrowLeft size={21} /> : <Menu size={20} />}
-          </Icon>
+          {route.page === "room" && history.state?.homeSteps ? (
+            <Icon className="mobile" label="返回工作台" onClick={returnToHome}><ArrowLeft size={21} /></Icon>
+          ) : (
+            <Icon className="mobile" label="打开导航" onClick={() => setDrawer(true)}><Menu size={20} /></Icon>
+          )}
           <h1>{title}</h1>
           <div className="spacer" />
-          {!state.isError && (
-            <button className="top-connection" onClick={desk.connections}>
-              <i />
-              本机后台
-            </button>
-          )}
         </div>
         {state.isError && (
           <div className="offline" role="alert">
@@ -328,11 +341,13 @@ function App() {
         <Suspense
           fallback={
             <div className="center">
-              <Busy>正在加载对话…</Busy>
+              <Busy>正在打开…</Busy>
             </div>
           }
         >
-          {route.page === "chat" && route.id ? (
+          {route.page === "home" ? (
+            <Home desk={desk} />
+          ) : route.page === "chat" && route.id ? (
             <ChatPage key={route.id} id={route.id} desk={desk} drafts={drafts.current} />
           ) : route.page === "rooms" ? (
             <RoomsPage desk={desk} />

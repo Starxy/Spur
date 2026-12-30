@@ -5,7 +5,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { skillTitle, type Member, type Skill } from "./api"
-import { SearchBox } from "./Members"
+import { SearchBox } from "./shared"
 
 export const skillIcons: Record<string, LucideIcon> = {
   question: Microscope, literature: BookOpenText, coverage: ListChecks, evidence: ChartNoAxesCombined,

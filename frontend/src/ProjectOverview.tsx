@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useLayoutEffect, useState } from "react"
 import {
   ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronRight, Circle, CircleDashed, CircleHelp,
   FileStack, ListChecks, Plus, Settings2, X,
@@ -8,7 +8,7 @@ import { memoryChanged, MemoryButton } from "./Memory"
 import { QuestionEditor } from "./QuestionEditor"
 import { finished, needsDecision, Status, type View } from "./RoomTimeline"
 import { isTask } from "./RoomMessages"
-import { goRoom, historical, type ProjectQuestion, type Room, type RoomPost } from "./api"
+import { canRestoreFocus, goRoom, historical, type ProjectQuestion, type Room, type RoomPost } from "./api"
 import "./project.css"
 
 type Item = { question: ProjectQuestion; work: RoomPost[] }
@@ -67,7 +67,7 @@ function QuestionRow({ item, room, assign, edit }: Pick<View, "room" | "assign">
   const needsAnswer = task && room.posts.find(p => p.root_id === task.id && needsDecision(room, p))
   const ready = room.stage === "active" && owner
   const go = (post: RoomPost) => goRoom(room.id, "tasks", post.root_id, post.id)
-  return <div className={"plan-item" + (q.resolution ? " concluded" : "")}>
+  return <div id={"question-" + q.id} className={"plan-item" + (q.resolution ? " concluded" : "")}>
     <button className="question-name" onClick={edit} title={q.title}>
       {q.resolution ? <CheckCircle2 size={18} /> : needsAnswer ? <CircleHelp size={18} /> : <Circle size={17} />}
       <span className="grow">
@@ -121,12 +121,24 @@ function WorkList({ room, tasks }: { room: Room; tasks: RoomPost[] }) {
   </section>
 }
 
-export function ProjectOverview({ room, desk, assign, details, edit }: View & {
-  details: () => void; edit: () => void
+export function ProjectOverview({ room, desk, assign, details, edit, anchor }: View & {
+  details: () => void; edit: () => void; anchor?: string
 }) {
   const [phase, filterPhase] = useState<string>()
   const [owner, filterOwner] = useState<string>()
   const [editing, open] = useState<string>()
+  useLayoutEffect(() => {
+    if (!anchor) return
+    filterPhase(undefined)
+    filterOwner(undefined)
+    const frame = requestAnimationFrame(() => {
+      if (!canRestoreFocus()) return
+      const target = document.getElementById("question-" + anchor)
+      target?.querySelector("button")?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: "center" })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [anchor])
   const people = room.members.filter(m => !m.disabled)
   const files = new Set(people.flatMap(m => [...m.materials, ...(m.library ?? [])])).size
   const filterPerson = people.find(p => p.member_id === owner)
@@ -152,6 +164,9 @@ export function ProjectOverview({ room, desk, assign, details, edit }: View & {
   const editable = room.stage !== "archived"
   return <div className="page-scroll plan-scroll" tabIndex={0} aria-label="课题概览">
     <div className="plan-sheet">
+      {anchor && !items.some(i => i.question.id === anchor) && (
+        <p className="note">未找到这项问题。请在当前计划中重新选择。</p>
+      )}
       {!!items.length && <Progress room={room} phase={phase} filter={filterPhase} />}
       <div className="plan-columns">
         <div className="plan-main">

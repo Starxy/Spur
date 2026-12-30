@@ -47,7 +47,7 @@ async function codexPackage(app, page, root) {
   await page.keyboard.press("Control+k")
   const quick = page.getByRole("combobox", { name: "查找会话、成员、材料或技能" })
   await quick.fill("$check-source")
-  await expect(page.getByRole("option", { selected: true })).toContainText("核对摘录")
+  await expect(page.getByRole("listbox", { name: "查找结果" }).getByRole("option", { selected: true })).toContainText("核对摘录")
   await quick.press("Enter")
   await expect(page.getByRole("dialog", { name: "核对摘录" })).toContainText("逐句复核")
   await page.keyboard.press("Escape")
@@ -183,6 +183,7 @@ async function run() {
     const errors = []
     page.on("pageerror", err => errors.push(err.message))
     const button = name => page.getByRole("button", { name, exact: true })
+    await button("工具与设置").click()
     await button("技能与工具").click()
     await expect(page.locator(".starter-grid article")).toHaveCount(19)
     await expect(button("添加 数据资源与可行性调查")).toBeVisible()

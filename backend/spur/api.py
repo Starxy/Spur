@@ -20,6 +20,7 @@ from . import (
     example,
     external,
     goals,
+    inbox,
     materials,
     memory,
     research_tools,
@@ -43,6 +44,7 @@ from .models import (
     MCPTool,
     Member,
     Message,
+    Positive,
     Post,
     ReviseGoal,
     Revision,
@@ -135,6 +137,10 @@ def create_app(
     @app.get("/api/state")
     def overview():
         return {**service.overview(db), "runtimes": runner.connections.snapshot()}
+
+    @app.get("/api/inbox")
+    def project_inbox(room: Id | None = None, limit: Positive = 5):
+        return inbox.snapshot(db, room, limit)
 
     @app.post("/api/runtimes/{name}/check")
     def recheck(name: Runtime):

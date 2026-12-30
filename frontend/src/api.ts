@@ -546,8 +546,8 @@ export type RoomDraft = {
   unsure?: NewPost
 }
 export type RoomTab = "tasks" | "reports" | "discussion"
-export type Page = "resources" | "members" | "materials" | "work" | "person" | "chat" | "rooms" | "room"
-export type Route = { page: Page; id?: string; tab?: RoomTab; task?: string; post?: string }
+export type Page = "home" | "resources" | "members" | "materials" | "work" | "person" | "chat" | "rooms" | "room"
+export type Route = { page: Page; id?: string; tab?: RoomTab; task?: string; post?: string; question?: string }
 
 export const running = (status?: Status | null) =>
   !!status && ["preparing", "sending", "running", "stopping"].includes(status)
@@ -644,6 +644,10 @@ export function useAction() {
 export function navigate(page: Page, id?: string) {
   location.hash = page + (id ? "/" + id : "")
 }
+export function returnToHome() {
+  if (history.state?.homeSteps) history.go(-history.state.homeSteps)
+  else navigate("home")
+}
 export const recordId = () => crypto.randomUUID().replaceAll("-", "")
 export function goChat(id: string) {
   navigate("chat", id)
@@ -656,16 +660,23 @@ export function readRoute(): Route {
       id,
       tab: tab === "tasks" || tab === "reports" ? tab : tab === "discussion" || tab === "post" ? "discussion" : undefined,
       task: tab === "tasks" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
-      post: tab === "post" && /^[a-f0-9]{32}$/.test(task) ? task
+      question: tab === "question" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
+      post: (tab === "post" || tab === "reports") && /^[a-f0-9]{32}$/.test(task) ? task
         : tab === "tasks" && /^[a-f0-9]{32}$/.test(anchor) ? anchor : undefined,
     }
   if ((page === "person" || page === "chat") && /^[a-f0-9]{32}$/.test(id)) return { page, id }
-  if (page === "resources" || page === "materials" || page === "work" || page === "rooms") return { page }
+  if (page === "home" || page === "resources" || page === "materials" || page === "work" || page === "rooms") return { page }
   return { page: "members" }
 }
 
 export function historical(room: Room, p: RoomPost, id?: string | null) {
   return room.versions.find((v) => v.revision === p.revision)?.settings.members.find((m) => m.member_id === id)
+}
+
+// Route changes focus <main> first. A reader may have already moved on to a
+// control by the time an anchor or a saved position can be restored.
+export function canRestoreFocus() {
+  return !document.activeElement || document.activeElement.matches("body, main")
 }
 
 export function focusPost(id: string) {

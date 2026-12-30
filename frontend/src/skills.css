@@ -4,19 +4,19 @@ dialog.skill-package { width:min(970px,95vw) }
   display:grid; grid-template-columns:minmax(180px,25%) minmax(0,1fr);
   border:1px solid var(--border); overflow:hidden; border-radius:10px;
 }
-.skill-tree { background:#f7f8fa; border-right:1px solid var(--border); padding:10px 7px; max-height:52dvh; overflow:auto }
+.skill-tree { background:var(--wash); border-right:1px solid var(--border); padding:10px 7px; max-height:52dvh; overflow:auto }
 .skill-tree button {
-  display:flex; width:100%; gap:8px; padding:10px 8px; color:#425462; font-size:13px;
+  display:flex; width:100%; gap:8px; padding:10px 8px; color:var(--muted); font-size:13px;
   align-items:flex-start; margin-bottom:3px; min-height:36px;
 }
-.skill-tree button[aria-pressed=true] { background:#e6e9ff; color:#3d459d; font-weight:600 }
+.skill-tree button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent-hover); font-weight:600 }
 .skill-tree button svg { margin-top:1px }
 .skill-tree button small { color:var(--amber) }
 .source-reader { min-width:0; display:flex; flex-direction:column; max-height:52dvh }
 .source-reader header { padding:11px 16px; font-size:13px; border-bottom:1px solid var(--border) }
 .source-reader header .grow { flex:1 1 auto }
 .source-reader pre {
-  margin:0; padding:14px 17px; font:13px/1.75 var(--mono); color:#223844; overflow:auto;
+  margin:0; padding:14px 17px; font:13px/1.75 var(--mono); color:var(--ink); overflow:auto;
   min-height:145px; height:42dvh; tab-size:4; scrollbar-gutter:stable;
 }
 .source-reader pre:focus-visible { outline-offset:-3px }
@@ -36,8 +36,8 @@ dialog.skill-package { width:min(970px,95vw) }
 }
 
 .folder-home { margin:0 0 20px; container-type:inline-size }
-.folder-home .home-toolbar { padding:6px 8px; gap:5px; border-radius:10px; background:#f4f6f8; margin-bottom:14px }
-.home-path { padding:7px 8px; font-size:13px; color:var(--teal) }
+.folder-home .home-toolbar { padding:6px 8px; gap:5px; border-radius:10px; background:var(--wash); margin-bottom:14px }
+.home-path { padding:7px 8px; font-size:13px; color:var(--accent) }
 .home-path code { font:13px var(--mono); color:var(--quiet); margin-left:3px }
 .folder-home .home-toolbar .secondary { padding:6px 11px; font-size:13px }
 .folder-home .home-toolbar .icon { margin-right:2px }
@@ -46,33 +46,33 @@ dialog.skill-package { width:min(970px,95vw) }
 .folder-home .list-row { min-height:66px; padding:12px 8px; gap:13px }
 .folder-home .list-row .hint { margin-top:2px }
 .folder-home .list-row .warn-text { font-size:13px }
-.folder-home .list-row svg:first-child { color:var(--teal) }
+.folder-home .list-row svg:first-child { color:var(--accent) }
 .folder-home .resource-list { margin-top:22px; border-top:0 }
 .folder-home .resource-list h3 { margin:0; padding-bottom:10px; border-bottom:1px solid var(--border) }
 .starter-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 27px; margin-top:13px }
-.starter-grid article { border-top:1px solid #dfe6eb; padding:18px 2px 17px; min-width:0 }
+.starter-grid article { border-top:1px solid var(--border); padding:18px 2px 17px; min-width:0 }
 .starter-grid article p { font-size:13px; color:var(--muted); margin:8px 0; line-height:1.65; overflow-wrap:anywhere }
-.starter-grid article>.hint { color:#496660 }
-.starter-grid .link { border:1px solid #d3dfdc; font-size:13px; gap:3px; padding:4px 10px }
-.skill-symbol { width:32px; height:32px; border-radius:9px; background:#e8f4f0; color:#0c765d; display:grid; place-items:center }
+.starter-grid article>.hint { color:var(--muted) }
+.starter-grid .link { border:1px solid var(--border); font-size:13px; gap:3px; padding:4px 10px }
+.skill-symbol { width:32px; height:32px; border-radius:9px; background:var(--accent-soft); color:var(--accent); display:grid; place-items:center }
 .skill-symbol.literature,.skill-symbol.brief { color:#5158ae; background:#eceefe }
-.skill-symbol.coverage,.skill-symbol.writing { color:#2b6693; background:#e8f3fa }
+.skill-symbol.coverage,.skill-symbol.writing { color:#2b6693; background:var(--accent-soft) }
 .skill-library { container-type:inline-size }
 .skill-library .resource-list { border-top:1px solid var(--border); margin-top:9px }
 .skills-filters,.skills-filters [role=group],.skill-name,.skill-meta { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
 .skills-filters { justify-content:space-between }
 .skills-filters [role=group] { gap:5px }
 .skills-filters button[aria-pressed] { padding:8px 10px; font-size:13px; color:var(--muted); gap:5px }
-.skills-filters button[aria-pressed=true] { background:var(--aqua); color:var(--teal); font-weight:620 }
+.skills-filters button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); font-weight:620 }
 .skills-filters button span { font-size:12px; font-variant-numeric:tabular-nums }
 .skill-library .skill-row { align-items:flex-start; padding:15px 8px; gap:13px }
 .skill-library .skill-row>svg { align-self:center }
 .skill-row .skill-symbol { flex:none; margin-top:1px }
 .skill-row .skill-symbol.research { color:#545aa5; background:#edefff }
-.skill-row .skill-symbol.personal { color:#32668b; background:#e9f4fb }
+.skill-row .skill-symbol.personal { color:#32668b; background:var(--accent-soft) }
 .folder-home .skill-row .skill-symbol svg { color:inherit }
 .skill-name { line-height:1.5; gap:4px 10px }
-.skill-row .script-label { display:inline-flex; align-items:center; gap:4px; color:var(--teal); font-size:12px }
+.skill-row .script-label { display:inline-flex; align-items:center; gap:4px; color:var(--accent); font-size:12px }
 .skill-row .hint { line-height:1.6; display:block; margin-block:3px }
 .skill-meta { gap:3px 14px; line-height:1.6; font-size:12px; color:var(--quiet) }
 .skill-meta code { font:12px var(--mono); overflow-wrap:anywhere }
@@ -115,17 +115,17 @@ dialog.skill-package { width:min(970px,95vw) }
 .bundle-layout { padding:16px; background:var(--wash); border-radius:var(--radius) }
 .bundle-layout strong { align-items:center; display:flex; gap:7px }
 .bundle-layout dl { display:grid; grid-template-columns:max-content minmax(0,1fr); margin:13px 0 0 7px; gap:7px 22px; border-left:1px solid var(--border); padding-left:13px }
-.bundle-layout dt,.pack-mention code { font:13px/1.7 var(--mono); color:var(--teal) }
+.bundle-layout dt,.pack-mention code { font:13px/1.7 var(--mono); color:var(--accent) }
 .bundle-layout dd { color:var(--muted); font-size:13px }
 .bundle-picker { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr)); gap:2px 15px; max-height:22dvh; overflow:auto }
 .bundle-row { display:flex; align-items:center; gap:7px }
-.bundle-row input[type=checkbox] { flex:none; width:17px; height:17px; accent-color:var(--teal) }
+.bundle-row input[type=checkbox] { flex:none; width:17px; height:17px; accent-color:var(--accent) }
 .bundle-row button { flex:1; min-width:0; padding:8px; justify-content:space-between; gap:6px; text-align:left }
-.bundle-row button[aria-pressed=true] { background:var(--aqua); color:var(--teal) }
+.bundle-row button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent) }
 .bundle-row button span { font-size:12px; flex:none }
 .bundle-row strong,.import-packages code,.pack-mention code { overflow-wrap:anywhere }
 .import-packages .saved-item { display:flex; align-items:center; gap:7px; flex-wrap:wrap }
-.saved-item svg { color:var(--teal) }
+.saved-item svg { color:var(--accent) }
 .saved-item .hint { flex-basis:100% }
 .import-packages .form-body>:is(.bundle-picker,.package-browser) { flex-shrink:0 }
 @media(max-width:680px) {

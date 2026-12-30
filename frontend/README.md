@@ -51,7 +51,9 @@ npm run check --prefix frontend
 npm run test:e2e --prefix frontend
 ```
 
-Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18972 跑单聊、团队、环境、科研协作、研究计划和自主研究六组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
+Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18973 跑单聊、团队、环境、科研协作、研究计划、自主研究和工作台七组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
+
+单独复验首页可运行 `npm run test:e2e --prefix frontend -- --project=home`。用空工作台、单个课题和多个课题，检查从请示、问题、报告进入原件后能沿原路返回。窄屏实际点击左上角并用键盘走一遍，核对筛选、滚动和焦点。模拟首次读取和追加报告时断线，确认已有报告可读、重试不投递。后端 `tests/test_inbox.py` 另测私下交回、失效授权、暂停与归档、异常去重和待核对交付。
 
 用 `npm run test:e2e --prefix frontend -- --project=autonomy` 从课题分工为一人授权资料集，回查检索回执与原文。对照 320、390、1280 和 1440 像素的界面，检查关闭原件后焦点逐级返回，查看记录不会新增投递。后端 `test_library.py` 覆盖旧库升级、同名版本、跨课题干扰、短词、翻页、撤权和工作区隔离。
 
@@ -107,7 +109,7 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18972
 
 ## 代码入口
 
-- `frontend/src/main.tsx` 管连接和路由。`Navigation.tsx` 组织会话列表与工作入口，`Example.tsx` 预览示例。成员设置、材料权限和单聊分别位于 `Members.tsx`、`Files.tsx` 和 `Chat.tsx`，消息与工作记录在 `Turn.tsx`。
+- `frontend/src/main.tsx` 管连接和路由。`Home.tsx` 与 `backend/spur/inbox.py` 汇集跨课题待办和报告。`Navigation.tsx` 组织会话列表与工作入口，`Example.tsx` 预览示例。成员设置、材料权限和单聊分别位于 `Members.tsx`、`Files.tsx` 和 `Chat.tsx`，消息与工作记录在 `Turn.tsx`。
 - `MaterialMentions.tsx` 插入已授权版本，`ResearchLog.tsx` 展示检索与对表记录，`Discussions.tsx` 汇集同题答复，`ReportBody.tsx` 在报告正文定位来源。
 - `Rooms.tsx` 管课题和群聊设置，`Room.tsx` 管资料栏和切换，`RoomMessages.tsx` 管发送，`RoomTimeline.tsx` 展示消息、委派、报告与决定。
 - `ProjectOverview.tsx` 与 `QuestionEditor.tsx` 展示研究进度、分工和问题版本，`Memory.tsx` 管团队、课题与任务笔记，`Discovery.tsx` 预览公开题录。后端分别见 `backend/spur/agenda.py`、`memory.py`、`discovery.py`。

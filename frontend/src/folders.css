@@ -1,5 +1,5 @@
 .desktop-folders { margin-bottom:22px }
-.desktop-folders>.line:first-child { padding:14px 16px; background:#f4f6f8; border-radius:10px; gap:12px }
+.desktop-folders>.line:first-child { padding:14px 16px; background:var(--wash); border-radius:10px; gap:12px }
 .desktop-folders>.line:first-child .grow { flex:1 1 240px }
 .desktop-folders .hint { margin-top:4px }
 .desktop-folders>p,.desktop-folders>.busy { margin-top:10px; display:block }

@@ -1,14 +1,14 @@
 .resources .filter-bar { margin-bottom:18px; gap:8px; flex-wrap:wrap }
 .resources .resource-list { margin-top:0 }
 .resource-list .list-row { gap:17px; padding:17px 10px }
-.resource-list .list-row>svg:first-child,.resource-runtime>svg,.methods .list-row>svg:first-child { color:var(--teal) }
+.resource-list .list-row>svg:first-child,.resource-runtime>svg,.methods .list-row>svg:first-child { color:var(--accent) }
 .resource-list .list-row .hint { margin-top:3px }
 .resources .resource-list + h3 { margin-top:28px }
 .methods,.page>.methods { margin:6px 0 20px }
 .methods .list-row { padding:13px 5px; gap:13px }
 .methods .list-row .hint { margin-top:3px; line-height:1.55 }
-.methods .list-row .hint:last-child { color:var(--teal) }
-.version { color:var(--teal); font-size:12px; font-weight:600 }
+.methods .list-row .hint:last-child { color:var(--accent) }
+.version { color:var(--accent); font-size:12px; font-weight:600 }
 .resource-runtime { display:flex; align-items:center; gap:14px; padding:18px; background:var(--wash); border-radius:9px }
 .tool-row { display:grid; grid-template-columns:minmax(110px,1fr) 2.4fr minmax(100px,1fr); gap:24px; padding:16px 0; border-top:1px solid var(--border); align-items:start; overflow-wrap:anywhere }
 .tool-row .hint { margin-top:3px }
@@ -33,7 +33,7 @@ dialog.skill-editor,dialog.work-access { width:min(580px,calc(100% - 30px)) }
 .work-pickers summary::after { content:""; width:6px; height:6px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); margin:0 4px 3px }
 .work-pickers details[open] summary::after { transform:rotate(225deg); margin:3px 4px 0 }
 .work-pickers details[open] { padding-bottom:10px }
-.work-pickers summary:hover { color:var(--teal); background:var(--wash) }
+.work-pickers summary:hover { color:var(--accent); background:var(--wash) }
 .work-pickers details>p { padding:2px 4px 6px }
 .work-pickers .search { width:100%; margin:2px 0 6px }
 .permission-row { display:flex; align-items:center; gap:8px; padding:7px 4px }
@@ -42,15 +42,13 @@ dialog.skill-editor,dialog.work-access { width:min(580px,calc(100% - 30px)) }
 .permission-row label input { margin-top:3px }
 .permission-row label:has(:disabled) { color:var(--quiet); cursor:default }
 .permission-row select { width:76px; margin-top:0; flex:none; min-height:32px }
-.permission-row+.permission-row { border-top:1px solid #edf2f3 }
+.permission-row+.permission-row { border-top:1px solid var(--wash) }
 .permission-row.external { display:block }
 .permission-row .retention { margin:8px 0 3px 23px; font-size:13px }
 .member-work { grid-column:1/-1; gap:5px }
 .member-work button { margin-left:-6px }
-.work-brief { padding-left:12px; border-left:2px solid #92bbb1; font-size:13px; line-height:1.95; overflow-wrap:anywhere }
-.work-brief p { font-size:12px; color:var(--quiet) }
 .file-evidence,.review-target,.review-receipt,.workspace-drafts,.run-history { margin-top:10px; overflow-wrap:anywhere; font-size:13px }
-.file-evidence { border-left:2px solid #83b6ac; padding:4px 0 4px 14px; margin:14px 0 10px }
+.file-evidence { border-left:2px solid var(--accent-border); padding:4px 0 4px 14px; margin:14px 0 10px }
 .file-record .hint,.review-label { display:block; font-size:12px; margin-top:3px; line-height:1.6 }
 .file-record+.file-record { margin-top:11px }
 .file-record .result-file,.workspace-drafts .result-file { margin:6px 0 0; width:min(100%,450px) }
@@ -74,24 +72,32 @@ dialog.skill-editor,dialog.work-access { width:min(580px,calc(100% - 30px)) }
  .file-evidence { padding-left:9px }
 }
 
-.member-columns { display:flex; flex-direction:column; gap:16px }
-.member-columns .form-body { min-width:0; flex:none }
-.member-columns .work-pickers details[open] { padding-inline:2px }
-@media(min-width:980px) {
-  dialog.member-editor { width:min(1010px,calc(100% - 72px)) }
-  .member-columns { display:grid; grid-template-columns:1fr 1fr; gap:28px }
-  .member-identity .faces { display:grid; grid-template-columns:repeat(8,1fr); gap:4px }
-  .member-identity .faces button { padding:2px; justify-self:start }
-  .member-identity textarea { min-height:125px }
-  .member-permissions { border-left:1px solid var(--border); padding-left:28px }
+.member-identity .faces { justify-content:space-between; gap:4px }
+.member-identity .faces button { padding:2px }
+.member-option { border-top:1px solid var(--border) }
+.member-option + .member-option { margin-top:-14px }
+.member-option>summary { font-weight:600; padding:11px 0 9px; font-size:14px }
+.member-option>summary::marker { color:var(--muted); font-size:12px }
+.member-option>summary .hint { margin:3px 0 0 15px; overflow-wrap:anywhere }
+.member-option:not(.member-permissions)>summary .hint { white-space:nowrap; text-overflow:ellipsis; overflow:hidden }
+.member-identity .member-option[open]:not(.member-permissions)>summary .hint { display:none }
+.member-option[open] { padding-bottom:9px }
+.member-option textarea { margin:0 }
+.member-permissions:not([open])+.hint { margin-top:-19px; padding-left:15px }
+.member-permissions .work-pickers details[open] { padding-inline:2px }
+@media(min-width:550px) {
   .member-permissions .form-grid { grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) }
-  .member-permissions .work-pickers { max-height:clamp(225px,calc(100dvh - 425px),490px); overflow:auto; padding-inline:4px; margin-inline:-4px }
+}
+@media(max-width:549px) {
+  .member-identity { gap:12px }
+  .member-option + .member-option { margin-top:-9px }
+  .member-identity .faces { display:grid; grid-template-columns:repeat(4,1fr); justify-items:center }
 }
 
 .run-history { padding:8px 12px; border-radius:6px; background:var(--wash); line-height:1.7 }
 .run-history>div+div { border-top:1px solid var(--border); margin-top:6px; padding-top:6px }
 .run-history>div>div { margin-top:6px }
-.run-history summary { color:var(--teal); cursor:pointer; margin-top:2px }
+.run-history summary { color:var(--accent); cursor:pointer; margin-top:2px }
 .run-history .hint { display:block; font-size:12px }
 .review-details { margin:10px 0 0 -6px }
 dialog.review-dialog { width:min(710px, calc(100% - 24px)) }
@@ -116,12 +122,15 @@ dialog.tool-receipt { width:min(740px,calc(100% - 24px)) }
 .work-presets .hint { margin-top:6px }
 .work-presets .secondary { background:white }
 .capabilities, .attempt { color:var(--muted); font-size:12px; overflow-wrap:anywhere; line-height:1.8 }
-.capabilities summary, .attempt button { color:var(--teal); cursor:pointer; font-weight:570; padding:4px 0 }
+.capabilities summary, .attempt button { color:var(--accent); cursor:pointer; font-weight:570; padding:4px 0 }
 .capabilities[open] summary, .attempt button[aria-expanded=true] { margin-bottom:4px }
 .attempt button[aria-expanded=true] svg { transform:rotate(90deg) }
 .capabilities .link { display:inline; text-align:left }
 .capabilities p+p { margin-top:2px }
-.assign .capabilities { margin-top:-9px; font-size:13px }
+.assign .capabilities { font-size:13px }
+.assign .capabilities>summary .hint { padding-left:14px }
+.compose-width .capabilities summary { color:var(--muted); font-weight:500 }
+.compose-width .capabilities summary:hover { color:var(--accent) }
 .compose-width .capabilities { margin:4px 3px 0; max-height:min(25dvh,180px); overflow:auto }
 .compose-width .capabilities+.caption { padding-top:1px }
 .attempt { margin-top:8px; padding-top:4px; border-top:1px solid var(--border) }

@@ -1,83 +1,83 @@
-.shell {
-  --rail:60px;
-  --sidebar:clamp(258px,20.5vw,290px);
-  --nav-accent:#165e50;
-  --nav-chosen:#e1eee8;
-}
+.shell { --rail:64px; --sidebar:clamp(242px,19.5vw,272px) }
 .navigation {
-  display:flex; flex:1; min-height:0; background:var(--canvas);
-  border-right:1px solid var(--border); color:var(--ink);
+  display:flex; flex:1; min-height:0; background:var(--canvas); border-right:1px solid var(--border);
+  color:var(--ink);
 }
 .navigation.expanded { flex-direction:column }
-.navigation button:focus-visible { outline-offset:-2px }
-.rail { display:flex; flex-direction:column; align-items:center; flex:none; padding:0 8px 12px; gap:4px; overflow-y:auto }
-.rail-mark { height:66px; display:grid; place-items:center; flex:none; color:var(--teal) }
-.rail button { flex:none; width:40px; min-height:40px; position:relative; color:var(--muted) }
-.rail button svg { width:19px; height:19px; stroke-width:1.75 }
+.navigation button:focus-visible,.navigation select:focus-visible { outline-offset:-2px }
+.rail { display:flex; flex-direction:column; flex:none; align-items:center; padding:0 10px 12px; gap:4px; overflow-y:auto }
+.rail-mark { height:64px; display:grid; place-items:center; color:var(--accent); flex:none }
+.rail button { flex:none; position:relative; width:42px; min-height:40px; color:var(--muted) }
+.rail button svg,.tool-list svg { width:19px; height:19px; stroke-width:1.85 }
 .rail button>span:not(.busy) { display:none }
-.rail button:hover,.inbox-list button:hover,.inbox-footer:hover { background-color:#e9edec }
-.rail button[aria-current] { color:var(--nav-accent); background:var(--nav-chosen); font-weight:620 }
-.rail-number { position:absolute; top:-2px; right:-2px; min-width:17px; font-size:10px; color:white; background:var(--teal); border-radius:10px; padding:0 4px; line-height:17px }
-.rail button i,.inbox-filters i { display:block; width:6px; height:6px; background:#bd6011; border-radius:50% }
-.rail button i { position:absolute; inset:6px 5px auto auto; width:9px; height:9px; border:1px solid white }
-.rail button i.ok { background:#17805e }
-.brand { display:inline-flex; align-items:center; gap:8px; font-size:21px; font-weight:780; letter-spacing:-.035em }
-.brand svg { color:var(--teal); width:20px }
-.inbox-heading { display:flex; min-height:68px; align-items:center; gap:1px; padding:0 12px 0 20px }
-.inbox-heading .icon { color:var(--muted) }
-.app-window .inbox-heading { min-height:54px }
+.rail button[aria-current],.inbox-list button[aria-current],.tool-list button[aria-current] {
+  background:var(--accent-soft); color:var(--accent-hover); font-weight:650
+}
+.rail-alert { position:absolute; top:4px; right:4px; width:7px; height:7px; border-radius:50%; background:var(--accent) }
+.brand { display:inline-flex; align-items:center; gap:9px; font-size:22px; font-weight:800; letter-spacing:-.035em }
+.brand svg { color:var(--accent); width:21px }
+.inbox-heading { display:flex; min-height:72px; align-items:center; gap:2px; padding:0 14px 0 23px }
+.inbox-heading .icon { color:var(--quiet) }
+.app-window .inbox-heading { min-height:48px }
 .inbox-heading .brand.grow { display:flex }
-.inbox-heading .workspace-name { font-size:15px; font-weight:650 }
-.expanded .rail { padding:0 12px 14px; gap:2px }
-.expanded .rail button { width:100%; min-height:36px; padding:6px 10px; justify-content:flex-start; gap:12px }
+.inbox-heading .workspace-name { font-size:13px; color:var(--quiet); font-weight:500 }
+.expanded .rail { padding:0 12px 16px; gap:3px }
+.expanded .rail button { width:100%; min-height:41px; padding:8px 12px; justify-content:flex-start; gap:12px;
+  font-size:15px; color:var(--ink); font-weight:500 }
+.expanded .rail button[aria-current] { color:var(--accent-hover); font-weight:660 }
 .expanded .rail button>span { display:block }
-.expanded .rail button svg { width:17px; height:17px }
-.expanded .rail-number { position:static; margin-left:auto }
-.expanded .rail button[aria-label=消息][aria-current] { background:transparent; color:var(--ink); font-weight:550 }
-.expanded .rail button[aria-label=消息]:hover { background:#e9edec }
+.expanded .rail-alert { position:static; margin-left:auto }
 .inbox { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0 }
-.inbox-search { padding:14px 0 6px; margin:0 14px; border-top:1px solid var(--border) }
-.inbox-search .search { background:white; width:100%; padding:0 10px; border:1px solid #dfe4e1; border-radius:8px }
-.inbox-search .search>input:not([type=checkbox]):not([type=file]) { min-height:33px }
-.inbox-filters { display:flex; padding:4px 13px 6px; gap:2px }
-.inbox-filters button { flex:1; min-height:29px; color:var(--quiet); font-size:12px; gap:3px; white-space:nowrap; border-radius:6px }
-.inbox-filters button[aria-pressed=true] { color:var(--ink); font-weight:630; background:#e5e9e8 }
-.inbox-list { overflow-y:auto; flex:1; min-height:0; padding:2px 10px 18px; overscroll-behavior:contain }
-.inbox-list button[aria-current] { background:var(--nav-chosen); color:var(--nav-accent) }
-.conversation-row,.contact { width:100%; justify-content:flex-start; gap:9px; padding:10px; text-align:left; margin-bottom:2px }
+.inbox-search { padding:16px 0 8px; margin:0 16px; border-top:1px solid var(--border) }
+.inbox-search .search { width:100%; padding:0 10px; background:white; border:1px solid var(--border); border-radius:9px }
+.inbox-search .search>input:not([type=checkbox]):not([type=file]) { min-height:34px }
+.inbox-filters { display:flex; align-items:center; padding:0 14px 4px 18px; gap:4px }
+.inbox-filters .open-recent { padding:5px; margin-right:auto; font-size:13px; min-height:34px; font-weight:600; color:var(--quiet) }
+.inbox-filters .icon { width:31px; height:31px; color:var(--quiet) }
+.conversation-filter { position:relative }
+.conversation-filter select { font-size:12px; min-height:31px; border:none; margin:0; padding:4px 22px 4px 7px; appearance:none;
+  color:var(--quiet); cursor:pointer; background:transparent }
+.conversation-filter select:hover { background:var(--hover) }
+.conversation-filter:has(option:checked:not([value=all])) select { color:var(--accent-hover); background:var(--accent-soft) }
+.conversation-filter svg { position:absolute; right:5px; top:50%; transform:translateY(-50%); pointer-events:none }
+.inbox-list { overflow-y:auto; flex:1; min-height:0; padding:0 12px 18px; overscroll-behavior:contain }
+.conversation-row,.contact { width:100%; justify-content:flex-start; gap:10px; padding:10px; text-align:left; margin-bottom:3px }
 .conversation-copy { flex:1; min-width:0 }
-.conversation-line { display:flex; align-items:center; gap:5px; margin-bottom:4px }
-.conversation-line strong { font-size:13px; font-weight:620 }
-.conversation-line>:last-child { margin-left:auto; font-size:11px; white-space:nowrap; flex:none }
-.channel-kind { color:var(--quiet); font-size:10px; flex:none }
-.channel-avatar { display:grid; place-items:center; width:24px; flex:none; color:var(--muted) }
-.channel-avatar svg { height:19px; width:19px; stroke-width:1.8 }
-.conversation-row[aria-current] .channel-avatar { color:var(--nav-accent) }
-.conversation-topic { font-size:12px; margin-bottom:2px; color:var(--muted) }
-.conversation-preview,.contact .ellipsis:last-child { font-size:12px; color:var(--quiet) }
-.conversation-row[aria-current] .conversation-preview { color:#47675e }
+.conversation-line { display:flex; align-items:center; gap:7px }
+.conversation-line strong { font-size:14px; font-weight:500; line-height:1.55 }
+.conversation-line>:last-child:not(:first-child) { margin-left:auto; font-size:11px; white-space:nowrap; flex:none }
+.channel-avatar { display:grid; place-items:center; width:22px; flex:none; color:var(--quiet) }
+.channel-avatar svg { height:17px; width:17px; stroke-width:1.85 }
+.conversation-row[aria-current] .channel-avatar { color:var(--accent) }
+.conversation-topic,.conversation-preview,.contact .ellipsis:last-child { font-size:12px; margin-top:3px; color:var(--quiet) }
+.conversation-row[aria-current] .conversation-preview { color:var(--muted) }
 .inbox-empty { padding:22px 0; text-align:center; font-size:13px; color:var(--quiet) }
 .inbox-empty .link { margin-top:3px }
 .contact-label { margin:15px 6px 6px; border-top:1px solid var(--border); display:flex; align-items:center; color:var(--quiet); padding:10px 0 0 4px; font-size:12px }
 .contact-label .icon { width:28px; height:28px }
 .contact { padding:7px 11px; gap:10px; font-weight:570 }
 .contact .ellipsis:last-child { margin-left:auto; max-width:46%; font-weight:400 }
-.inbox-footer { display:flex; align-items:center; gap:10px; padding:15px 20px; border-top:1px solid var(--border); border-radius:0; font-size:13px; color:var(--muted) }
-.inbox-footer span:last-child { font-size:12px; margin-left:auto }
+.nav-tools { position:relative; flex:none; border-top:1px solid var(--border); padding:8px 12px }
+.inbox-footer,.tool-list button { display:flex; width:100%; gap:11px; padding:11px; font-size:14px; min-height:42px;
+  align-items:center; justify-content:flex-start; color:var(--muted) }
+.inbox-footer svg:last-child { margin-left:auto }
+.inbox-footer[aria-expanded=true] svg:last-child { transform:rotate(180deg) }
+.inbox-footer .warn-text,.tool-list .hint { font-size:12px; margin-left:auto }
+.tool-list { position:absolute; bottom:calc(100% - 4px); inset-inline:12px; background:var(--surface); border-radius:12px;
+  padding:6px; box-shadow:0 6px 32px #15243825; z-index:3 }
 @media(max-height:680px) {
   .expanded .rail { display:grid; grid-template-columns:1fr 1fr; padding-bottom:10px }
-  .expanded .rail button { padding:4px; gap:6px; font-size:13px; min-height:32px }
+  .expanded .rail button { padding:5px; gap:7px; font-size:13px; min-height:34px }
   .inbox-heading { min-height:48px }
   .inbox-search { padding-top:9px }
-  .inbox-footer { padding-block:10px }
+  .nav-tools { padding-block:4px }
 }
 @media(max-width:900px) {
-  dialog.drawer.left { margin:0 auto 0 0; width:min(100vw,366px) }
+  dialog.drawer.left { margin:0 auto 0 0; width:min(100vw,350px) }
   .drawer.left .dialog-head { padding:8px 13px 8px 18px }
   .drawer.left .navigation { border-right:0 }
-  .drawer.left .inbox-heading { min-height:46px }
-  .drawer.left .inbox-filters button { min-height:35px; font-size:13px }
-  .drawer.left .conversation-row { padding-block:12px }
-  .drawer.left .conversation-line strong { font-size:14px }
-  .drawer.left .contact { min-height:44px }
+  .drawer.left .inbox-heading { display:none }
+  .drawer.left .rail { padding-top:12px }
+  .drawer.left .conversation-filter select,.drawer.left .inbox-filters .icon { min-height:38px; font-size:13px }
+  .drawer.left .conversation-row,.drawer.left .contact { min-height:44px }
 }

@@ -22,7 +22,7 @@ import { ProjectOverview } from "./ProjectOverview"
 import { Notebook } from "./ResearchLog"
 import { AssignDialog, isTask, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { finished, GroupFeed, needsDecision, Reports, TaskDetail, TaskList } from "./RoomTimeline"
-import { active, api, goRoom, names, navigate, showTime, type Kind, type Room, type Route, type Stage } from "./api"
+import { active, api, goRoom, names, navigate, returnToHome, showTime, type Kind, type Room, type Route, type Stage } from "./api"
 import { Back, Busy, Confirm, Dialog, ErrorNote, Icon, type Desk } from "./shared"
 
 type PageProps = { id: string; route: Route; desk: Desk; drafts: GroupDrafts }
@@ -175,7 +175,7 @@ type ViewProps = Omit<PageProps, "id"> & {
 function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
   const overview = room.kind === "project" && !route.tab
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1180px)").matches)
-  const [panel, show] = useState(wide && !overview)
+  const [panel, show] = useState(false)
   const [editing, edit] = useState<Kind>()
   const [transition, setTransition] = useState<{ stage: Stage; revision: number; from: Stage }>()
   const stage = transition?.stage
@@ -202,12 +202,12 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
     const query = matchMedia("(min-width: 1180px)")
     const sync = () => {
       setWide(query.matches)
-      show(!overview && query.matches)
+      if (!query.matches) show(false)
     }
     sync()
     query.addEventListener("change", sync)
     return () => query.removeEventListener("change", sync)
-  }, [overview])
+  }, [])
   useEffect(() => {
     if (!wide || overview) show(false)
     assign(undefined)
@@ -226,7 +226,9 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
   return (
     <div className={"thread room" + (overview ? " overview" : "")}>
       <div className="chat-head">
-        <Back label="返回课题与群聊" onClick={() => navigate("rooms")} />
+        {history.state?.homeSteps
+          ? <Back label="返回工作台" onClick={returnToHome} />
+          : <Back label="返回课题与群聊" onClick={() => navigate("rooms")} />}
         <div className="grow room-name">
           <h1 className={overview ? "" : "ellipsis"} title={room.title}>
             {room.title}
@@ -239,7 +241,11 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           </button>}
         </div>
         {!project && <Notebook room={room} desk={desk} />}
-        {project && live && !!people.length && (
+        {overview && live && lead ? (
+          <button className="primary start-task study-start" onClick={() => assign({ kind: "brief", autonomous: true })}>
+            自主研究
+          </button>
+        ) : project && live && !!people.length && (
           <button className="primary start-task" onClick={() => assign({ kind: lead ? "brief" : "assign_task" })}>
             {overview && <Plus size={17} />}发起委托
           </button>
@@ -254,9 +260,9 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
         </Icon>
         {overview && !!room.goal && <div className="project-aim">
           <p className="pre">{room.goal}</p>
-          {live && lead && <button type="button" className="link study-start"
-            onClick={() => assign({ kind: "brief", autonomous: true })}>
-            自主研究<ArrowUpRight size={15} />
+          {live && lead && <button type="button" className="link detailed-start"
+            onClick={() => assign({ kind: "brief" })}>
+            发起委托<ArrowUpRight size={15} />
           </button>}
         </div>}
       </div>
@@ -323,7 +329,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
             </button>
           )}
           {overview ? (
-            <ProjectOverview {...view} edit={editRoom} details={() => show(true)} />
+            <ProjectOverview {...view} anchor={route.question} edit={editRoom} details={() => show(true)} />
           ) : tab === "tasks" ? (
             task ? (
               <TaskDetail key={task.id} root={task} anchor={route.post} {...view} />
@@ -331,7 +337,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
               <TaskList {...view} />
             )
           ) : tab === "reports" ? (
-            <Reports {...view} />
+            <Reports {...view} anchor={route.post} />
           ) : (
             <GroupFeed {...view} edit={editRoom} drafts={drafts} anchor={route.post} />
           )}
@@ -393,9 +399,9 @@ export function RoomPage({ id, route, desk, drafts }: PageProps) {
             <button className="link" onClick={() => info.refetch()}>
               重试
             </button>
-            <button className="link" onClick={() => navigate("rooms")}>
-              返回课题与群聊
-            </button>
+            {history.state?.homeSteps
+              ? <button className="link" onClick={returnToHome}>返回工作台</button>
+              : <button className="link" onClick={() => navigate("rooms")}>返回课题与群聊</button>}
           </ErrorNote>
         ) : (
           <Busy>正在读取记录…</Busy>

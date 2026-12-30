@@ -746,27 +746,47 @@ def preview_continuation(path, key, ref, recipient, revision, team):
         return continuation.preview(db, group, ref, recipient, team=team)
 
 
+def attention_roots(*, scoped=False):
+    """One row per stalled commission or uncertain delivery, for counters and Home."""
+    scope = "AND item.room_id=:room" if scoped else ""
+    return f"""
+    SELECT p.root_id,p.room_id,
+        CASE WHEN max(t.status='unknown') THEN 'unknown'
+             WHEN max(t.status='blocked') THEN 'blocked'
+             WHEN max(t.status='failed') THEN 'failed'
+             ELSE 'missing' END AS reason
+    FROM room_posts p JOIN rooms r ON r.id=p.room_id
+    JOIN room_posts root ON root.id=p.root_id JOIN room_deliveries d ON d.post_id=p.id
+    JOIN turns t ON t.id=d.turn_id LEFT JOIN task_failures f ON f.notice_id=p.id
+    WHERE p.epoch=r.epoch AND root.stopped_at IS NULL AND p.root_id IN (
+        -- Normal group messages never need a full delivery history. IN also
+        -- deduplicates a commission with multiple uncertain deliveries.
+        SELECT item.id FROM room_posts item
+        WHERE item.kind IN ('brief','assign_task') AND item.id=item.root_id {scope}
+        UNION ALL
+        SELECT item.root_id FROM turns job JOIN room_deliveries delivery ON delivery.turn_id=job.id
+        JOIN room_posts item ON item.id=delivery.post_id
+        WHERE job.status IN ('blocked','unknown') {scope}
+    )
+    GROUP BY p.root_id,p.room_id
+    HAVING max(t.status IN ('blocked','unknown')) OR (
+        root.kind IN ('brief','assign_task')
+        AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.root_id=p.root_id AND
+            (a.kind='submit_report' OR (a.kind='submit_result' AND a.reply_to=p.root_id)))
+        AND (max(f.notice_id IS NOT NULL AND t.status<>'done') OR (
+            NOT max(t.status IN ('queued','preparing','running','sending','stopping'))
+            AND NOT EXISTS(SELECT 1 FROM room_posts q WHERE q.root_id=p.root_id
+                AND q.kind='request_decision' AND NOT EXISTS (
+                    SELECT 1 FROM room_posts a WHERE a.reply_to=q.id AND a.kind='decision'))))
+    )
+    """
+
+
 def summaries(db):
     result = rows(
         db,
-        """
-        WITH attention AS (
-            SELECT p.root_id,p.room_id FROM room_posts p JOIN rooms r ON r.id=p.room_id
-            JOIN room_posts root ON root.id=p.root_id JOIN room_deliveries d ON d.post_id=p.id
-            JOIN turns t ON t.id=d.turn_id LEFT JOIN task_failures f ON f.notice_id=p.id
-            WHERE p.epoch=r.epoch AND root.stopped_at IS NULL
-            GROUP BY p.root_id,p.room_id
-            HAVING max(t.status IN ('blocked','unknown')) OR (
-                root.kind IN ('brief','assign_task')
-                AND NOT EXISTS(SELECT 1 FROM room_posts a WHERE a.root_id=p.root_id AND
-                    (a.kind='submit_report' OR (a.kind='submit_result' AND a.reply_to=p.root_id)))
-                AND (max(f.notice_id IS NOT NULL AND t.status<>'done') OR (
-                    NOT max(t.status IN ('queued','preparing','running','sending','stopping'))
-                    AND NOT EXISTS(SELECT 1 FROM room_posts q WHERE q.root_id=p.root_id
-                        AND q.kind='request_decision' AND NOT EXISTS (
-                            SELECT 1 FROM room_posts a WHERE a.reply_to=q.id AND a.kind='decision'))))
-            )
-        ), work AS (
+        f"""
+        WITH attention AS ({attention_roots()}), work AS (
             SELECT p.room_id, count(*) FILTER (WHERE t.status IN ('queued','preparing','running','sending','stopping')) AS active,
                 json_group_array(DISTINCT d.member_id) FILTER (
                     WHERE t.status IN ('preparing','running','sending','stopping')) AS working,
