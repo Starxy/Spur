@@ -5,10 +5,15 @@ import sys
 import time
 from pathlib import Path
 
+from pydantic import TypeAdapter, ValidationError
+
 from . import desktop_folders, resources
 from .db import Problem, encode, transaction
 from .jobs import Job
-from .wire import environment
+from .models import ModelId
+from .wire import ConnectionIssue, environment, executable
+
+MODEL_ID = TypeAdapter(ModelId)
 
 
 def require(condition, detail: str):
@@ -18,7 +23,7 @@ def require(condition, detail: str):
 
 def version(name: str, cwd: Path, env=None):
     result = subprocess.run(
-        [name, "--version"],
+        [executable(name), "--version"],
         cwd=cwd,
         env=env or environment(),
         check=True,
@@ -27,6 +32,45 @@ def version(name: str, cwd: Path, env=None):
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     return result.stdout.decode("utf-8", errors="replace").strip().splitlines()[0][:80]
+
+
+def login_status(name: str, cwd: Path):
+    """Only return sign-in state. Neither CLI's account details go to the UI or logs."""
+    args = ["login", "--status"] if name == "agy" else ["login", "status"]
+    try:
+        result = subprocess.run(
+            [executable(name), *args],
+            cwd=cwd,
+            env=environment(),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            timeout=10,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode == 0:
+        return True
+    if result.returncode == 1 and b"unknown flag" not in (result.stdout + result.stderr).lower():
+        return False
+    return None
+
+
+def catalog(options, preferred=None):
+    """Only suggest IDs that can actually be saved in the member editor."""
+    models = {}
+    for option in options:
+        try:
+            key = MODEL_ID.validate_python(option["id"], strict=True)
+        except ValidationError:
+            continue
+        models.setdefault(key, option)
+    if not models:
+        raise ConnectionIssue("no_models", "已登录，当前账号没有可用模型。")
+    suggested = next((m["id"] for m in models.values() if m["default"]), None)
+    if not suggested:
+        suggested = preferred if preferred in models else next(iter(models))
+    return {"models": list(models.values()), "suggested": suggested}
 
 
 def mcp(job: Job):

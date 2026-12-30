@@ -12,11 +12,11 @@ from .config import DEFAULT_MODELS, EFFORT, Paths, model_option
 from .db import Problem, encode
 from .jobs import TIMEOUT, Job
 from .materials import digest
-from .native import Cancellation, instructions, mcp, prompt, require, version
-from .wire import Connection, environment
+from .native import Cancellation, catalog, instructions, mcp, prompt, require, version
+from .wire import Connection, ConnectionIssue, environment, executable
 from .workspace import directory, workspace
 
-NO_LOGIN = "未连接 Spur 专用 Codex。请在运行连接中完成独立登录。"
+NO_LOGIN = "请用 ChatGPT 账号登录 Spur 专用的 Codex。"
 
 
 def profile_env(paths: Paths, *, create=False):
@@ -31,7 +31,8 @@ def profile_env(paths: Paths, *, create=False):
     require(home == home.resolve(), "专用 Codex 配置不能经过链接。")
     if create:
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
-    require(home.is_dir(), NO_LOGIN)
+    if not home.is_dir():
+        raise ConnectionIssue("login", NO_LOGIN)
     for path in home.iterdir():
         require(
             not path.is_symlink()
@@ -118,7 +119,8 @@ def initialize(rpc: Connection, paths: Paths):
     )
     rpc.notify("initialized")
     account = rpc.call("account/read", {"refreshToken": False}).get("account") or {}
-    require(account.get("type") == "chatgpt" and account.get("email"), NO_LOGIN)
+    if account.get("type") != "chatgpt" or not account.get("email"):
+        raise ConnectionIssue("login", NO_LOGIN)
     return digest(
         encode([str(paths.codex.resolve()), account["email"], account.get("workspaceName")]).encode()
     )
@@ -126,15 +128,21 @@ def initialize(rpc: Connection, paths: Paths):
 
 def models(rpc):
     data = rpc.call("model/list", {"limit": 100})
-    return [
-        model_option("codex", m["id"], m.get("displayName") or m["id"])
-        for m in data["data"]
-        if not m.get("hidden")
-        and (
-            m["id"] != DEFAULT_MODELS["codex"]
-            or any(e["reasoningEffort"] == EFFORT for e in m.get("supportedReasoningEfforts", []))
-        )
-    ]
+    options = []
+    # If Spur's preferred model is absent, keep the account default ahead of the rest.
+    for m in sorted(data["data"], key=lambda item: not item.get("isDefault")):
+        if m.get("hidden"):
+            continue
+        option = model_option("codex", m["id"], m.get("displayName") or m["id"])
+        levels = [e["reasoningEffort"] for e in m.get("supportedReasoningEfforts", [])]
+        if option["default"]:
+            if EFFORT not in levels:
+                continue
+        elif levels and "low" not in levels:
+            preferred = m.get("defaultReasoningEffort")
+            option["effort"] = preferred if preferred in levels else levels[0]
+        options.append(option)
+    return options
 
 
 def verify_policy(result, folder: Path, terminal: str):
@@ -202,25 +210,29 @@ def check_windows(rpc, folder: Path, writable: bool):
         require(target.read_bytes() == b"test", "终端未能交回测试文件。")
 
 
-def inspect(paths: Paths):
+def inspect(paths: Paths, *, on_models=None):
+    executable("codex")
     env = profile_env(paths)
     data = {"version": version("codex", paths.root, env), "terminal": [], "models": [], "error": ""}
     with tempfile.TemporaryDirectory(dir=paths.root, prefix="check-codex-") as base:
         for mode in ("read", "write"):
             folder = directory(Path(base), mode)
-            args, env, _ = command(paths, folder, mode)
-            with Connection(args, folder, env=env, timeout=70) as rpc:
-                initialize(rpc, paths)
-                if not data["models"]:
-                    data["models"] = models(rpc)
-                    require(data["models"], "专用 Codex 账号没有可选模型。")
-                try:
+            try:
+                args, env, _ = command(paths, folder, mode)
+                with Connection(args, folder, env=env, timeout=70) as rpc:
+                    initialize(rpc, paths)
+                    if not data["models"]:
+                        data.update(catalog(models(rpc)))
+                        if on_models:
+                            on_models({**data, "terminal": []})
                     require(os.name == "nt", "终端自检当前只支持 Windows。")
                     check_windows(rpc, folder, mode == "write")
-                except (Problem, OSError, TimeoutError) as exc:
-                    data["terminal_error"] = str(exc) if isinstance(exc, Problem) else "终端自检未完成。"
-                    break
                 data["terminal"].append(mode)
+            except (Problem, OSError, TimeoutError) as exc:
+                if not data["models"] or isinstance(exc, ConnectionIssue):
+                    raise
+                data["terminal_error"] = str(exc) if isinstance(exc, Problem) else "终端自检未完成。"
+                break
         data["python"] = False
         if "write" in data["terminal"]:
             try:
@@ -242,9 +254,9 @@ def inspect(paths: Paths):
 def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
     identity = initialize(rpc, job.paths)
     require(not job.identity or job.identity == identity, "专用登录已改变，不能接续原会话。")
-    require(
-        any(m["id"] == job.member["model"] for m in models(rpc)), "配置的模型不可用，请更换成员模型。"
-    )
+    selected = next((m for m in models(rpc) if m["id"] == job.member["model"]), None)
+    require(selected, "配置的模型不可用，请更换成员模型。")
+    require((selected["effort"] or "low") == effort, "模型支持的推理强度已变化，请重新检查连接。")
     visible = rpc.call("skills/list", {"cwds": [str(folder)], "forceReload": True})["data"][0]["skills"]
     allowed = resources.native_skills(job)
     enabled = {p for p, key in resources.skill_files(folder, job.member).items() if key in allowed}
@@ -359,7 +371,9 @@ def run(job: Job, folder: Path, records: list):
                 item.get("tool", "") if item.get("tool") in job.tools else "",
             )
 
-    effort = EFFORT if job.member["model"] == DEFAULT_MODELS["codex"] else "low"
+    effort = job.requested_effort or (
+        EFFORT if job.member["model"] == DEFAULT_MODELS["codex"] else "low"
+    )
     args, env, flags = command(
         job.paths,
         folder,

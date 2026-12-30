@@ -5,12 +5,15 @@ import logging
 import threading
 import time
 from contextlib import suppress
+from pathlib import Path
 
 from . import antigravity, codex, desktop_folders, python_env, resources, rooms
 from .config import Paths
 from .db import Problem, event, now, one, rows, transaction
 from .jobs import GoalChanged, Job, claim, recover
+from .native import login_status
 from .service import request_stop
+from .wire import ConnectionIssue, RpcFailure
 from .workspace import collect, prepare_files
 
 LOG = logging.getLogger(__name__)
@@ -28,6 +31,21 @@ def failure(exc):
     return "运行时连接异常，请检查版本、登录和工作区权限。"
 
 
+def connection_error(name, exc):
+    state = exc.state if isinstance(exc, ConnectionIssue) else "error"
+    if isinstance(exc, RpcFailure) and exc.authentication:
+        state = "login"
+    message = RUNTIMES[name].NO_LOGIN if state == "login" else failure(exc)
+    return {
+        "state": state,
+        "error": message,
+        "models": [],
+        "terminal": [],
+        "checking": False,
+        "checked_at": now(),
+    }
+
+
 class Connections:
     def __init__(self, paths: Paths):
         self.paths = paths
@@ -36,31 +54,56 @@ class Connections:
         self.ready = {r: threading.Event() for r in RUNTIMES}
 
     def inspect(self, name: str):
+        current = self.snapshot().get(name)
+
+        def available(data):
+            # The optional Windows terminal checks can take much longer than sign-in.
+            nonlocal current
+            with self.lock:
+                current = {**data, "state": "ready", "checking": False, "checking_tools": True}
+                self.checks[name] = current
+
         try:
-            result = RUNTIMES[name].inspect(self.paths)
+            options = {"on_models": available} if name == "codex" else {}
+            result = RUNTIMES[name].inspect(self.paths, **options)
+            result = {**result, "state": "ready", "checking": False, "checked_at": now()}
         except Exception as exc:
-            result = {"error": failure(exc), "models": [], "terminal": []}
+            result = connection_error(name, exc)
+            if name == "codex" and result["state"] == "login" and (Path.home() / ".codex").is_dir():
+                with suppress(ConnectionIssue):
+                    result["personal_signed_in"] = login_status(name, self.paths.root) is True
         with self.lock:
-            self.checks[name] = {**result, "checking": False, "checked_at": now()}
-            self.ready[name].set()
+            # A real request may have discovered an expired login during the tool probe.
+            if self.checks.get(name) is current:
+                self.checks[name] = result
+                self.ready[name].set()
 
     def refresh(self, name: str):
         with self.lock:
-            if self.checks.get(name, {}).get("checking"):
+            current = self.checks.get(name, {})
+            if current.get("checking") or current.get("checking_tools"):
                 return
             self.ready[name].clear()
-            self.checks[name] = {"checking": True, "models": [], "terminal": [], "error": ""}
+            self.checks[name] = {
+                "state": "checking",
+                "checking": True,
+                "models": [],
+                "terminal": [],
+                "error": "",
+            }
         threading.Thread(target=self.inspect, args=(name,), daemon=True).start()
 
     def snapshot(self):
         with self.lock:
             return self.checks.copy()
 
-    def wait_for_check(self, name: str, job: Job):
+    def wait_for_check(self, name: str, job: Job, *, tools=False):
         deadline = time.monotonic() + 90
         while not self.ready[name].wait(0.25):
             if job.stopping():
                 raise InterruptedError
+            if not tools and (check := self.snapshot()[name]).get("checking_tools"):
+                return check
             if time.monotonic() >= deadline:
                 raise Problem("连接自检未完成，请在连接设置中重新检查。")
         return self.snapshot()[name]
@@ -74,18 +117,21 @@ class Connections:
                 for key in destinations:
                     desktop_folders.registered(db, key, "delivery")
         name = job.member["runtime"]
-        check = self.wait_for_check(name, job)
+        mode = job.member["terminal"]
+        python = job.member.get("environment") == "python" or "replay_python" in job.tools
+        check = self.wait_for_check(name, job, tools=mode != "off" or (name == "codex" and python))
         job.version = check.get("version")
         if check.get("error"):
             raise Problem(check["error"])
-        if not any(m["id"] == job.member["model"] for m in check["models"]):
+        selected = next((m for m in check["models"] if m["id"] == job.member["model"]), None)
+        if not selected:
             raise Problem("当前账号没有成员所选模型，请更换模型或重新检查连接。")
-        mode = job.member["terminal"]
+        job.requested_effort = selected.get("effort")
         if mode != "off" and mode not in check["terminal"]:
             raise Problem(check.get("terminal_error") or "终端权限未通过自检，请检查连接。")
 
-        if job.member.get("environment") == "python" or "replay_python" in job.tools:
-            experiment = check if name == "codex" else self.wait_for_check("codex", job)
+        if python:
+            experiment = check if name == "codex" else self.wait_for_check("codex", job, tools=True)
             if not experiment.get("python"):
                 raise Problem(
                     experiment.get("python_error") or "实验需要已通过自检的 Spur 专用 Codex 沙箱。"
@@ -105,7 +151,18 @@ class Connections:
         if job.member["environment"] == "python":
             job.python = str(python_env.prepare(job.paths))
         job.note("policy", "本轮开放的 MCP 工具", "、".join(job.tools))
-        return RUNTIMES[job.member["runtime"]].run(job, folder, records)
+        name = job.member["runtime"]
+        try:
+            return RUNTIMES[name].run(job, folder, records)
+        except (ConnectionIssue, RpcFailure) as exc:
+            result = connection_error(name, exc)
+            if result["state"] == "error":
+                raise
+            with self.lock:
+                if not self.checks[name].get("checking"):
+                    self.checks[name] = result
+                    self.ready[name].set()
+            raise Problem(result["error"]) from exc
 
 
 def deliver(job: Job, connections: Connections):

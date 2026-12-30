@@ -9,9 +9,39 @@ import subprocess
 import threading
 import time
 from contextlib import suppress
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from .db import Problem
+
+
+class ConnectionIssue(Problem):
+    def __init__(self, state: str, message: str):
+        super().__init__(message)
+        self.state = state
+
+
+def cli_path(name: str):
+    """Use the same executable for discovery, sign-in and the actual session."""
+    found = shutil.which(name)
+    if found or os.name != "nt" or name not in ("codex", "agy"):
+        return found
+    # Explorer and a running Spur can still have the PATH from before installation.
+    local = os.environ.get("LOCALAPPDATA")
+    if local:
+        folder = "Programs/OpenAI/Codex/bin" if name == "codex" else "agy/bin"
+        candidate = Path(local) / folder / f"{name}.exe"
+        if candidate.is_absolute() and candidate.is_file():
+            return str(candidate)
+    candidate = Path.home() / ".local" / "bin" / f"{name}.exe"
+    return str(candidate) if candidate.is_file() else None
+
+
+def executable(name: str):
+    path = cli_path(name)
+    if not path:
+        raise ConnectionIssue("missing", f"未找到 {name}，请先安装命令行工具。")
+    return path
 
 
 def environment():
@@ -97,7 +127,18 @@ class RpcFailure(Problem):
     def __init__(self, method, error):
         message = str(error.get("message", "")).lower()
         detail = "请检查运行时连接与成员设置。"
-        if "auth" in message or "login" in message or "sign in" in message:
+        self.authentication = (method.startswith("session/") and error.get("code") == -32000) or any(
+            word in message
+            for word in (
+                "authentication",
+                "unauthenticated",
+                "login",
+                "sign in",
+                "auth required",
+                "unauthorized",
+            )
+        )
+        if self.authentication:
             detail = "请重新登录专用运行环境。"
         elif "quota" in message or "rate limit" in message:
             detail = "请检查账号额度，稍后再试。"
@@ -111,9 +152,7 @@ class RpcFailure(Problem):
 
 class Connection:
     def __init__(self, command, cwd, on_message=None, *, timeout=45, env=None, on_tick=None):
-        exe = shutil.which(command[0])
-        if not exe:
-            raise Problem(f"未找到 {command[0]}。请先安装并检查 PATH。")
+        exe = executable(command[0])
         self.timeout = timeout
         self.deadline = time.monotonic() + timeout
         self.on_message = on_message

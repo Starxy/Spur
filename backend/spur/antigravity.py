@@ -7,14 +7,28 @@ from pathlib import Path
 
 from . import resources
 from .config import DEFAULT_MODELS, EFFORT, Paths, model_option
-from .db import transaction
+from .db import Problem, transaction
 from .jobs import TIMEOUT, Job
 from .materials import digest
-from .native import Cancellation, instructions, mcp, previous_instructions, prompt, require
-from .wire import Connection, environment
+from .native import (
+    Cancellation,
+    catalog,
+    instructions,
+    login_status,
+    mcp,
+    previous_instructions,
+    prompt,
+    require,
+)
+from .wire import Connection, ConnectionIssue, environment
 from .workspace import directory, regular
 
 AGENT = "spur-researcher"
+NO_LOGIN = "请登录本机的 Antigravity。"
+
+
+class UnsupportedEffort(Problem):
+    pass
 
 
 def profile_env(profile: Path):
@@ -120,9 +134,8 @@ def select_model(rpc, sid, result, chosen):
         settings = select("model", chosen)
     if chosen == DEFAULT_MODELS["agy"]:
         level = settings.get("thought_level", {})
-        require(
-            any(o["value"] == EFFORT for o in level.get("options", [])), "此模型未提供 high 推理强度。"
-        )
+        if not any(o["value"] == EFFORT for o in level.get("options", [])):
+            raise UnsupportedEffort("此模型未提供 high 推理强度。")
         if level.get("currentValue") != EFFORT:
             settings = select("thought_level", EFFORT)
         require(
@@ -134,6 +147,9 @@ def select_model(rpc, sid, result, chosen):
 
 
 def inspect(paths: Paths):
+    # Old CLI versions may not support --status. In that case let ACP decide.
+    if login_status("agy", paths.root) is False:
+        raise ConnectionIssue("login", NO_LOGIN)
     # ACP only advertises the model options on a session. The probe has its own
     # temporary profile, no sources, no MCP service and never receives a prompt.
     with tempfile.TemporaryDirectory(dir=paths.root, prefix="check-agy-") as tmp:
@@ -144,13 +160,20 @@ def inspect(paths: Paths):
             result = rpc.call("session/new", {"cwd": str(folder), "mcpServers": []})
             verify_session(profile, result["sessionId"])
             model = config(result)["model"]
-            models = [model_option("agy", o["value"], o["name"]) for o in model["options"]]
-            require(models, "Antigravity 未返回可用模型。")
-            if any(m["default"] for m in models):
-                select_model(rpc, result["sessionId"], result, DEFAULT_MODELS["agy"])
+            options = [
+                model_option("agy", o["value"], o.get("name") or o["value"]) for o in model["options"]
+            ]
+            available = catalog(options, model.get("currentValue"))
+            if available["suggested"] == DEFAULT_MODELS["agy"]:
+                try:
+                    select_model(rpc, result["sessionId"], result, available["suggested"])
+                except UnsupportedEffort:
+                    available = catalog(
+                        [o for o in options if not o["default"]], model.get("currentValue")
+                    )
             return {
                 "version": info.get("agentInfo", {}).get("version", "ACP 1"),
-                "models": models,
+                **available,
                 "terminal": [],
                 "error": "",
             }

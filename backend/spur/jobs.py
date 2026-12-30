@@ -49,6 +49,7 @@ class Job:
     python: str | None = None
     attempt: int | None = None
     version: str | None = None
+    requested_effort: str | None = None
     usage: dict | None = None
 
     @property
