@@ -115,9 +115,17 @@ test("先看不同课题的请示、计划和报告，定位原文再返回，�
   await button(page, "返回工作台").press("Enter")
   await expect(todos.first()).toBeFocused()
   await button(page, "查看全部").press("Enter")
+  await expect(todos).toHaveCount(4)
   const last = todos.last()
+  const questionTitle = await last.locator("strong").innerText()
+  const selected = design.questions.find(q => q.title === questionTitle)!
+  await expect(last).toHaveAttribute("href", "#room/" + design.id + "/question/" + selected.id)
   await last.press("Enter")
-  await expect(page.locator(".plan-item .question-name:focus")).toHaveCount(1)
+  const assignment = page.getByRole("region", { name: "委托研究问题" })
+  await expect(assignment.getByLabel("委托内容")).toBeFocused()
+  await expect(assignment.locator("h2")).toHaveText(selected.title)
+  await expect(assignment.getByLabel("委托内容")).toHaveValue(selected.prompt)
+  await expect(assignment.locator(".actions .primary")).toBeInViewport()
   await page.goBack()
   await expect(todos).toHaveCount(4)
   await expect(last).toBeFocused()
@@ -257,4 +265,142 @@ test("追加报告失败时保留当前列表，重试后能打开更早的交�
   await expect(list.last()).toContainText("第 1 次核对")
   await expect(list.last()).toHaveAttribute("href", "#room/" + room.id + "/reports/" + reports[5].id)
   await expect(button(page, "查看更早的报告")).toHaveCount(0)
+})
+
+test("待委托直接确认草稿，待判断直接读报告并记录结论，保存失败不丢输入", async ({ page }) => {
+  const design = await sample(page)
+  const peer = design.members.find(m => m.member_id !== design.lead_id)!
+  const id = record()
+  const title = "两份导出是否完整？"
+  const prompt = "查清样本缺失的范围。"
+  const room = await create(page, "rooms", {
+    title: "从交回记录结论", kind: "project", goal: "确认数据完整性",
+    members: [{ member_id: peer.member_id, revision: peer.revision }],
+  })
+  const path = "rooms/" + room.id
+  const read = () => get<Room>(page, path)
+  await create(page, path + "/questions", {
+    id, version: 0, revision: room.revision, title, prompt, owner_id: peer.member_id,
+  })
+  await page.goto("/#home")
+  await page.getByLabel("筛选课题").selectOption(room.id)
+  const link = page.locator(".todo-row").filter({ hasText: title })
+  await link.click()
+  const body = page.getByLabel("委托内容", { exact: true })
+  await expect(body).toBeFocused()
+  await expect(body).toHaveValue(prompt)
+  for (const width of [1440, 1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(body).toBeInViewport()
+    await expect(button(page, "指派任务")).toBeInViewport()
+    await expect.poll(() => page.locator(".form-body").evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0)
+  }
+  await button(page, "取消").click()
+  await expect(link).toBeFocused()
+  expect((await read()).posts).toHaveLength(0)
+  await link.press("Enter")
+  await body.fill("请只核对 Q48。")
+  await button(page, "指派任务").click()
+  await expect(page.locator(".official")).toBeVisible()
+  const { posts } = await read()
+  expect(posts[0]).toMatchObject({ body: "请只核对 Q48。", recipients: [peer.member_id], project_question: { id, version: 1 } })
+  await button(page, "返回工作台").click()
+  await expect(link).toContainText("待判断")
+  await link.click()
+  await expect(page.locator(".reading-head h2")).toHaveText(title)
+  await expect(page.locator(".report-reader")).toContainText("Q48")
+  await button(page, "记录结论").click()
+  const conclusion = page.getByLabel("我的结论")
+  await expect(conclusion).toBeFocused()
+  const answer = "Q48 缺失，暂缓比较。"
+  await conclusion.fill(answer)
+  await page.route("**/api/rooms/*/questions", route => route.fulfill({ status: 503, json: { message: "保存失败" } }), { times: 1 })
+  await button(page, "保存结论").click()
+  await expect(page.getByRole("alert")).toContainText("保存失败")
+  await expect(conclusion).toHaveValue(answer)
+  await button(page, "保存结论").click()
+  await expect(page.locator(".my-conclusion")).toContainText(answer)
+  await expect(button(page, "继续这个问题")).toHaveCount(0)
+  const after = await read()
+  expect(after.questions[0]).toMatchObject({ title, prompt, resolution: answer, owner_id: peer.member_id })
+  expect(after.posts.map(p => p.id)).toEqual(posts.map(p => p.id))
+  await button(page, "返回工作台").click()
+  await expect(link).toHaveCount(0)
+})
+
+test("待分派可直接选人，另一窗口改分工后原草稿保留且无法按新安排发出", async ({ page }) => {
+  const design = await sample(page)
+  const [a, b] = design.members
+  const room = await create(page, "rooms", {
+    title: "未分派的研究问题", kind: "project", goal: "核对方法",
+    members: [a, b].map(m => ({ member_id: m.member_id, revision: m.revision })),
+  })
+  const path = "rooms/" + room.id
+  const q = { id: record(), revision: room.revision, version: 0, title: "先查什么？" }
+  await create(page, path + "/questions", q)
+  await page.goto("/#home")
+  await page.getByLabel("筛选课题").selectOption(room.id)
+  await page.locator(".todo-row").filter({ hasText: q.title }).click()
+  const recipient = page.getByRole("combobox", { name: "接手人" })
+  await expect(recipient).toBeFocused()
+  const submit = button(page, "指派任务")
+  await expect(submit).toBeDisabled()
+  await recipient.selectOption(a.member_id)
+  const body = page.getByLabel("委托内容")
+  await body.fill("保留这段委托要求")
+  await expect(submit).toBeEnabled()
+  await create(page, path + "/questions", { ...q, version: 1, owner_id: b.member_id })
+  await expect(page.getByRole("alert")).toContainText("草稿保留", { timeout: 9000 })
+  await expect(body).toHaveValue("保留这段委托要求")
+  await expect(submit).toHaveCount(0)
+  expect((await get<Room>(page, path)).posts).toHaveLength(0)
+})
+
+test("原接手人离开后可以直接换人，保存分工回到委托草稿，退出不发送", async ({ page }) => {
+  const [a, b] = (await sample(page)).members
+  const members = [a, b].map(m => ({ member_id: m.member_id, revision: m.revision }))
+  const project = { title: "恢复分工", kind: "project", goal: "核查名单", members }
+  const room = await create(page, "rooms", project)
+  const path = "rooms/" + room.id
+  const q = { id: record(), revision: room.revision, version: 0, title: "最新名单", prompt: "核对参与人数", owner_id: a.member_id }
+  await create(page, path + "/questions", q)
+  const change = await page.request.put("/api/" + path, {
+    headers, data: { ...project, revision: room.revision, members: members.slice(1) },
+  })
+  expect(change.ok()).toBeTruthy()
+  await page.goto("/#home")
+  await page.getByLabel("筛选课题").selectOption(room.id)
+  const link = page.locator(".todo-row").filter({ hasText: q.title })
+  await link.click()
+  await button(page, "更换接手人").click()
+  await page.getByRole("combobox", { name: "接手人" }).selectOption(b.member_id)
+  await button(page, "保存问题").click()
+  const body = page.getByLabel("委托内容")
+  await expect(body).toHaveValue(q.prompt)
+  await expect(page.locator(".recipient")).toContainText(b.name)
+  await expect(button(page, "指派任务")).toBeEnabled()
+  await body.press("Escape")
+  await expect(link).toBeFocused()
+  const updated = await get<Room>(page, path)
+  expect(updated.questions[0].owner_id).toBe(b.member_id)
+  expect(updated.posts).toHaveLength(0)
+})
+
+test("没有参与成员时可在原页添加，分工生效后才能委托", async ({ page }) => {
+  const [person] = (await sample(page)).members
+  const room = await create(page, "rooms", { title: "新课题分工", kind: "project", goal: "核查纳入条件", members: [] })
+  const path = "rooms/" + room.id
+  const q = { id: record(), revision: room.revision, version: 0, title: "核对试验材料" }
+  await create(page, path + "/questions", q)
+  await page.goto("/#room/" + room.id + "/question/" + q.id)
+  await button(page, "添加成员").click()
+  await page.getByLabel("邀请" + person.name, { exact: true }).check()
+  await button(page, "保存设置").click()
+  await button(page, "确认更改").click()
+  await expect(page.getByLabel("委托内容")).toHaveValue(q.title)
+  await page.getByRole("combobox", { name: "接手人" }).selectOption(person.member_id)
+  await expect(button(page, "指派任务")).toBeEnabled()
+  await button(page, "取消").click()
+  await expect(page.locator(".plan-sheet")).toContainText(q.title)
+  expect((await get<Room>(page, path)).posts).toHaveLength(0)
 })

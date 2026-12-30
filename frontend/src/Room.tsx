@@ -18,9 +18,9 @@ import { WorkSummary, scopeText } from "./WorkFields"
 import { Avatar } from "./Avatar"
 import { MaterialLink } from "./Files"
 import { RoomEditor } from "./Rooms"
-import { ProjectOverview } from "./ProjectOverview"
+import { ProjectOverview, QuestionWork } from "./ProjectOverview"
 import { Notebook } from "./ResearchLog"
-import { AssignDialog, isTask, type Assignment, type GroupDrafts } from "./RoomMessages"
+import { AssignmentForm, isTask, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { finished, GroupFeed, needsDecision, TaskDetail, TaskList } from "./RoomTimeline"
 import { Reports } from "./Reports"
 import { active, api, goRoom, names, navigate, returnToHome, showTime, type Kind, type Room, type Route, type Stage } from "./api"
@@ -174,7 +174,7 @@ type ViewProps = Omit<PageProps, "id"> & {
   assign: (plan?: Assignment) => void
 }
 function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
-  const overview = room.kind === "project" && !route.tab
+  const overview = room.kind === "project" && !route.tab && !route.question
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1180px)").matches)
   const [panel, show] = useState(false)
   const [editing, edit] = useState<Kind>()
@@ -212,7 +212,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
   useEffect(() => {
     if (!wide || overview) show(false)
     assign(undefined)
-  }, [route.tab, route.task])
+  }, [route.tab, route.task, route.post, route.question])
   const running = pending.filter((t) =>
     room.posts.some((p) => p.root_id === t.id && p.deliveries.some((d) => active(d.status)))
   )
@@ -246,7 +246,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           <button className="primary start-task study-start" onClick={() => assign({ kind: "brief", autonomous: true })}>
             自主研究
           </button>
-        ) : project && live && !!people.length && (
+        ) : project && !route.question && live && !!people.length && (
           <button className={(tab === "reports" || task ? "secondary" : "primary") + " start-task"}
             onClick={() => assign({ kind: lead ? "brief" : "assign_task" })}>
             {overview && <Plus size={17} />}发起委托
@@ -330,8 +330,10 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
               <ChevronRight size={14} />
             </button>
           )}
-          {overview ? (
-            <ProjectOverview {...view} anchor={route.question} edit={editRoom} details={() => show(true)} />
+          {project && route.question ? (
+            <QuestionWork key={route.question} {...view} questionId={route.question} edit={editRoom} />
+          ) : overview ? (
+            <ProjectOverview {...view} edit={editRoom} details={() => show(true)} />
           ) : tab === "tasks" ? (
             task ? (
               <TaskDetail key={task.id} root={task} anchor={route.post} {...view} />
@@ -356,7 +358,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           ))}
       </div>
       {editing && <RoomEditor desk={desk} kind={editing} room={room} close={() => edit(undefined)} />}
-      {plan && <AssignDialog plan={plan} room={room} desk={desk} close={() => assign(undefined)} />}
+      {plan && <AssignmentForm plan={plan} room={room} desk={desk} close={() => assign(undefined)} />}
       {transition && (
         <Confirm
           title={stage === "paused" ? "暂停这里的工作？" : stage === "archived" ? "归档并停止工作？" : "恢复工作？"}

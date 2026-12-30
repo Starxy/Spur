@@ -3,10 +3,10 @@ import { ChevronRight, CornerUpLeft, FileCheck2, List } from "lucide-react"
 import { Avatar } from "./Avatar"
 import { canRestoreFocus, goRoom, historical, showTime, type Room, type RoomPost } from "./api"
 import { excerpt } from "./excerpt"
-import { needsDecision, Record, type View } from "./RoomTimeline"
+import { latestQuestion, needsDecision, Record, type View } from "./RoomTimeline"
 import "./reports.css"
 
-function ReportRow({ room, post, root }: { room: Room; post: RoomPost; root?: RoomPost }) {
+function ReportRow({ room, post, root, judgment }: { room: Room; post: RoomPost; root?: RoomPost; judgment?: string }) {
   const author = historical(room, post, post.sender_id)
   const question = post.kind === "request_decision"
   const pending = needsDecision(room, post)
@@ -20,13 +20,14 @@ function ReportRow({ room, post, root }: { room: Room; post: RoomPost; root?: Ro
         <span className="line">
           {author && <strong>{author.name}</strong>}
           <span className={pending ? "warn-text" : ""}>{label}</span>
-          {post.delivery_check?.incomplete && <span className="warn-text">待核对</span>}
+          {post.delivery_check?.incomplete ? <span className="warn-text">待核对</span> :
+            judgment && <span className="warn-text">待判断</span>}
           <time dateTime={post.created_at}>{showTime(post.created_at)}</time>
         </span>
         <span className="line-clamp">{excerpt(post.body.slice(0, 180))}</span>
         {root && (post.kind === "submit_report" || post.kind === "submit_result") && (
           <span className="request-preview"><CornerUpLeft size={13} />
-            <span className="ellipsis">{excerpt(root.body.slice(0, 180))}</span>
+            <span className="ellipsis">{judgment || excerpt(root.body.slice(0, 180))}</span>
           </span>
         )}
       </span>
@@ -66,11 +67,18 @@ export function Reports({ anchor, ...view }: View & { anchor?: string }) {
       </div>
     </div>
   )
-  const priority = (p: RoomPost) => needsDecision(room, p) ? 2 : p.delivery_check?.incomplete ? 1 : 0
+  const roots = new Map(room.posts.filter(p => p.root_id === p.id).map(p => [p.id, p]))
+  const judgments = new Map<string, string>()
+  for (const p of posts) {
+    if (p.kind !== "submit_report" && p.kind !== "submit_result") continue
+    const task = roots.get(p.root_id)
+    const question = task && latestQuestion(room, task)
+    if (question && !question.resolution) judgments.set(p.id, question.title)
+  }
+  const priority = (p: RoomPost) => needsDecision(room, p) ? 3 : p.delivery_check?.incomplete ? 2 : judgments.has(p.id) ? 1 : 0
   const urgent = posts.filter(priority).sort((a, b) => priority(b) - priority(a))
   const other = posts.filter(p => !priority(p))
-  const roots = new Map(room.posts.filter(p => p.root_id === p.id).map(p => [p.id, p]))
-  const row = (p: RoomPost) => <ReportRow key={p.id} room={room} post={p} root={roots.get(p.root_id)} />
+  const row = (p: RoomPost) => <ReportRow key={p.id} room={room} post={p} root={roots.get(p.root_id)} judgment={judgments.get(p.id)} />
   return (
     <div className="page-scroll">
       <div className="work-width report-index">

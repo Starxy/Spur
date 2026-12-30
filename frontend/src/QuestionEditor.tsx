@@ -35,6 +35,45 @@ function Versions({ room, item }: { room: Room; item: ProjectQuestion }) {
 
 export type DraftQuestion = Pick<ProjectQuestion, "id" | "version" | "title" | "phase" | "owner_id" | "prompt" | "resolution">
 
+function saveQuestion(room: Room, revision: number, draft: DraftQuestion) {
+  return api("/rooms/" + room.id + "/questions", "POST", { ...draft, revision })
+}
+
+export function Conclusion({ room, question, close }: {
+  room: Room; question: ProjectQuestion; close: () => void
+}) {
+  const [revision] = useState(room.revision)
+  const [initial] = useState(question)
+  const [resolution, write] = useState("")
+  const action = useAction()
+  const { id, version, title, phase, owner_id, prompt } = initial
+  const stale = room.revision !== revision || room.stage !== "active" ||
+    room.questions.find(q => q.id === id)?.version !== version ||
+    room.posts.some(p => p.project_question?.id === id && !finished(room, p))
+  const disabled = stale || !resolution.trim() || action.busy
+  return (
+    <Dialog title="记录结论" close={close} busy={action.busy}>
+      <form onSubmit={e => {
+        e.preventDefault()
+        if (!disabled) void action.run(() => saveQuestion(room, revision, { id, version, title, phase, owner_id, prompt, resolution }), close)
+      }}>
+        <div className="dialog-body form-body">
+          <strong className="pre">{title}</strong>
+          <label>我的结论
+            <textarea data-focus required rows={5} value={resolution} maxLength={1500} disabled={action.busy}
+              onChange={e => write(e.target.value)} placeholder="保存后，这个问题将标记为已解决。" />
+          </label>
+          <ErrorNote message={stale ? "问题或分工已更新，请核对后再记录结论。当前输入已保留。" : action.error} />
+        </div>
+        <div className="actions">
+          <button type="button" className="secondary" onClick={close} disabled={action.busy}>取消</button>
+          <button className="primary" disabled={disabled}>{action.busy && <Busy />}保存结论</button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
 export function QuestionEditor({ room, desk, item, tasks, close, phase, owner }: {
   room: Room
   desk: Desk
@@ -59,8 +98,7 @@ export function QuestionEditor({ room, desk, item, tasks, close, phase, owner }:
   const running = tasks.find(t => !finished(room, t))
   const stale = room.revision !== revision || (item && version !== item.version)
   const readOnly = room.stage === "archived" || !!running
-  const publish = () => action.run(() =>
-    api("/rooms/" + room.id + "/questions", "POST", { ...record, revision }), close)
+  const publish = () => action.run(() => saveQuestion(room, revision, record), close)
   return (
     <Dialog title={readOnly ? "研究问题" : item ? "编辑研究问题" : "添加研究问题"}
       close={close} busy={action.busy} className="question-editor">

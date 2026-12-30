@@ -131,7 +131,7 @@ export function Home({ desk }: { desk: Desk }) {
     ...data.questions.filter(actionable).map(q => ({
       item: q, icon: Circle, status: q.report_id ? "待判断" : q.owner ? "待委托" : "待分派",
       text: q.text, who: [project && q.phase, q.owner].filter(Boolean).join(" · "),
-      href: "#room/" + q.room_id + "/question/" + q.id,
+      href: "#room/" + q.room_id + (q.report_id ? "/reports/" + q.report_id : "/question/" + q.id),
     })),
   ] : []
   const reports = data?.reports.filter(current) ?? []

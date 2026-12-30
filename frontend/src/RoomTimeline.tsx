@@ -15,6 +15,7 @@ import {
 import { documentFile, ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
 import { excerpt } from "./excerpt"
+import { Conclusion } from "./QuestionEditor"
 import { Answer, Controls, Events, Markdown, ResearcherMessage, RunHistory, ToolRecord, useTranscript } from "./Turn"
 import { Notebook, ResearchRecords } from "./ResearchLog"
 import { commonGrants, ReferencedText } from "./MaterialMentions"
@@ -34,6 +35,7 @@ import {
   problem,
   showTime,
   type Delivery,
+  type ProjectQuestion,
   type Room,
   type RoomDraft,
   type RoomPost,
@@ -79,6 +81,11 @@ export function needsDecision(room: Room, p: RoomPost) {
   if (p.kind !== "request_decision") return false
   const root = room.posts.find((r) => r.id === p.root_id)
   return !!root && !finished(room, root) && !answered(room, p)
+}
+export function latestQuestion(room: Room, root: RoomPost) {
+  const id = root.project_question?.id
+  if (!id || !current(room, root) || room.posts.findLast(p => p.project_question?.id === id)?.id !== root.id) return
+  return room.questions.find(q => q.id === id)
 }
 function usePostAnchor(anchor?: string) {
   useLayoutEffect(() => {
@@ -684,7 +691,11 @@ export function Record({
   const next = room.posts.find((p) => p.id === post.continued_by)
   const continued = next && !next.stopped_at && (next.epoch === room.epoch ||
     room.posts.some((p) => p.root_id === next.id && (p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === next.id))))
-  const canContinue = isReport && !continued && room.stage === "active" && room.members.some((p) => !p.disabled)
+  const question = isReport ? latestQuestion(room, root) : undefined
+  const [deciding, decide] = useState<ProjectQuestion>()
+  const resolved = root.project_question && room.questions.some(q => q.id === root.project_question?.id && q.resolution)
+  const canContinue = isReport && !continued && !resolved &&
+    room.stage === "active" && room.members.some((p) => !p.disabled)
   const [editing, edit] = useState(false)
   const notice = post.kind === "delivery_failure"
   const system = notice || post.kind === "supervision"
@@ -710,11 +721,12 @@ export function Record({
         (check?.incomplete ? " incomplete" : check && !check.submitted ? " text-only" : "")}
     >
       {summary ? <header className="reading-head">
-        <h2>{need ? "待你决定" : post.kind === "request_decision" ? "成员请示" :
-          post.kind === "decision" ? "我的决定" : post.kind === "submit_result" ? "直接交回" : "正式报告"}</h2>
+        <h2>{question?.title || (need ? "待你决定" : post.kind === "request_decision" ? "成员请示" :
+          post.kind === "decision" ? "我的决定" : post.kind === "submit_result" ? "直接交回" : "正式报告")}</h2>
         <div className="line">
           {sender ? <Avatar size={30} color={sender.color} /> : <span className="researcher">我</span>}
           {sender && <strong>{sender.name}</strong>}
+          {question && <span className="hint">{post.kind === "submit_result" ? "直接交回" : "正式报告"}</span>}
           {!sender && target && <span>回复 {target.name}</span>}
           <time dateTime={post.created_at}>{showTime(post.created_at, true)}</time>
           {decision && <span className="hint">已答复</span>}
@@ -841,8 +853,13 @@ export function Record({
           </p>
         )}
         <div className="line record-actions">
+          {question && !question.resolution && (
+            <button className={check?.incomplete ? "secondary" : "primary"} onClick={() => decide(question)}>
+              <CheckCircle2 size={16} />记录结论
+            </button>
+          )}
           {canContinue && (
-            <button className={summary ? "primary" : "secondary small"} onClick={() => assign({
+            <button className={summary && (!question || check?.incomplete) ? "primary" : "secondary small"} onClick={() => assign({
               kind: root.kind === "brief" && room.lead_id ? "brief" : "assign_task",
               target: room.members.some((p) => p.member_id === post.sender_id) ? post.sender_id! : undefined,
               report: post,
@@ -895,6 +912,10 @@ export function Record({
             <button className="link small" onClick={() => goPost(room.id, post.id)}>返回群聊<ChevronRight size={13} /></button>
           )}
         </div>
+        {deciding && <Conclusion room={room} question={deciding} close={() => decide(undefined)} />}
+        {question?.resolution && <section className="my-conclusion">
+          <strong>我的结论</strong><p className="pre">{question.resolution}</p>
+        </section>}
         {summary && root.id !== post.id && <footer className="report-context">
           <button className="original-request" aria-label="查看原委托" onClick={() => goRoom(room.id, "tasks", root.id)}>
             <CornerUpLeft size={16} />查看原委托

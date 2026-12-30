@@ -9,6 +9,7 @@ import { commonGrants, useMentions } from "./MaterialMentions"
 import {
   api,
   ApiError,
+  canRestoreFocus,
   goRoom,
   modelLabel,
   names,
@@ -446,16 +447,18 @@ export function Proposal({ item, selected = false }: { item: DecisionOption; sel
   )
 }
 
-export function AssignDialog({
+export function AssignmentForm({
   room,
   desk,
   close,
   plan,
+  inline = false,
 }: {
   room: Room
   desk: Desk
   close: () => void
   plan: Assignment
+  inline?: boolean
 }) {
   const [initial] = useState(room)
   const people = initial.members.filter((p) => !p.disabled)
@@ -527,15 +530,28 @@ export function AssignDialog({
   const action = usePost<NewPost>(
     initial,
     (p) => {
-      close()
+      if (!inline) close()
+      if (inline && location.hash !== "#room/" + room.id + "/question/" + question?.id) return
       if (location.hash.startsWith("#room/" + room.id)) goRoom(room.id, "tasks", plan.ref?.root_id || p.id)
     },
     keep
   )
   const locked = !!unsure || action.busy
-  const stale = room.revision !== initial.revision ||
-    (!!question && room.questions.find(q => q.id === question.id)?.version !== question.version)
+  const stale = room.revision !== initial.revision || room.stage !== initial.stage ||
+    (!!question && (room.questions.find(q => q.id === question.id)?.version !== question.version ||
+      room.posts.findLast(p => p.project_question?.id === question.id)?.id !==
+        initial.posts.findLast(p => p.project_question?.id === question.id)?.id))
   const editor = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (!inline) return
+    const frame = requestAnimationFrame(() => {
+      if (!canRestoreFocus()) return
+      const field = editor.current
+      const first = field?.form?.querySelector("select") || field
+      first?.focus({ preventScroll: true })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [inline])
   const mentions = useMentions({
     input: editor, body, update: write, locked: locked || stale, files: [],
     skills: desk.data.skills.filter(s => recipient?.skills.includes(s.id) &&
@@ -554,9 +570,12 @@ export function AssignDialog({
   const studyHelp = people.length < 2 ? "当前只有负责人，无法安排同伴调查或复核。" :
     !recipient?.can_ask ? "负责人可派工，暂未获准咨询同伴，无法发起方案复核。" :
       "负责人会分工、汇总，必要时请同伴复核方案。"
-  return (
-    <Dialog title={autonomous ? "自主研究" : plan.report ? "继续这个问题" : newWork ? "发起委托" : label} close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>
+  const form = (
       <form
+        onKeyDown={e => {
+          if (inline && e.key === "Escape" && !e.defaultPrevented && !locked && !e.nativeEvent.isComposing &&
+              e.currentTarget.contains(e.target as Node) && !(e.target instanceof HTMLSelectElement)) close()
+        }}
         onSubmit={(e) => {
           e.preventDefault()
           if (blocked || !recipient) return
@@ -596,7 +615,7 @@ export function AssignDialog({
         }}
       >
         <div className="dialog-body form-body">
-          {question && <strong className="pre">{question.title}</strong>}
+          {question && (inline ? <h2 className="pre">{question.title}</h2> : <strong className="pre">{question.title}</strong>)}
           {!autonomous && newWork && initial.lead_id && (!question?.owner_id || question.owner_id === initial.lead_id) && (
             <div className="segments">
               <button type="button" aria-pressed={brief} disabled={locked} onClick={() => changeAssignment("brief")}>
@@ -727,53 +746,54 @@ export function AssignDialog({
               {brief && !initial.review_issue && scope.some(p => p.tools.includes("replay_python")) && (
                 <p>复跑会在独立沙箱执行收到的程序，可读取复核人获准的材料。</p>
               )}
+              {newWork && !plan.report && !autonomous && <p>本次委托不附带群聊历史。</p>}
             </Capabilities>
           )}
           {plan.report && recipient && <HandoffPreview selection={selection} locked={locked} />}
-          {!autonomous && newWork && recipient && (!plan.report || (handoff && !handoff.view.restriction)) && (
-            <ChooseMemory room={initial} chosen={memories} update={chooseNotes} recipient={recipient.name}
-              question={question} locked={locked || stale}
-              root={plan.report ? initial.posts.find(p => p.id === plan.report?.root_id) : undefined} />
-          )}
-          {!autonomous && newWork && (canFollow || !plan.report) && (
-            <details className="assignment-options">
-              <summary>
-                {plan.report ? "自动跟进" : canFollow ? "跟进与判断标准" : "判断标准与停止条件"}
-                {canFollow && supervise && allowance > 0 && " · 自动提醒最多 " + allowance + " 轮"}
-                {goal && " · 保存判据"}
-              </summary>
-              {canFollow && (
-                <div className="expected follow-choice">
-                  <label className="review-check">
-                    <input type="checkbox" disabled={locked || allowance <= 0} checked={supervise && allowance > 0}
-                      onChange={(e) => allowFollowUp(e.target.checked)} aria-describedby="follow-budget" />
-                    允许自动跟进
-                  </label>
-                  <p className="hint" id="follow-budget">
-                    {previous > 0 && <>同一目标已用 {previous} 轮。</>}
-                    {allowance > 0 ? <>
-                      缺交回时最多提醒 {allowance} 轮，计入本次 {room.max_deliveries} 轮投递。同一目标累计最多 {limits.goal} 轮。
-                    </> : "自动跟进额度已用完，仍可手动催交。"}
-                  </p>
-                </div>
-              )}
-              {!plan.report && (
-                <div className="expected">
-                  <label className="review-check">
-                    <input type="checkbox" checked={!!goal} disabled={locked}
-                      onChange={(e) => setGoal(e.target.checked ? blankGoal : undefined)} />
-                    {question || memories.length ? "补充判据与停止条件" : "保存研究目标与判据"}
-                  </label>
-                  {goal && <GoalFields goal={goal} set={setGoal} locked={locked} hideQuestion />}
-                </div>
-              )}
-            </details>
-          )}
-          {!autonomous && newWork && (
+          {!autonomous && newWork && <div className="assignment-extras">
+            {recipient && (!plan.report || (handoff && !handoff.view.restriction)) && (
+              <ChooseMemory room={initial} chosen={memories} update={chooseNotes} recipient={recipient.name}
+                question={question} locked={locked || stale}
+                root={plan.report ? initial.posts.find(p => p.id === plan.report?.root_id) : undefined} />
+            )}
+            {(canFollow || !plan.report) && (
+              <details className="assignment-options">
+                <summary>
+                  {plan.report ? "自动跟进" : canFollow ? "跟进与判断标准" : inline ? "判断标准" : "判断标准与停止条件"}
+                  {canFollow && supervise && allowance > 0 && " · 自动提醒最多 " + allowance + " 轮"}
+                  {goal && " · 保存判据"}
+                </summary>
+                {canFollow && (
+                  <div className="expected follow-choice">
+                    <label className="review-check">
+                      <input type="checkbox" disabled={locked || allowance <= 0} checked={supervise && allowance > 0}
+                        onChange={(e) => allowFollowUp(e.target.checked)} aria-describedby="follow-budget" />
+                      允许自动跟进
+                    </label>
+                    <p className="hint" id="follow-budget">
+                      {previous > 0 && <>同一目标已用 {previous} 轮。</>}
+                      {allowance > 0 ? <>
+                        缺交回时最多提醒 {allowance} 轮，计入本次 {room.max_deliveries} 轮投递。同一目标累计最多 {limits.goal} 轮。
+                      </> : "自动跟进额度已用完，仍可手动催交。"}
+                    </p>
+                  </div>
+                )}
+                {!plan.report && (
+                  <div className="expected">
+                    <label className="review-check">
+                      <input type="checkbox" checked={!!goal} disabled={locked}
+                        onChange={(e) => setGoal(e.target.checked ? blankGoal : undefined)} />
+                      {question || memories.length ? "补充判据与停止条件" : "保存研究目标与判据"}
+                    </label>
+                    {goal && <GoalFields goal={goal} set={setGoal} locked={locked} hideQuestion />}
+                  </div>
+                )}
+              </details>
+            )}
             <details className="expected">
               <summary>
-                约定交回文件{brief && "与复核"}
-                {expected.length ? " · " + expected.length + " 份" : "（可选）"}
+                {inline ? "交回文件" : "约定交回文件"}{brief && "与复核"}
+                {expected.length ? " · " + expected.length + " 份" : !inline && "（可选）"}
                 {brief && review && (isolated ? " · 独立会话复核" : " · 需复核")}
               </summary>
               <label>
@@ -811,14 +831,12 @@ export function AssignDialog({
                 </>
               )}
             </details>
-          )}
+          </div>}
           <ErrorNote message={fileIssue || reviewIssue} />
-          {!autonomous && newWork && <p className="hint">
-            {brief ? "负责人可向同伴及其模型服务转述委托。最多 " + room.max_deliveries + " 轮投递。" :
-              "只发给接手人的模型服务，不允许转派。"}
-            {!plan.report && "不附带群聊历史。"}
+          {!autonomous && brief && <p className="hint">负责人可向同伴及其模型服务转述委托。最多 {room.max_deliveries} 轮投递。</p>}
+          {stale && !unsure && <p className="note" role="alert">
+            {inline ? "课题或委托已更新。草稿保留在本页，请回到概览核对后再委托。" : "课题安排已变化，请关闭后重新核对。"}
           </p>}
-          {stale && <p className="note">课题安排已变化，请关闭后重新核对。</p>}
           {!unsure && answered && <p className="note" role="alert">这条请示已在其他窗口答复。此处的内容未发送。</p>}
           {tooLong && <p className="note" role="alert">方案和补充说明合计不能超过 16000 个字符。</p>}
           <ErrorNote message={action.error} />
@@ -827,12 +845,19 @@ export function AssignDialog({
           <button type="button" className="secondary" onClick={close} disabled={action.busy}>
             {unsure ? "放弃重试" : "取消"}
           </button>
+          {inline && stale && !unsure ? <button type="button" className="primary" onClick={() => goRoom(room.id)}>查看概览</button> :
           <button className="primary" disabled={blocked}>
             {action.busy ? <Busy /> : unsure ? <RotateCcw size={15} /> : <Send size={15} />}
             {unsure ? "用原请求重试" : label}
-          </button>
+          </button>}
         </div>
       </form>
+  )
+  if (inline) return <section className="assign question-work" aria-label="委托研究问题">{form}</section>
+  return (
+    <Dialog title={autonomous ? "自主研究" : plan.report ? "继续这个问题" : newWork ? "发起委托" : label}
+      close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>
+      {form}
     </Dialog>
   )
 }
