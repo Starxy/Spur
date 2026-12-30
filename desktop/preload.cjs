@@ -4,6 +4,8 @@ const { contextBridge, ipcRenderer } = require("electron")
 contextBridge.exposeInMainWorld("spur", {
   menu: () => ipcRenderer.invoke("window:menu"),
   loginCodex: () => ipcRenderer.invoke("codex:login"),
+  loginAgy: () => ipcRenderer.invoke("agy:login"),
+  cancelLogin: () => ipcRenderer.invoke("login:cancel"),
   scanSkills: () => ipcRenderer.invoke("skills:scan"),
   openSkills: slug => ipcRenderer.invoke("skills:open", slug),
   importSkill: () => ipcRenderer.invoke("skills:import"),

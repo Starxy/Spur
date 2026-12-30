@@ -3,8 +3,10 @@ import base64
 import io
 import json
 import socket
+import subprocess
 import threading
 import time
+from unittest.mock import AsyncMock, Mock
 from urllib.parse import quote
 
 import httpx2
@@ -13,7 +15,7 @@ import uvicorn
 from filelock import FileLock
 
 from spur import desktop
-from spur.__main__ import Server, login, running
+from spur.__main__ import Server, login, login_command, running
 from spur.api import create_app
 from spur.db import Problem, encode, new_id
 from spur.worker import Worker
@@ -64,7 +66,7 @@ def test_no_network_database_survives_desktop_close(paths, monkeypatch):
 
 
 def test_login_runs_only_the_dedicated_provider_command(paths, monkeypatch):
-    import subprocess
+    monkeypatch.setattr("spur.__main__.executable", lambda name: name)
 
     def pretend(command, *, cwd, env, creationflags):
         assert command == ["codex", "-c", 'cli_auth_credentials_store="file"', "login"]
@@ -77,6 +79,76 @@ def test_login_runs_only_the_dedicated_provider_command(paths, monkeypatch):
     monkeypatch.setattr(subprocess, "run", pretend)
     assert login(paths, console=True) == 0
     assert paths.codex.is_dir()
+
+
+def test_login_only_accepts_known_providers_and_keeps_profiles_separate(paths, monkeypatch):
+    monkeypatch.setattr("spur.__main__.executable", lambda name: name)
+    monkeypatch.setenv("CODEX_HOME", "private-codex")
+    monkeypatch.setenv("GEMINI_API_KEY", "private-google")
+    args, env = login_command(paths, "agy")
+    assert args == ["agy", "login"]
+    assert "CODEX_HOME" not in env and "GEMINI_API_KEY" not in env
+    assert not paths.codex.exists()
+    with pytest.raises(Problem):
+        login_command(paths, "agy --status")
+
+
+@pytest.mark.parametrize("name", ["codex", "agy"])
+def test_desktop_signin_checks_the_selected_runtime_automatically(paths, monkeypatch, name):
+    monkeypatch.setattr("spur.__main__.executable", lambda name: name)
+    proc = Mock(returncode=0, wait=AsyncMock(return_value=0))
+    spawn = AsyncMock(return_value=proc)
+    recheck = AsyncMock()
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+    monkeypatch.setattr(desktop, "request", recheck)
+    signin = desktop.BrowserLogin(paths, None)
+    reply = asyncio.run(desktop.dispatch(paths, None, {"op": "login", "name": name}, signin))
+    assert reply == {"value": True}
+    assert spawn.call_args.args == tuple(login_command(paths, name)[0])
+    options = spawn.call_args.kwargs
+    assert options["cwd"] == paths.root
+    assert all(options[k] == subprocess.DEVNULL for k in ("stdin", "stdout", "stderr"))
+    assert options["creationflags"] == getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    recheck.assert_awaited_once_with(None, {"method": "POST", "path": f"/api/runtimes/{name}/check"})
+
+
+def test_desktop_signin_never_overlaps_work_and_can_be_cancelled(paths, monkeypatch):
+    monkeypatch.setattr("spur.__main__.executable", lambda name: name)
+    monkeypatch.setattr(desktop, "request", AsyncMock())
+    monkeypatch.setattr(desktop, "active", lambda _: 1)
+    started = asyncio.Event()
+    proc = Mock(returncode=None)
+
+    async def wait():
+        started.set()
+        if not proc.kill.called:
+            await asyncio.Event().wait()
+        return -1
+
+    proc.wait = wait
+    spawn = AsyncMock(return_value=proc)
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn)
+
+    async def exercise():
+        signin = desktop.BrowserLogin(paths, None)
+        with pytest.raises(Problem, match="任务"):
+            await signin.start("codex")
+        spawn.assert_not_called()
+        monkeypatch.setattr(desktop, "active", lambda _: 0)
+        task = asyncio.create_task(signin.start("codex"))
+        await asyncio.wait_for(started.wait(), timeout=2)
+        with pytest.raises(Problem, match="取消"):
+            await signin.start("agy")
+        await desktop.dispatch(paths, None, {"op": "cancel_login"}, signin)
+        assert not await task
+        proc.kill.assert_called_once_with()
+        assert signin.current is None
+        proc.wait = AsyncMock(return_value=1)
+        proc.returncode = 1
+        with pytest.raises(Problem, match="未完成"):
+            await signin.start("agy")
+
+    asyncio.run(exercise())
 
 
 def test_upload_download_and_concurrent_responses(paths):

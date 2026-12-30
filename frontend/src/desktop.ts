@@ -47,6 +47,8 @@ declare global {
     spur?: {
       menu(): Response<void>
       loginCodex(): Response<boolean>
+      loginAgy(): Response<boolean>
+      cancelLogin(): Response<boolean>
       scanSkills(): Response<SkillDirectory>
       reviewSkill(slug: string): Response<SkillReview>
       openSkills(slug?: string): Response<void>

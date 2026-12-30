@@ -29,17 +29,10 @@ class Backend {
     this.closed = false
   }
 
-  login() {
-    const { python, script } = this.options
-    return new Promise((resolve, reject) => {
-      // Only the CLI gets a console. No provider output or credentials enter the page.
-      const proc = spawn(python, ["-I", "-B", "-X", "utf8", script, "--login"], {
-        cwd: path.dirname(script), windowsHide: true, stdio: "ignore",
-      })
-      proc.once("error", () => reject(new Error("无法打开登录窗口，请检查桌面版安装。")))
-      proc.once("exit", code => code === 0 ? resolve(true)
-        : reject(new Error("登录未完成。请检查本机是否已安装 Codex 命令行，或重新登录。")))
-    })
+  async login(name) {
+    const result = await this.send({ op: "login", name })
+    if (result.error) throw new Error(result.error)
+    return result.value
   }
 
   start(takeover) {

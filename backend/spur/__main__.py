@@ -13,6 +13,7 @@ from .api import create_app
 from .codex import profile_env
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, new_id
+from .wire import environment, executable
 from .worker import RUNTIMES, failure
 
 
@@ -61,12 +62,21 @@ class Server(uvicorn.Server):
         return self.signal.exists() or await super().on_tick(counter)
 
 
-def login(paths: Paths, *, console=False):
+def login_command(paths: Paths, name: str):
     paths.prepare()
-    env = profile_env(paths, create=True)
-    print("请在浏览器中登录 Spur 专用 Codex。")
+    if name == "agy":
+        return [executable("agy"), "login"], environment()
+    if name == "codex":
+        args = [executable("codex"), "-c", 'cli_auth_credentials_store="file"', "login"]
+        return args, profile_env(paths, create=True)
+    raise Problem("请选择 Codex 或 Antigravity。", 400)
+
+
+def login(paths: Paths, *, console=False, name="codex"):
+    args, env = login_command(paths, name)
+    print("请在浏览器中登录" + (" Spur 专用 Codex。" if name == "codex" else " Antigravity。"))
     return subprocess.run(
-        ["codex", "-c", 'cli_auth_credentials_store="file"', "login"],
+        args,
         cwd=paths.root,
         env=env,
         creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0) if console else 0,

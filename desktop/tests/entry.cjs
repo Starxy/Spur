@@ -16,5 +16,8 @@ launch({
   args: [base],
   userData: base,
   hidden: true,
-  login: async () => true,
+  login: async name => {
+    globalThis.testSignIns = [...(globalThis.testSignIns || []), name]
+    return true
+  },
 })

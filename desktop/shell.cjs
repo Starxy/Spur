@@ -222,7 +222,7 @@ function launch(options) {
       ])
     }
     tray.setContextMenu(menu(true))
-    register(main, msg => service.send(msg), options.login || (() => service.login()), () => {
+    register(main, msg => service.send(msg), options.login || (name => service.login(name)), () => {
       menu(false).popup({ window: main })
     })
     await main.loadURL(ROOT)
