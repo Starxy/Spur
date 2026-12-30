@@ -307,25 +307,40 @@ def channel(db, group, scope, person):
 def recent_context(db, group):
     # Freeze the shared context BEFORE fan-out. Siblings cannot read one another's
     # in-progress answers. Private commissions and their submissions stay separate.
+    # Keep the question alongside its answers when a large group replied. A long
+    # post often ends with the actual constraint, so preserve both ends.
     items = rows(
         db,
         """
         WITH public AS (
-            SELECT p.* FROM room_posts p WHERE p.room_id=? AND p.epoch=? AND p.root_id=p.id
-            AND (p.kind IN ('note','decision') OR (p.kind='message' AND EXISTS (
+            SELECT p.id,p.seq,p.body,p.kind,p.created_at FROM room_posts p
+            WHERE p.room_id=? AND p.epoch=? AND p.root_id=p.id
+              AND (p.kind IN ('note','decision') OR (p.kind='message' AND EXISTS (
                 SELECT 1 FROM room_deliveries d JOIN turns t ON t.id=d.turn_id
                 WHERE d.post_id=p.id AND t.sent_at IS NOT NULL
-            )))
+              )))
+            ORDER BY p.seq DESC LIMIT 5
+        ), replies AS (
+            SELECT p.seq, json_extract(s.member_json,'$.name') AS author,
+                   t.answer AS body,t.updated_at AS created_at
+            FROM public p JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON d.turn_id=t.id
+            JOIN sessions s ON s.id=t.session_id WHERE t.status='done' AND t.answer<>''
+            ORDER BY p.seq DESC, t.updated_at DESC, t.id DESC LIMIT 7
         )
-        SELECT '研究者' AS author,substr(body,1,1200) AS body,created_at FROM public
+        SELECT seq,kind,'研究者' AS author,body,created_at FROM public
         UNION ALL
-        SELECT json_extract(s.member_json,'$.name'),substr(t.answer,1,1200),t.updated_at
-        FROM public p JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON d.turn_id=t.id
-        JOIN sessions s ON s.id=t.session_id WHERE t.status='done' AND t.answer<>''
-        ORDER BY 3 DESC LIMIT 10""",
+        SELECT seq,'answer',author,body,created_at FROM replies
+        ORDER BY seq,created_at,kind DESC,author""",
         (group["id"], group["epoch"]),
     )
-    return list(reversed(items))
+    numbers = {}
+    for item in items:
+        seq = item.pop("seq")
+        item["thread"] = numbers.setdefault(seq, len(numbers) + 1)
+        body = item["body"]
+        if len(body) > 960:
+            item["body"] = body[:560] + "…（中间省略）…" + body[-380:]
+    return items
 
 
 def enqueue(

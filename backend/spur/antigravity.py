@@ -10,7 +10,7 @@ from .config import DEFAULT_MODELS, EFFORT, Paths, model_option
 from .db import transaction
 from .jobs import TIMEOUT, Job
 from .materials import digest
-from .native import Cancellation, instructions, mcp, prompt, require
+from .native import Cancellation, instructions, mcp, previous_instructions, prompt, require
 from .wire import Connection, environment
 from .workspace import directory, regular
 
@@ -217,8 +217,14 @@ def prepare_role(job: Job, folder: Path):
         require(regular(role_file), "角色文件已变化，请重新开始会话。")
         saved = role_file.read_text("utf-8")
         if saved != role:
-            role = header + instructions(job.member, job.team, legacy=True) + "\n"
-        require(saved == role, "角色文件已变化，请重新开始会话。")
+            require(
+                any(
+                    saved == header + previous_instructions(job.member, job.team, legacy=legacy) + "\n"
+                    for legacy in (False, True)
+                ),
+                "角色文件已变化，请重新开始会话。",
+            )
+            return saved
     else:
         with role_file.open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(role)

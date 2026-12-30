@@ -78,6 +78,9 @@ def test_default_shared_folder_without_upload_or_terminal(paths, kind):
     for job in (first, second):
         assert set(room_files.TOOLS) <= set(job.tools)
         assert not job.team["tools"] and not job.materials
+        role = native.instructions(job.member, job.team)
+        assert "终端关闭" in role and "目录工具" in role and "不能修改文件" not in role
+        assert "submit_report" not in role + native.prompt(job, [])
         assert "edit_room_file" in native.prompt(job, [])
         assert str(root) not in native.prompt(job, [])
         assert "edit_room_file(path, version, old_text, new_text)" in antigravity.tool_guide(job)

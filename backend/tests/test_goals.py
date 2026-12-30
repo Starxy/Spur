@@ -475,6 +475,13 @@ def test_antigravity_guide_and_unchanged_legacy_role(paths, lab):
     new = antigravity.prepare_role(j, directory)
     path = directory / ".agents" / "agents" / (antigravity.AGENT + ".md")
     assert "assign_task" not in new and "submit_result" in new
+    previous = new.replace(
+        instructions(j.member, j.team), antigravity.previous_instructions(j.member, j.team)
+    )
+    assert previous != new
+    path.write_text(previous, encoding="utf-8")
+    assert antigravity.prepare_role(j, directory) == previous
+    assert path.read_text("utf-8") == previous
     old = new.replace(instructions(j.member, j.team), instructions(j.member, j.team, legacy=True))
     assert "assign_task" in old
     path.write_text(old, encoding="utf-8")

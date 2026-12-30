@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from spur import bridge, materials, rooms, service
+from spur import bridge, materials, native, rooms, service
 from spur.db import Problem, init, new_id, transaction
 from spur.jobs import claim, recover
 from spur.models import Chat, EditMember, EditRoom, Member, Message, Participant, Post, Room, Stage
@@ -609,6 +609,72 @@ def test_quotations_use_only_group_discussion_in_this_epoch(paths, team):
     assert new.team["data"]["quote"] == "可以共享的群内意见"
     assert new.team["data"]["quote_author"] == "知远"
     assert "不自动进群" not in str(new.team)
+
+
+def test_conversation_anchors_on_the_new_question_and_keeps_only_relevant_public_context(paths, team):
+    path, _, _, lead, reviewer, keeper = team
+    personal = service.create_chat(path, Chat(member_id=reviewer, title="单独核对"))
+    service.send(path, personal["id"], Message(id=new_id(), revision=1, body="私聊草稿"))
+    private = start(paths, reviewer)
+    assert native.prompt(private, []).endswith("研究者的消息\n私聊草稿")
+    private.finish("done", answer="私下看法")
+    post(team, "brief", body="独立任务不共享")
+    owner = start(paths, lead)
+    assert "submit_report" in native.instructions(owner.member, owner.team)
+    owner.finish("done", answer="委托进展不共享")
+
+    post(team, "decision", [], body="比较复发率")
+    question = "旧问题" + "一" * 600 + "首尾以外" + "二" * 600 + "但要保留未随访的人。"
+    post(team, "message", [lead, reviewer], body=question)
+    first = start(paths, lead)
+    first.finish("done", answer="按人统计" + "三" * 1100 + "注意失访。")
+    second = start(paths, reviewer)
+    assert "按人统计" not in native.prompt(second, [])
+    second.finish("done", answer="核对末次记录。")
+    new = post(team, "message", [keeper], body="先换个问题，只改这句话的措辞。", quote_turn=second.id)
+    next_job = start(paths, keeper)
+    data = next_job.team["data"]["recent_group_excerpts"]
+    assert [item["kind"] for item in data] == ["decision", "message", "answer", "answer"]
+    assert [item["thread"] for item in data] == [1, 2, 2, 2]
+    assert all(len(item["body"]) <= 960 for item in data)
+    sent = native.prompt(next_job, [])
+    assert all(s in sent for s in ("旧问题", "保留未随访", "注意失访", "本次引用的原文", "换题"))
+    assert not any(
+        s in sent
+        for s in (
+            "私下看法",
+            "私聊草稿",
+            "不共享",
+            "首尾以外",
+            "submit_report",
+            "assign_task",
+            "本轮工作背景",
+            "授权材料清单",
+            "created_at",
+            new.id,
+        )
+    )
+    assert sent.index("本次引用的原文") > sent.index("最近的公开讨论")
+    assert sent.endswith("研究者的消息\n" + new.body)
+    next_job.finish("done")
+
+
+def test_explicit_quote_keeps_full_text_even_after_a_change_of_topic(paths, team):
+    _, _, _, lead, reviewer, _ = team
+    body = "用 A 组" + "很久以前的细节" * 200 + "作对照"
+    cited = post(team, "note", [], body=body)
+    for index in range(6):
+        post(team, "note", [], body=f"更新 {index}")
+    post(team, "message", [lead], body="这次只讲 B 组。")
+    current = start(paths, lead)
+    latest = native.prompt(current, [])
+    assert "很久以前的细节" not in latest and "更新 0" not in latest
+    assert "更新 5" in latest
+    current.finish("done", answer="B 组有四人。")
+    post(team, "message", [reviewer], body="再回头看这段。", quote_post=cited.id)
+    follow = start(paths, reviewer)
+    assert body in native.prompt(follow, [])
+    follow.finish("done")
 
 
 def test_undelivered_text_is_never_forwarded_in_recent_group_excerpts(paths, team):
