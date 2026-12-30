@@ -82,7 +82,7 @@ def create_app(
             backup_before_upgrade(db)
             init(db)
             if defaults:
-                welcome.install(paths, case=design_case)
+                welcome.install(paths, skills_only=True)
             room_folders.provision(paths)
             runner.start()
             try:
@@ -139,7 +139,20 @@ def create_app(
 
     @app.get("/api/state")
     def overview():
-        return {**service.overview(db), "runtimes": runner.connections.snapshot()}
+        saved = service.overview(db)
+        return {
+            **saved,
+            "runtimes": runner.connections.snapshot(),
+            "setup_required": defaults and not saved["members"],
+        }
+
+    @app.post("/api/setup")
+    def setup():
+        if not defaults:
+            raise Problem("此工作台未启用首次配置。", 404)
+        welcome.first_team(paths, runner.connections.snapshot())
+        room_folders.provision(paths)
+        return overview()
 
     @app.get("/api/inbox")
     def project_inbox(room: Id | None = None, limit: Positive = 5):

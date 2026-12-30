@@ -5,8 +5,10 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from spur import api, design_case, resources, rooms, service, skill_home, starters, welcome
+from spur.config import model_option
 from spur.db import new_id, transaction
-from spur.models import Member, Skill, Stage, Work
+from spur.jobs import claim
+from spur.models import Chat, Member, Message, Post, Skill, Stage, Work
 from spur.worker import Worker
 
 from .simulator import SimulatedConnections
@@ -14,10 +16,21 @@ from .test_api import BASE, HEADERS
 
 
 def test_startup_and_opening_a_second_time_do_not_start_the_brief(paths):
-    for _ in range(2):
+    for initial in (True, False):
         app = api.create_app(paths, worker=Worker(paths, SimulatedConnections(paths)), defaults=True)
         with TestClient(app, base_url=BASE, headers=HEADERS) as client:
             state = client.get("/api/state").json()
+            assert state["setup_required"] is initial
+            if initial:
+                assert not state["members"] and not state["rooms"] and not state["materials"]
+                state = client.post("/api/setup").json()
+                assert not state["setup_required"]
+                assert [m["runtime"] for m in state["members"]] == ["codex", "agy", "codex"]
+                assert [m["model"] for m in state["members"]] == [
+                    "gpt-6.2-sol",
+                    "gemini-4-hydrogen",
+                    "gpt-6.2-sol",
+                ]
             assert len(state["members"]) == 3 and len(state["rooms"]) == 1
             assert len(state["skills"]) == len(starters.STARTERS)
             general = {s["starter"] for s in state["skills"] if s["category"] == "general"}
@@ -29,6 +42,96 @@ def test_startup_and_opening_a_second_time_do_not_start_the_brief(paths):
             assert rooms.detail(paths.database, key)["posts"] == []
             assert client.get("/api/reading-example").status_code == 404
             assert client.post("/api/reading-example", json={}).status_code == 404
+
+
+@pytest.mark.parametrize("runtime", ["codex", "agy"])
+def test_first_team_can_all_reply_with_only_one_nonstandard_model(paths, runtime):
+    welcome.install(paths, skills_only=True)
+    conn = SimulatedConnections(paths)
+    other = "agy" if runtime == "codex" else "codex"
+    conn.refresh(other)
+    conn.checks[other].update(error="需要登录", state="login")
+    conn.refresh(runtime)
+    conn.checks[runtime].update(
+        models=[model_option(runtime, "older", "Older"), model_option(runtime, "usable", "Usable")],
+        suggested="usable",
+        checking_tools=runtime == "codex",
+        python=False,
+    )
+    # Browser retries and two tabs must not create two sets of roles or sources.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(lambda _: welcome.first_team(paths, conn.snapshot()), range(2)))
+    state = service.overview(paths.database)
+    assert len(state["members"]) == 3 and len(state["materials"]) == 6 and len(state["rooms"]) == 1
+    group = rooms.detail(paths.database, state["rooms"][0]["id"])
+    assert not group["posts"] and not state["chats"]
+    for person in state["members"] + group["members"]:
+        assert person["runtime"] == runtime and person["model"] == "usable"
+        assert "run_python" not in person["tools"] and person["environment"] == "standard"
+
+    for person in state["members"]:
+        chat = service.create_chat(paths.database, Chat(member_id=person["id"]))
+        service.send(paths.database, chat["id"], Message(id=new_id(), body="测试", revision=1))
+        job = claim(paths)
+        conn.validate(job)
+        job.finish("cancelled")
+    rooms.send(
+        paths.database,
+        group["id"],
+        Post(
+            id=new_id(),
+            kind="message",
+            revision=1,
+            body="请各位核对",
+            recipients=[p["id"] for p in state["members"]],
+        ),
+    )
+    for _ in range(3):
+        job = claim(paths)
+        conn.validate(job)
+        assert job.member["model"] == "usable"
+        job.finish("cancelled")
+    conn.refresh(other)
+    welcome.first_team(paths, conn.snapshot())
+    assert service.overview(paths.database)["members"] == state["members"]
+
+
+def test_no_usable_model_keeps_setup_pending_then_rechecks_without_dispatch(paths):
+    conn = SimulatedConnections(paths)
+    app = api.create_app(paths, worker=Worker(paths, conn), defaults=True)
+    with TestClient(app, base_url=BASE, headers=HEADERS) as client:
+        conn.checks["codex"]["checking"] = True
+        conn.checks["agy"]["models"] = []
+        assert client.post("/api/setup", json={"model": "pretend"}).status_code == 409
+        state = client.get("/api/state").json()
+        assert state["setup_required"] and not state["rooms"] and not state["members"]
+        assert client.post("/api/runtimes/agy/check").is_success
+        ready = client.post("/api/setup").json()
+        assert not ready["setup_required"] and {m["runtime"] for m in ready["members"]} == {"agy"}
+        assert {m["model"] for m in ready["members"]} == {"gemini-4-hydrogen"}
+        assert client.post("/api/runtimes/codex/check").is_success
+        assert client.post("/api/setup").json()["members"] == ready["members"]
+        with transaction(paths.database, write=False) as db:
+            assert db.execute("SELECT count(*) FROM room_folders").fetchone()[0] == 1
+            assert not db.execute("SELECT 1 FROM turns").fetchone()
+
+
+def test_existing_user_skips_setup_even_while_offline(paths):
+    person = service.save_member(
+        paths.database, Member(name="Miles", role="我的设置", runtime="agy", model="saved")
+    )
+    chat = service.create_chat(paths.database, Chat(member_id=person["id"]))
+    conn = SimulatedConnections(paths)
+    app = api.create_app(paths, worker=Worker(paths, conn), defaults=True)
+    with TestClient(app, base_url=BASE, headers=HEADERS) as client:
+        for check in conn.checks.values():
+            check.update(models=[], error="未连接", state="login")
+        assert not client.get("/api/state").json()["setup_required"]
+        saved = client.post("/api/setup").json()
+        assert [m["model"] for m in saved["members"]] == ["saved"]
+        assert saved["members"][0]["role"] == "我的设置"
+        assert not saved["rooms"] and not saved["materials"]
+        assert saved["chats"][0]["session_id"] == chat["session_id"]
 
 
 def test_first_start_installs_reusable_versions_without_dispatch(paths):

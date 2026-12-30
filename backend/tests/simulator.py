@@ -42,6 +42,7 @@ def simulated_app(paths, *args, **kwargs):
 class SimulatedConnections(Connections):
     def refresh(self, name):
         self.checks[name] = {
+            "state": "ready",
             "version": "UI test",
             "python": name == "codex",
             "models": [

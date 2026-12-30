@@ -1,7 +1,6 @@
 """Initial workbench contents. Local data only, no calls to model services."""
 
 import logging
-import shutil
 
 from pydantic import Field
 
@@ -20,6 +19,7 @@ from .config import DEFAULT_MODELS
 from .db import Problem, encode, transaction
 from .materials import digest
 from .models import Member, Participant, Room
+from .wire import cli_path
 
 LOG = logging.getLogger(__name__)
 
@@ -83,7 +83,7 @@ def inventory(db):
 
 
 def settings(runtime=None, mixed=None, python=None):
-    codex, agy = bool(shutil.which("codex")), bool(shutil.which("agy"))
+    codex, agy = bool(cli_path("codex")), bool(cli_path("agy"))
     return (
         runtime or ("agy" if agy and not codex else "codex"),
         codex and agy if mixed is None else mixed,
@@ -200,9 +200,44 @@ def team(db, skills, runtime, mixed, python, case, engines):
     return project["id"]
 
 
+def first_team(paths, checks):
+    """Use the verified catalog once. A retry or a later sign-in never edits a roster."""
+    with transaction(paths.database) as db:
+        if db.execute("SELECT 1 FROM members LIMIT 1").fetchone():
+            return
+        available = {}
+        for name in ("codex", "agy"):
+            check = checks.get(name, {})
+            if (
+                check.get("state") != "ready"
+                or check.get("checking")
+                or check.get("error")
+                or not check.get("models")
+            ):
+                continue
+            models = check["models"]
+            preferred = check.get("suggested")
+            if not any(m["id"] == preferred for m in models):
+                preferred = next((m["id"] for m in models if m["default"]), models[0]["id"])
+            available[name] = preferred
+        if not available:
+            raise Problem("请先连接 Codex 或 Antigravity，再开始使用。")
+
+        runtime = "codex" if "codex" in available else "agy"
+        python = "codex" in available and bool(checks["codex"].get("python"))
+        options = (runtime, len(available) == 2, python, design_case)
+        engines = {
+            label: {"runtime": provider, "model": available[provider]}
+            for _, _, label, provider, _ in roster(db, *options)
+        }
+        skills, _ = inventory(db)
+        team(db, skills, *options, engines)
+
+
 def install(
     paths,
     *,
+    skills_only=False,
     request_team=False,
     runtime=None,
     mixed=None,
@@ -212,7 +247,7 @@ def install(
     engines=None,
 ):
     """Seed a new account once. Existing rosters enroll only at the user's request."""
-    options = settings(runtime, mixed, python)
+    options = settings(runtime, mixed, python) if not skills_only else ()
     with transaction(paths.database) as db:
         room = existing(db, case)
         if room and request_team:
@@ -229,7 +264,11 @@ def install(
             )
         for key, bundle in additions.items():
             skills[key] = resources.create_skill(db, bundle.method, package=bundle)["id"]
-        if not room and (request_team or not db.execute("SELECT 1 FROM members LIMIT 1").fetchone()):
+        if (
+            not skills_only
+            and not room
+            and (request_team or not db.execute("SELECT 1 FROM members LIMIT 1").fetchone())
+        ):
             room = team(db, skills, *options, case, selections)
     # Editing a home copy must never affect the version just granted. An
     # unavailable home directory should not make existing work inaccessible.
