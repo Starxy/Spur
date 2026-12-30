@@ -25,7 +25,7 @@ async function verifyLayout(app, page, name) {
       await expect(page.getByLabel("分配技能 量纲与数量级复核")).toBeInViewport()
     }
     const bad = await page.evaluate(() =>
-      [...document.querySelectorAll("body,.page,.compose-bar,.skill-library,.skill-row,.mention-menu,.assignment-message,.dialog-body,.plan-scroll,.room-tabs,.plan-item,.home-sheet,.todo-row,.home-report")]
+      [...document.querySelectorAll("body,.page,.compose-bar,.skill-library,.skill-row,.mention-menu,.assignment-message,.dialog-body,.plan-scroll,.room-tabs,.plan-item,.home-sheet,.todo-row,.home-report,.question-work,.assignment-extras,.report-reader,.task-row,.task-head,.task-scroll")]
         .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.className || el.tagName))
     expect(bad, name + " " + width).toEqual([])
     if (name === "project-skills" || name === "chat-skills") {
@@ -270,8 +270,25 @@ async function run() {
     await expect(report).toContainText("Q48")
     await expect(report).toContainText("SciKG")
     await verifyLayout(app, page, "home")
+    const todo = page.locator(".todo-row").filter({ hasText: "共同样本" })
+    await todo.press("Enter")
+    const assignment = page.getByRole("region", { name: "委托研究问题" })
+    await expect(assignment.locator("h2")).toContainText("共同样本")
+    await expect(assignment.getByLabel("委托内容")).toHaveValue(/共同人数的上下界/)
+    await verifyLayout(app, page, "question-detail")
+    await expect(assignment.locator(".recipient")).toContainText("Codex")
+    await expect(assignment.locator(".recipient")).not.toContainText("gpt-")
+    await assignment.locator(".capabilities > summary").click()
+    await expect(assignment.locator(".scope-person")).toContainText("gpt-6.2-sol")
+    await button("取消").click()
+    await expect(todo).toBeFocused()
     await report.press("Enter")
     await expect(page.locator(".report-list .official:focus")).toContainText("Q48")
+    await expect(page.locator(".reading-head h2")).toHaveText("这两批记录可以直接放在同一张表里比较吗？")
+    await verifyLayout(app, page, "report-detail")
+    await button("查看原委托").click()
+    await expect(page.locator(".task-scroll .official")).toContainText("Q48")
+    await verifyLayout(app, page, "commission-detail")
     await button("返回工作台").click()
     await expect(report).toBeFocused()
     expect(errors).toEqual([])
