@@ -13,6 +13,7 @@ import {
 } from "lucide-react"
 import { skillLabels, toolLabels, environmentTitle } from "./WorkFields"
 import { Avatar } from "./Avatar"
+import { Reconnect } from "./Connections"
 import { MemoryButton } from "./Memory"
 import { Research } from "./Research"
 import { RoomList } from "./RoomList"
@@ -253,6 +254,7 @@ export function Members({ desk }: { desk: Desk }) {
           {members.map((m) => {
             const chats = data.chats.filter((c) => c.member_id === m.id)
             const ready = !unavailable(m, data.runtimes[m.runtime], data.runtimes.codex)
+            const login = !disabled && data.runtimes[m.runtime].state === "login"
             return (
               <div className="member-row" key={m.id}>
                 <button className="list-row" onClick={() => navigate("person", m.id)}>
@@ -263,7 +265,7 @@ export function Members({ desk }: { desk: Desk }) {
                   </span>
                   <span className="runtime-column">
                     <span>{names[m.runtime]}</span>
-                    <span className="ellipsis hint">{ready || m.disabled ? modelLabel(m, data) : "检查连接"}</span>
+                    <span className="ellipsis hint">{ready || m.disabled ? modelLabel(m, data) : login ? "需要登录" : "检查连接"}</span>
                   </span>
                 </button>
                 {disabled ? (
@@ -278,9 +280,10 @@ export function Members({ desk }: { desk: Desk }) {
                 ) : (
                   <Start member={m} className="secondary" />
                 )}
+                {login ? <Reconnect desk={desk} name={m.runtime} compact /> :
                 <Icon label={"查看" + m.name + "的资料"} onClick={() => navigate("person", m.id)}>
                   <ChevronRight size={17} />
-                </Icon>
+                </Icon>}
               </div>
             )
           })}
@@ -350,9 +353,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
           {warning ? (
             <p className="warning note">
               {warning}
-              <button className="link" onClick={desk.connections}>
-                检查连接
-              </button>
+              <Reconnect desk={desk} name={m.runtime} />
             </p>
           ) : (
             <p className="line success">

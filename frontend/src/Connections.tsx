@@ -50,6 +50,33 @@ export function useSignIn() {
 export type SignIn = ReturnType<typeof useSignIn>
 type Services = { data: Workbench; signIn: SignIn }
 
+export function Reconnect({ desk, name, compact }: { desk: Desk; name: Runtime; compact?: boolean }) {
+  const { signIn } = desk
+  if (desk.data.runtimes[name].state !== "login")
+    return <button type="button" className="link" onClick={desk.connections}>检查连接</button>
+  if (signIn.pending === name)
+    return <button type="button" className="link" onClick={signIn.cancel} title="请在浏览器中完成登录">
+      <Busy />取消登录
+    </button>
+  return <span className="reconnect">
+    <button type="button" className="link" disabled={!!signIn.pending} onClick={() => signIn.login(name)}
+      aria-label={"登录 " + names[name]}>
+      {compact ? "登录" : "登录 " + names[name]}
+    </button>
+    {signIn.failure?.name === name && (compact
+      ? <button type="button" className="link" onClick={desk.connections}>查看原因</button>
+      : <span role="alert">{signIn.failure.message}</span>)}
+  </span>
+}
+
+export function LoginNotice({ desk, name, members }: { desk: Desk; name: Runtime; members: string[] }) {
+  const who = members.length <= 2 ? members.join("、") : members[0] + " 等 " + members.length + " 位成员"
+  return <div className="note warning login-notice">
+    {desk.signIn.pending === name ? "请在浏览器中完成登录。" : who + " 需要登录后才能回复。"}
+    <Reconnect desk={desk} name={name} />
+  </div>
+}
+
 function Details({ data, name }: { data: Workbench; name: Runtime }) {
   const check = data.runtimes[name]
   const model = suggestedModel(check)

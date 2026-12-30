@@ -19,6 +19,7 @@ import {
 } from "lucide-react"
 import { Capabilities, WorkSummary } from "./WorkFields"
 import { Avatar } from "./Avatar"
+import { LoginNotice } from "./Connections"
 import {
   active,
   api,
@@ -270,7 +271,8 @@ function Composer({
           <>
             <ErrorNote message={action.error} />
             {stale && <p className="note warning">授权或接收方已变化，正在重新核对。</p>}
-            {issue && !check.checking && (
+            {check.state === "login" ? <LoginNotice desk={desk} name={member.runtime} members={[member.name]} />
+            : issue && !check.checking && !check.checking_tools && (
               <div className="note warning">
                 连接未就绪，发送后会保留待办。
                 <button className="link" onClick={desk.connections}>

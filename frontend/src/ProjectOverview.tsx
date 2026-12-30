@@ -4,6 +4,7 @@ import {
   FileStack, ListChecks, Plus, Settings2, X,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
+import { Reconnect } from "./Connections"
 import { memoryChanged, MemoryButton } from "./Memory"
 import { QuestionEditor } from "./QuestionEditor"
 import { Status, TaskRow, type View } from "./RoomTimeline"
@@ -190,7 +191,8 @@ export function ProjectOverview({ room, desk, assign, tasks, details, edit, draf
               {editable && <button className="quiet" onClick={edit}><Settings2 size={15} />调整分工</button>}
             </div>
             {people.map(m => (
-              <button key={m.member_id} className="person-on-plan" disabled={!items.length}
+              <div key={m.member_id} className="plan-member">
+              <button className="person-on-plan" disabled={!items.length}
                 aria-label={"筛选 " + m.name + " 的问题"} aria-pressed={m.member_id === owner}
                 onClick={() => filterOwner(m.member_id === owner ? undefined : m.member_id)}>
                 <Avatar color={m.color} size={34} />
@@ -200,6 +202,8 @@ export function ProjectOverview({ room, desk, assign, tasks, details, edit, draf
                 </span>
                 {m.member_id === owner && <Check size={16} />}
               </button>
+              {desk.data.runtimes[m.runtime].state === "login" && <Reconnect desk={desk} name={m.runtime} compact />}
+              </div>
             ))}
             {!people.length && <p className="plan-blank">还没有参与成员</p>}
           </section>

@@ -3,6 +3,7 @@ import { ArrowUp, AtSign, Network, RotateCcw, Send, X } from "lucide-react"
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
+import { LoginNotice } from "./Connections"
 import { directoryLabel } from "./RoomDirectory"
 import { ChooseMemory } from "./Memory"
 import { documentFile } from "./Files"
@@ -14,6 +15,7 @@ import {
   goRoom,
   modelLabel,
   names,
+  providers,
   refresh,
   recordId as postId,
   type DecisionOption,
@@ -297,6 +299,11 @@ export function GroupComposer({
     <div className="compose-zone group-zone">
       <div className="compose-width">
         <ErrorNote message={action.error || (draft.unsure ? "这条消息尚未核对回执。" : "")} />
+        {message && providers.map(name => {
+          if (desk.data.runtimes[name].state !== "login") return null
+          const affected = selected.filter(m => m.runtime === name).map(m => m.name)
+          return affected.length ? <LoginNotice key={name} desk={desk} name={name} members={affected} /> : null
+        })}
         <div className="composer group-compose">
           {mentions.menu}
           {draft.quote && (

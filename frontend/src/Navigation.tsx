@@ -180,6 +180,7 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
   const field = useRef<HTMLDivElement>(null)
   const available = Object.values(runtimes).filter((r) => r.models.length).length
   const loading = Object.values(runtimes).some((r) => r.checking)
+  const needsLogin = members.some(m => !m.disabled && runtimes[m.runtime].state === "login")
   const rows = conversations(desk.data)
   const working = rows.filter((r) => r.attention ||
     (r.kind === "chat" ? active(r.chat.status) : r.room.active || r.room.pending)).length
@@ -333,7 +334,8 @@ export function Navigation({ desk, route, collapsed = false, toggle, close = () 
             <button className="inbox-footer" aria-label="工具与设置" ref={trigger} aria-expanded={options}
               onClick={() => showOptions(!options)}>
               <Settings size={18} />工具与设置
-              {!loading && available === 0 && <span className="warn-text">未连接</span>}
+              {needsLogin ? <span className="warn-text">需登录</span>
+                : !loading && available === 0 && <span className="warn-text">未连接</span>}
               <ChevronDown size={15} />
             </button>
             {options && <div className="tool-list">

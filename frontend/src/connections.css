@@ -74,3 +74,8 @@ dialog.connections { width:min(560px,calc(100% - 24px)) }
 @media (max-height:630px) and (max-width:620px) {
   .connection-content .research-art { display:none }
 }
+.login-notice { margin-bottom:8px }
+.reconnect { overflow-wrap:anywhere }
+.plan-member { display:flex; align-items:center; gap:8px }
+.plan-member .person-on-plan { min-width:0; flex:1 }
+.plan-member .reconnect,.member-row .reconnect { display:flex; flex-direction:column; flex:none }

@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Avatar } from "./Avatar"
+import { Reconnect } from "./Connections"
 import { WorkFields, accessText } from "./WorkFields"
 import {
   api, colors, defaultRuntime, emptyPlan, navigate, settings, suggestedModel, unavailable, useAction,
@@ -154,9 +155,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           {warning && (
             <div className="warning note">
               {warning}{" "}
-              <button type="button" className="link" onClick={desk.connections}>
-                运行连接
-              </button>
+              <Reconnect desk={desk} name={draft.runtime} />
             </div>
           )}
           <details className="member-option">
