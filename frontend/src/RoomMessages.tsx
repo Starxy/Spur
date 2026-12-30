@@ -565,9 +565,9 @@ export function AssignmentForm({
   const linked = question && { id: question.id, version: question.version }
   const canFollow = brief && limits && (!plan.report || !!handoff)
   const canSwitch = brief && !plan.report && !plan.ref && !plan.quote
-  const studyHelp = people.length < 2 ? "当前只有负责人，无法安排同伴调查或复核。" :
-    !recipient?.can_ask ? "负责人可派工，暂未获准咨询同伴，无法发起方案复核。" :
-      "负责人会分工、汇总，必要时请同伴复核方案。"
+  const studyHelp = people.length < 2 ? "本次由负责人独立处理。" :
+    !recipient?.can_ask ? "负责人可独立处理或分工，当前未开启同伴咨询和方案复核。" :
+      "负责人可直接回答，也可按需分工、请同伴复核。"
   const form = (
       <form
         onKeyDown={e => {

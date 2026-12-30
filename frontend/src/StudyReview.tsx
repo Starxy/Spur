@@ -32,9 +32,10 @@ export function StudyReview({ room, post, summary }: { room: Room; post: RoomPos
     const rounds = items.filter(p => p.plan_review)
     const answers = items.filter(p => p.stance)
     const completed = items.find(p => p.plan_report)
-    return <div className="study-progress">
-      <span>调查交回 {returned.length} / {jobs.length}</span>
-      <span>方案复核 {rounds.length} 轮 · {answers.length} 份意见</span>
+    if (!returned.length && !rounds.length && !completed) return null
+    return <div className="study-history">
+      {!!returned.length && <span>收到 {returned.length} 份调查结果</span>}
+      {!!rounds.length && <span>方案复核 {rounds.length} 轮 · {answers.length} 份意见</span>}
       {completed && link(completed, "正式报告")}
     </div>
   }
@@ -52,10 +53,11 @@ export function StudyReview({ room, post, summary }: { room: Room; post: RoomPos
   if (!report) return null
   const rounds = items.filter(p => p.plan_review)
   const unresolved = report.limits.length > 0
+  if (!unresolved && !rounds.length) return null
   return (
     <div className="study-report">
       {unresolved && <p className="warn-text">待核对　{report.limits.map(k => limits[k] || k).join(" · ")}</p>}
-      {!rounds.length ? <span className="hint">本次未发起方案复核</span> :
+      {!!rounds.length &&
         <details className="record-history">
           <summary>方案复核 · {rounds.length} 轮 · {report.actions.length} 份意见</summary>
           {rounds.map((p, i) => {

@@ -16,7 +16,7 @@ async function fit(p: Page, name: string) {
   for (const width of [1440, 1280, 390, 320]) {
     await p.setViewportSize({ width, height: width < 390 ? 740 : 840 })
     await expect.poll(() => p.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>("dialog[open], .dialog-body, .actions, .candidate, .research-filter, .segments, .literature-hit, .project-aim, .study-start, .study-report, .study-progress, .study-rationale, .study-response, .study-scope, .draft-sources, .task-head")]
+      [...document.querySelectorAll<HTMLElement>("dialog[open], .dialog-body, .actions, .candidate, .research-filter, .segments, .literature-hit, .project-aim, .study-start, .study-report, .study-history, .study-rationale, .study-response, .study-scope, .draft-sources, .task-head")]
         .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 1).map(el => el.className)
     ), { message: name + " at " + width }).toEqual([])
     if (process.env.SPUR_TEST_SHOTS) {
@@ -272,7 +272,7 @@ test("从一个研究问题到负责人答复，重试保持同一委托，复�
   expect(steps.filter(p => p.draft)).toHaveLength(5)
   expect(steps.at(-1)?.plan_report?.actions).toHaveLength(2)
   expect(room.questions).toEqual(before.questions)
-  await expect(p.locator(".study-progress")).toContainText("调查交回 2 / 2")
+  await expect(p.locator(".study-history")).toContainText("收到 2 份调查结果")
   await p.getByRole("button", { name: /报告与决定/ }).click()
   if (room.posts.filter(post => post.kind === "submit_report").length > 1) {
     await p.locator(".report-row").filter({ hasText: "建议用不同样本" }).press("Enter")

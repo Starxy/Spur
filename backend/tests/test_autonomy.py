@@ -93,13 +93,12 @@ def test_question_is_idempotent_opt_in_only_and_isolated_from_other_commissions(
     owner = start(paths, lead)
     assert owner.session != old.session and "此前的报告" not in native.prompt(owner, [])
     data = owner.team["data"]
-    assert data["study"]["step"] == "assign" and data["research_goal"]["question"] == root.body
+    assert data["study"]["step"] == "choose" and data["research_goal"]["question"] == root.body
     assert "discuss_plan" in owner.tools and "discuss_plan" in native.prompt(owner, [])
-    assert "assign_task" in submit(owner, "submit_report")["error"]
     assert "派工" in challenge(owner, peers)["error"]
     detail = rooms.detail(db, key)["posts"][-1]
     assert detail["autonomous"] and detail["supervision"]["enabled"]
-    assert detail["deliveries"][0]["attempts"][0]["scope"]["study"]["step"] == "assign"
+    assert detail["deliveries"][0]["attempts"][0]["scope"]["study"]["step"] == "choose"
 
 
 def test_two_results_require_plan_review_and_all_real_opinions_before_report(paths):
@@ -218,16 +217,30 @@ def test_single_supported_answer_does_not_force_a_meeting_or_additional_cost(pat
     assert claim(paths) is None
 
 
-@pytest.mark.parametrize("peers", [0, 1])
-def test_permissions_are_not_expanded_and_missing_review_is_explicit(paths, peers):
-    team = group(paths, n=peers, ask=False, multi=False)
-    if peers:
-        _, _, owner = delegate(paths, team)
-    else:
-        post(team, autonomous=True)
-        owner = start(paths, team[3])
+@pytest.mark.parametrize("peers", [0, 1, 2])
+def test_autonomous_lead_can_answer_directly_without_creating_unneeded_work(paths, peers):
+    team = group(paths, n=peers)
+    db, key, _, lead, *_ = team
+    post(team, body="把这个标题改成问句。", autonomous=True)
+    owner = start(paths, lead)
     state = owner.team["data"]["study"]
-    assert state["step"] == "limited" and state["limits"] == ["no_permission" if peers else "no_peer"]
+    assert state["step"] == ("choose" if peers else "report")
+    assert not state["limits"] and not state["opinions"]
+    assert "不要求先派工" in native.prompt(owner, [])
+    answer = "两次测量的差异来自哪里？"
+    assert submit(owner, "submit_report", answer)["state"] == "submitted"
+    owner.finish("done")
+    assert claim(paths) is None
+    posts = rooms.detail(db, key)["posts"]
+    assert [p["kind"] for p in posts] == ["brief", "submit_report"]
+    assert posts[1]["body"] == answer and not posts[1]["plan_report"]["limits"]
+
+
+def test_permissions_are_not_expanded_and_missing_review_is_explicit(paths):
+    team = group(paths, n=1, ask=False, multi=False)
+    _, _, owner = delegate(paths, team)
+    state = owner.team["data"]["study"]
+    assert state["step"] == "limited" and state["limits"] == ["no_permission"]
     assert "discuss_plan" not in owner.tools and "error" in challenge(owner, [new_id()])
     assert "limitations" in submit(owner, "submit_report")["error"]
     assert submit(owner, "submit_report", "缺依据", limitations="缺少同伴复核")["id"]

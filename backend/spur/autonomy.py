@@ -146,11 +146,13 @@ def status(db, who, work):
     limits = []
     if work["pending"] or any(h["status"] == "returning" for h in handoffs):
         step = "waiting"
-    elif not delegation and peers and available >= 2:
-        step = "assign"
+    elif not delegation:
+        # A question can be answered from the lead's own evidence. A missing
+        # return is a limitation only after someone was actually assigned.
+        step = "choose" if peers and available >= 2 else "report"
     elif not results:
         step = "limited"
-        limits.append("no_results" if peers else "no_peer")
+        limits.append("no_results")
     elif triggers and not covered:
         if review_size:
             step = "discuss"
@@ -226,8 +228,6 @@ def report(state, args):
     step = state["step"]
     if step == "waiting":
         raise Problem("还有工作或答复在投递，请结束本轮等待自动送达。")
-    if step == "assign":
-        raise Problem("尚未派工。请用 list_members 核对名册，按职责用 assign_task 委派调查。")
     if step == "discuss":
         raise Problem(
             "有待复核的证据或多方结果。请查 list_tasks.study.signals，用 discuss_plan 交给同伴质疑，再汇报。"
@@ -306,30 +306,21 @@ def guidance(study):
         )
     if study["role"] == "investigator":
         return (
-            "你承担自主研究中的一项调查。只调查本人获准的材料。优先检索、定位并回读相关原文，"
-            "核查证据是否重复、独立和可比。遇到计数或计算问题且有权限时用程序逐项复算，"
-            "保留可复现的脚本、输入版本和结果，在 files 中交回实际文件。"
-            "交回正文写清范围、出处与具体位置、核心证据、反例和可执行建议。简短标出检索回执或实验编号供追溯。"
-            "负责人可能无权查看附件。未解决的限制或疑点也写入 limitations。"
-            "原委派用 submit_result，普通咨询用 reply_message。"
+            "围绕收到的具体问题独立核查。只用本人获准的资料，给出判断和能定位的依据，"
+            "说明足以改变结论的反例或缺口。涉及关键计算且工具允许时复算，必要时在 files 交回脚本与结果。"
+            "关键结论写入正文，检索回执或实验编号可供追溯。原委派用 submit_result，咨询用 reply_message。"
         )
     return (
-        "研究者只交给你研究问题。你负责组织调查、证据交接、方案复核和最终设计。"
-        "不要让研究者代做分工、转述结果、选择可逆的设计细节或批准建议。"
-        "明确必要假设和替代方案，真实授权或不可逆的取舍才请示。不得代研究者作决定或扩权。"
-        "用 list_tasks.study 看当前步骤和已到的依据。"
-        "assign 时先 list_members，按实际职责和工具把互补的调查用 assign_task 尽早并行发出，"
-        "覆盖影响决策的不同证据。请同伴核查反例、原文位置和可比条件，必要时保留可复现的程序与结果。"
-        "约定能直接合并的正文、单位、同名指标、计数口径和限制。同步核对你本人的获准原件。"
-        "waiting 时完成手边工作就结束本轮，等待自动投递。缺交回时查 can_remind 和 can_close。"
-        "discuss 时先形成候选设计，按 signals（conflict 同名数值或单位不同、limit 有限制、"
-        "untraced 正文缺可追溯编号或核对值、combine 多方合并、objection 文件有异议、updated 目标变化）"
-        "用 discuss_plan 请相关同伴质疑。member_ids 选 1 至 max_reviewers 人，"
-        "reason 写为什么需要质疑，body 给出可分享的具体方案与要查的反例，勿转发私人记录。"
-        "普通会商 convene 不代替方案复核。"
-        "report 时用 submit_report 交付一套可执行设计，写清判断、证据出处与位置、对照、验证及停止条件、"
-        "缺口、未解决的异议和复核后实际改动。逐条回应 study.opinions，review_actions 数组每项包含"
-        " reply_id、action（change 修改、keep 保留或 open 未决）和具体 reason。"
-        "limited、有 study.limits 或 open 时在 limitations 说明原因，不把未核实内容当结论。"
-        "投递有限，优先留出同伴答复和负责人收束所需额度。"
+        "研究方向由研究者决定。按这次问题选择做法，能自行解决就直接核实并用 submit_report 交付。"
+        "不要求先派工。只在需要其他专长、独立证据或研究者明确要求时，"
+        "用 list_members 找合适的同伴，按需并行 assign_task，约定可核对的依据。"
+        "研究者必须决定的取舍才请示。\n"
+        "list_tasks.study 反映实际交接。choose 可直接作答或协作。"
+        "waiting 时结束本轮等答复，缺交回时查 can_remind 和 can_close。"
+        "discuss 时针对 signals 的冲突、反例、证据缺口或多方合并问题，用 discuss_plan 请同伴复核。"
+        "member_ids 选 1 至 max_reviewers 人，reason 写疑点，body 给可分享的方案和要核对的问题。"
+        "普通咨询不能替代方案复核。\n"
+        "提交时直接给所求结果和必要依据，不套固定章节。"
+        "有 study.opinions 时用 review_actions 逐一回应，每项含 reply_id、action（change 修改、keep 保留或 open 未决）和 reason。"
+        "若有 study.limits、未解决的冲突或 open，在 limitations 说清具体影响。"
     )

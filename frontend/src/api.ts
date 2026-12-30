@@ -175,7 +175,7 @@ export type Attempt = {
     memories?: (VersionRef & { scope: MemoryScope })[]
     study?: {
       role: "investigator" | "reviewer" | "lead"
-      step?: "assign" | "waiting" | "discuss" | "report" | "limited"
+      step?: "assign" | "choose" | "waiting" | "discuss" | "report" | "limited"
       basis?: string[]
       opinions?: string[]
       message_id?: string

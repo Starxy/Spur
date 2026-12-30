@@ -197,7 +197,7 @@ class SimulatedConnections(Connections):
                     stance="revise",
                     takeaway="需要独立验证。",
                 )
-            elif study["step"] == "assign":
+            elif study["step"] == "choose":
                 for peer in use("list_members")["members"][:2]:
                     deliver("assign_task", "请按职责调查并提供反例。", member_id=peer["address"])
             elif study["step"] == "discuss":
@@ -222,7 +222,7 @@ class SimulatedConnections(Connections):
                     takeaway="保留独立验证集。",
                     limitations="尚无验证样本。",
                 )
-            return "已登记研究进度。"
+            return "已处理。"
         if kind == "brief" and job.body == "核对工作簿的编号":
             writer = next(p for p in use("list_members")["members"] if "write_output" in p["tools"])
             deliver("assign_task", "交回工作簿", member_id=writer["id"])
