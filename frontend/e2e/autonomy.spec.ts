@@ -274,6 +274,9 @@ test("从一个研究问题到负责人答复，重试保持同一委托，复�
   expect(room.questions).toEqual(before.questions)
   await expect(p.locator(".study-progress")).toContainText("调查交回 2 / 2")
   await p.getByRole("button", { name: /报告与决定/ }).click()
+  if (room.posts.filter(post => post.kind === "submit_report").length > 1) {
+    await p.locator(".report-row").filter({ hasText: "建议用不同样本" }).press("Enter")
+  }
   const current = p.locator(".report-list .official").filter({ hasText: "建议用不同样本" })
   const record = current.locator(".study-report")
   await record.locator("summary").press("Enter")

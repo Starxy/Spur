@@ -175,6 +175,60 @@ test("读取失败能重试，原有链接不被后台刷新抢走", async ({ pa
   await expect(page.getByRole("navigation")).toBeVisible()
 })
 
+test("多条记录只打开选中的请示或报告，能回到原列表且不发送消息", async ({ page }) => {
+  const design = await sample(page)
+  const lead = design.members.find(m => m.member_id === design.lead_id)!
+  const room = await create(page, "rooms", {
+    title: "季度样本复查", kind: "project", goal: "核对覆盖范围", lead_id: lead.member_id,
+    members: [{ member_id: lead.member_id, revision: lead.revision }],
+  })
+  const path = "rooms/" + room.id
+  for (const body of ["本次导出是否完整？", "模拟研究取舍", "第二次导出能否纳入比较？"]) {
+    await create(page, path + "/posts", {
+      id: record(), revision: room.revision, kind: "brief", body, recipients: [lead.member_id],
+    })
+  }
+  const read = () => get<Room>(page, path)
+  await expect.poll(async () => (await read()).posts.length, { timeout: 12000 }).toBe(6)
+  const original = await read()
+  const report = original.posts.find(p => p.kind === "submit_report")!
+  const request = original.posts.find(p => p.kind === "request_decision")!
+  const sent: string[] = []
+  page.on("request", req => { if (req.method() !== "GET") sent.push(req.url()) })
+  await page.goto("/#home")
+  const link = page.locator('a.home-report[href$="' + report.id + '"]')
+  await link.press("Enter")
+  const target = page.locator("#post-" + report.id)
+  await expect(target).toBeFocused()
+  await expect(page.locator(".handoff")).toHaveCount(1)
+  await expect(page.locator(".report-reader")).not.toContainText(request.body)
+  await expect(target).toContainText("本次导出是否完整")
+  for (const width of [1440, 1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 })
+    await expect(button(page, "继续这个问题")).toBeInViewport()
+    await expect(button(page, "查看原委托")).toBeInViewport()
+    await expect.poll(() => target.evaluate(e => e.scrollWidth - e.clientWidth)).toBe(0)
+  }
+  await button(page, "全部记录").click()
+  const rows = page.locator(".report-row")
+  await expect(rows).toHaveCount(3)
+  await expect(rows.first()).toContainText(request.body)
+  await expect(page.locator(".handoff")).toHaveCount(0)
+  await rows.first().press("Enter")
+  await expect(page.locator("#post-" + request.id)).toBeFocused()
+  await expect(page.locator(".proposals button")).toHaveCount(2)
+  await expect(page.locator(".official")).toHaveCount(0)
+  await page.goBack()
+  await expect(rows.first()).toBeFocused()
+  await page.goForward()
+  await button(page, "返回工作台").click()
+  await expect(link).toBeFocused()
+  await page.goto("/#room/" + room.id + "/reports/" + record())
+  await expect(page.locator(".note")).toContainText("未找到这条记录")
+  await expect(rows).toHaveCount(3)
+  expect(sent).toEqual([])
+})
+
 test("追加报告失败时保留当前列表，重试后能打开更早的交回", async ({ page }) => {
   const room = await sample(page)
   const reports = Array.from({ length: 6 }, (_, i) => ({

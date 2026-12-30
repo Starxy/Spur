@@ -21,7 +21,8 @@ import { RoomEditor } from "./Rooms"
 import { ProjectOverview } from "./ProjectOverview"
 import { Notebook } from "./ResearchLog"
 import { AssignDialog, isTask, type Assignment, type GroupDrafts } from "./RoomMessages"
-import { finished, GroupFeed, needsDecision, Reports, TaskDetail, TaskList } from "./RoomTimeline"
+import { finished, GroupFeed, needsDecision, TaskDetail, TaskList } from "./RoomTimeline"
+import { Reports } from "./Reports"
 import { active, api, goRoom, names, navigate, returnToHome, showTime, type Kind, type Room, type Route, type Stage } from "./api"
 import { Back, Busy, Confirm, Dialog, ErrorNote, Icon, type Desk } from "./shared"
 
@@ -246,7 +247,8 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
             自主研究
           </button>
         ) : project && live && !!people.length && (
-          <button className="primary start-task" onClick={() => assign({ kind: lead ? "brief" : "assign_task" })}>
+          <button className={(tab === "reports" || task ? "secondary" : "primary") + " start-task"}
+            onClick={() => assign({ kind: lead ? "brief" : "assign_task" })}>
             {overview && <Plus size={17} />}发起委托
           </button>
         )}

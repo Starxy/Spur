@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 import { documentFile, ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
+import { excerpt } from "./excerpt"
 import { Answer, Controls, Events, Markdown, ResearcherMessage, RunHistory, ToolRecord, useTranscript } from "./Turn"
 import { Notebook, ResearchRecords } from "./ResearchLog"
 import { commonGrants, ReferencedText } from "./MaterialMentions"
@@ -75,8 +76,9 @@ export const finished = (room: Room, root: RoomPost) =>
       (p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === root.id))
   )
 export function needsDecision(room: Room, p: RoomPost) {
+  if (p.kind !== "request_decision") return false
   const root = room.posts.find((r) => r.id === p.root_id)
-  return p.kind === "request_decision" && root && !finished(room, root) && !answered(room, p)
+  return !!root && !finished(room, root) && !answered(room, p)
 }
 function usePostAnchor(anchor?: string) {
   useLayoutEffect(() => {
@@ -667,7 +669,7 @@ function Receipt({ t, desk, room }: { t: Delivery; desk: Desk; room: Room }) {
   )
 }
 
-function Record({
+export function Record({
   post,
   root,
   room,
@@ -707,7 +709,17 @@ function Record({
       className={"handoff" + (isReport ? " official" : need || notice ? " question" : "") +
         (check?.incomplete ? " incomplete" : check && !check.submitted ? " text-only" : "")}
     >
-      <div className="handoff-head">
+      {summary ? <header className="reading-head">
+        <h2>{need ? "待你决定" : post.kind === "request_decision" ? "成员请示" :
+          post.kind === "decision" ? "我的决定" : post.kind === "submit_result" ? "直接交回" : "正式报告"}</h2>
+        <div className="line">
+          {sender ? <Avatar size={30} color={sender.color} /> : <span className="researcher">我</span>}
+          {sender && <strong>{sender.name}</strong>}
+          {!sender && target && <span>回复 {target.name}</span>}
+          <time dateTime={post.created_at}>{showTime(post.created_at, true)}</time>
+          {decision && <span className="hint">已答复</span>}
+        </div>
+      </header> : <div className="handoff-head">
         {sender ? <Avatar size={31} color={sender.color} /> : <span className="researcher">{system ? "!" : "我"}</span>}
         <div className="grow">
           <div className="line">
@@ -726,13 +738,12 @@ function Record({
           </div>
           <time dateTime={post.created_at}>{showTime(post.created_at, true)}</time>
         </div>
-      </div>
+      </div>}
       <div className="handoff-content">
         <Quotation room={room} post={post} />
-        {summary && root.id !== post.id && (
-          <button className="quote" onClick={() => goRoom(room.id, "tasks", root.id)}>
-            <CornerUpLeft size={13} />
-            <span className="ellipsis">{root.body}</span>
+        {summary && reference?.kind === "request_decision" && (
+          <button className="quote" onClick={() => goRoom(room.id, "reports", reference.id)}>
+            <CornerUpLeft size={13} /><span className="ellipsis">{reference.body}</span>
           </button>
         )}
         {reference && !summary && (
@@ -761,9 +772,9 @@ function Record({
         <NumericCheck post={post} room={room} desk={desk} jump={jump} />
         {(post.autonomous || post.plan_review || post.plan_report) &&
           <StudyReview room={room} post={post} summary={summary} />}
-        {(post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
+        {!summary && (post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
         {(post.id === root.id || (isReport && memoryChanged(root))) && <SelectedMemory root={root} />}
-        {post.id === root.id && <MemoryButton room={room} desk={desk} root={root} label="任务记忆" />}
+        {isTask(post) && <MemoryButton room={room} desk={desk} root={root} label="任务记忆" />}
         {isReport && (
           <div className="line report-sources">
             <Discussions room={room} root={root} desk={desk} reveal={jump} />
@@ -772,7 +783,7 @@ function Record({
         )}
         {sender && isReport ? <ReportBody desk={desk} room={room} post={post} /> :
           sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
-        {(post.draft || (isReport && room.stage !== "archived")) && <div className="line draft-links">
+        {!summary && (post.draft || (isReport && room.stage !== "archived")) && <div className="line draft-links">
           <Sources room={room} post={post} desk={desk} />
           <DraftButton room={room} post={post} desk={desk} />
           {isReport && room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}
@@ -807,7 +818,7 @@ function Record({
         )}
         <Evidence post={post} room={room} desk={desk} />
         {!isReport && (post.id === root.id || need) && <Discussions room={room} root={root} desk={desk} reveal={jump} />}
-        {isReport && <ToolEvidence steps={room.posts.filter((p) => p.root_id === root.id)} />}
+        {isReport && !summary && <ToolEvidence steps={room.posts.filter((p) => p.root_id === root.id)} />}
         {shared.length > 0 && (
           <p className="hint">
             本轮一并投递 {shared.length + 1} 份答复，另见
@@ -831,7 +842,7 @@ function Record({
         )}
         <div className="line record-actions">
           {canContinue && (
-            <button className="secondary small" onClick={() => assign({
+            <button className={summary ? "primary" : "secondary small"} onClick={() => assign({
               kind: root.kind === "brief" && room.lead_id ? "brief" : "assign_task",
               target: room.members.some((p) => p.member_id === post.sender_id) ? post.sender_id! : undefined,
               report: post,
@@ -850,7 +861,7 @@ function Record({
           {editing && <ReviseDialog room={room} root={root} close={() => edit(false)} />}
           {canAct && need && (
             <button
-              className="primary small"
+              className={post.options ? "secondary" : "primary"}
               onClick={() => assign({ kind: "decision", ref: post, target: sender!.member_id })}
             >
               <CircleHelp size={14} />
@@ -858,7 +869,7 @@ function Record({
             </button>
           )}
           {decision ? (
-            <button className="link small" onClick={() => jump(decision.id)}>
+            <button className="link small" onClick={() => summary ? goRoom(room.id, "reports", decision.id) : jump(decision.id)}>
               查看你的答复 <ChevronRight size={13} />
             </button>
           ) : post.kind === "request_decision" && !need && (
@@ -880,16 +891,26 @@ function Record({
             </button>
           )}
           {sender && <Copy value={post.body} label="复制" />}
-          {summary && (
-            <button
-              className="link small"
-              onClick={() => (publicPost(post) ? goPost(room.id, post.id) : goRoom(room.id, "tasks", root.id))}
-            >
-              {publicPost(post) ? "返回群聊" : "查看原委托"}
-              <ChevronRight size={13} />
-            </button>
+          {summary && publicPost(post) && (
+            <button className="link small" onClick={() => goPost(room.id, post.id)}>返回群聊<ChevronRight size={13} /></button>
           )}
         </div>
+        {summary && root.id !== post.id && <footer className="report-context">
+          <button className="original-request" aria-label="查看原委托" onClick={() => goRoom(room.id, "tasks", root.id)}>
+            <CornerUpLeft size={16} />查看原委托
+            <span className="grow ellipsis">{excerpt(root.body.slice(0, 180))}</span>
+            <ChevronRight size={15} />
+          </button>
+          {isReport && <>
+            <GoalHistory room={room} root={root} desk={desk} />
+            <Sources room={room} post={post} desk={desk} />
+            <ToolEvidence steps={room.posts.filter(p => p.root_id === root.id)} />
+            <div className="line draft-links">
+              <DraftButton room={room} post={post} desk={desk} />
+              {room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}
+            </div>
+          </>}
+        </footer>}
         {closing && (
           <Confirm
             title={"结束等待" + target?.name + "的交回？"}
@@ -1024,41 +1045,6 @@ export function TaskDetail({ root, anchor, ...view }: View & { root: RoomPost; a
           停止这项委托的派工和自动接续，取消排队并请求中断在途工作。已有记录会保留。
         </Confirm>
       )}
-    </div>
-  )
-}
-
-export function Reports({ anchor, ...view }: View & { anchor?: string }) {
-  usePostAnchor(anchor)
-  const { room } = view
-  const priority = (p: RoomPost) => needsDecision(room, p) ? 2 : p.delivery_check?.incomplete ? 1 : 0
-  const posts = room.posts
-    .filter(
-      (p) =>
-        ["submit_report", "request_decision", "decision"].includes(p.kind) ||
-        (p.kind === "submit_result" && p.reply_to === p.root_id)
-    )
-    .reverse()
-    .sort((a, b) => priority(b) - priority(a))
-  return (
-    <div className="page-scroll">
-      <div className="work-width report-list">
-        <h2 className="work-title">报告与决定</h2>
-        {anchor && !posts.some(p => p.id === anchor) && (
-          <p className="note">未找到这条记录。请在本课题的报告与决定中重新选择。</p>
-        )}
-        {posts.length ? (
-          posts.map((p) => (
-            <Record key={p.id} {...view} root={room.posts.find((x) => x.id === p.root_id)!} post={p} summary />
-          ))
-        ) : (
-          <div className="empty-view">
-            <FileCheck2 size={30} />
-            <h3>还没有报告或决定</h3>
-            <p>这里会保留正式提交、成员请示和你的决定。</p>
-          </div>
-        )}
-      </div>
     </div>
   )
 }

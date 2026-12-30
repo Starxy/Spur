@@ -127,7 +127,7 @@ export function NumericCheck({ room, post, desk, jump }: {
             </div>
           ))}
         </details>
-      ) : <p className="hint evidence-limit">未自动核对数字</p>}
+      ) : null}
     </>
   )
 }

@@ -137,8 +137,8 @@ dialog.assign { width:min(600px,calc(100% - 24px)) }
 .handoff-content .pre,.handoff-content .markdown { line-height:1.8; font-size:14px }
 .handoff-content>.quote { max-width:100%; margin:0 0 10px; padding:6px 10px }
 .handoff-content>.markdown { color:var(--ink) }
-.official .handoff-content>.markdown { padding:15px 19px; border-left:3px solid var(--accent); background:var(--accent-soft); border-radius:0 8px 8px 0; font-size:15px }
-.official.text-only .handoff-content>.markdown,.official.incomplete .handoff-content>.markdown { border-color:var(--control-border); background:var(--wash) }
+.task-scroll .official .handoff-content>.markdown { padding:15px 19px; border-left:3px solid var(--accent); background:var(--accent-soft); border-radius:0 8px 8px 0; font-size:15px }
+.task-scroll .official:is(.text-only,.incomplete) .handoff-content>.markdown { border-color:var(--control-border); background:var(--wash) }
 .official.text-only .handoff-kind { color:var(--muted) }
 .official.incomplete .handoff-kind { color:var(--amber) }
 .delivery-check,.tool-evidence { color:var(--muted); font-size:13px; line-height:1.75; overflow-wrap:anywhere }
@@ -148,7 +148,7 @@ dialog.assign { width:min(600px,calc(100% - 24px)) }
 .delivery-check.incomplete { color:#754413; padding:9px 14px; background:#fff6e5; border-radius:7px }
 .tool-evidence { margin-top:13px; padding-top:10px; border-top:1px solid var(--border) }
 .tool-evidence .link { padding-inline:0 }
-.question .handoff-content>.markdown { padding:12px 16px; background:#fff6e5; color:#704118; border-radius:8px }
+.task-scroll .question .handoff-content>.markdown { padding:12px 16px; background:#fff6e5; color:#704118; border-radius:8px }
 .proposals { margin:10px 0; display:grid; gap:6px; min-width:0; border:0; padding:0 }
 .assign .proposals { margin:0 }
 .proposals legend { font-weight:600; margin-bottom:8px }
@@ -176,8 +176,6 @@ dialog.assign { width:min(600px,calc(100% - 24px)) }
 .runtime-answer .markdown { border-left:2px solid var(--border); padding:8px 15px; margin-top:3px }
 .record-actions { gap:5px; margin:-2px 0 0 -6px; padding-top:3px }
 .record-actions>.primary { margin:10px 6px }
-.report-list .handoff+.handoff { border-top:1px solid var(--border); padding-top:23px }
-.report-list .record-actions { margin-top:9px }
 @media(max-width:760px) {
   .rooms .heading { flex-wrap:wrap; gap:16px }
   .rooms .heading>.line { flex-shrink:1 }
@@ -233,7 +231,7 @@ dialog.assign { width:min(600px,calc(100% - 24px)) }
   .handoff-content { margin-left:0; padding:10px 0 20px }
   .task-scroll .handoff:not(:last-child)::before { display:none }
   .handoff+.handoff { padding-top:18px; border-top:1px solid var(--border) }
-  .official .handoff-content>.markdown { font-size:14px; padding:12px 14px }
+  .task-scroll .official .handoff-content>.markdown { font-size:14px; padding:12px 14px }
   .room .receipt summary { min-height:36px }
   .work-width .record-actions button { min-height:36px }
   .receipt .answer-actions { gap:0 8px }

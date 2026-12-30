@@ -1,0 +1,53 @@
+.report-index section+section { margin-top:34px }
+.report-index h2 { padding:6px 0 14px; font-size:18px; border-bottom:1px solid var(--border) }
+.report-row { display:flex; gap:14px; align-items:flex-start; padding:18px 0; color:var(--ink);
+  text-decoration:none; border-bottom:1px solid var(--border); scroll-margin-block:16px }
+.report-row .line { gap:4px 10px; font-size:13px; color:var(--quiet); margin-bottom:6px }
+.report-row strong { color:var(--ink); font-size:15px }
+.report-row time { margin-left:auto }
+.report-row>svg { align-self:center; color:var(--quiet) }
+.report-row .line-clamp { font-size:15px; line-height:1.75 }
+.request-preview { display:flex; gap:6px; align-items:center; color:var(--quiet); font-size:13px; margin-top:5px }
+.report-row:hover .line-clamp,.report-row:hover>svg { color:var(--accent) }
+.report-list { position:relative; padding-top:clamp(24px,4vh,44px) }
+.report-list .all-reports { float:right; position:relative; z-index:1; gap:6px; color:var(--muted); margin-right:-8px }
+.reading-head h2 { font-size:24px; letter-spacing:-.02em; line-height:34px }
+.reading-head .line { margin-top:16px; gap:10px; font-size:15px }
+.reading-head time { font-size:13px }
+.report-list .handoff:focus-visible .reading-head h2 { box-shadow:-3px 0 var(--focus); padding-left:10px; margin-left:-13px }
+.report-list .handoff-content { margin:0; padding-top:20px }
+.report-list .handoff-content>.markdown,.report-list .handoff-content>.pre { font-size:16px; line-height:1.95 }
+.report-list .handoff-content>.markdown>:first-child { margin-top:0 }
+.report-list .handoff-content>.markdown :is(h1,h2) { font-size:20px }
+.report-list .handoff-content>.markdown h3 { font-size:17px }
+.report-list .question .markdown>p:first-child { font-weight:580; font-size:18px; line-height:1.75 }
+.report-list .proposals { gap:12px; margin-block:22px 0 }
+.report-list .proposals>* { padding:16px 18px; font-size:16px }
+.report-list .proposals .impact { margin-top:5px; font-size:14px }
+.report-list .proposals button:hover,.report-list .proposals button:focus-visible {
+  background:var(--accent-soft); border-color:var(--accent-border) }
+.report-list .record-actions { margin:22px 0 0; padding:0; gap:12px }
+.report-list .record-actions>.primary { margin:0 }
+.report-list .record-actions:empty { display:none }
+.report-context { margin-top:30px; border-top:1px solid var(--border); padding-top:12px; color:var(--quiet) }
+.report-context .original-request { width:100%; min-height:40px; gap:8px; text-align:left; font-size:14px; color:var(--muted) }
+.original-request .grow { padding-left:8px; color:var(--quiet); font-size:13px }
+.original-request:hover { color:var(--accent); background:var(--wash) }
+.report-context .draft-links { margin:4px 0 0 -6px }
+.report-context :is(.link,summary) { color:var(--quiet) }
+.report-context :is(.link,summary):hover { color:var(--accent) }
+@media(max-width:620px) {
+  .report-list { padding:18px 18px 30px }
+  .report-row { gap:10px; padding-block:15px }
+  .report-row>svg { display:none }
+  .report-row .line { column-gap:7px }
+  .reading-head h2 { font-size:21px }
+  .reading-head .line { margin-top:12px }
+  .report-list .handoff-content>.markdown,.report-list .handoff-content>.pre { font-size:15px; line-height:1.87 }
+  .report-list .question .markdown>p:first-child { font-size:17px }
+  .report-list .proposals>* { padding:13px 14px; font-size:15px }
+  .report-context :is(button,summary) { min-height:36px }
+  .report-context .original-request { display:grid; grid-template-columns:auto 1fr auto; gap:4px 8px; padding-block:6px }
+  .original-request .grow { grid-column:2; grid-row:2; padding:0 }
+  .original-request svg:last-child { grid-column:3; grid-row:1 / 3 }
+}

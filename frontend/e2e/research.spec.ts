@@ -508,11 +508,12 @@ test("科研请示支持选择、补充和同一操作号重试，答复不会�
 
 test("另一窗口已经答复请示时保留未发送的手写决定", async ({ page: p }) => {
   const room = await requestDecision(p, "手写")
+  const path = "rooms/" + room.id
+  const view: Room = await (await p.request.get("/api/" + path, { headers })).json()
+  await p.goto("/#room/" + room.id + "/reports/" + view.posts[1].id)
   await p.getByRole("button", { name: "另写决定" }).click()
   const d = p.getByRole("dialog")
   await d.getByLabel("你的决定").fill("暂缓判断")
-  const path = "rooms/" + room.id
-  const view: Room = await (await p.request.get("/api/" + path, { headers })).json()
   await create(p, path + "/posts", {
     id: crypto.randomUUID().replaceAll("-", ""), revision: 1, kind: "decision",
     body: "改查失访原因", reply_to: view.posts[1].id, recipients: [view.lead_id],
@@ -521,8 +522,14 @@ test("另一窗口已经答复请示时保留未发送的手写决定", async ({
   await expect(d.getByLabel("你的决定")).toHaveValue("暂缓判断")
   await expect(d.getByRole("button", { name: "答复并继续" })).toBeDisabled()
   await p.keyboard.press("Escape")
-  await expect(p.locator(".official .markdown").first()).toContainText("改查失访原因")
+  await expect(p.locator(".reading-head")).toContainText("已答复")
   await expect(p.locator(".proposals .selected")).toHaveCount(0)
+  await p.getByRole("button", { name: "查看你的答复" }).click()
+  await expect(p.locator(".reading-head")).toContainText("我的决定")
+  await expect(p.locator(".handoff-content")).toContainText("改查失访原因")
+  await p.getByRole("button", { name: "全部记录" }).click()
+  await p.locator(".report-row").filter({ hasText: "正式报告" }).click()
+  await expect(p.locator(".official .markdown")).toContainText("改查失访原因")
 })
 
 test("文件只读时仍说明研究记录权限，会商仅在有咨询权的自主委托中显示", async ({ page: p }) => {

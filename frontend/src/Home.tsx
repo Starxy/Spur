@@ -5,6 +5,7 @@ import {
   Folder, ListChecks, Plus, SlidersHorizontal,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
+import { excerpt } from "./excerpt"
 import { roomState } from "./Navigation"
 import { RoomEditor } from "./Rooms"
 import { api, canRestoreFocus, client, navigate, showTime, type Color, type RoomSummary } from "./api"
@@ -30,15 +31,6 @@ const problemText = {
   blocked: "消息未能发出，请检查连接",
   failed: "成员执行失败，查看工作记录",
   missing: "成员已停止工作，尚未正式交回",
-}
-
-function excerpt(text: string) {
-  // Keep raw tables, code and long record identifiers in the source document.
-  const prose = text.split(/^\s*(?:\||```|~~~)/m, 1)[0]
-  return prose.replace(/^\s*(?:#{1,6}|>|[-*]) +/gm, "").replace(/\*\*|__|`/g, "")
-    .replace(/\[([^\]]+)\]\([^)]*(?:\)|$)/g, "$1")
-    .replace(/\b[a-f0-9]{32}\b(?:\s*[、,，]\s*[a-f0-9]{32}\b)*/gi, "〔编号略〕")
-    .replace(/见\s*〔编号略〕/g, "见原文").replace(/\s+/g, " ").trim() || "查看原文"
 }
 
 function reportLink(p: Submission) {
