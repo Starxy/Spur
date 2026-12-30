@@ -298,7 +298,7 @@ export type RoomSummary = RoomInfo & {
   working: string[]
   latest: string
 }
-export type Delivery = Turn & { member_id: string; session: Session; materials: string[]; current: number }
+export type Delivery = Turn & { changed_files: number; member_id: string; session: Session; materials: string[]; current: number }
 export type PostKind =
   | "message"
   | "brief"

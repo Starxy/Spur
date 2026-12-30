@@ -276,7 +276,7 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
         remaining={(input.current?.maxLength ?? 32000) - body.length}
         insert={names => replace(related.end, related.end, names)} />
     ) : open && (
-      <div className="mention-menu" role="listbox" id={id} aria-label={method ? "可点名的技能" : browse && !group ? "工作目录文件" : group ? "全组获准材料" : "已授权材料版本"}>
+      <div className="mention-menu" role="listbox" id={id} aria-label={method ? "可点名的技能" : browse ? (files.length ? "工作目录文件与共享材料" : "工作目录文件") : group ? "全组获准材料" : "已授权材料版本"}>
         <span className="hint">{method ? "仅列本次已分配的技能 · 输入 $ 和名称可筛选" :
           loading ? "正在查找文件…" : empty ? suggestions.error?.message || "目录里还没有可引用的文件" :
           browse ? "输入文件名筛选" + (local.length > 30 || suggestions.data?.more ? " · 仅显示部分结果" : "") :

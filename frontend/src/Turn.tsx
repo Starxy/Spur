@@ -471,6 +471,7 @@ export function Answer({
   current,
   quote,
   commission,
+  changes,
   ids,
 }: {
   turn: Turn
@@ -479,6 +480,7 @@ export function Answer({
   current: boolean
   quote?: (t: Turn) => void
   commission?: () => void
+  changes?: ReactNode
   ids: string[]
 }) {
   const member = session.member
@@ -525,6 +527,7 @@ export function Answer({
         )}
         {!completed && <Controls turn={turn} desk={desk} current={current} session={session} />}
         <div className="answer-actions">
+          {changes}
           <Events turn={turn} ids={ids} desk={desk} session={session} />
           {completed && !!turn.answer && (
             <>

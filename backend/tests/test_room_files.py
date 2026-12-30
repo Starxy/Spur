@@ -110,11 +110,20 @@ def test_default_shared_folder_without_upload_or_terminal(paths, kind):
         url = "/api/rooms/" + room["id"]
         assert api.get(url).json()["directory"] == room["directory"]
         assert api.get(url + "/changes").json() == history
-        undo = url + "/changes/" + history[0]["id"] + "/restore"
+        assert api.get(url + "/changes?turn=" + second.id).json() == history[:1]
+        assert api.get(url + "/changes?turn=" + new_id()).json() == []
+        assert [t["changed_files"] for t in api.get(url).json()["posts"][0]["deliveries"]] == [1, 1]
+        before = "前文\n方法 v1\n后文"
+        preview = url + "/changes/" + history[0]["id"]
+        assert api.get(preview).json() == {"before": before, "after": before.replace("v1", "v2")}
+        assert api.get(url + "/changes/" + history[1]["id"]).json() == {"before": "", "after": before}
+        assert api.get(preview.replace(room["id"], new_id())).status_code == 404
+        undo = preview + "/restore"
         assert api.post(undo, json={"revision": 2}).status_code == 409
         assert api.post(undo, json={"revision": 1}).status_code == 200
         assert (root / name).read_text("utf-8") == "前文\n方法 v1\n后文"
         assert api.post(undo, json={"revision": 1}).status_code == 404
+        assert api.get(preview).status_code == 404
         assert api.get(url + "/changes").json()[0]["reverted_at"]
         assert (
             api.post(url + "/changes/" + history[1]["id"] + "/restore", json={"revision": 1}).status_code
@@ -225,6 +234,8 @@ def test_human_edits_win_and_the_original_encoding_survives(paths):
     with transaction(paths.database, write=False) as db:
         history = room_files.history(db, room["id"])
     assert len(history) == 1
+    with pytest.raises(Problem, match="当时的版本"):
+        room_files.compare(paths, room["id"], history[0]["id"])
     with pytest.raises(Problem, match="又有变化"):
         room_files.restore(paths, room["id"], history[0]["id"], 1)
     assert file.read_bytes() == b"new manual work"

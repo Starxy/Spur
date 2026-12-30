@@ -253,12 +253,16 @@ def create_app(
         return room_files.suggestions(paths, key, folder_id)
 
     @app.get("/api/rooms/{key}/changes")
-    def file_history(key: Id):
+    def file_history(key: Id, turn: Id | None = None):
         with transaction(db, write=False) as conn:
             folder = room_folders.binding(conn, key)
             if not folder or not (paths.desktop or folder["managed"]):
                 return []
-            return room_files.history(conn, key)
+            return room_files.history(conn, key, turn)
+
+    @app.get("/api/rooms/{key}/changes/{change}")
+    def compare_files(key: Id, change: Id):
+        return room_files.compare(paths, key, change)
 
     @app.post("/api/rooms/{key}/changes/{change}/restore")
     def restore_file(key: Id, change: Id, form: Revision):

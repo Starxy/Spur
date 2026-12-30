@@ -925,6 +925,7 @@ def detail(path, key):
             """
             SELECT d.member_id,d.post_id,t.id,t.seq,t.revision,t.session_id,t.body,t.quote_id,
                 t.status,t.sent_at,t.answer,t.error,t.created_at,t.updated_at,a.materials_json,
+                (SELECT count(DISTINCT e.path) FROM room_edits e WHERE e.turn_id=t.id) AS changed_files,
                 s.member_json,s.actual_model,s.reason,s.created_at AS started_at,s.native_id IS NOT NULL AS connected,
                 (c.session_id=s.id AND p.epoch=r.epoch AND r.stage='active' AND root.stopped_at IS NULL) AS current
             FROM room_posts p JOIN room_posts root ON root.id=p.root_id JOIN rooms r ON r.id=p.room_id

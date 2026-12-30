@@ -23,6 +23,7 @@ import { Notebook, ResearchRecords } from "./ResearchLog"
 import { commonGrants, ReferencedText } from "./MaterialMentions"
 import { Discussions } from "./Discussions"
 import { ReportBody } from "./ReportBody"
+import { ChangedFiles } from "./RoomDirectory"
 import { StudyReview, stances } from "./StudyReview"
 import {
   active,
@@ -171,6 +172,7 @@ export function GroupFeed({
                     key={t.id}
                     turn={t}
                     ids={t.materials}
+                    changes={<ChangedFiles room={room} turn={t} />}
                     session={t.session}
                     current={!!t.current}
                     desk={desk}
@@ -650,6 +652,7 @@ function Receipt({ t, desk, room }: { t: Delivery; desk: Desk; room: Room }) {
       )}
       {t.status !== "done" && <Controls desk={desk} current={!!t.current} turn={t} session={t.session} />}
       <div className="answer-actions">
+        <ChangedFiles room={room} turn={t} />
         <Events desk={desk} session={t.session} turn={t} ids={t.materials} />
         {t.answer && (
           <details className="runtime-answer">

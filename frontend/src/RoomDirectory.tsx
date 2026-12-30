@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { ArrowUpRight, Folder, FolderOpen, FolderPlus, History, RotateCcw } from "lucide-react"
-import { active, api, showTime, useAction, type Room } from "./api"
+import { ArrowUpRight, ChevronRight, FilePenLine, Folder, FolderOpen, FolderPlus, History, RotateCcw } from "lucide-react"
+import { active, api, showTime, useAction, type Delivery, type Room } from "./api"
 import { desktop as host, local, type DirectoryAccess, type DirectoryPick } from "./desktop"
 import { Busy, Confirm, Copy, Dialog, ErrorNote } from "./shared"
 import "./room-directory.css"
@@ -98,7 +98,6 @@ export function RoomDirectoryButton({ room }: { room: Room }) {
 
 function DirectoryDialog({ room, close }: { room: Room; close: () => void }) {
   const [initial] = useState(room)
-  const [undo, restore] = useState<FileChange>()
   const folder = initial.directory
   const saved = folder && !folder.desktop_only ? folder : undefined
   const field = useDirectoryChoice(saved?.access)
@@ -107,12 +106,6 @@ function DirectoryDialog({ room, close }: { room: Room; close: () => void }) {
   const changed = field.empty || !!field.choice || (!!saved && field.access !== saved.access)
   const path = field.choice?.path || (!field.empty && saved?.path)
   const live = room.posts.some(p => p.deliveries.some(t => active(t.status)))
-  const changes = useQuery({
-    queryKey: ["directory-changes", initial.id, saved?.id],
-    queryFn: () => api<FileChange[]>("/rooms/" + initial.id + "/changes"),
-    enabled: !!saved && !stale,
-    refetchInterval: live ? 1400 : false,
-  })
   function save() {
     if (!desktop || !editable || !changed) return
     void field.run(() => local(desktop.changeRoomFolder(initial.id, initial.revision,
@@ -156,20 +149,7 @@ function DirectoryDialog({ room, close }: { room: Room; close: () => void }) {
           旧队列会取消，聊天记录和原目录文件保留。</p> :
           saved && !stale && <section className="directory-log">
             <h3><History size={16} />成员的文件改动</h3>
-            {changes.isPending ? <Busy /> : changes.isError ?
-              <ErrorNote message={changes.error.message}><button className="link" onClick={() => changes.refetch()}>重试</button></ErrorNote> :
-              !changes.data.length ? <p className="hint">还没有文件改动。</p> :
-              changes.data.map(item => <div className="line" key={item.id}>
-                <span className="grow">
-                  <strong>{item.path}</strong>
-                  <span className="hint">{item.author} · {item.edited ? "修改" : "新建"} · {showTime(item.created_at, true)}</span>
-                </span>
-                {item.reverted_at ? <span className="hint">已还原</span> :
-                  !!item.edited && room.stage === "active" && saved.access === "write" &&
-                  <button className="quiet" disabled={field.busy} onClick={() => restore(item)}>
-                    <RotateCcw size={14} />还原
-                  </button>}
-              </div>)}
+            <ChangeLog room={initial} live={live} />
           </section>}
       </>}
       <ErrorNote message={stale ? "目录或成员已变化，请重新打开。" : field.error} />
@@ -180,10 +160,82 @@ function DirectoryDialog({ room, close }: { room: Room; close: () => void }) {
         {field.busy && <Busy />}保存更改
       </button>
     </div>}
+  </Dialog>
+}
+
+export function ChangedFiles({ room, turn }: { room: Room; turn: Delivery }) {
+  const [open, show] = useState(false)
+  const folder = room.directory
+  if (!turn.changed_files || !folder || folder.desktop_only ||
+    turn.attempts?.at(-1)?.scope.directory?.id !== folder.id) return null
+  return <>
+    <button type="button" className="quiet small show-changes" aria-haspopup="dialog" onClick={() => show(true)}>
+      <FilePenLine size={14} />改动 {turn.changed_files} 个文件
+    </button>
+    {open && <Dialog title="本次文件改动" close={() => show(false)} className="room-directory-dialog">
+      <div className="dialog-body">
+        <ChangeLog room={room} live={active(turn.status)} turn={turn.id} />
+      </div>
+    </Dialog>}
+  </>
+}
+
+function ChangeLog({ room, live, turn }: { room: Room; live: boolean; turn?: string }) {
+  const [undo, restore] = useState<FileChange>()
+  const [expanded, expand] = useState<string>()
+  const folder = room.directory
+  const base = "/rooms/" + room.id + "/changes"
+  const changes = useQuery({
+    queryKey: ["directory-changes", room.id, folder && !folder.desktop_only && folder.id, turn],
+    queryFn: () => api<FileChange[]>(base + (turn ? "?turn=" + turn : "")),
+    refetchInterval: live ? 1400 : false,
+  })
+  if (changes.isPending) return <Busy />
+  if (changes.isError) return <ErrorNote message={changes.error.message}>
+    <button className="link" onClick={() => changes.refetch()}>重试</button>
+  </ErrorNote>
+  if (!changes.data.length) return <p className="hint">还没有文件改动。</p>
+  return <>
+    {changes.data.map(item => {
+      const visible = expanded === item.id && !item.reverted_at
+      return <div className="file-change" key={item.id}>
+        <div className="line">
+          <button type="button" className="change-file" aria-expanded={visible}
+            disabled={!!item.reverted_at} onClick={() => expand(visible ? undefined : item.id)}>
+            <ChevronRight size={15} />
+            <span className="grow">
+              <strong>{item.path}</strong>
+              <span className="hint">{item.author} · {item.edited ? "修改" : "新建"} · {showTime(item.created_at, true)}</span>
+            </span>
+          </button>
+          {item.reverted_at ? <span className="hint">已还原</span> :
+            !!item.edited && room.stage === "active" && folder && !folder.desktop_only && folder.access === "write" &&
+            <button className="quiet" type="button" onClick={() => restore(item)}>
+              <RotateCcw size={14} />还原
+            </button>}
+        </div>
+        {visible && <ChangePreview url={base + "/" + item.id} edited={!!item.edited} />}
+      </div>
+    })}
     {undo && <Confirm title="还原这次修改？" label="还原文件" close={() => restore(undefined)} onConfirm={async () => {
-      await api("/rooms/" + initial.id + "/changes/" + undo.id + "/restore", "POST", { revision: initial.revision })
+      await api(base + "/" + undo.id + "/restore", "POST", { revision: room.revision })
     }}>
       <p className="pre">将 {undo.path} 恢复到 {undo.author} 修改前的版本。文件有更新时不会覆盖。</p>
     </Confirm>}
-  </Dialog>
+  </>
+}
+
+function ChangePreview({ url, edited }: { url: string; edited: boolean }) {
+  const preview = useQuery({
+    queryKey: ["directory-preview", url],
+    queryFn: () => api<{ before: string; after: string }>(url),
+    retry: false,
+    gcTime: 0,
+  })
+  if (preview.isPending) return <Busy />
+  if (preview.isError) return <ErrorNote message={preview.error.message} />
+  return <div className="change-preview">
+    {edited && <div><strong>修改前</strong><div className="pre">{preview.data.before || "（空）"}</div></div>}
+    <div><strong>{edited ? "修改后" : "新建内容"}</strong><div className="pre">{preview.data.after || "（空）"}</div></div>
+  </div>
 }

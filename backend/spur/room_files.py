@@ -421,16 +421,64 @@ def write(db, record, tid, tool, args):
     return {"path": name, "version": version(data), "size": len(data)}
 
 
-def history(db, key):
+def history(db, key, turn=None):
     return rows(
         db,
         """SELECT e.id,e.path,e.created_at,e.reverted_at,e.previous IS NOT NULL AS edited,
                   json_extract(s.member_json,'$.name') AS author
            FROM room_folders f JOIN room_folders b ON b.room_id=f.room_id AND b.path=f.path AND b.identity=f.identity
            JOIN room_edits e ON e.folder_id=b.id JOIN turns t ON t.id=e.turn_id JOIN sessions s ON s.id=t.session_id
-           WHERE f.room_id=? AND f.retired_at IS NULL ORDER BY e.rowid DESC LIMIT 60""",
-        (key,),
+           WHERE f.room_id=? AND f.retired_at IS NULL AND (? IS NULL OR e.turn_id=?)
+           ORDER BY e.rowid DESC LIMIT 60""",
+        (key, turn, turn),
     )
+
+
+def compare(paths, key, change_id):
+    """Only display text from the recorded write, even after a subsequent edit."""
+    with transaction(paths.database, write=False) as db:
+        folder = room_folders.binding(db, key)
+        if not folder or not (paths.desktop or folder["managed"]):
+            raise Problem("请在原工作目录中查看。", 404)
+        edit = one(
+            db,
+            """SELECT e.rowid,e.path,e.previous,e.sha256 FROM room_edits e
+               JOIN room_folders f ON f.id=e.folder_id WHERE e.id=? AND f.room_id=?
+               AND f.path=? AND f.identity=? AND e.reverted_at IS NULL""",
+            (change_id, key, folder["path"], folder["identity"]),
+        )
+        # For successive changes to the same file the next backup is the best
+        # candidate for the exact version that a previous write produced.
+        next_edit = db.execute(
+            """SELECT e.previous FROM room_edits e JOIN room_folders f ON f.id=e.folder_id
+               WHERE e.rowid>? AND f.room_id=? AND f.path=? AND f.identity=? AND e.path=?
+               ORDER BY e.rowid LIMIT 1""",
+            (edit["rowid"], key, folder["path"], folder["identity"], edit["path"]),
+        ).fetchone()
+    try:
+        path = resolve(folder, edit["path"])
+        data = next_edit["previous"] if next_edit else None
+        if data is None or materials.digest(data) != edit["sha256"]:
+            data = read(path)
+        if materials.digest(data) != edit["sha256"]:
+            raise Problem("文件后来有变化，未找到当时的版本。")
+        old = content(path, edit["previous"]) if edit["previous"] is not None else ""
+        new = content(path, data)
+    except OSError:
+        raise Problem("无法读取当时的文件。") from None
+    with transaction(paths.database, write=False) as db:
+        if room_folders.binding(db, key) != folder:
+            raise Problem("工作目录已变化，请重新打开。")
+    # Every write is a single contiguous substitution or a new file.
+    start = len(os.path.commonprefix((old, new)))
+    tail = len(os.path.commonprefix((old[start:][::-1], new[start:][::-1])))
+
+    def excerpt(text):
+        begin = max(0, start - 80)
+        stop = min(len(text), len(text) - tail + 80, begin + 1600)
+        return ("…" if begin else "") + text[begin:stop] + ("…" if stop < len(text) else "")
+
+    return {"before": excerpt(old), "after": excerpt(new)}
 
 
 def restore(paths, key, change_id, revision):
