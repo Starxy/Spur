@@ -29,8 +29,12 @@ def test_design_sample_sources_and_checks(paths):
 
 def test_two_projects_keep_existing_people_and_materials(paths):
     old = welcome.install(paths, request_team=True, case=reading_case)["room_id"]
-    before = rooms.detail(paths.database, old)
+    original = rooms.detail(paths.database, old)
+    assert original["directory"] is None
     with make_client(paths) as client:
+        before = rooms.detail(paths.database, old)
+        assert before["directory"]["managed"] and before["directory"]["access"] == "write"
+        assert before == {**original, "directory": before["directory"]}
         url = "/api/design-example"
         draft = client.get(url).json()
         assert len(draft["questions"]) == 4 and len(draft["notes"]) == 2
@@ -47,6 +51,7 @@ def test_two_projects_keep_existing_people_and_materials(paths):
         assert rooms.detail(paths.database, old) == before
         item = rooms.detail(paths.database, room)
         assert item["title"] == design_case.TITLE and not item["posts"]
+        assert item["directory"]["path"] != before["directory"]["path"]
         assert [m["name"] for m in item["members"]] == ["Owen 2", "Iris", "Maya"]
         names = {m["member_id"]: m["name"] for m in item["members"]}
         for q, shown in zip(item["questions"], preview["questions"], strict=True):

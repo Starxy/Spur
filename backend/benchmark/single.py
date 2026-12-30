@@ -21,13 +21,18 @@ MODES = ("native", "plain", "spur")
 PERSON = "Zoe"
 TOOLS = ("write_output", "read_output", "run_python")
 PROFILES = {PERSON: ("python", TOOLS), "Nora": ("standard", ("search_material",))}
+# Keep these trials comparable when the desktop's sample projects change.
+RESEARCH_SKILLS = {
+    PERSON: ("coverage", "experiment", "evidence"),
+    "Nora": ("literature", "evidence", "question"),
+}
 
 
 def skills(mode, profile=PERSON):
     if mode not in MODES:
         raise ValueError(mode)
     role = welcome.TEAM[profile]
-    return (*role["skills"], *role["personal"]) if mode == "spur" else ()
+    return (*RESEARCH_SKILLS[profile], *role["personal"]) if mode == "spur" else ()
 
 
 def setup(paths, engine, mode, question, files, profile=PERSON):

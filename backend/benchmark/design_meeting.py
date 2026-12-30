@@ -24,7 +24,7 @@ from .run import write
 from .study import drain
 
 ANSWER = (
-    "本次只需要组会方案。根据已有依据推荐一个最值得先核查的选择，"
+    "本次只需要一份讨论方案。根据已有依据推荐一个最值得先核查的选择，"
     "写明哪些决定需要等补件后再做。不要申请数据、联络外部人员或开始真实分析。"
 )
 
@@ -91,7 +91,7 @@ def prepare(paths):
         paths, case=design_case, request_team=True, runtime="codex", mixed=True, python=True
     )["room_id"]
     room = rooms.detail(paths.database, key)
-    question = next(q for q in room["questions"] if q["phase"] == "研究方案设计")
+    question = next(q for q in room["questions"] if q["prompt"] == design_case.BRIEF)
     notes = memory.search(
         paths.database,
         memory.Search(room_id=key, question_id=question["id"], view="available"),

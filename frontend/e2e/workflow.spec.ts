@@ -226,7 +226,7 @@ test("关闭网页后后台完成委派、咨询、答复、交回与汇报", as
   await expect(again).toHaveURL(link)
   await click(again, "工具与设置")
   await click(again, "后台工作")
-  await expect(again.locator(".room-list")).toContainText("接力组会")
+  await expect(again.locator(".room-list")).toContainText(room.title)
   const state: Workbench = await (await again.request.get("/api/state", { headers })).json()
   expect(
     state.chats.some((c) => room.members.find((m: { member_id: string }) => m.member_id === c.member_id))
@@ -273,7 +273,7 @@ test("派工失败通知和未交付的报告均能回查，不误报文件已�
   await expect(notice).toBeVisible()
   await click(p, "工具与设置")
   await p.getByRole("button", { name: /^后台工作/ }).click()
-  const row = p.locator(".room-list button").filter({ hasText: "缺件组会" })
+  const row = p.locator(".room-list button").filter({ hasText: room.title })
   await expect(row).toContainText("1 份提交待核对")
   await row.press("Enter")
   await expect(p).toHaveURL(/\/reports$/)

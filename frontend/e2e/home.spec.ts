@@ -70,7 +70,7 @@ test("先看不同课题的请示、计划和报告，定位原文再返回，�
   const lead = design.members.find(m => m.member_id === design.lead_id)!
   const project = async (title: string, body: string) => {
     const room = await create(page, "rooms", {
-      title, kind: "project", goal: "对照组会记录", lead_id: lead.member_id,
+      title, kind: "project", goal: "对照讨论记录", lead_id: lead.member_id,
       members: [{ member_id: lead.member_id, revision: lead.revision }],
     })
     await create(page, "rooms/" + room.id + "/posts", {
