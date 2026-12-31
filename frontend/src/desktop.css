@@ -17,7 +17,7 @@
 .window-bar button:not(:disabled):hover { background:var(--hover) }
 .window-bar button:disabled { opacity:.33 }
 .window-brand { display:flex; align-items:center; gap:9px; margin-right:24px; letter-spacing:-.02em; font-size:14px }
-.window-brand svg { width:18px; height:20px; color:var(--accent) }
+.window-brand img { width:20px; height:20px }
 .window-menu { margin-left:auto }
 .quick-open {
   position:absolute; left:50%; transform:translateX(-50%); width:clamp(200px,30vw,410px);

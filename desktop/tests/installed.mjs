@@ -119,6 +119,7 @@ async function verify(restart) {
     page.setDefaultTimeout(10000)
     if (!restart) await connect(page, proc)
     await page.getByRole("heading", { name: "工作台", exact: true }).waitFor()
+    await page.locator(".window-brand img").evaluate(image => image.decode())
     await verifyTeam(page, restart)
     if (!restart) {
       await page.getByText("从第一个课题开始").waitFor()

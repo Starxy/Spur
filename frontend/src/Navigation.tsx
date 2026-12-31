@@ -31,6 +31,7 @@ import {
   type Workbench,
 } from "./api"
 import { Busy, Icon, SearchBox, type Desk } from "./shared"
+import spurMark from "./spur-96.png?inline"
 import "./navigation.css"
 
 const filters = { all: "全部", chat: "单聊", group: "群聊", project: "课题", attention: "待办" }
@@ -67,11 +68,7 @@ export function latestConversation(data: Workbench) {
 }
 
 export function Mark() {
-  return (
-    <svg width="23" height="25" viewBox="0 0 25 29" aria-hidden>
-      <path d="M4 25V16M12.5 25V10M21 25V4" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
-    </svg>
-  )
+  return <img src={spurMark} width="24" height="24" alt="" draggable={false} />
 }
 
 function find(item: Item, query: string, members: Member[]) {

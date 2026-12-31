@@ -6,7 +6,7 @@
 .navigation.expanded { flex-direction:column }
 .navigation button:focus-visible,.navigation select:focus-visible { outline-offset:-2px }
 .rail { display:flex; flex-direction:column; flex:none; align-items:center; padding:0 10px 12px; gap:4px; overflow-y:auto }
-.rail-mark { height:64px; display:grid; place-items:center; color:var(--accent); flex:none }
+.rail-mark { height:64px; display:grid; place-items:center; flex:none }
 .rail button { flex:none; position:relative; width:42px; min-height:40px; color:var(--muted) }
 .rail button svg,.tool-list svg { width:19px; height:19px; stroke-width:1.85 }
 .rail button>span:not(.busy) { display:none }
@@ -15,7 +15,6 @@
 }
 .rail-alert { position:absolute; top:4px; right:4px; width:7px; height:7px; border-radius:50%; background:var(--accent) }
 .brand { display:inline-flex; align-items:center; gap:9px; font-size:22px; font-weight:800; letter-spacing:-.035em }
-.brand svg { color:var(--accent); width:21px }
 .inbox-heading { display:flex; min-height:72px; align-items:center; gap:2px; padding:0 14px 0 23px }
 .inbox-heading .icon { color:var(--quiet) }
 .app-window .inbox-heading { min-height:48px }
