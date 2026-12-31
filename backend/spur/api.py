@@ -34,6 +34,7 @@ from . import (
     welcome,
     zotero,
 )
+from . import impact as edit_impact
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, init, one, transaction
 from .models import (
@@ -275,9 +276,13 @@ def create_app(
     def create(form: Member):
         return service.save_member(db, form)
 
+    @app.post("/api/members/{key}/impact")
+    def member_impact(key: Id, form: EditMember):
+        return edit_impact.apply(db, key, form, preview=True)
+
     @app.put("/api/members/{key}")
-    def update(key: Id, form: EditMember):
-        return service.save_member(db, form, key)
+    def update(key: Id, form: EditMember, impact: str | None = None):
+        return edit_impact.apply(db, key, form, token=impact)
 
     @app.post("/api/rooms")
     def create_room(form: Room):
@@ -310,9 +315,13 @@ def create_app(
     def restore_file(key: Id, change: Id, form: Revision):
         return room_files.restore(paths, key, change, form.revision)
 
+    @app.post("/api/rooms/{key}/impact")
+    def room_impact(key: Id, form: EditRoom):
+        return edit_impact.apply(db, key, form, preview=True)
+
     @app.put("/api/rooms/{key}")
-    def edit_room(key: Id, form: EditRoom):
-        return rooms.save(db, form, key)
+    def edit_room(key: Id, form: EditRoom, impact: str | None = None):
+        return edit_impact.apply(db, key, form, token=impact)
 
     @app.put("/api/rooms/{key}/discussion-mode")
     def change_discussion_mode(key: Id, form: DiscussionMode):

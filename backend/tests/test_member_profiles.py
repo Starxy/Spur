@@ -157,3 +157,38 @@ def test_group_permissions_never_inherit_personal_tools_on_rename(paths, team):
     assert fresh.tools == ["read_material"]
     fresh.finish("done", answer="新答复")
     assert service.overview(path)["rooms"][0]["preview"] == "组长 · 新答复"
+
+
+def test_auto_discussion_freezes_profile_and_access_even_before_person_speaks(paths, team):
+    from spur.models import EditRoom
+
+    from .test_group_chat import speak, switch
+
+    path, key, form, lead, peer, other = team
+    switch(team, "auto")
+    post(team, "message", [lead, peer, other], discussion_mode="auto")
+    first = speak(paths, lead)
+    change(path, other, name="小数同学", instructions="晚些才生效")
+    form.members[2].revision = 2
+    original = list(form.members[2].materials)
+    form.members[2].materials.extend(form.members[1].materials)
+    rooms.save(path, EditRoom(**form.model_dump(), revision=2), key)
+    first.finish("done", answer="@小数 请核对")
+    invited = speak(paths, other)
+    assert invited.materials == original and invited.member["name"] == "小数"
+    assert invited.member["instructions"] == "只用获准资料"
+
+
+def test_approved_handoff_keeps_original_instructions_and_route(paths, team):
+    from .test_goals import continue_form, offer, report
+
+    path, key, _, lead, *_ = team
+    _, ref, _ = report(paths, team)
+    rooms.send(path, key, continue_form(offer(team, ref), report=True))
+    change(path, lead, name="新名字", instructions="先读引文", model="updated")
+    original = start(paths, lead)
+    assert original.member["instructions"] == "只用获准资料"
+    assert original.team["data"]["previous_work"]["report"]["body"] == "只有 47 对"
+    current = submit(original, "submit_report", "版本已确认")["id"]
+    original.finish("done")
+    assert offer(team, current, revision=2)["restriction"]

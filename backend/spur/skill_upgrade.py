@@ -102,10 +102,16 @@ def retire(db, paths, available):
     sessions = rows(
         db,
         """
-        SELECT s.id,s.member_json,c.id AS current_chat
-        FROM sessions s LEFT JOIN chats c ON c.session_id=s.id
-        WHERE EXISTS (SELECT 1 FROM json_each(s.member_json,'$.skills') j
-                      WHERE j.value IN (SELECT value FROM json_each(?)))""",
+        WITH installed AS (
+            SELECT id,member_json FROM sessions
+            UNION ALL
+            SELECT s.id,s.member_json FROM turn_profiles p JOIN turn_sessions s ON s.turn_id=p.turn_id
+            WHERE p.direct
+        )
+        SELECT s.id,c.id AS current_chat,json_group_array(DISTINCT j.value) AS skills
+        FROM installed s LEFT JOIN chats c ON c.session_id=s.id
+        JOIN json_each(s.member_json,'$.skills') j
+        WHERE j.value IN (SELECT value FROM json_each(?)) GROUP BY s.id""",
         (encode(list(old)),),
     )
     for session in sessions:
@@ -117,7 +123,7 @@ def retire(db, paths, available):
         if not re.fullmatch("[a-f0-9]{32}", session["id"]):
             continue
         folder = paths.root / "work" / session["id"] / "workspace"
-        for sid in old.keys() & set(json.loads(session["member_json"])["skills"]):
+        for sid in json.loads(session["skills"]):
             name = resources.skill_name(sid)
             if skill_packages.standard_slug(name):
                 copies.append(

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import (
     agenda,
+    authorizations,
     autonomy,
     decisions,
     deliverables,
@@ -259,11 +260,7 @@ def actor(db, turn_id):
     root = rooms.post_record(db, group, delivery["root_id"])
     original = profiles.original(db, group["id"], root["revision"])
     group.update(title=original["title"], goal=original["goal"])
-    people = {p["member_id"]: p for p in rooms.roster(db, group["id"]) if not p["disabled"]}
-    for mid, entry in people.items():
-        frozen = original["members"].get(mid)
-        if frozen:
-            entry.update({k: frozen[k] for k in ("name", "role", "duty", "runtime", "model")})
+    people = authorizations.participants(original["members"], rooms.roster(db, group["id"]))
     if (
         delivery["member_id"] not in people
         or delivery["sender_id"]

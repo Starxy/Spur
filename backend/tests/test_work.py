@@ -404,7 +404,7 @@ def test_project_revocation_cancels_runner_and_expires_tool_ticket(paths, lab, m
     fresh.finish("done")
 
 
-def test_adding_personal_skills_isolates_chats_without_changing_team_work(paths, lab):
+def test_adding_personal_skills_preserves_chats_without_changing_team_work(paths, lab):
     from spur.models import Access, Chat, EditMember
 
     path = paths.database
@@ -422,10 +422,11 @@ def test_adding_personal_skills_isolates_chats_without_changing_team_work(paths,
         update.update(disabled=False, color="leaf", skills=[*profile["skills"], extra["id"]])
         assert extra["id"] in service.save_member(path, EditMember(**update), who)["skills"]
     with transaction(path, write=False) as db:
-        assert not service.grants(db, chat["id"])
-        assert service.chat(db, chat["id"])["session_id"] != chat["session_id"]
+        assert service.grants(db, chat["id"]) == form.members[1].materials
+        assert service.chat(db, chat["id"])["session_id"] == chat["session_id"]
     room = rooms.detail(path, key)
-    assert room["revision"] == 1 and room["lead_id"] == lead
+    assert room["epoch"] == 1 and room["lead_id"] == lead
+    assert room["members"][1]["color"] == "leaf"
     assert room["members"][1]["materials"] == form.members[1].materials
     assert room["members"][1]["skills"] == form.members[1].skills
     assert not work.stopping()
@@ -465,7 +466,9 @@ def test_new_skill_version_does_not_change_live_grants_or_overwrite_a_method(pat
     with pytest.raises(Problem):
         invoke(work, "read_skill", id=first)
     room = rooms.detail(paths.database, key)
-    assert not room["members"][1]["skills"] and room["members"][1]["terminal"] == "off"
+    assert not room["members"][1]["skills"]
+    assert room["members"][1]["terminal"] == "write"
+    assert room["members"][1]["tools"] == form.members[1].tools
     work.finish("cancelled")
 
 

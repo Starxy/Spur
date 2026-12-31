@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import (
     agenda,
+    authorizations,
     autonomy,
     continuation,
     decisions,
@@ -64,6 +65,7 @@ def snapshot(db, key, reason):
         "INSERT INTO room_versions VALUES (?,?,?,?,?,?)",
         (key, data["revision"], data["epoch"], encode(config), reason, now()),
     )
+    authorizations.check_transfers(db, data, reason)
     return {**data, "members": config["members"]}
 
 
@@ -159,30 +161,42 @@ def stop_work(db, group, reason, *, root=None, pause=False):
         )
 
 
-def member_changed(db, member_id, reason):
-    """Called in the same transaction that edits a member's identity or runtime."""
+def member_changed(db, member_id, changes, reason):
+    """Preserve membership and unrelated grants when the personal ceiling changes."""
     person = service.member(db, member_id)
     for group in rows(
         db,
         "SELECT * FROM rooms WHERE id IN (SELECT room_id FROM room_members WHERE member_id=?)",
         (member_id,),
     ):
-        stop_work(db, group, reason)
         key = group["id"]
-        if person["disabled"]:
-            # Re-enabling an identity must never silently re-enroll it in a room.
-            db.execute("DELETE FROM room_members WHERE room_id=? AND member_id=?", (key, member_id))
-        else:
-            db.execute(
-                "UPDATE room_members SET materials_json='[]',can_ask=0 WHERE room_id=? AND member_id=?",
-                (key, member_id),
-            )
-        db.execute("DELETE FROM room_work WHERE room_id=? AND member_id=?", (key, member_id))
-        if group["lead_id"] == member_id:
-            db.execute("UPDATE rooms SET lead_id=NULL WHERE id=?", (key,))
-            db.execute("UPDATE room_members SET can_ask=0 WHERE room_id=?", (key,))
+        before = roster(db, key)
+        entry = next(p for p in before if p["member_id"] == member_id)
+        limited = authorizations.restrict(entry, person)
+        removed = person["disabled"]
+        after = [p for p in before if p["member_id"] != member_id]
+        if not removed:
+            after.append(limited)
+        isolate = False
+        if removed or limited != entry:
+            isolate = authorizations.apply_room(db, group, before, after, reason)
+            if removed:
+                # Restoring an identity must never silently re-enroll it.
+                db.execute("DELETE FROM room_members WHERE room_id=? AND member_id=?", (key, member_id))
+                if group["lead_id"] == member_id:
+                    db.execute("UPDATE rooms SET lead_id=NULL WHERE id=?", (key,))
+                    db.execute("UPDATE room_members SET can_ask=0 WHERE room_id=?", (key,))
+            else:
+                db.execute(
+                    "INSERT OR REPLACE INTO room_work VALUES (?,?,?)",
+                    (key, member_id, encode(participant_settings(limited))),
+                )
+        elif changes <= {"tools", "terminal", "environment", "skills"}:
+            # New personal capabilities never implicitly expand a room.
+            continue
         db.execute(
-            "UPDATE rooms SET revision=revision+1,epoch=epoch+1,updated_at=? WHERE id=?", (now(), key)
+            "UPDATE rooms SET revision=revision+1,epoch=epoch+?,updated_at=? WHERE id=?",
+            (int(isolate), now(), key),
         )
         snapshot(db, key, person["name"] + " · " + reason)
 
@@ -270,12 +284,16 @@ def save(path: WriteTarget, form: Room, key=None):
             if not changed:
                 return {**old, "members": before}
             reason = "已调整" + "、".join(changed)
-            metadata = {"名称", "默认模型"}
-            if old["kind"] == "project":
-                metadata.add("目标")
-            isolate = bool(set(changed) - metadata)
-            if isolate:
-                stop_work(db, old, reason)
+            isolate = authorizations.apply_room(
+                db,
+                old,
+                before,
+                [p.model_dump() for p in form.members],
+                reason,
+                shared=old["kind"] != form.kind
+                or old["lead_id"] != form.lead_id
+                or (old["kind"] != "project" and old["goal"] != form.goal),
+            )
             db.execute(
                 """UPDATE rooms SET kind=?,title=?,goal=?,lead_id=?,revision=revision+1,
                 epoch=epoch+?,updated_at=? WHERE id=?""",
@@ -416,7 +434,7 @@ def queue_delivery(db, post, item, body, route, previous_turn=None):
     db.execute(
         """INSERT INTO turns(id,chat_id,session_id,revision,body,status,created_at,updated_at)
            VALUES (?,?,?,?,?,'queued',?,?)""",
-        (tid, item["id"], item["session_id"], item["revision"], body, at, at),
+        (tid, item["id"], item["session_id"], route.get("revision", item["revision"]), body, at, at),
     )
     engines.record(db, tid, route)
     public = db.execute(
@@ -464,7 +482,13 @@ def enqueue(
     """Persist one authored post and all of its deliveries in the caller's transaction."""
     if not (failure and group["stage"] == "paused"):
         active(group)
-    people = {p["member_id"]: p for p in roster(db, group["id"])}
+    current = roster(db, group["id"])
+    if root:
+        origin = post_record(db, group, root)
+        original = profiles.original(db, group["id"], origin["revision"])
+        people = authorizations.participants(original["members"], current)
+    else:
+        people = {p["member_id"]: p for p in current}
     if any(mid not in people or people[mid]["disabled"] for mid in recipients):
         raise Problem("接收人不在当前可联系的成员中。")
     at = now()
@@ -556,7 +580,7 @@ def enqueue(
             native_tools and (not scope or scope == (root or key)),
         )
         if discussion_mode == "auto":
-            routes[mid] = route
+            routes[mid] = {**route, "revision": item["revision"]}
             if mid != recipients[0]:
                 continue
         queue_delivery(db, key, item, body, route)

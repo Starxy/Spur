@@ -238,11 +238,12 @@ def test_selected_handoff_read_cannot_be_used_as_a_new_review(paths, lab):
     )
     form.members[0].revision = 2
     form.members[0].tools.append("read_artifact")
-    rooms.save(path, EditRoom(revision=2, **form.model_dump()), key)
+    assert rooms.detail(path, key)["revision"] == 1
+    rooms.save(path, EditRoom(revision=1, **form.model_dump()), key)
     rooms.send(
         path,
         key,
-        Post(native_tools=False, id=new_id(), revision=3, kind="brief", recipients=[lead], body="test"),
+        Post(native_tools=False, id=new_id(), revision=2, kind="brief", recipients=[lead], body="test"),
     )
     j = lab_start(paths, lead)
     task = submit(j, "assign_task", member_id=writer)
@@ -255,7 +256,7 @@ def test_selected_handoff_read_cannot_be_used_as_a_new_review(paths, lab):
     j = lab_start(paths, lead)
     ref = submit(j, "submit_report", "OK")["id"]
     j.finish("done")
-    view = rooms.preview_continuation(path, key, ref, lead, 3, True)
+    view = rooms.preview_continuation(path, key, ref, lead, 2, True)
     assert len(view["files"]) == 2
     keep, omit = [x["id"] for x in result["files"]]
     with pytest.raises(Problem):

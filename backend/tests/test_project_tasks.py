@@ -208,8 +208,15 @@ def test_topic_preserves_model_but_not_retired_mode_across_messages(paths, team)
     assert len({t["session_id"] for t in turns}) == 4
     original.members[1].materials.clear()
     changed = rooms.save(path, EditRoom(**original.model_dump(), revision=1), key)
-    assert changed["epoch"] == 2 and claim(paths) is None
-    assert all(t["deliveries"][0]["status"] == "cancelled" for t in rooms.detail(path, key)["posts"])
+    assert changed["epoch"] == 2
+    # Public context is isolated, but this private assignment never received the peer's file.
+    preserved = start(paths, lead)
+    assert preserved.id == turns[-1]["id"]
+    preserved.finish("done")
+    assert claim(paths) is None
+    assert all(
+        t["deliveries"][0]["status"] == "cancelled" for t in rooms.detail(path, key)["posts"][:-1]
+    )
     with pytest.raises(Problem):
         post(team, "message", topic_id=first["id"], revision=2, quote_post=info["posts"][0]["id"])
     post(team, "message", topic_id=first["id"], revision=2)

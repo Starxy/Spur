@@ -31,11 +31,12 @@ def source(db, room_id, report_id):
     return root, report
 
 
-def retained(before, person):
+def retained(before, person, in_progress):
     if not person or person["disabled"]:
         return False
     return (
-        all(person[k] == before[k] for k in ("duty", "runtime", "model"))
+        person["duty"] == before["duty"]
+        and (in_progress or all(person[k] == before[k] for k in ("runtime", "model")))
         and (not before["can_ask"] or person["can_ask"])
         and all(set(before[k]) <= set(person[k]) for k in ("skills", "tools", "materials"))
         and set(before.get("library", [])) <= set(person.get("library", []))
@@ -44,7 +45,7 @@ def retained(before, person):
     )
 
 
-def restriction(db, root, recipient):
+def restriction(db, root, recipient, *, in_progress=False):
     """Check every contributing epoch. Re-enrolling a member cannot undo a revocation.
 
     A report can quote a peer's calculation even when the author didn't see their
@@ -77,7 +78,11 @@ def restriction(db, root, recipient):
         parties = {recipient}
         for mid, same_instructions in participants:
             # A claim reviewer works without their personal instructions.
-            if not same_instructions and not science.review_selection(db, root["id"]):
+            if (
+                not in_progress
+                and not same_instructions
+                and not science.review_selection(db, root["id"])
+            ):
                 return "参与成员的工作指令已变更。请另写可分享的问题，旧内容不会带入。"
             parties.add(mid)
         for rev, v in settings.items():
@@ -86,7 +91,10 @@ def restriction(db, root, recipient):
             if (
                 v["stage"] == "archived"
                 or (root["kind"] == "brief" and v["lead_id"] != recipient)
-                or not all(retained(original["members"][mid], v["members"].get(mid)) for mid in parties)
+                or not all(
+                    retained(original["members"][mid], v["members"].get(mid), in_progress)
+                    for mid in parties
+                )
             ):
                 return "原委托涉及的成员、职责或授权已有收回或变更。请另写可分享的问题，旧内容不会带入。"
         link = db.execute("SELECT * FROM goal_commissions WHERE root_id=?", (root["id"],)).fetchone()
@@ -97,12 +105,12 @@ def restriction(db, root, recipient):
         ):
             return ""
         for review in science.selected_reviews(db, root["id"]):
-            if reason := restriction(db, review, review["reviewer"]):
+            if reason := restriction(db, review, review["reviewer"], in_progress=in_progress):
                 return reason
         root, _ = source(db, root["room_id"], link["source_report_id"])
 
 
-def notes(db, root, recipient):
+def notes(db, root, recipient, *, in_progress=False):
     # Delivered messages, plus individually selectable, researcher-facing reviews.
     # No draft, failure notice, private peer conversation or chat.
     items = rows(
@@ -133,7 +141,7 @@ def notes(db, root, recipient):
         items = [*cited, *items]
     items.extend(notebook.handoff(db, root, recipient))
     for review in science.reviews(db, root):
-        if restriction(db, review, review["reviewer"]):
+        if restriction(db, review, review["reviewer"], in_progress=in_progress):
             continue
         items.append(
             {
@@ -277,7 +285,7 @@ def context(db, link, recipient):
         return {}
     record = one(db, "SELECT room_id FROM room_posts WHERE id=?", (link["root_id"],))
     root, report = source(db, record["room_id"], link["source_report_id"])
-    if reason := restriction(db, root, recipient):
+    if reason := restriction(db, root, recipient, in_progress=True):
         raise Problem(reason)
     result = {"report_id": report["id"], "root_id": root["id"], "references": []}
     if selected["report"]:
@@ -285,7 +293,12 @@ def context(db, link, recipient):
         result["references"].append({"id": report["id"], "sha256": result["report"]["sha256"]})
     for name, collect in (("notes", notes), ("files", files), ("material_refs", material_refs)):
         if selected.get(name):
-            result[name] = [v for v in collect(db, root, recipient) if v["id"] in selected[name]]
+            items = (
+                notes(db, root, recipient, in_progress=True)
+                if name == "notes"
+                else collect(db, root, recipient)
+            )
+            result[name] = [v for v in items if v["id"] in selected[name]]
             if len(result[name]) != len(selected[name]):
                 raise Problem("交接来源已变化，请重新核对授权和版本。")
             result["references"].extend({"id": v["id"], "sha256": v["sha256"]} for v in result[name])
@@ -300,7 +313,7 @@ def earlier_file(db, who, key):
     if not link or key not in json.loads(link["selection_json"]).get("files", []):
         return None
     root, _ = source(db, who.group["id"], link["source_report_id"])
-    if restriction(db, root, who.member_id):
+    if restriction(db, root, who.member_id, in_progress=True):
         return None
     item = next((f for f in files(db, root, who.member_id) if f["id"] == key), None)
     if not item:

@@ -4,7 +4,7 @@ import json
 import unicodedata
 from pathlib import Path
 
-from . import engines, notebook, profiles, resources
+from . import authorizations, engines, notebook, profiles, resources
 from . import receipts as runtime_receipts
 from .db import Problem, WriteTarget, encode, event, new_id, now, one, rows, transaction, write_scope
 from .models import Access, Chat, EditMember, Member, Message
@@ -82,13 +82,17 @@ def new_session(db, item, reason):
     if channel:
         if channel["scope"]:
             original = profiles.original(db, channel["room_id"], channel["revision"])
-            profiles.at_revision(db, person, original["members"][item["member_id"]])
+            entry = original["members"][item["member_id"]]
+            profiles.at_revision(db, person, entry)
         # Group messages never inherit the capabilities of a project commission.
         person.update(
             resources.with_work(
                 {"settings_json": channel["settings_json"] if channel["scope"] else None}
             )
         )
+        if channel["scope"]:
+            limited = authorizations.restrict(entry, person)
+            person.update(resources.policy(limited), library=limited["library"])
         # Apply the room's model to its own conversations only. Revisions
         # preserve the resolved pair even if the directory changes later.
         if not channel["scope"] and (
@@ -135,7 +139,7 @@ def new_session(db, item, reason):
         person["tools"].append("search_library")
     if not channel or channel["kind"] != "brief":
         person["tools"] = resources.personal_tools(person["tools"])
-    elif not channel["consult"]:
+    elif not channel["consult"] or not entry["can_ask"]:
         # An isolated review never inherits peer contact from the commission.
         person["tools"] = [t for t in person["tools"] if t != "convene"]
     db.execute(
@@ -209,49 +213,28 @@ def save_member(path: WriteTarget, form: Member, key: str | None = None):
                 data,
             )
             db.execute("INSERT OR REPLACE INTO member_work VALUES (?,?)", (key, encode(settings)))
-            # Model defaults apply to future sends; queued messages already have a route.
-            if changes - {*profiles.IDENTITY, "runtime", "model"}:
-                reason = "成员设置已更改"
-                if "disabled" in changes:
-                    reason = "成员已停用" if form.disabled else "成员已恢复"
-                from .rooms import member_changed
+            from . import rooms
 
-                # A larger personal catalog cannot widen a room's fixed subset.
-                # Replacing a version or withdrawing a skill still invalidates
-                # those grants. Direct chats inherit the entire new catalog.
-                only_added_skills = changes <= {"skills", "color"} and set(previous["skills"]) < set(
-                    form.skills
-                )
-                if not only_added_skills:
-                    member_changed(db, key, reason)
-                for item in rows(
-                    db,
-                    "SELECT * FROM chats WHERE member_id=? AND NOT EXISTS "
-                    "(SELECT 1 FROM room_channels WHERE chat_id=chats.id)",
-                    (key,),
-                ):
+            reason = "已调整成员资料"
+            if "disabled" in changes:
+                reason = "成员已停用" if form.disabled else "成员已恢复"
+            elif changes & resources.policy(data).keys():
+                reason = "已调整成员能力"
+            elif changes <= {"model", "runtime"}:
+                reason = "已调整默认模型"
+            rooms.member_changed(db, key, changes, reason)
+            isolate = "disabled" in changes or authorizations.withdrawn(
+                authorizations.direct(previous), authorizations.direct(data)
+            )
+            for item in rows(
+                db,
+                """SELECT * FROM chats WHERE member_id=? AND NOT EXISTS
+                   (SELECT 1 FROM room_channels WHERE chat_id=chats.id)""",
+                (key,),
+            ):
+                if form.disabled:
                     db.execute("DELETE FROM grants WHERE chat_id=?", (item["id"],))
-                    advance(db, item, reason, isolate=True)
-            else:
-                from . import rooms
-
-                reason = (
-                    "已调整成员资料" if changes.intersection(profiles.IDENTITY) else "已调整默认模型"
-                )
-                # Invalidate stale recipients without revoking grants or interrupting work.
-                for item in rows(
-                    db,
-                    """SELECT * FROM chats WHERE member_id=? AND NOT EXISTS
-                       (SELECT 1 FROM room_channels WHERE chat_id=chats.id)""",
-                    (key,),
-                ):
-                    advance(db, item, reason, isolate=False)
-                for group in rows(db, """SELECT room_id FROM room_members WHERE member_id=?""", (key,)):
-                    db.execute(
-                        "UPDATE rooms SET revision=revision+1,updated_at=? WHERE id=?",
-                        (now(), group["room_id"]),
-                    )
-                    rooms.snapshot(db, group["room_id"], reason)
+                advance(db, item, reason, isolate=isolate)
         if not previous:
             db.execute("INSERT INTO member_work VALUES (?,?)", (data["id"], encode(settings)))
         result = member(db, data["id"])
@@ -445,6 +428,7 @@ def conversation(path: Path, key: str):
         # Editing needs the full profile. The current session has narrower tool
         # grants, and the separately polled directory may be an older revision.
         result["member"] = member(db, result["member_id"])
+        result["direct"] = authorizations.direct(result["member"])
         result["engine"] = engines.selected(db, result["session_id"])
         result["materials"] = grants(db, key)
         result["sessions"] = rows(
@@ -469,14 +453,15 @@ def conversation(path: Path, key: str):
             db,
             """
             SELECT t.id,t.seq,t.session_id,t.revision,t.body,t.quote_id,t.status,t.sent_at,t.answer,
-                   t.error,t.created_at,t.updated_at,json_extract(s.member_json,'$.name') AS name,
-                   json_extract(s.member_json,'$.color') AS color
+                   t.error,t.created_at,t.updated_at,s.member_json
             FROM turns t JOIN turn_sessions s ON s.turn_id=t.id WHERE t.chat_id=? ORDER BY t.seq""",
             (key,),
         )
         by_id = {t["id"]: t for t in turns}
         for turn in turns:
-            turn["author"] = {"name": turn.pop("name"), "color": turn.pop("color")}
+            frozen = resources.with_work(json.loads(turn.pop("member_json")))
+            turn["author"] = {k: frozen[k] for k in ("name", "color", "role", "revision")}
+            turn["author"].update(resources.policy(frozen))
             turn.update(events=[], artifacts=[], experiments=[])
         for entry in rows(
             db,

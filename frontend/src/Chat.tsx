@@ -411,7 +411,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
   const { scroller, stick, below, onScroll, latest: newMessages } = useTranscript()
   const latest = chat.turns.at(-1)
   const session = chat.sessions.find((s) => s.id === chat.session_id)!
-  const member = { ...chat.member, tools: session.member.tools }
+  const member = { ...chat.member, ...chat.direct }
   // Keep the side panel in sync with the draft without re-rendering the
   // transcript on every keystroke.
   const [, onChoiceChanged] = useReducer(version => version + 1, 0)

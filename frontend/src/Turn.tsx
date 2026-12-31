@@ -148,7 +148,7 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
   const files = desk.data.materials.filter((f) => ids.includes(f.id))
   const reads = new Set(turn.events.filter((e) => e.kind === "read" && e.material_id).map((e) => e.material_id)).size
   const library = new Set(turn.attempts?.at(-1)?.scope.library?.map(m => m.id))
-  const member = forTurn(session.member, turn.engine)
+  const member = forTurn({ ...session.member, ...turn.author }, turn.engine)
   return (
     <details className="events">
       <summary>

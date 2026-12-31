@@ -2,7 +2,7 @@
 
 import json
 
-from . import resources
+from . import authorizations, resources
 from .db import encode, one
 
 IDENTITY = ("name", "role", "instructions", "color", "revision")
@@ -10,8 +10,7 @@ IDENTITY = ("name", "role", "instructions", "color", "revision")
 
 def remember(db, person):
     identity = {k: person[k] for k in IDENTITY}
-    direct = resources.policy(person)
-    direct["tools"] = resources.personal_tools(direct["tools"])
+    direct = authorizations.direct(person)
     db.execute(
         "INSERT OR IGNORE INTO member_profiles VALUES (?,?,?,?)",
         (person["id"], person["revision"], encode(identity), encode(direct)),

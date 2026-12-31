@@ -258,7 +258,7 @@ export type Finding = {
     | null
 }
 export type Turn = {
-  author?: Pick<Member, "name" | "color">
+  author?: Pick<Member, "name" | "color" | "role" | "revision"> & WorkPlan
   engine?: TurnEngine
   native_tools: boolean
   id: string
@@ -302,6 +302,7 @@ export type Turn = {
   }[]
 }
 export type Conversation = Chat & {
+  direct: WorkPlan
   engine?: TurnEngine | null
   member: Member
   sessions: Session[]
