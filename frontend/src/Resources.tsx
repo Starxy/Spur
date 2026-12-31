@@ -11,7 +11,7 @@ import {
   SquareTerminal,
   UsersRound,
 } from "lucide-react"
-import { api, exportPackage, navigate, showTime, skillLimit, skillTitle, useAction, type Skill } from "./api"
+import { api, exportPackage, navigate, selectSkill, showTime, skillTitle, useAction, type Skill } from "./api"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { desktop, local, type SavedSkill as FullSkill } from "./desktop"
 import { FolderName, PackageFiles, SkillCopy } from "./SkillFiles"
@@ -21,7 +21,9 @@ import { SkillLibrary } from "./SkillLibrary"
 import { SkillImport } from "./SkillImport"
 import { DesktopFolders } from "./DesktopFolders"
 
-type Method = Pick<FullSkill, "name" | "description" | "body"> & { key: string; tools: string[] }
+type Method = Pick<FullSkill, "name" | "description" | "body"> & {
+  key: string; title: string; summary: string; file_count: number; dependencies: string[]; upstream: string
+}
 type Close = { close: () => void }
 
 function field(source: string, key: string) {
@@ -87,7 +89,7 @@ function AssignSkill({ desk, skill }: { desk: Desk; skill: Skill }) {
   const candidates = desk.data.members.filter(m => !m.disabled && !m.skills.includes(skill.id))
   const selected = candidates.find(m => m.id === id)
   const previous = versions.find(s => selected?.skills.includes(s.id))
-  const full = selected && selected.skills.length >= skillLimit
+  const problem = selected && selectSkill(desk.data.skills, selected.skills, skill).error
   if (!candidates.length) return null
   return (
     <div className="assign-skill">
@@ -97,13 +99,13 @@ function AssignSkill({ desk, skill }: { desk: Desk; skill: Skill }) {
           {candidates.map(m => <option key={m.id} value={m.id}>{m.name} · {m.role}</option>)}
         </select>
         <button type="button" className="secondary small" disabled={!selected}
-          onClick={() => selected && desk.edit({ member: selected, addSkill: previous || full ? undefined : skill })}>
-          {previous || full ? "打开成员设置" : "分配技能"}
+          onClick={() => selected && desk.edit({ member: selected, addSkill: previous || problem ? undefined : skill })}>
+          {previous || problem ? "打开成员设置" : "分配技能"}
         </button>
       </div>
       {selected && <p className="hint">
         {previous ? "已使用 v" + previous.version + "。请到成员设置中核对版本后切换。"
-          : full ? "已选满 " + skillLimit + " 项，请先调整成员设置。"
+          : problem ? problem
           : "将在成员设置中勾选 v" + skill.version + "，保存后生效。"}
         {!!skill.script_count && " 成员可以通过终端运行技能脚本。"}
       </p>}
@@ -124,7 +126,8 @@ export function SkillEditor({
   const fromHome = !initial && desktop
   const [slug, setSlug] = useState(method?.key || "")
   const action = useAction()
-  const title = initial ? "保存新版本" : method ? "另存为技能" : "新建技能"
+  const original = method && name === method.name && description === method.description && body === method.body
+  const title = initial ? "保存新版本" : method ? method.title : "新建技能"
   async function load(file: File) {
     try {
       if (file.size > 120000) throw Error()
@@ -150,7 +153,7 @@ export function SkillEditor({
         <div className="line">
           <span className="hint grow">
             {fromHome ? "创建可编辑的 SKILL.md。保存技能不会授权工具。" :
-              method ? "可按课题修改。保存技能不会授权工具。" : "只保存工作方法。导入后请核对名称、说明和正文。"}
+              method ? method.upstream : "只保存工作方法。导入后请核对名称、说明和正文。"}
           </span>
           {!initial && <SkillImport compact saved={items => {
             if (items.length === 1) saved?.(items[0])
@@ -170,6 +173,11 @@ export function SkillEditor({
             />
           </label>
         </div>
+        {method && (original
+          ? <p className="hint">将保存全部 {method.file_count} 个文件。
+              {!!method.dependencies.length && "同时保存原版依赖 " + method.dependencies.join("、") + "。"}
+            </p>
+          : <p className="warn-text">修改后只另存个人文字版，不包含原包的脚本、附件和依赖。请使用新名称。</p>)}
         {fromHome && <FolderName value={slug} set={setSlug} />}
         <label>
           技能名称
@@ -213,10 +221,13 @@ export function SkillEditor({
         <button
           type="button"
           className="primary"
-          disabled={action.busy || !name.trim() || !description.trim() || !body.trim() || (!!fromHome && !slug.trim())}
+          disabled={action.busy || !name.trim() || !description.trim() || !body.trim() || (!!fromHome && !slug.trim())
+            || (!!method && !original && name.trim() === method.name)}
           onClick={() =>
             action.run(
-              () => fromHome
+              () => method && original
+                ? api<Skill>("/methods/" + method.key, "POST")
+                : fromHome
                 ? local(fromHome.createSkill(slug.trim(), { name, description, body }))
                 : api<Skill>("/skills", "POST", { name, description, body, previous: initial?.id }),
               (s) => {
@@ -227,7 +238,7 @@ export function SkillEditor({
           }
         >
           {action.busy && <Busy />}
-          {initial ? title : "保存技能"}
+          {initial ? title : original ? "保存完整技能包" : method ? "另存文字版" : "保存技能"}
         </button>
       </div>
     </Dialog>
@@ -238,19 +249,23 @@ export function MethodLibrary({ desk, saved }: { desk: Desk; saved?: (skill: Ski
   const [chosen, choose] = useState<Method>()
   const query = useQuery({ queryKey: ["methods"], queryFn: () => api<Method[]>("/methods"), staleTime: Infinity, enabled: !desktop })
   if (desktop) return <DesktopSkills desk={desk} saved={saved} />
+  const methods = query.data?.filter(m => saved || !desk.data.skills.some(s => s.starter === m.key))
+  if (methods && !methods.length) return null
   return (
     <section className="methods" aria-label="科研方法">
-      <p className="hint">选择方法查看全文，可修改后另存为技能。工具按成员单独授权。</p>
+      {!saved && <h3>科研方法</h3>}
+      <p className="hint">选择方法查看原文。保存完整技能包时会一并保存必需依赖。工具按成员单独授权。</p>
       {query.isPending && <Busy>正在读取科研方法…</Busy>}
       <ErrorNote message={query.error?.message}>
         <button className="link" type="button" onClick={() => query.refetch()}>重试读取方法</button>
       </ErrorNote>
-      {query.data?.map((m) => (
+      {methods?.map((m) => (
         <button type="button" className="list-row" key={m.key} onClick={() => choose(m)}>
           <BookOpenCheck size={19} />
           <span className="grow">
-            <strong>{m.name}</strong>
-            <span className="hint">{m.description}</span>
+            <strong>{m.title}</strong>
+            <span className="hint">{m.summary}</span>
+            <span className="hint">${m.name} · {m.file_count} 个文件</span>
           </span>
           <ChevronRight size={16} />
         </button>
@@ -272,6 +287,9 @@ export function SkillView({
   const folder = useAction()
   const versions = desk.data.skills.filter((s) => s.family === skill.family)
   const selected = versions.find((s) => s.id === id) || skill
+  const companions = selected.starter
+    ? selected.related_slugs?.filter(slug => !selected.required_slugs?.includes(slug))
+    : undefined
   const result = useQuery({ queryKey: ["skill", id], queryFn: () => api<FullSkill>("/skills/" + id) })
   return (
     <Dialog title={skillTitle(selected)} close={close} className={selected.file_count ? "skill-package" : "skill-editor"}>
@@ -290,7 +308,10 @@ export function SkillView({
           )}
           <span className="hint">SHA-256 {selected.sha256.slice(0, 12)}</span>
         </div>
-        <p>{selected.description}</p>
+        <p>{selected.short_description || selected.description}</p>
+        {selected.upstream && <span className="hint">上游版本　{selected.upstream}</span>}
+        {!!selected.required_slugs?.length && <p className="hint">分配时同时选中 {selected.required_slugs.join("、")}。</p>}
+        {!!companions?.length && <p className="hint">按需另选 {companions.join("、")}。</p>}
         {result.data?.slug && <div className="line pack-mention">
           <code>{"$" + result.data.slug}</code>
           <span className="hint">{result.data.explicit_only ? "仅在消息中点名时使用" : "按需使用，也可在消息中点名"}</span>
@@ -388,8 +409,7 @@ export function Resources({ desk }: { desk: Desk }) {
         skill && desktop ? <DesktopSkills desk={desk}>{library}</DesktopSkills> : skill ? (
           <>
             {library}
-            {!latest.some(s => s.starter) && <><h3>科研方法</h3>
-            <MethodLibrary desk={desk} /></>}
+            <MethodLibrary desk={desk} />
           </>
         ) : (
           <MCPServers desk={desk} />

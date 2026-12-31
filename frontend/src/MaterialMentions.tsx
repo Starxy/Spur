@@ -55,7 +55,10 @@ function relatedMethods(skills: Skill[], body: string) {
     named.add(s.slug)
     if (s.related_slugs?.length) {
       end = Math.max(end, match.index + match[0].length)
-      for (const slug of s.related_slugs) links.add(slug)
+      for (const slug of s.related_slugs) {
+        if (s.required_slugs?.includes(slug)) continue
+        if (!s.starter || skills.some(item => item.slug === slug && item.starter)) links.add(slug)
+      }
     }
   }
   const options = skills.filter(s => s.slug && links.has(s.slug) && !named.has(s.slug))

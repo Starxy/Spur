@@ -37,11 +37,32 @@ export type Skill = {
   display_name?: string
   short_description?: string
   related_slugs?: string[]
+  required_slugs?: string[]
+  required_ids?: string[]
+  upstream?: string
 }
 // A local display-name takes precedence. Codex labels never change the stored
 // name, version family, or the command inserted into a message.
 export function skillTitle(s: Pick<Skill, "name" | "slug" | "display_name">) {
   return s.name === s.slug && s.display_name ? s.display_name : s.name
+}
+
+export function selectSkill(available: Skill[], selected: string[], skill: Skill) {
+  const current = available.filter(s => selected.includes(s.id))
+  const ids = new Set(selected.filter(id => !current.some(s => s.id === id && s.family === skill.family)))
+  ids.add(skill.id)
+  for (const [index, slug] of (skill.required_slugs ?? []).entries()) {
+    const previous = current.find(s => s.slug === slug)
+    // A freshly published method may not have reached the editor's snapshot yet.
+    const savedId = skill.required_ids?.[index]
+    const required = previous || available.find(s => s.slug === slug)
+    if (previous && !previous.starter) return { error: "已选择个人版本 $" + slug + "，请先核对并切换到原版。" }
+    const id = previous?.id ?? savedId ?? (required?.starter ? required.id : undefined)
+    if (!id) return { error: "请先添加或授权原版 $" + slug + "。" }
+    ids.add(id)
+  }
+  if (ids.size > skillLimit) return { error: "连同依赖最多可选 " + skillLimit + " 项，请先调整已选技能。" }
+  return { ids: [...ids].sort() }
 }
 export type MCPServer = {
   id: string

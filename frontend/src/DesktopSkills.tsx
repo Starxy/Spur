@@ -85,8 +85,8 @@ export function DesktopSkills({ desk, saved, children }: {
                 <article key={key}>
                   <div className="line">
                     <span className="skill-symbol research"><Glyph size={19} /></span>
-                    <strong className="grow">{m.name}</strong>
-                    <button type="button" className="link small" aria-label={"添加 " + m.name} disabled={action.busy}
+                    <strong className="grow">{m.title}</strong>
+                    <button type="button" className="link small" aria-label={"添加 " + m.title} disabled={action.busy}
                       onClick={() => action.run(() => local(desktop!.addStarter(key)), added)}>
                       <Plus size={14} />添加
                     </button>
@@ -96,6 +96,7 @@ export function DesktopSkills({ desk, saved, children }: {
                     科研 · ${m.slug}
                     {m.scripts > 0 && <span className="version"> · {m.scripts} 份 Python 脚本</span>}
                   </span>
+                  {!!m.dependencies.length && <span className="hint">依赖 {m.dependencies.join("、")}</span>}
                 </article>
               )
             })}
@@ -106,7 +107,7 @@ export function DesktopSkills({ desk, saved, children }: {
         close={() => show(undefined)}
         saved={s => {
           show(undefined)
-          inform(s.name + " v" + s.version + " 已保存。请在成员设置中分配。")
+          inform(skillTitle(s) + " v" + s.version + " 已保存。请在成员设置中分配。")
           saved?.(s)
         }} />}
       {!children && !dir.isLoading && !changes?.length && !starters?.length && (

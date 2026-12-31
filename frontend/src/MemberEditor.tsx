@@ -3,7 +3,7 @@ import { Avatar } from "./Avatar"
 import { Reconnect } from "./Connections"
 import { WorkFields } from "./WorkFields"
 import {
-  api, colors, defaultRuntime, emptyPlan, navigate, settings, suggestedModel, unavailable, useAction,
+  api, colors, defaultRuntime, emptyPlan, navigate, selectSkill, settings, skillTitle, suggestedModel, unavailable, useAction,
   type Member, type Runtime, type Setup,
 } from "./api"
 import { Busy, Confirm, Dialog, ErrorNote, type Desk, type Editor } from "./shared"
@@ -15,7 +15,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
   const extra = editor.addSkill
   const [draft, setDraft] = useState<Setup>(() =>
     current
-      ? { ...settings(current), skills: extra ? [...current.skills, extra.id].sort() : current.skills,
+      ? { ...settings(current), skills: extra ? selectSkill(desk.data.skills, current.skills, extra).ids ?? current.skills : current.skills,
           tools: editor.addServer ? [...current.tools,editor.addServer].sort() : current.tools }
       : {
           name: "",
@@ -172,7 +172,9 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           </details>
           {onlyAddedSkills && extra && draft.skills.includes(extra.id) && (
             <div className="note" role="status">
-              已为 {draft.name} 勾选“{extra.name}” v{extra.version}。保存设置后生效，工具和课题授权不变。
+              已为 {draft.name} 勾选“{skillTitle(extra)}” v{extra.version}。
+              {!!extra.required_slugs?.length && "同时选中依赖 " + extra.required_slugs.join("、") + "。"}
+              保存设置后生效，工具和课题授权不变。
             </div>
           )}
           {editor.addServer && draft.tools.includes(editor.addServer) && (

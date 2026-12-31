@@ -131,6 +131,9 @@ function ImportDialog({ close, saved }: { close: () => void; saved?: (value: Sav
           {focus && <>
             <p><strong>{skillTitle(focus)}</strong>　<code>{focus.slug}</code>　{focus.count} 份文件
               {focus.explicit_only && " · 仅手动点名"}<span className="hint">{focus.description}</span></p>
+            {!!focus.required_slugs?.length && <span className="hint">
+              分配前需要原版 {focus.required_slugs.join("、")}。未安装时请一并导入。
+            </span>}
             {focus.notes?.map(note => <span key={note} className="hint">{note}</span>)}
             <PackageFiles key={focus.sha256} files={focus.files} changed />
             {!!focus.removed.length && <span className="warn-text">移除 {focus.removed.join("、")}</span>}

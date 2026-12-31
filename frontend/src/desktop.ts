@@ -14,6 +14,8 @@ export type WorkingCopy = {
   notes?: string[]
   explicit_only?: boolean
   default_prompt?: string
+  upstream?: string
+  required_slugs?: string[]
   ignored: number
   sha256: string
   previous: Pick<Skill, "id" | "version" | "family" | "name" | "sha256"> | null
@@ -27,7 +29,7 @@ export type SkillDirectory = {
   root: string
   items: (WorkingCopy | { slug: string; state: "error"; error: string })[]
   omitted: number
-  starters: Record<string, { name: string; slug: string; description: string; scripts: number }>
+  starters: Record<string, { title: string; slug: string; description: string; scripts: number; dependencies: string[] }>
 }
 type Method = Pick<SavedSkill, "name" | "description" | "body">
 

@@ -5,6 +5,7 @@ import {
   emptyPlan,
   modes,
   plan,
+  selectSkill,
   skillLimit,
   skillTitle,
   unavailable,
@@ -147,6 +148,7 @@ export function WorkFields({
   const [add, create] = useState<"skill" | "tool" | "method">()
   const [preview, show] = useState<Skill>()
   const [skillFilter, setSkillFilter] = useState("")
+  const [skillError, warnSkill] = useState("")
   const check = data.runtimes.codex
   const python = value.environment === "python"
   const tools = data.tools.filter(
@@ -222,10 +224,18 @@ export function WorkFields({
       environment: !tools.includes("run_python") && value.terminal !== "write" ? "standard" : value.environment,
     })
   }
-  function assign(family: string, id: string) {
-    const rest = value.skills.filter((key) => !skills.some((s) => s.id === key && s.family === family))
-    set({ skills: id ? [...rest, id] : rest })
+  function assign(skill: Skill) {
+    const choice = selectSkill(skills, value.skills, skills.find(s => s.id === skill.id) ?? skill)
+    warnSkill(choice.error || "")
+    if (choice.ids) set({ skills: choice.ids })
   }
+  function remove(skill: Skill) {
+    warnSkill("")
+    set({ skills: value.skills.filter(id => id !== skill.id) })
+  }
+  const chosen = skills.filter(s => value.skills.includes(s.id))
+  const missing = [...new Set(chosen.flatMap(s => s.required_slugs || []))]
+    .filter(slug => !chosen.some(s => s.starter && s.slug === slug))
   const toolSettings = (
     <>
       <div className="work-presets">
@@ -350,6 +360,8 @@ export function WorkFields({
             </div>
           )}
           {full && <p className="hint">已选满 {skillLimit} 项，取消一项后可以继续添加。</p>}
+          {skillError && <p className="warn-text" role="alert">{skillError}</p>}
+          {!!missing.length && <p className="warn-text" role="alert">已选技能还需原版 {missing.join("、")}。</p>}
           {!!families.length && !visible.length && <p className="hint">没有匹配的技能。</p>}
           {visible.map(({ family, versions, selected, skill: s }) => {
             return (
@@ -360,18 +372,19 @@ export function WorkFields({
                     aria-label={"分配技能 " + skillTitle(s)}
                     checked={!!selected}
                     disabled={!selected && full}
-                    onChange={(e) => assign(family, e.target.checked ? s.id : "")}
+                    onChange={(e) => e.target.checked ? assign(s) : remove(s)}
                   />
                   <span className="grow">
                     {skillTitle(s)}　<span className="version">v{s.version}</span>
                     <span className="hint">{s.explicit_only && "仅点名 · "}{s.short_description || s.description}</span>
+                    {!!s.required_slugs?.length && <span className="hint">同时选中 {s.required_slugs.join("、")}</span>}
                   </span>
                 </label>
                 {selected && versions.length > 1 && (
                   <select
                     aria-label={skillTitle(s) + "的版本"}
                     value={s.id}
-                    onChange={(e) => assign(family, e.target.value)}
+                    onChange={(e) => assign(versions.find(v => v.id === e.target.value)!)}
                   >
                     {versions.map((v) => (
                       <option value={v.id} key={v.id}>
@@ -495,12 +508,12 @@ export function WorkFields({
           </details>
         )}
       </div>
-      {add === "skill" && <SkillEditor close={() => create(undefined)} saved={(s) => assign(s.family, s.id)} />}
+      {add === "skill" && <SkillEditor close={() => create(undefined)} saved={assign} />}
       {add === "method" && (
         <Dialog title={desktop ? "从技能目录选择" : "科研方法"} close={() => create(undefined)} className="skill-editor">
           <div className="dialog-body">
             <MethodLibrary desk={desk} saved={(s) => {
-              assign(s.family, s.id)
+              assign(s)
               create(undefined)
             }} />
           </div>

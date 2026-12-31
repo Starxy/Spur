@@ -154,6 +154,8 @@ export function PackageReview({ slug, close, selected, saved }: {
               </button>
             </div>
             <PackageFiles files={pkg.files} changed={!!previous} />
+            {pkg.upstream && <p className="hint">上游版本　{pkg.upstream}</p>}
+            {!!pkg.required_slugs?.length && <p className="hint">同时保存原版依赖 {pkg.required_slugs.join("、")}。</p>}
             {!!pkg.removed.length && <p className="warn-text">新版本移除　{pkg.removed.join("、")}</p>}
             {!!pkg.ignored && <p className="hint">另有 {pkg.ignored} 项隐藏文件或非技能内容，未纳入版本。</p>}
             {pkg.explicit_only && <p className="hint">仅在消息中明确点名 {"$" + pkg.slug} 时使用。</p>}
