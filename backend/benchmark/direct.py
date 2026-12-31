@@ -37,8 +37,11 @@ def run(job, *, files, boundary=BOUNDARY):
 
 def sol(job, folder, prompt, files, python, *, boundary=BOUNDARY):
     model = DEFAULT_MODELS["codex"]
+    effort = job.requested_effort or EFFORT
     terminal = job.member["terminal"]
-    args, env, flags = codex.command(job.paths, folder, terminal, python if files else None)
+    args, env, flags = codex.command(
+        job.paths, folder, terminal, python if files else None, effort=effort
+    )
     texts = []
     tid = None
 
@@ -84,7 +87,7 @@ def sol(job, folder, prompt, files, python, *, boundary=BOUNDARY):
             "developerInstructions": boundary,
             "config": {
                 "features": flags,
-                "model_reasoning_effort": EFFORT,
+                "model_reasoning_effort": effort,
                 "mcp_servers": servers,
                 "skills": {"config": [{"path": s["path"], "enabled": False} for s in visible]},
             },
@@ -106,7 +109,7 @@ def sol(job, folder, prompt, files, python, *, boundary=BOUNDARY):
         job.sending(role=boundary, prompt=prompt, tools=[] if files else job.tools)
         turn = rpc.call(
             "turn/start",
-            {"threadId": sid, "effort": EFFORT, "input": [{"type": "text", "text": prompt}]},
+            {"threadId": sid, "effort": effort, "input": [{"type": "text", "text": prompt}]},
         )
         tid = turn["turn"]["id"]
         job.accepted(tid)
@@ -172,7 +175,7 @@ def gemini(job, folder, prompt, files, *, boundary=BOUNDARY):
         result = rpc.call(method, params)
         sid = result.get("sessionId", job.native)
         agy.verify_session(profile, sid)
-        model, effort = agy.select_model(rpc, sid, result, DEFAULT_MODELS["agy"])
+        model, effort = agy.select_model(rpc, sid, result, DEFAULT_MODELS["agy"], job.requested_effort)
         job.connected(sid, digest(str(profile).encode()), model, method, effort)
         job.sending(role=role, prompt=prompt, tools=[] if files else job.tools)
         job.accepted(str(rpc.number + 1))
