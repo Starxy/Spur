@@ -108,10 +108,14 @@ def first_team(paths, checks):
 
 def install(paths):
     """Publish bundled versions, never overwrite an edited working copy or create a project."""
+    from . import skill_upgrade
+
     with transaction(paths.database) as db:
         ids, additions = skill_home.inventory(db)
         for key, bundle in additions.items():
             ids[key] = resources.create_skill(db, bundle.method, package=bundle)["id"]
+        retired = skill_upgrade.retire(db, paths, ids)
+    skill_upgrade.remove_copies(retired)
     for bundle in additions.values():
         try:
             if not (paths.skills / bundle.slug).exists():
