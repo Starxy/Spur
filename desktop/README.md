@@ -64,9 +64,9 @@
 
 ## 编辑自己的技能
 
-打开“工具与设置 → 技能与工具”，点“技能目录”即可在资源管理器中进入 `%USERPROFILE%\.spur\skills`。要复用已有技能，点“导入技能包”，选单个技能、含多个技能的上层目录或 ZIP。可以逐项查看参考资料、模板和脚本，勾选需要保存的方法。独立的 `Spur-Skills-0.8.0.zip` 包含随桌面版提供的 5 项科研技能，已有内置技能时无须再导入。
+打开“工具与设置 → 技能与工具”，点“技能目录”即可在资源管理器中进入 `%USERPROFILE%\.spur\skills`。要复用已有技能，点“导入技能包”，选单个技能、含多个技能的上层目录或 ZIP。可以逐项查看参考资料、模板和脚本，勾选需要保存的方法。独立的 `Spur-Skills-0.8.0.zip` 包含 8 项上游科研技能和 3 个依赖包，已有内置技能时无须再导入。选用 CCFA 和 Nature 技能时，所需依赖会一起勾选。具体分工见[技能与依赖](../docs/开放讨论与技能.md#依赖怎样一起使用)。
 
-1. 搜索 `$trace-evidence`。依次核对[证据溯源](../backend/spur/methods/trace-evidence/SKILL.md)、[如何区分原始来源](../backend/spur/methods/trace-evidence/references/lineage.md)、[记录示例](../backend/spur/methods/trace-evidence/assets/lineage.json)和[重叠检查脚本](../backend/spur/methods/trace-evidence/scripts/overlap.py)。
+1. 搜索 `$hypothesis-generation`。打开[假设生成](../backend/spur/methods/hypothesis-generation/SKILL.md)，可查看[推断边界](../backend/spur/methods/hypothesis-generation/references/causal_inference_and_claims.md)、[预测矩阵模板](../backend/spur/methods/hypothesis-generation/assets/prediction_rival_matrix_template.csv)和[矩阵校验脚本](../backend/spur/methods/hypothesis-generation/scripts/validate_prediction_matrix.py)。
 2. 选成员，点“分配技能”，展开“技能与权限”核对版本与工具，点“保存设置”。课题还要在该成员的“模型与权限 → 委托权限”中选择同一版本。独立评议只读取方法和材料。需要运行脚本时，可以在普通对话中使用终端。需要保留受控实验回执时，授权 Python 环境、保存文件和运行 Python，并确认运行连接中的沙箱自检已通过。
 3. 用文本编辑器修改工作副本，回到工作台刷新目录。核对变化后保存新版，按需要给成员切换版本。修改磁盘文件不会改写已有授权和历史记录。
 
