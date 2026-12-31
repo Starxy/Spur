@@ -265,7 +265,10 @@ function Composer({
       },
       () => {
         update(cleared)
-        requestAnimationFrame(() => editor.current?.focus())
+        requestAnimationFrame(() => {
+          // The user may already have moved to a source in the new message.
+          if (document.activeElement === document.body) editor.current?.focus()
+        })
       }
     )
   }

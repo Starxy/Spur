@@ -243,10 +243,24 @@ test("用 # 引用已授权的同名版本，点回原件不新增授权或调�
   await text.press("Enter")
   await expect(text).toHaveValue("比较 #「记录.md · " + version + "」 ")
   await expect(p.locator(".exchange")).toHaveCount(0)
+  // Move to the reference as soon as it renders, before the send callback
+  // restores focus. Pressing Enter must still activate that exact version.
+  await p.evaluate(() => {
+    const watch = new MutationObserver(() => {
+      const reference = document.querySelector<HTMLButtonElement>(".source-mention")
+      if (!reference) return
+      watch.disconnect()
+      reference.focus()
+    })
+    watch.observe(document.body, { childList: true, subtree: true })
+  })
   await text.press("Enter")
   const ref = p.locator(".source-mention")
   await expect(ref).toContainText(version)
-  await ref.press("Enter")
+  await expect(text).toHaveValue("")
+  await p.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+  await expect(ref).toBeFocused()
+  await p.keyboard.press("Enter")
   await expect(p.locator(".preview pre")).toHaveText("第一稿")
   await p.keyboard.press("Escape")
   await expect(ref).toBeFocused()
