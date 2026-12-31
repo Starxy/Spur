@@ -31,7 +31,7 @@ def execute(paths, script):
 
 
 def test_confirmed_clock_pairs(paths):
-    skill = prepare(paths, "coverage", research_case.sources())
+    skill = prepare(paths, "analysis", research_case.sources())
     config = skill / "assets/pairing.json"
     (paths.root / "outputs/pairing.json").write_bytes(config.read_bytes())
     result = execute(paths, skill / "scripts/pair_audit.py")
@@ -56,7 +56,7 @@ def test_reject_inapplicable_pairings(paths, bad):
     items = {"a.csv": "id,x\n1,0\n", "b.csv": "id,x\n1,1\n"}
     if bad == "short":
         items["b.csv"] = "id,x\n1\n"
-    skill = prepare(paths, "coverage", items)
+    skill = prepare(paths, "analysis", items)
     if bad == "ambiguous":
         (paths.root / "inputs/b.csv").write_text(items["b.csv"])
     entries = [{"file": k, "keys": ["id"], "value": "x"} for k in items]
@@ -76,7 +76,7 @@ def test_reject_inapplicable_pairings(paths, bad):
 def test_doi_groups_are_not_independent_observations(paths):
     inputs = research_case.sources()
     skill = prepare(
-        paths, "literature", {k: v for k, v in inputs.items() if k.endswith((".json", ".ris"))}
+        paths, "synthesis", {k: v for k, v in inputs.items() if k.endswith((".json", ".ris"))}
     )
     result = execute(paths, skill / "scripts/doi_audit.py")
     assert result.returncode == 0, result.stderr
@@ -101,7 +101,7 @@ def test_doi_coverage_marks_skips_and_missing_values(paths):
         "bad.json": "not JSON",
         "data.csv": "id,title\n1,example\n",
     }
-    skill = prepare(paths, "literature", datasets)
+    skill = prepare(paths, "synthesis", datasets)
     result = execute(paths, skill / "scripts/doi_audit.py")
     assert result.returncode == 0
     check = json.loads(result.stdout)
@@ -121,7 +121,7 @@ def test_paired_repeated_runs_are_separate_and_flag_incomplete_records(paths, di
         "test,03,reference,0\ntest,3,proposal,0\n"
         "train,04,other,0\ntest,,reference,5\n"
     )
-    skill = prepare(paths, "experiment", {"runs.csv": data})
+    skill = prepare(paths, "analysis", {"runs.csv": data})
     config = json.loads((skill / "assets/comparison.json").read_bytes())
     config["direction"] = direction
     (paths.root / "outputs/comparison.json").write_text(json.dumps(config), "utf-8")

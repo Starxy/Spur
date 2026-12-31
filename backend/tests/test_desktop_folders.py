@@ -131,12 +131,7 @@ def test_never_inventory_provider_or_login_folders(paths, chosen, monkeypatch):
     assert folders.inspect(paths, papers, "source")["files"] == []
 
 
-def test_upgrade_v14_opens_with_no_directory_connections(paths):
-    with transaction(paths.database) as db:
-        db.execute("DROP TABLE desktop_exports")
-        db.execute("DROP TABLE desktop_sources")
-        db.execute("DROP TABLE desktop_folders")
-        db.execute("PRAGMA user_version=14")
+def test_fresh_profile_opens_with_no_directory_connections(paths):
     init(paths.database)
     assert folders.command(paths, {"action": "list"}) == []
 
@@ -163,7 +158,9 @@ def delivery_job(paths, chosen, **other):
         ),
     )
     chat = service.create_chat(paths.database, Chat(member_id=person["id"]))
-    service.send(paths.database, chat["id"], Message(revision=1, id=new_id(), body="写出汇总"))
+    service.send(
+        paths.database, chat["id"], Message(native_tools=False, revision=1, id=new_id(), body="写出汇总")
+    )
     return start(paths, person["id"]), key
 
 
@@ -242,7 +239,9 @@ def test_revoke_hides_destination_without_blocking_other_tools_and_future_turns(
     assert {tool["name"] for tool in listing} == {"read_material", "write_output"}
     assert "error" not in invoke(original, "write_output", name="kept.md", text="仅在工作区")
     original.finish("done", answer="已完成")
-    service.send(paths.database, chat, Message(revision=1, id=new_id(), body="接着核对"))
+    service.send(
+        paths.database, chat, Message(native_tools=False, revision=1, id=new_id(), body="接着核对")
+    )
     later = start(original.paths, original.member["id"])
     assert later.session == original.session and key not in later.tools
     assert "SPUR_DESKTOP_EXPORT" not in native.mcp(later)["env"]

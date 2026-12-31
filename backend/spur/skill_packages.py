@@ -258,7 +258,7 @@ class Package:
         notes = []
         if not standard_slug(meta["name"]) or self.slug != meta["name"]:
             notes.append(
-                "按本机兼容格式处理。标准 name 需与目录名相同，使用小写字母、数字和单个连字符。"
+                "该技能使用本机名称。标准 name 需与目录名相同，使用小写字母、数字和单个连字符。"
             )
         if "allowed-tools" in meta or AGENTS in self.files:
             notes.append("保留元数据。工具声明和外部依赖不会自动授权或安装。")

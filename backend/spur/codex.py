@@ -7,7 +7,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from . import python_env, resources
+from . import __version__, python_env, resources
 from .config import DEFAULT_MODELS, EFFORT, Paths, model_option
 from .db import Problem, encode
 from .jobs import TIMEOUT, Job
@@ -58,6 +58,7 @@ def profile_env(paths: Paths, *, create=False):
 
 def command(paths: Paths, cwd: Path, terminal: str, python: Path | None = None, *, effort=EFFORT):
     env = profile_env(paths)
+    native_tools = terminal == "native"
     flags = dict.fromkeys(
         (
             "apps",
@@ -72,26 +73,36 @@ def command(paths: Paths, cwd: Path, terminal: str, python: Path | None = None, 
         ),
         False,
     )
+    if native_tools:
+        for feature in ("view_image", "image_generation", "js_repl", "multi_agent"):
+            flags.pop(feature)
     flags.update(shell_tool=terminal != "off", prefer_mxc=os.name == "nt")
     options = {
         "sqlite_home": paths.codex.as_posix(),
         "log_dir": (paths.codex / "log").as_posix(),
         "cli_auth_credentials_store": "file",
         "notify": [],
-        "web_search": "disabled",
+        "web_search": "live" if native_tools else "disabled",
         "history.persistence": "none",
-        "project_doc_max_bytes": 0,
+        **({} if native_tools else {"project_doc_max_bytes": 0}),
         "approval_policy": "never",
         "default_permissions": "spur",
-        "permissions.spur.network.enabled": False,
+        "permissions.spur.network.enabled": native_tools,
         "memories.generate_memories": False,
         "memories.use_memories": False,
-        "model_reasoning_effort": effort,
+        **({"model_reasoning_effort": effort} if effort else {}),
         "shell_environment_policy.exclude": ["*_PROXY", "CODEX_HOME"],
         **{"features." + k: v for k, v in flags.items()},
     }
     # A legacy sandbox_mode or thread.sandbox overrides this named policy. Never mix them.
-    filesystem = {":root": "deny", ":minimal": "read", ":workspace_roots": "read"}
+    filesystem = {
+        ":root": "deny",
+        ":minimal": "read",
+        ":workspace_roots": "write" if native_tools else "read",
+    }
+    if native_tools:
+        for install in python_env.native_binaries(paths, env):
+            filesystem[install.as_posix()] = "read"
     if python:
         filesystem[python.parent.as_posix()] = "read"
     if terminal == "write":
@@ -109,7 +120,7 @@ def initialize(rpc: Connection, paths: Paths):
     init = rpc.call(
         "initialize",
         {
-            "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.1.0"},
+            "clientInfo": {"name": "spur_v2", "title": "Spur", "version": __version__},
             "capabilities": {"experimentalApi": True},
         },
     )
@@ -135,12 +146,9 @@ def models(rpc):
             continue
         option = model_option("codex", m["id"], m.get("displayName") or m["id"])
         levels = [e["reasoningEffort"] for e in m.get("supportedReasoningEfforts", [])]
-        if option["default"]:
-            if EFFORT not in levels:
-                continue
-        elif levels and "low" not in levels:
-            preferred = m.get("defaultReasoningEffort")
-            option["effort"] = preferred if preferred in levels else levels[0]
+        option["efforts"] = levels
+        preferred = m.get("defaultReasoningEffort")
+        option["effort"] = preferred if preferred in levels else next(iter(levels), None)
         options.append(option)
     return options
 
@@ -150,19 +158,25 @@ def verify_policy(result, folder: Path, terminal: str):
     require(
         result.get("activePermissionProfile") == {"id": "spur", "extends": None}
         and result["approvalPolicy"] == "never"
-        and not policy.get("networkAccess")
+        and bool(policy.get("networkAccess")) == (terminal == "native")
         and result["modelProvider"] == "openai"
         and Path(result["cwd"]).resolve() == folder
-        and not result.get("instructionSources"),
+        and all(
+            terminal == "native"
+            and isinstance(path, str)
+            and Path(path).resolve().is_relative_to(folder)
+            for path in result.get("instructionSources") or ()
+        ),
         "Codex 实际目录、服务或权限与成员设置不符。",
     )
-    if terminal == "write":
+    if terminal in ("native", "write"):
+        extra = [] if terminal == "native" else [folder / "outputs"]
         require(
             policy["type"] == "workspaceWrite"
             and policy.get("excludeTmpdirEnvVar")
             and policy.get("excludeSlashTmp")
-            and [Path(p).resolve() for p in policy.get("writableRoots", [])] == [folder / "outputs"],
-            "Codex 未将写入限制在本会话的 outputs 目录。",
+            and [Path(p).resolve() for p in policy.get("writableRoots", [])] == extra,
+            "Codex 返回的可写目录与本轮授权不一致。",
         )
     else:
         require(policy["type"] == "readOnly", "Codex 未应用只读限制。")
@@ -256,7 +270,10 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
     require(not job.identity or job.identity == identity, "专用登录已改变，不能接续原会话。")
     selected = next((m for m in models(rpc) if m["id"] == job.member["model"]), None)
     require(selected, "配置的模型不可用，请更换成员模型。")
-    require((selected["effort"] or "low") == effort, "模型支持的推理强度已变化，请重新检查连接。")
+    require(
+        not selected["efforts"] or effort in selected["efforts"],
+        "模型支持的推理强度已变化，请重新检查连接。",
+    )
     visible = rpc.call("skills/list", {"cwds": [str(folder)], "forceReload": True})["data"][0]["skills"]
     allowed = resources.native_skills(job)
     enabled = {p for p, key in resources.skill_files(folder, job.member).items() if key in allowed}
@@ -285,7 +302,11 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
         grants.update(
             {key: {"approval_mode": "approve"} for key in job.tools if key.startswith("export_")}
         )
-    servers = {"spur": {**mcp(job), "required": True, "enabled_tools": job.tools, "tools": grants}}
+    from . import mcp_servers
+
+    servers = mcp_servers.for_codex(job)
+    if job.tools:
+        servers["spur"] = {**mcp(job), "required": True, "enabled_tools": job.tools, "tools": grants}
     params = {
         "cwd": str(folder),
         "approvalPolicy": "never",
@@ -295,7 +316,7 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
             "mcp_servers": servers,
             "features": flags,
             "skills": {"config": disabled},
-            "model_reasoning_effort": effort,
+            **({"model_reasoning_effort": effort} if effort else {}),
         },
     }
     method = "thread/resume" if job.native else "thread/start"
@@ -303,19 +324,22 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
         params.update(threadId=job.native, excludeTurns=True)
     result = rpc.call(method, params)
     sid = result["thread"]["id"]
-    verify_policy(result, folder, job.member["terminal"])
+    verify_policy(result, folder, "native" if job.native_tools else job.member["terminal"])
     require(not job.native or job.native == sid, "恢复的 Codex 会话不符。")
     listing = rpc.call("mcpServerStatus/list", {"threadId": sid})
     tools = {entry["name"]: sorted(entry["tools"]) for entry in listing["data"] if entry["tools"]}
     require(
-        not listing.get("nextCursor") and tools == {"spur": sorted(job.tools)},
+        not listing.get("nextCursor")
+        and tools == {name: sorted(server["enabled_tools"]) for name, server in servers.items()},
         "Codex 工作区的工具清单不符，请检查专用连接。",
     )
     job.connected(sid, identity, result["model"], method, result.get("reasoningEffort"))
     job.note(
         "policy",
         "已核对专用目录、模型和获准工具",
-        {"off": "终端关闭", "read": "终端只读", "write": "仅 outputs 可写"}[job.member["terminal"]],
+        "原生终端 · 联网搜索 · 工作目录可写"
+        if job.native_tools
+        else {"off": "终端关闭", "read": "终端只读", "write": "仅 outputs 可写"}[job.member["terminal"]],
     )
     return sid, params["developerInstructions"]
 
@@ -358,6 +382,8 @@ def run(job: Job, folder: Path, records: list):
                 code = item.get("exitCode")
                 status = f"退出码 {code}" if code is not None else item.get("status", "未确认")
                 job.note("output", "命令回执 · " + status, item.get("aggregatedOutput") or "")
+        if kind == "webSearch" and done:
+            job.note("web", "Codex 网页搜索", item.get("query") or "")
         if kind == "fileChange" and done:
             job.note(
                 "change",
@@ -371,13 +397,13 @@ def run(job: Job, folder: Path, records: list):
                 item.get("tool", "") if item.get("tool") in job.tools else "",
             )
 
-    effort = job.requested_effort or (
-        EFFORT if job.member["model"] == DEFAULT_MODELS["codex"] else "low"
-    )
+    effort = job.requested_effort
+    if not job.native_tools and not effort:
+        effort = EFFORT if job.member["model"] == DEFAULT_MODELS["codex"] else "low"
     args, env, flags = command(
         job.paths,
         folder,
-        job.member["terminal"],
+        "native" if job.native_tools else job.member["terminal"],
         Path(job.python) if job.python and job.member["terminal"] == "write" else None,
         effort=effort,
     )
@@ -385,7 +411,8 @@ def run(job: Job, folder: Path, records: list):
         sid, role = open_thread(job, rpc, folder, flags, effort)
         request = {
             "threadId": sid,
-            "effort": effort,
+            "model": job.member["model"],
+            **({"effort": effort} if effort else {}),
             "input": [{"type": "text", "text": prompt(job, records)}],
         }
         job.sending(role=role, prompt=request["input"][0]["text"])
@@ -419,6 +446,7 @@ def outcome(turn, text):
 def receipt(paths: Paths, previous: dict):
     """Read only the specific persisted turn, never start or resume a thread to reconcile."""
     folder = workspace(paths, previous["session_id"])
+    expected = Path(previous["shared_cwd"]) if previous.get("shared_cwd") else folder
     args, env, _ = command(paths, folder, "off")
     with Connection(args, folder, env=env) as rpc:
         require(initialize(rpc, paths) == previous["identity"], "专用登录已改变，不能读取原会话。")
@@ -426,7 +454,7 @@ def receipt(paths: Paths, previous: dict):
             "thread"
         ]
         require(
-            thread["id"] == previous["native_id"] and Path(thread["cwd"]).resolve() == folder,
+            thread["id"] == previous["native_id"] and Path(thread["cwd"]).resolve() == expected,
             "原会话与本次工作不符。",
         )
         turn = next((item for item in thread["turns"] if item["id"] == previous["native_turn"]), None)

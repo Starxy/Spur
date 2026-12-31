@@ -3,7 +3,7 @@
 import pytest
 
 from spur import rooms, service
-from spur.db import Problem, init, new_id, transaction
+from spur.db import Problem, init, new_id
 from spur.jobs import claim
 from spur.models import Member, Participant, Post, Room, Stage
 
@@ -13,7 +13,15 @@ from .test_work import lab as lab
 
 def brief(paths, lab, **kwargs):
     key, _, lead, *_ = lab
-    post = Post(id=new_id(), revision=1, kind="brief", recipients=[lead], body="独立实验", **kwargs)
+    post = Post(
+        native_tools=False,
+        id=new_id(),
+        revision=1,
+        kind="brief",
+        recipients=[lead],
+        body="独立实验",
+        **kwargs,
+    )
     rooms.send(paths.database, key, post)
     return post, start(paths, lead)
 
@@ -170,7 +178,13 @@ def test_review_needs_distinct_writer_and_reviewer(paths, lab):
         ),
     )["id"]
     post = Post(
-        id=new_id(), kind="brief", revision=1, body="比较", recipients=[lead], require_review=True
+        native_tools=False,
+        id=new_id(),
+        kind="brief",
+        revision=1,
+        body="比较",
+        recipients=[lead],
+        require_review=True,
     )
     with pytest.raises(Problem, match="不同"):
         rooms.send(db, key, post)
@@ -233,19 +247,16 @@ def test_close_only_stalled_child(paths, lab, manual):
     assert not any(p["reply_to"] == task and p["kind"] == "submit_result" for p in posts)
 
 
-def test_upgrade_v4_preserves_commission_policy_and_rechecks_reports(paths, lab):
+def test_restart_preserves_commission_policy_and_rechecks_reports(paths, lab):
     key, _, lead, writer, *_ = lab
     db = paths.database
     _, job = brief(paths, lab, require_review=True, expected_files=["result.csv"])
-    submit(job, "submit_report", "旧版未交回文件")
+    submit(job, "submit_report", "未交回文件")
     job.finish("done")
     root, job = brief(paths, lab, require_review=True)
     submit(job, "assign_task", "等待交回", member_id=writer)
     job.finish("done")
     start(paths, writer).finish("done")
-    with transaction(db) as conn:
-        conn.execute("DROP TABLE isolated_reviews")
-        conn.execute("PRAGMA user_version=4")
     init(db)
     init(db)
     assert claim(paths) is None
@@ -267,6 +278,7 @@ def test_direct_incomplete_return_does_not_count_unsubmitted_drafts(paths, lab):
     key, _, _, writer, *_ = lab
     db = paths.database
     root = Post(
+        native_tools=False,
         id=new_id(),
         kind="assign_task",
         revision=1,

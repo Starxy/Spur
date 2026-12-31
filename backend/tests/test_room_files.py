@@ -52,6 +52,7 @@ def ask(paths, group, recipients, *, kind="message"):
         paths.database,
         group["id"],
         Post(
+            native_tools=False,
             id=new_id(),
             revision=group["revision"],
             kind=kind,

@@ -206,27 +206,24 @@ def test_library_never_in_group_or_after_withdrawal_and_edit_is_versioned(paths)
         Room.model_validate({**form.model_dump(), "kind": "group", "lead_id": None})
 
 
-def test_backfill_quoted_queries_short_words_and_damaged_original(paths):
+def test_quoted_queries_short_words_and_damaged_original(paths):
     db = paths.database
     with transaction(db) as conn:
-        legacy = materials.upload(conn, "旧材料.txt", '引言\nß号 特殊"OR"符号 轨迹'.encode())
-        conn.execute("DROP TABLE material_search")
-        conn.execute("DROP TABLE indexed_materials")
-        conn.execute("PRAGMA user_version=18")
+        document = materials.upload(conn, "材料.txt", '引言\nß号 特殊"OR"符号 轨迹'.encode())
     init(db)
     init(db)
     team, *_ = library(paths, 1)
     _, key, form, lead, _ = team
     edit = EditRoom(**form.model_dump(), revision=1)
-    edit.members[0].library.append(legacy["id"])
+    edit.members[0].library.append(document["id"])
     rooms.save(db, edit, key)
     post(team, revision=2)
     job = start(paths, lead)
     for term in ('特殊"OR"符号', "SS号", "ß", "轨迹"):
-        (hit,) = invoke(job, "search_library", terms=[term], ids=[legacy["id"]])["results"]
+        (hit,) = invoke(job, "search_library", terms=[term], ids=[document["id"]])["results"]
         assert hit["line"] == 2
     with transaction(db) as conn:
-        conn.execute("UPDATE materials SET data=? WHERE id=?", (b"damaged", legacy["id"]))
+        conn.execute("UPDATE materials SET data=? WHERE id=?", (b"damaged", document["id"]))
     assert "error" in invoke(job, "search_library", terms=["符号"])
 
 

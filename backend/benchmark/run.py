@@ -116,7 +116,7 @@ class Trial:
             service.send(
                 self.db,
                 self.chat["id"],
-                Message(id=new_id(), body=question, revision=self.chat["revision"]),
+                Message(native_tools=False, id=new_id(), body=question, revision=self.chat["revision"]),
             )
         else:
             team = self.mode in TEAMS
@@ -155,6 +155,7 @@ class Trial:
                     ),
                 }
             form = Post(
+                native_tools=False,
                 id=new_id(),
                 kind="brief" if team else "assign_task",
                 body=question,

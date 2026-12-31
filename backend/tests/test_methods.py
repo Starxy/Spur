@@ -1,6 +1,6 @@
 """Shipped examples become real versioned skills only when a researcher saves them."""
 
-from spur import resources, service
+from spur import resources, service, starters
 from spur.db import new_id, transaction
 from spur.models import Chat, Member, Message
 from spur.workspace import workspace
@@ -13,7 +13,7 @@ from .test_work import start
 def test_research_methods_are_opt_in_versioned_and_do_not_grant_tools(paths):
     with make_client(paths) as client:
         examples = client.get("/api/methods").json()
-        assert len(examples) == len(resources.METHODS) == len({m["name"] for m in examples})
+        assert len(examples) == len(starters.STARTERS) == len({m["name"] for m in examples})
         with transaction(paths.database, write=False) as db:
             assert resources.catalog(db)["skills"] == []
         chosen = []
@@ -31,7 +31,7 @@ def test_research_methods_are_opt_in_versioned_and_do_not_grant_tools(paths):
         db, Member(name="组员", role="调研", runtime="agy", model="model", skills=chosen)
     )
     chat = service.create_chat(db, Chat(member_id=person["id"]))
-    service.send(db, chat["id"], Message(id=new_id(), revision=1, body="整理方法"))
+    service.send(db, chat["id"], Message(native_tools=False, id=new_id(), revision=1, body="整理方法"))
     job = start(paths, person["id"])
     assert set(job.tools) == {"read_material", "read_skill"}
     files = resources.skill_files(workspace(paths, job.session), job.member)

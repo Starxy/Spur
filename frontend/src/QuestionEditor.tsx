@@ -26,14 +26,15 @@ function Versions({ room, item }: { room: Room; item: ProjectQuestion }) {
           <span className="hint">第 {v.version} 版 · {showTime(v.updated_at, true)} · {owner?.name || "未分派"}</span>
           <strong>{v.title}</strong>
           {v.prompt && <p className="pre">{v.prompt}</p>}
-          {v.resolution && <p className="pre">结论　{v.resolution}</p>}
+          {v.blocker && <p className="pre">受阻原因　{v.blocker}</p>}
+          {v.resolution && <p className="pre">完成情况　{v.resolution}</p>}
         </div>
       }) || <Busy />)}
     </details>
   )
 }
 
-export type DraftQuestion = Pick<ProjectQuestion, "id" | "version" | "title" | "phase" | "owner_id" | "prompt" | "resolution">
+export type DraftQuestion = Pick<ProjectQuestion, "id" | "version" | "title" | "owner_id" | "prompt" | "resolution" | "blocker">
 
 function saveQuestion(room: Room, revision: number, draft: DraftQuestion) {
   return api("/rooms/" + room.id + "/questions", "POST", { ...draft, revision })
@@ -46,28 +47,29 @@ export function Conclusion({ room, question, close }: {
   const [initial] = useState(question)
   const [resolution, write] = useState("")
   const action = useAction()
-  const { id, version, title, phase, owner_id, prompt } = initial
+  const { id, version, title, owner_id, prompt } = initial
   const stale = room.revision !== revision || room.stage !== "active" ||
     room.questions.find(q => q.id === id)?.version !== version ||
     room.posts.some(p => p.project_question?.id === id && !finished(room, p))
   const disabled = stale || !resolution.trim() || action.busy
   return (
-    <Dialog title="记录结论" close={close} busy={action.busy}>
+    <Dialog title="确认任务完成" close={close} busy={action.busy}>
       <form onSubmit={e => {
         e.preventDefault()
-        if (!disabled) void action.run(() => saveQuestion(room, revision, { id, version, title, phase, owner_id, prompt, resolution }), close)
+        if (!disabled) void action.run(() => saveQuestion(room, revision, { id, version, title, owner_id, prompt, resolution, blocker: "" }), close)
       }}>
         <div className="dialog-body form-body">
           <strong className="pre">{title}</strong>
-          <label>我的结论
+          {initial.blocker && <p className="note">标记完成将清除受阻原因「{initial.blocker}」。</p>}
+          <label>完成情况
             <textarea data-focus required rows={5} value={resolution} maxLength={1500} disabled={action.busy}
-              onChange={e => write(e.target.value)} placeholder="写下你对这个问题的判断" />
+              onChange={e => write(e.target.value)} placeholder="记录采纳的成果、结论或后续安排" />
           </label>
-          <ErrorNote message={stale ? "问题或分工已更新，请核对后再记录结论。当前输入已保留。" : action.error} />
+          <ErrorNote message={stale ? "任务或分工已更新，请核对后再确认。当前输入已保留。" : action.error} />
         </div>
         <div className="actions">
           <button type="button" className="secondary" onClick={close} disabled={action.busy}>取消</button>
-          <button className="primary" disabled={disabled}>{action.busy && <Busy />}保存结论</button>
+          <button className="primary" disabled={disabled}>{action.busy && <Busy />}标记完成</button>
         </div>
       </form>
     </Dialog>
@@ -86,9 +88,9 @@ export function QuestionEditor({ room, desk, item, tasks, close, owner }: {
   const [version] = useState(item?.version || 0)
   const [record, set] = useState<DraftQuestion>(() => ({
     id: item?.id || recordId(), version,
-    title: item?.title || "", phase: item?.phase ?? "",
+    title: item?.title || "",
     owner_id: item ? item.owner_id : owner || null,
-    prompt: item?.suggested_prompt ?? item?.prompt ?? "", resolution: item?.resolution || "",
+    prompt: item?.prompt ?? "", resolution: item?.resolution || "", blocker: item?.blocker || "",
   }))
   const action = useAction()
   const owners = room.members.filter(m => !m.disabled)
@@ -98,16 +100,17 @@ export function QuestionEditor({ room, desk, item, tasks, close, owner }: {
   const readOnly = room.stage === "archived" || !!running
   const publish = () => action.run(() => saveQuestion(room, revision, record), close)
   return (
-    <Dialog title={readOnly ? "研究问题" : item ? "编辑研究问题" : "添加研究问题"}
+    <Dialog title={readOnly ? "任务详情" : item ? "编辑任务" : "新建任务"}
       close={close} busy={action.busy} className="question-editor">
       <form onSubmit={e => {
         e.preventDefault()
         if (!readOnly && !stale && !ownerGone && record.title.trim()) void publish()
       }}>
         <div className="dialog-body form-body">
-          {running && <p className="hint">委托结束后可修改问题和分工。</p>}
-          <label>研究问题
+          {running && <p className="hint">委托结束后可修改任务和分工。</p>}
+          <label>任务名称
             <input required data-focus={!readOnly || undefined} value={record.title} maxLength={140}
+              placeholder="例如，核对两次导出中缺失的访视记录"
               disabled={readOnly || action.busy} onChange={e => set({ ...record, title: e.target.value })} />
           </label>
           <label>接手人
@@ -118,17 +121,21 @@ export function QuestionEditor({ room, desk, item, tasks, close, owner }: {
               {owners.map(p => <option key={p.member_id} value={p.member_id}>{p.name} · {p.role}</option>)}
             </select>
           </label>
-          <label>委托草稿
+          <label>任务说明
             <textarea rows={4} value={record.prompt} disabled={readOnly || action.busy} maxLength={4000}
-              placeholder="希望对方查什么，交回哪些依据？" onChange={e => set({ ...record, prompt: e.target.value })} />
+              placeholder="要做什么、交付什么、怎样判断完成？发起委托时可再修改。" onChange={e => set({ ...record, prompt: e.target.value })} />
           </label>
-          <label>我的结论
+          {!record.resolution && <label>受阻原因
+            <input value={record.blocker} disabled={readOnly || action.busy} maxLength={500}
+              placeholder="如需等待资料或决定，在这里说明" onChange={e => set({ ...record, blocker: e.target.value })} />
+          </label>}
+          {item && !record.blocker && <label>完成情况
             <textarea rows={3} value={record.resolution} disabled={readOnly || action.busy} maxLength={1500}
-              placeholder="有结论时再填" onChange={e => set({ ...record, resolution: e.target.value })} />
-          </label>
+              placeholder="完成任务时填写，记录采纳的成果或结论" onChange={e => set({ ...record, resolution: e.target.value })} />
+          </label>}
           {item?.resolution && !readOnly && <button type="button" className="link reopen"
-            onClick={() => set({ ...record, resolution: record.resolution ? "" : item.resolution })}>
-            {record.resolution ? "重新打开问题" : "还原上次结论"}
+            onClick={() => set({ ...record, blocker: "", resolution: record.resolution ? "" : item.resolution })}>
+            {record.resolution ? "重新打开任务" : "还原完成情况"}
           </button>}
           {item && <>
             {tasks.map(t =>
@@ -137,17 +144,17 @@ export function QuestionEditor({ room, desk, item, tasks, close, owner }: {
                 <time>{showTime(t.created_at, true)}</time><ArrowRight size={15} />
               </button>
             )}
-            <MemoryButton room={room} desk={desk} question={item} label="问题记忆" />
+            <MemoryButton room={room} desk={desk} question={item} label="任务记忆" />
             {item.version > 1 && <Versions room={room} item={item} />}
           </>}
-          <ErrorNote message={stale ? "问题或课题已更新。草稿仍在本页，请核对新版本。" : action.error} />
+          <ErrorNote message={stale ? "任务或课题已更新。草稿仍在本页，请核对新版本。" : action.error} />
         </div>
         <div className="actions">
           <button type="button" className="secondary" disabled={action.busy} onClick={close}>{readOnly ? "返回" : "取消"}</button>
           {!readOnly && <button type="submit" className="primary"
             disabled={action.busy || !!stale || !!ownerGone || !record.title.trim()}>
             {action.busy ? <Busy /> : <Save size={15} />}
-            {record.resolution.trim() ? "保存结论" : item?.resolution ? "确认重开" : "保存问题"}
+            {record.resolution.trim() ? item?.resolution ? "保存完成情况" : "标记完成" : item?.resolution ? "确认重开" : "保存任务"}
           </button>}
         </div>
       </form>

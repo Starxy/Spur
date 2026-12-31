@@ -15,7 +15,8 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
   const extra = editor.addSkill
   const [draft, setDraft] = useState<Setup>(() =>
     current
-      ? { ...settings(current), skills: extra ? [...current.skills, extra.id].sort() : current.skills }
+      ? { ...settings(current), skills: extra ? [...current.skills, extra.id].sort() : current.skills,
+          tools: editor.addServer ? [...current.tools,editor.addServer].sort() : current.tools }
       : {
           name: "",
           role: "",
@@ -47,7 +48,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
   const onlyAddedSkills = current && changes.length === 1 && changes[0] === "skills" &&
     actual.skills.length > current.skills.length && current.skills.every(id => actual.skills.includes(id))
   const inRooms = data.rooms.filter(r => r.member_ids.includes(current?.id || ""))
-  const affects = changes.length > 0 &&
+  const affects = changes.some(k => k !== "model") &&
     (data.chats.some(c => c.member_id === current?.id) || (!onlyAddedSkills && inRooms.length > 0))
   const update = (values: Partial<Setup>) => {
     setDraft({ ...draft, ...values })
@@ -126,7 +127,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
                 value={draft.runtime}
                 onChange={(e) => {
                   const runtime = e.target.value as Runtime
-                  update({ runtime, model: "", ...emptyPlan })
+                  update({ runtime, model: "", terminal: runtime === "agy" ? "off" : draft.terminal })
                 }}
               >
                 <option value="codex">Codex</option>
@@ -174,10 +175,13 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
               已为 {draft.name} 勾选“{extra.name}” v{extra.version}。保存设置后生效，工具和课题授权不变。
             </div>
           )}
-          <details className="member-option member-permissions">
+          {editor.addServer && draft.tools.includes(editor.addServer) && (
+            <p className="note" role="status">已选中外部服务「{data.servers.find(s => s.id === editor.addServer)?.label}」。保存后，此成员在原生模式下可调用该服务的所有工具。</p>
+          )}
+          <details className="member-option member-permissions" open={editor.addServer ? true : undefined}>
             <summary>技能与权限
               <span className="hint">
-                {accessText(draft)}
+                受限模式 · {accessText(draft)}
                 {!!draft.skills.length && " · " + draft.skills.length + " 项技能"}
                 {!!draft.tools.length && " · " + draft.tools.length + " 项工具"}
               </span>
@@ -186,7 +190,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
               <WorkFields desk={desk} value={draft} update={update} runtime={draft.runtime} />
             </div>
           </details>
-          <span className="hint">单聊使用这些权限。课题需单独授权，群聊不继承。</span>
+          <span className="hint">原生模式可联网、使用终端和读写工作目录。课题委托需单独分配技能与服务，群聊不继承。</span>
         </div>
         <ErrorNote message={action.error} />
         <div className="actions">
@@ -203,7 +207,12 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           </button>
         </div>
       </form>
-      {confirm && onlyAddedSkills ? (
+      {confirm && changes.every(k => k === "runtime" || k === "model") ? (
+        <Confirm title="切换默认模型服务？" label="切换服务" close={() => setConfirm(false)}
+          onConfirm={async () => { await submit() }} afterConfirm={close}>
+          <p>跟随默认模型的对话后续会把近期问答和已授权资料发给新服务。已排队和正在执行的消息保持不变。</p>
+        </Confirm>
+      ) : confirm && onlyAddedSkills ? (
         <Confirm
           title="给单聊新增技能？"
           label="新增并收回单聊材料"

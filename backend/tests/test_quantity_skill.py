@@ -11,7 +11,7 @@ from .test_method_scripts import execute, prepare
 
 def run(paths, config):
     data = json.dumps(config).encode()
-    skill = prepare(paths, "quantity", {"quantity.json": data})
+    skill = prepare(paths, "analysis", {"quantity.json": data})
     result = execute(paths, skill / "scripts/check.py")
     out = paths.root / "outputs/quantity-result.json"
     if result.returncode:
@@ -24,7 +24,7 @@ def run(paths, config):
 
 
 def test_convert_at_exact_bound_without_intermediate_rounding(paths):
-    config = json.loads(package("quantity").files["assets/quantity.json"])
+    config = json.loads(package("analysis").files["assets/quantity.json"])
     config["bounds"] = ["2.5", "2.5"]
     info = run(paths, config)
     assert info["within_bounds"] and Decimal(info["value"]) == Decimal("2.5")

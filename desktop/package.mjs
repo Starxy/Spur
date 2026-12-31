@@ -55,7 +55,7 @@ import sys, win32api, win32job, yaml, sqlite3, pypdf, spur.desktop, spur.bridge
 from pathlib import Path
 from spur import skill_packages, starters
 for key, (slug, _) in starters.STARTERS.items():
-    source = skill_packages.load(Path(sys.argv[1]) / slug)
+    source = starters.package(key, Path(sys.argv[1]))
     assert starters.package(key).checksum == source.checksum, slug
 print("Verified", len(starters.STARTERS), "complete skill packages")
 `, join(src, "methods")])

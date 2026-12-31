@@ -211,7 +211,13 @@ def test_spur_models_and_effort_override_provider_defaults_only_in_child(paths):
     assert candidates[1]["effort"] == "high"
     assert not (paths.codex / "config.toml").exists()
     rpc.call.return_value["data"][1]["supportedReasoningEfforts"] = [{"reasoningEffort": "low"}]
-    assert codex.models(rpc) == [{"id": "former", "name": "former", "default": False, "effort": None}]
+    updated = codex.models(rpc)
+    assert updated[0]["id"] == "former" and updated[0]["efforts"] == []
+    assert updated[1]["effort"] == "low" and updated[1]["efforts"] == ["low"]
+    provider = rpc.call.return_value["data"][1]
+    provider["supportedReasoningEfforts"].append({"reasoningEffort": "high"})
+    provider["defaultReasoningEffort"] = "low"
+    assert codex.models(rpc)[1]["effort"] == "low"
 
 
 def test_antigravity_requires_actual_model_and_thought_level_on_resume():
@@ -233,6 +239,14 @@ def test_antigravity_requires_actual_model_and_thought_level_on_resume():
         }
 
     rpc = Mock()
+    rpc.call.return_value = config(effort="low")
+    assert antigravity.select_model(rpc, "mine", config(), "gemini-4-hydrogen", "low") == (
+        "gemini-4-hydrogen",
+        "low",
+    )
+    with pytest.raises(Problem):
+        antigravity.select_model(rpc, "mine", config(), "gemini-4-hydrogen", "unavailable")
+    rpc.reset_mock()
     rpc.call.side_effect = [config(effort="low"), config()]
     assert antigravity.select_model(rpc, "mine", config("old"), "gemini-4-hydrogen") == (
         "gemini-4-hydrogen",
@@ -266,7 +280,7 @@ def test_defaults_cannot_send_with_unconfirmed_effort(paths, runtime, model):
     chat = service.create_chat(path, Chat(member_id=person["id"]))["id"]
     native = new_id()
     for step in ("start", "resume"):
-        service.send(path, chat, Message(id=new_id(), body="确认设置", revision=1))
+        service.send(path, chat, Message(native_tools=False, id=new_id(), body="确认设置", revision=1))
         job = claim(paths)
         for effort in [None, "low", "medium"]:
             with pytest.raises(Problem, match="high"):

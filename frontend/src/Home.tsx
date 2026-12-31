@@ -21,7 +21,10 @@ type Inbox = {
   decisions: Submission[]
   review: Submission[]
   issues: (Entry & { kind: string; text: string | null; reason: keyof typeof problemText })[]
-  questions: (Entry & { text: string; owner: string | null; report_id: string | null })[]
+  questions: (Entry & {
+    text: string; owner: string | null; report_id: string | null
+    blocker: string; discussed: number; has_work: number
+  })[]
   reports: Submission[]
   more: boolean
 }
@@ -128,9 +131,11 @@ export function Home({ desk }: { desk: Desk }) {
       }
     }),
     ...data.questions.filter(actionable).map(q => ({
-      item: q, icon: Circle, status: q.report_id ? "待判断" : q.owner ? "待委托" : "待分派",
-      text: q.text, who: q.owner || "",
-      href: "#room/" + q.room_id + (q.report_id ? "/reports/" + q.report_id : "/question/" + q.id),
+      item: q, icon: Circle, status: q.blocker ? "受阻" : q.report_id ? "待确认" :
+        q.discussed || q.has_work ? "待跟进" : q.owner ? "待委托" : "待分派",
+      text: q.blocker ? q.text + " · " + q.blocker : q.text, who: q.owner || "",
+      href: "#room/" + q.room_id + (q.blocker ? "/plan/" + q.id :
+        q.report_id ? "/reports/" + q.report_id : (q.discussed || q.has_work ? "/plan/" : "/question/") + q.id),
     })),
   ] : []
   const reports = data?.reports.filter(current) ?? []
@@ -167,8 +172,8 @@ export function Home({ desk }: { desk: Desk }) {
       {!projects.length ? (
         <div className="empty-view home-empty">
           <Folder size={32} />
-          <h2>从一个研究问题开始</h2>
-          <p>建好课题后，就能在这里查看各组的待办和报告。</p>
+          <h2>从第一个课题开始</h2>
+          <p>建立课题后，按需要安排任务、组织讨论、查看团队交回的成果。</p>
           <button className="link" onClick={() => navigate("rooms")}>查看课题与群聊<ArrowUpRight size={15} /></button>
         </div>
       ) : <div className="home-body">

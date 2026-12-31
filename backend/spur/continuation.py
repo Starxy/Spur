@@ -35,9 +35,7 @@ def retained(before, person):
     return (
         all(person[k] == before[k] for k in ("name", "role", "duty", "runtime", "model"))
         and (not before["can_ask"] or person["can_ask"])
-        and all(
-            set(before[k]) <= set(person[k]) for k in ("skills", "tools", "materials", "save_responses")
-        )
+        and all(set(before[k]) <= set(person[k]) for k in ("skills", "tools", "materials"))
         and resources.LEVELS.index(before["terminal"]) <= resources.LEVELS.index(person["terminal"])
         and (before["environment"] == "standard" or person["environment"] == "python")
     )

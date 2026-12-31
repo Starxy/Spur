@@ -22,11 +22,11 @@ MODES = ("read", "methods")
 def setup(db, runtime, mode):
     skills, tools = [], []
     if mode == "methods":
+        tools = ["search_literature", "inspect_tables", "record_finding"]
         for example in resources.methods():
-            if example["key"] in ("literature", "coverage"):
+            if example["key"] in ("synthesis", "analysis"):
                 skill = Skill(**{k: example[k] for k in ("name", "description", "body")})
                 skills.append(resources.create_skill(db, skill)["id"])
-                tools.extend(t for t in example["tools"] if t not in tools)
     member = service.save_member(
         db,
         Member(
@@ -49,7 +49,11 @@ def ask(db, chat_id, question, sources):
         chat_id,
         Access(revision=chat["revision"], materials=chat["materials"] + additions),
     )
-    service.send(db, chat_id, Message(id=new_id(), body=question, revision=updated["revision"]))
+    service.send(
+        db,
+        chat_id,
+        Message(native_tools=False, id=new_id(), body=question, revision=updated["revision"]),
+    )
 
 
 def collect(db_path, traces):

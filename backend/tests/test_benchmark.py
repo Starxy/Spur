@@ -181,13 +181,24 @@ def test_entry_points_do_not_expand_member_permissions(paths, lab):
     key, form, _, writer, *_ = lab
     db = paths.database
     chat = service.create_chat(db, Chat(member_id=writer))
-    service.send(db, chat["id"], Message(id=new_id(), revision=1, body="计算"))
+    service.send(db, chat["id"], Message(native_tools=False, id=new_id(), revision=1, body="计算"))
     single = claim(paths)
     assert single.member["terminal"] == "write" and "run_python" in single.tools
     single.finish("done")
 
     def ask(kind, rev):
-        rooms.send(db, key, Post(id=new_id(), revision=rev, kind=kind, body="计算", recipients=[writer]))
+        rooms.send(
+            db,
+            key,
+            Post(
+                native_tools=False,
+                id=new_id(),
+                revision=rev,
+                kind=kind,
+                body="计算",
+                recipients=[writer],
+            ),
+        )
         return claim(paths)
 
     group = ask("message", 1)

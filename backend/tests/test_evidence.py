@@ -52,7 +52,14 @@ def test_numeric_binding_uses_only_authorized_rows_and_records_provenance(paths,
     from spur.db import new_id
     from spur.models import Post
 
-    root = Post(id=new_id(), revision=1, kind="assign_task", body="给出合计", recipients=[writer])
+    root = Post(
+        native_tools=False,
+        id=new_id(),
+        revision=1,
+        kind="assign_task",
+        body="给出合计",
+        recipients=[writer],
+    )
     rooms.send(paths.database, key, root)
     job = start(paths, writer)
     mid = form.members[1].materials[0]
@@ -122,7 +129,9 @@ def test_rows_units_immutable_outputs_and_ambiguous_data(paths, lab):
     from spur.models import Post
 
     key, _, _, writer, *_ = lab
-    task = Post(id=new_id(), revision=1, kind="assign_task", body="复算", recipients=[writer])
+    task = Post(
+        native_tools=False, id=new_id(), revision=1, kind="assign_task", body="复算", recipients=[writer]
+    )
     rooms.send(paths.database, key, task)
     job = start(paths, writer)
 
@@ -251,7 +260,9 @@ def test_a_mistyped_material_id_gives_an_authorized_retry_not_an_implicit_read(p
 
     key, form, _, writer, *_ = lab
     private = materials.upload(paths.database, "private.txt", b"privileged")
-    task = Post(id=new_id(), revision=1, kind="assign_task", body="取证", recipients=[writer])
+    task = Post(
+        native_tools=False, id=new_id(), revision=1, kind="assign_task", body="取证", recipients=[writer]
+    )
     rooms.send(paths.database, key, task)
     job = start(paths, writer)
     correct = form.members[1].materials[0]
@@ -390,7 +401,14 @@ def test_report_can_use_the_original_decimal_but_not_an_invented_extra_digit(pat
     from spur.models import Post
 
     key, _, _, writer, *_ = lab
-    task = Post(id=new_id(), revision=1, kind="assign_task", body="留一核对", recipients=[writer])
+    task = Post(
+        native_tools=False,
+        id=new_id(),
+        revision=1,
+        kind="assign_task",
+        body="留一核对",
+        recipients=[writer],
+    )
     rooms.send(paths.database, key, task)
     job = start(paths, writer)
     invoke(job, "write_output", name="data.csv", text="worst\n2.090909090909\n")
@@ -412,7 +430,14 @@ def test_overlapping_labels_never_apply_a_subtotal_to_the_overall_total(paths, l
     from spur.models import Post
 
     key, form, _, writer, *_ = lab
-    task = Post(id=new_id(), revision=1, kind="assign_task", body="核对分组", recipients=[writer])
+    task = Post(
+        native_tools=False,
+        id=new_id(),
+        revision=1,
+        kind="assign_task",
+        body="核对分组",
+        recipients=[writer],
+    )
     rooms.send(paths.database, key, task)
     job = start(paths, writer)
     total = {"label": "合计", "source": form.members[1].materials[0], "column": "value", "op": "sum"}
@@ -427,7 +452,14 @@ def test_unused_optional_text_is_omitted_and_cannot_hide_a_numeric_conflict(path
     from spur.models import Post
 
     key, form, _, writer, *_ = lab
-    task = Post(id=new_id(), revision=1, kind="assign_task", body="检查合计", recipients=[writer])
+    task = Post(
+        native_tools=False,
+        id=new_id(),
+        revision=1,
+        kind="assign_task",
+        body="检查合计",
+        recipients=[writer],
+    )
     rooms.send(paths.database, key, task)
     job = start(paths, writer)
     ref = {"label": "合计", "source": form.members[1].materials[0], "column": "value", "op": "sum"}
@@ -489,7 +521,14 @@ def test_an_example_identifier_does_not_overwrite_a_named_measurement(paths, lab
     from spur.models import Post
 
     key, _, _, writer, *_ = lab
-    root = Post(id=new_id(), revision=1, kind="assign_task", body="核对数量", recipients=[writer])
+    root = Post(
+        native_tools=False,
+        id=new_id(),
+        revision=1,
+        kind="assign_task",
+        body="核对数量",
+        recipients=[writer],
+    )
     rooms.send(paths.database, key, root)
     job = start(paths, writer)
     invoke(job, "write_output", name="mapping.csv", text="count\n60\n")
@@ -509,7 +548,14 @@ def test_difference_of_two_named_measurements_is_not_either_value(paths, lab):
     from spur.models import Post
 
     key, _, _, writer, *_ = lab
-    root = Post(id=new_id(), revision=1, kind="assign_task", body="比较新旧", recipients=[writer])
+    root = Post(
+        native_tools=False,
+        id=new_id(),
+        revision=1,
+        kind="assign_task",
+        body="比较新旧",
+        recipients=[writer],
+    )
     rooms.send(paths.database, key, root)
     job = start(paths, writer)
     invoke(job, "write_output", name="scores.csv", text="old,new\n408,400\n")

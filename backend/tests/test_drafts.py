@@ -187,21 +187,18 @@ def test_revoke_or_changed_post_prevents_direct_approval(paths, team):
     with pytest.raises(Problem, match="原文"):
         drafts.review(db, decision(team, source))
     newer = report(paths, team)
-    rooms.save(db, EditRoom(revision=1, **{**form.model_dump(), "goal": "变更范围"}), key)
+    form.members[1].materials.clear()
+    rooms.save(db, EditRoom(revision=1, **form.model_dump()), key)
     with pytest.raises(Problem, match="授权"):
         drafts.review(db, decision(team, newer, room_revision=2))
     assert memory.search(db, memory.Search(room_id=key))["items"] == []
 
 
-def test_upgrade_keeps_prior_reports_without_retrospective_suggestions(paths, team):
+def test_restart_keeps_saved_report_and_draft(paths, team):
     db, key, *_ = team
     source = report(paths, team)
-    with transaction(db) as conn:
-        conn.execute("DROP TABLE memory_drafts")
-        conn.execute("PRAGMA user_version=19")
+    before = rooms.detail(db, key)["posts"][-1]
     init(db)
     init(db)
     old = rooms.detail(db, key)["posts"][-1]
-    assert old["id"] == source and "draft" not in old
-    report(paths, team)
-    assert sum("draft" in p for p in rooms.detail(db, key)["posts"]) == 1
+    assert old == before and old["id"] == source and "draft" in old

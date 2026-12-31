@@ -64,7 +64,14 @@ def exercise(paths, connections, engine):
     rooms.send(
         db,
         key,
-        Post(id=new_id(), revision=1, kind="brief", body=room["example_brief"], recipients=[lead]),
+        Post(
+            native_tools=False,
+            id=new_id(),
+            revision=1,
+            kind="brief",
+            body=room["example_brief"],
+            recipients=[lead],
+        ),
     )
     start = time.monotonic()
     traces = []

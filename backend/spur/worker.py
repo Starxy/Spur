@@ -7,7 +7,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-from . import antigravity, codex, desktop_folders, python_env, resources, rooms
+from . import antigravity, codex, desktop_folders, python_env, resources, room_files, rooms
 from .config import Paths
 from .db import Problem, event, now, one, rows, transaction
 from .jobs import GoalChanged, Job, claim, recover
@@ -117,8 +117,10 @@ class Connections:
                 for key in destinations:
                     desktop_folders.registered(db, key, "delivery")
         name = job.member["runtime"]
-        mode = job.member["terminal"]
-        python = job.member.get("environment") == "python" or "replay_python" in job.tools
+        mode = "off" if job.member.get("native_tools") else job.member["terminal"]
+        python = (
+            job.member.get("environment") == "python" and not job.member.get("native_tools")
+        ) or "replay_python" in job.tools
         check = self.wait_for_check(name, job, tools=mode != "off" or (name == "codex" and python))
         job.version = check.get("version")
         if check.get("error"):
@@ -126,7 +128,10 @@ class Connections:
         selected = next((m for m in check["models"] if m["id"] == job.member["model"]), None)
         if not selected:
             raise Problem("当前账号没有成员所选模型，请更换模型或重新检查连接。")
-        job.requested_effort = selected.get("effort")
+        effort = job.member.get("effort")
+        if effort and effort not in selected.get("efforts", []):
+            raise Problem("当前模型不支持所选推理强度，请重新选择。")
+        job.requested_effort = effort or selected.get("effort")
         if mode != "off" and mode not in check["terminal"]:
             raise Problem(check.get("terminal_error") or "终端权限未通过自检，请检查连接。")
 
@@ -145,14 +150,27 @@ class Connections:
             self.paths,
             job.session,
             job.materials,
-            job.member["terminal"] != "off" or job.member["environment"] == "python",
+            (
+                not job.shared_cwd
+                and (
+                    job.native_tools
+                    or job.member["terminal"] != "off"
+                    or job.member["environment"] == "python"
+                )
+            ),
         )
         resources.prepare_skills(job, folder)
-        if job.member["environment"] == "python":
+        if not job.native_tools and job.member["environment"] == "python":
             job.python = str(python_env.prepare(job.paths))
-        job.note("policy", "本轮开放的 MCP 工具", "、".join(job.tools))
+        if job.tools:
+            job.note("policy", "本轮工作台接口", "、".join(job.tools))
+        if job.servers:
+            job.note("policy", "本轮外部 MCP 服务", "、".join(s["label"] for s in job.servers))
         name = job.member["runtime"]
         try:
+            if job.member.get("native_tools") and job.shared_cwd:
+                with room_files.native_directory(job) as cwd:
+                    return RUNTIMES[name].run(job, cwd, records)
             return RUNTIMES[name].run(job, folder, records)
         except (ConnectionIssue, RpcFailure) as exc:
             result = connection_error(name, exc)
@@ -182,12 +200,19 @@ def reconcile(paths: Paths, key: str):
         previous = one(
             db,
             """
-            SELECT t.native_turn,t.session_id,s.native_id,s.identity,s.member_json FROM turns t
+            SELECT t.native_turn,t.session_id,s.native_id,s.identity,s.member_json,e.engine_json,
+                e.native_tools,(SELECT f.path FROM context_receipts r JOIN room_folders f
+                  ON f.id=json_extract(r.scope_json,'$.directory.id') WHERE r.turn_id=t.id
+                  AND r.sent_at IS NOT NULL AND json_extract(r.scope_json,'$.shared_cwd')=1
+                  ORDER BY r.id DESC LIMIT 1) AS shared_cwd FROM turns t
             JOIN sessions s ON s.id=t.session_id JOIN chats c ON c.session_id=s.id
+            JOIN turn_engines e ON e.turn_id=t.id
             WHERE t.id=? AND t.status='unknown'""",
             (key,),
         )
         person = json.loads(previous["member_json"])
+        person.update(json.loads(previous["engine_json"] or "{}"))
+        person["native_tools"] = bool(previous["native_tools"])
     if person["runtime"] != "codex" or not previous["native_id"] or not previous["native_turn"]:
         raise Problem("没有可独立核对的原生轮次。请检查已留记录，确认后结束跟进。")
     result = codex.receipt(paths, previous)

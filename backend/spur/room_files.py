@@ -3,8 +3,11 @@
 import codecs
 import os
 import stat
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from threading import Lock
+from weakref import WeakValueDictionary
 
 from . import desktop_folders, materials, room_folders
 from .db import Problem, event, new_id, now, one, rows, transaction
@@ -26,6 +29,8 @@ MAX_DEPTH = 12
 PER_PAGE = 80
 MAX_ENTRIES = 4096
 MAX_WRITE = 64000
+_writing = WeakValueDictionary()
+_guard = Lock()
 
 PATH = {"type": "string", "maxLength": MAX_PATH, "description": "工作目录内的相对路径，用 / 分隔。"}
 OFFSET = {"type": "integer", "minimum": 0, "maximum": materials.MAX_TEXT}
@@ -419,6 +424,77 @@ def write(db, record, tid, tool, args):
     )
     publish(record, name, previous, data)
     return {"path": name, "version": version(data), "size": len(data)}
+
+
+def native_snapshot(record):
+    """Bounded, in-memory snapshots of the same visible file types as the history UI."""
+    root = desktop_folders.current(record)
+    budget = 32 * 1024 * 1024
+    files = {}
+    incomplete = False
+    try:
+        for item in walk(root, root, [MAX_ENTRIES]):
+            name = item["path"]
+            if item["size"] > min(materials.MAX_BYTES, budget):
+                incomplete = True
+                continue
+            data = read(resolve(record, name))
+            files[name] = data
+            budget -= len(data)
+    except (Problem, OSError):
+        incomplete = True
+    return files, incomplete
+
+
+def record_native_changes(job, record, before, incomplete):
+    after, skipped = native_snapshot(record)
+    budget = 32 * 1024 * 1024
+    count = 0
+    with transaction(job.path) as db:
+        for name, data in after.items():
+            old = before.get(name)
+            if old == data or (old is None and incomplete):
+                continue
+            budget -= len(data) + len(old or b"")
+            if count >= 40 or budget < 0:
+                skipped = True
+                break
+            count += 1
+            db.execute(
+                "INSERT INTO room_edits VALUES (?,?,?,?,?,?,?,?,NULL)",
+                (new_id(), record["id"], job.id, name, old, materials.digest(data), len(data), now()),
+            )
+            event(db, job.id, "file", "本轮期间目录变化 · " + name, "按工作前后的文件版本比较。")
+        if incomplete or skipped or before.keys() - after.keys():
+            event(db, job.id, "warning", "目录记录不完整", "删除、超限或读取失败的文件请在原目录核对。")
+
+
+@contextmanager
+def native_directory(job):
+    # Avoid attributing another concurrent Spur writer's changes to this turn.
+    with transaction(job.path, write=False) as db:
+        record = room_folders.for_turn(db, job.id)
+    if not record or record["access"] != "write" or not (job.paths.desktop or record["managed"]):
+        raise Problem("工作目录授权已改变。")
+    with _guard:
+        lock = _writing.setdefault(record["identity"], Lock())
+    while not lock.acquire(timeout=0.25):
+        if job.stopping():
+            raise InterruptedError
+    try:
+        root = desktop_folders.current(record)
+        before, incomplete = native_snapshot(record)
+        if job.stopping():
+            raise InterruptedError
+        yield root
+    finally:
+        try:
+            if job.sent:
+                record_native_changes(job, record, before, incomplete)
+        except (Problem, OSError):
+            job.note("warning", "目录已变化，未能保留原生改动记录。")
+        finally:
+            lock.release()
 
 
 def history(db, key, turn=None):

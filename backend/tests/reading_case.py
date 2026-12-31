@@ -9,15 +9,19 @@ TITLE = "文献选句核对"
 GOAL = "用 12 篇合成短文，比较两种每篇只选五句的读法。决定哪些断言必须回到原文核实。"
 BRIEF = "请核对每篇只选五句是否足够。比较两张选句表，给出需要回查原文的条件。"
 ASSIGNMENTS = {
-    "Miles": ("汇总两种读法的取舍，给出回查条件。", ("question", "brief", "writing"), ("选句约定.md",)),
+    "Miles": (
+        "汇总两种读法的取舍，给出回查条件。",
+        ("design", "reporting", "revision"),
+        ("选句约定.md",),
+    ),
     "Nora": (
         "核对判据、原文、反例和限制条件，区分题录与实际证据。",
-        ("literature", "evidence", "question"),
+        ("synthesis", "design"),
         ("选句约定.md", "逐句原文.md", "合成题录.json", "标注判据.csv", "邻近五句.csv", "回引五句.csv"),
     ),
     "Zoe": (
         "独立复算两份选句表的逐篇变化与复测覆盖，保留计算结果。",
-        ("coverage", "experiment", "evidence"),
+        ("analysis", "synthesis"),
         ("选句约定.md", "标注判据.csv", "邻近五句.csv", "回引五句.csv"),
     ),
 }

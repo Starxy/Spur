@@ -17,7 +17,7 @@ HEADER = "condition,hypothesis,low,high,unit,resolution,cost\n"
 
 
 def run(paths, raw, budget, *, valid=True):
-    skill = prepare(paths, "contrast", {"predictions.csv": raw})
+    skill = prepare(paths, "design", {"predictions.csv": raw})
     res = subprocess.run(
         [
             sys.executable,
@@ -46,7 +46,7 @@ def run(paths, raw, budget, *, valid=True):
 
 
 def test_sample_prioritizes_budget_and_distinct_pairs(paths):
-    data = run(paths, package("contrast").files["assets/predictions.csv"], 3)
+    data = run(paths, package("design").files["assets/predictions.csv"], 3)
     assert data["distinguished"] == data["pairs"] == 3
     assert data["cost"] == "3" and data["optimal_count"] == 1
     assert set(data["plans"][0]["conditions"]) == {"跨段定位", "别名展开"}

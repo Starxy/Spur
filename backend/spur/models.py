@@ -25,19 +25,11 @@ class Work(Input):
     tools: list[Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{1,48}$")]] = Field(
         default_factory=list, max_length=16
     )
-    save_responses: list[Annotated[str, StringConstraints(pattern=r"^ext_[a-f0-9]{16}$")]] = Field(
-        default_factory=list, max_length=16
-    )
 
     @model_validator(mode="after")
     def consistent(self) -> Self:
         if len(set(self.tools)) != len(self.tools) or len(set(self.skills)) != len(self.skills):
             raise ValueError("技能或工具重复。")
-        if len(set(self.save_responses)) != len(self.save_responses) or set(self.save_responses) - set(
-            self.tools
-        ):
-            raise ValueError("仅可保留已授权本机 MCP 工具的返回正文。")
-        self.save_responses.sort()
         if "run_python" in self.tools and (
             self.environment != "python" or "write_output" not in self.tools
         ):
@@ -60,19 +52,13 @@ class Skill(Input):
     previous: Id | None = None
 
 
-class MCPServer(Input):
-    port: int = Field(ge=1024, le=65535)
-
-
-class MCPTool(MCPServer):
-    label: str = Field(min_length=1, max_length=48, pattern=r"^[^\x00-\x1f\x7f]+$")
-    name: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
-    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
-
-
 class Engine(Input):
     runtime: Runtime
     model: ModelId
+
+
+class TurnEngine(Engine):
+    effort: str | None = Field(default=None, pattern=r"^[a-z0-9_-]{1,32}$")
 
 
 class Member(Work):
@@ -121,6 +107,8 @@ class Message(Revision):
     id: Id
     body: str = Field(min_length=1, max_length=32000, pattern=r"^[^\x00]+$")
     quote_id: Id | None = None
+    engine: TurnEngine | None = None
+    native_tools: bool | None = None
 
 
 class Participant(Work):
@@ -233,6 +221,8 @@ class Post(Revision):
     kind: Literal["message", "note", "brief", "assign_task", "decision", "follow_up"]
     body: str = Field(min_length=1, max_length=16000, pattern=r"^[^\x00]+$")
     recipients: list[Id] = Field(default_factory=list, max_length=16)
+    engines: dict[Id, TurnEngine | None] = Field(default_factory=dict, max_length=16)
+    native_tools: bool | None = None
     quote_turn: Id | None = None
     quote_post: Id | None = None
     reply_to: Id | None = None
@@ -245,10 +235,17 @@ class Post(Revision):
     goal: ResearchGoal | None = None
     continuation: ContinueWork | None = None
     project_question: VersionRef | None = None
+    topic_id: Id | None = None
     memories: list[VersionRef] = Field(default_factory=list, max_length=6)
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.topic_id and (self.kind not in ("message", "note", "decision") or self.reply_to):
+            raise ValueError("只有讨论消息、公告和决定能指定任务讨论。")
+        if self.native_tools and (self.kind not in ("message", "brief", "assign_task") or self.reply_to):
+            raise ValueError("工作模式由首次提问或新委托指定。")
+        if self.engines and (self.kind == "note" or self.engines.keys() - set(self.recipients)):
+            raise ValueError("只能为本次接收人选择模型。")
         if self.autonomous:
             if self.kind != "brief" or self.reply_to or self.continuation:
                 raise ValueError("自主研究只能由负责人从一个新问题发起。")
@@ -259,12 +256,9 @@ class Post(Revision):
         if self.memories and (not self.goal or len({m.id for m in self.memories}) != len(self.memories)):
             raise ValueError("仅新委托可使用记忆，同一条只能选择一个版本。")
         if self.project_question and (
-            not self.goal
-            or self.kind not in ("brief", "assign_task")
-            or self.reply_to
-            or self.continuation
+            self.kind not in ("brief", "assign_task") or self.reply_to or self.continuation
         ):
-            raise ValueError("研究计划只能关联新委托。继续研究会沿用原问题。")
+            raise ValueError("课题任务只能关联新委托。继续研究会沿用原任务。")
         if self.choice and (
             self.kind != "decision" or not self.reply_to or self.body.partition("\n")[0] != self.choice
         ):

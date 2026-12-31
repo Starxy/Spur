@@ -11,11 +11,10 @@ export type WorkPlan = {
   environment: "standard" | "python"
   skills: string[]
   tools: string[]
-  save_responses: string[]
 }
-export const emptyPlan: WorkPlan = { terminal: "off", environment: "standard", skills: [], tools: [], save_responses: [] }
-export function plan({ terminal, environment, skills, tools, save_responses }: WorkPlan): WorkPlan {
-  return { terminal, environment, skills, tools, save_responses }
+export const emptyPlan: WorkPlan = { terminal: "off", environment: "standard", skills: [], tools: [] }
+export function plan({ terminal, environment, skills, tools }: WorkPlan): WorkPlan {
+  return { terminal, environment, skills, tools }
 }
 export type Skill = {
   id: string
@@ -31,8 +30,7 @@ export type Skill = {
   asset_count?: number
   slug?: string
   starter?: string
-  catalog_name?: string
-  category?: "general" | "research"
+  category?: "research"
   notes?: string[]
   explicit_only?: boolean
   default_prompt?: string
@@ -42,17 +40,22 @@ export type Skill = {
 }
 // A local display-name takes precedence. Codex labels never change the stored
 // name, version family, or the command inserted into a message.
-export function skillTitle(s: Pick<Skill, "name" | "slug" | "display_name" | "catalog_name">) {
-  if (s.catalog_name) return s.catalog_name
+export function skillTitle(s: Pick<Skill, "name" | "slug" | "display_name">) {
   return s.name === s.slug && s.display_name ? s.display_name : s.name
+}
+export type MCPServer = {
+  id: string
+  label: string
+  enabled: boolean
+  transport: "http" | "stdio"
+  endpoint: string
+  checked_at: string
+  tools: { name: string; description: string; read_only: boolean }[]
 }
 export type Tool = {
   id: string
   label: string
   description: string
-  port?: number
-  name?: string
-  sha256?: string
   destination?: string
   revoked?: boolean
 }
@@ -72,12 +75,14 @@ export type Member = Setup & {
   updated_at: string
 }
 export type Engine = Pick<Setup, "runtime" | "model">
+export type TurnEngine = Engine & { effort?: string }
+export type EngineChoices = Record<string, TurnEngine | null>
 export type Check = {
   state: "checking" | "ready" | "missing" | "login" | "no_models" | "error"
   suggested?: string
   personal_signed_in?: boolean
   checking_tools?: boolean
-  models: { id: string; name: string; default: boolean; effort?: string | null }[]
+  models: { id: string; name: string; default: boolean; effort?: string | null; efforts?: string[] }[]
   terminal: Mode[]
   terminal_error?: string
   python?: boolean
@@ -102,9 +107,15 @@ export function defaultRuntime(data: Workbench): Runtime {
   }) || "codex"
 }
 
-export function modelLabel(m: Pick<Setup, "runtime" | "model">, data: Workbench) {
-  const effort = data.runtimes[m.runtime].models.find((o) => o.id === m.model)?.effort
+export function modelLabel(m: TurnEngine, data: Workbench) {
+  const effort = m.effort || data.runtimes[m.runtime].models.find((o) => o.id === m.model)?.effort
   return effort ? m.model + " · " + effort : m.model
+}
+export function forTurn<T extends WorkPlan & Engine>(member: T, choice?: TurnEngine | null) {
+  const active = { ...member, ...choice }
+  // Restricted terminal grants apply to Codex only, including after a model switch.
+  if (active.runtime === "agy") active.terminal = "off"
+  return active
 }
 export const modes = { off: "终端关闭", read: "终端只读", write: "仅可写入 outputs" }
 export const labels = {
@@ -136,6 +147,7 @@ export type Summary = Chat & { status: Status | null; material_count: number; qu
 export type Workbench = {
   setup_required: boolean
   skills: Skill[]
+  servers: MCPServer[]
   tools: Tool[]
   members: Member[]
   chats: Summary[]
@@ -158,16 +170,6 @@ export type Access = {
   reason: string
   created_at: string
 }
-export type ToolReceipt = {
-  event_id: number
-  name: string
-  label: string
-  port: number
-  tool_sha256: string
-  sha256: string
-  size: number
-  saved: number
-}
 export type Attempt = {
   id: number
   claimed_at: string
@@ -182,6 +184,9 @@ export type Attempt = {
   prompt_sha256: string | null
   usage: { totalTokens?: number } | null
   scope: {
+    native_tools?: boolean
+    shared_cwd?: boolean
+    servers?: {id: string; label: string; tools: string[]}[]
     runtime: Runtime
     directory?: { id: string; access: "read" | "write" }
     tools: string[]
@@ -229,6 +234,8 @@ export type Finding = {
     | null
 }
 export type Turn = {
+  engine?: TurnEngine
+  native_tools: boolean
   id: string
   seq: number
   session_id: string
@@ -249,7 +256,6 @@ export type Turn = {
     kind: string
     title: string
     detail: string
-    receipt?: ToolReceipt
     material_id: string | null
     created_at: string
   }[]
@@ -271,14 +277,17 @@ export type Turn = {
   }[]
 }
 export type Conversation = Chat & {
+  engine?: TurnEngine | null
+  native_tools: boolean
   member: Member
   sessions: Session[]
   turns: Turn[]
   access: Access[]
   materials: string[]
 }
-export type Post = { id: string; revision: number; body: string; quote_id?: string }
-export type Draft = { body: string; quote?: string; unsure?: Post }
+type TurnOptions = { engine?: TurnEngine | null; native_tools?: boolean }
+export type Post = TurnOptions & { id: string; revision: number; body: string; quote_id?: string }
+export type Draft = TurnOptions & { body: string; quote?: string; unsure?: Post }
 export type Kind = "project" | "group"
 export type Stage = "active" | "paused" | "archived"
 export type Participant = WorkPlan &
@@ -429,12 +438,18 @@ export type VersionRef = { id: string; version: number }
 export type ProjectQuestion = VersionRef & {
   room_id: string
   title: string
-  phase: string
   owner_id: string | null
   prompt: string
-  suggested_prompt?: string
+  blocker: string
   resolution: string
   updated_at: string
+}
+export type TaskTopic = {
+  id: string
+  task_id: string
+  title: string
+  native_tools: boolean
+  engines: EngineChoices
 }
 export type MemoryScope = "team" | "project" | "question"
 export type MemoryNote = VersionRef & {
@@ -472,6 +487,7 @@ export type StudySignal = {
   via: string[]
 }
 export type RoomPost = {
+  topic_id: string | null
   autonomous?: boolean
   plan_review?: { revision: number; reason: string; basis: string[]; signals: StudySignal[] }
   stance?: "support" | "revise" | "uncertain"
@@ -526,14 +542,18 @@ export type RoomPost = {
 }
 export type RoomDirectory = { id: string; path: string; access: "read" | "write"; managed: boolean; desktop_only?: false }
 export type Room = RoomInfo & {
+  native_tools: boolean
+  engines?: EngineChoices
   directory?: RoomDirectory | { desktop_only: true } | null
   questions: ProjectQuestion[]
+  topics: TaskTopic[]
   example_brief?: string | null
   members: Participant[]
   posts: RoomPost[]
   max_deliveries: number
   supervision_limits: { commission: number; goal: number }
   review_issue: string
+  native_review_issue: string
   review_formats: string[]
   versions: {
     revision: number
@@ -544,6 +564,9 @@ export type Room = RoomInfo & {
   }[]
 }
 export type NewPost = {
+  topic_id?: string
+  engines?: EngineChoices
+  native_tools?: boolean
   id: string
   kind: PostKind
   revision: number
@@ -564,6 +587,8 @@ export type NewPost = {
   memories?: VersionRef[]
 }
 export type RoomDraft = {
+  engines?: EngineChoices
+  native_tools?: boolean
   kind: "note" | "message" | "decision"
   body: string
   recipients: string[]
@@ -572,7 +597,10 @@ export type RoomDraft = {
 }
 export type RoomTab = "tasks" | "reports" | "discussion"
 export type Page = "home" | "resources" | "members" | "materials" | "work" | "person" | "chat" | "rooms" | "room"
-export type Route = { page: Page; id?: string; tab?: RoomTab; task?: string; post?: string; question?: string }
+export type Route = {
+  page: Page; id?: string; tab?: RoomTab; task?: string; post?: string; question?: string
+  plan?: string; topic?: string
+}
 
 export const running = (status?: Status | null) =>
   !!status && ["preparing", "sending", "running", "stopping"].includes(status)
@@ -686,6 +714,8 @@ export function readRoute(): Route {
       tab: tab === "tasks" || tab === "reports" ? tab : tab === "discussion" || tab === "post" ? "discussion" : undefined,
       task: tab === "tasks" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
       question: tab === "question" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
+      plan: tab === "plan" && /^[a-f0-9]{32}$/.test(task) ? task : undefined,
+      topic: tab === "plan" && /^[a-f0-9]{32}$/.test(anchor) ? anchor : undefined,
       post: (tab === "post" || tab === "reports") && /^[a-f0-9]{32}$/.test(task) ? task
         : tab === "tasks" && /^[a-f0-9]{32}$/.test(anchor) ? anchor : undefined,
     }
@@ -727,6 +757,10 @@ export function goRoom(id: string, tab?: RoomTab, task?: string, anchor?: string
 
 export function goPost(room: string, id: string) {
   openRecord("room/" + room + "/post/" + id, id)
+}
+
+export function goProjectTask(room: string, task: string, topic?: string) {
+  openRecord("room/" + room + "/plan/" + task + (topic ? "/" + topic : ""))
 }
 
 export function newChat(id: string) {

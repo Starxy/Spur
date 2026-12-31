@@ -15,7 +15,7 @@ import {
   type Workbench,
 } from "./api"
 
-export type Editor = { member?: Member; template?: Partial<Setup>; addSkill?: Skill; onCreated?: (member: Member) => void }
+export type Editor = { member?: Member; template?: Partial<Setup>; addSkill?: Skill; addServer?: string; onCreated?: (member: Member) => void }
 export type SourceLocation = { sha256: string } & (
   | { start: number; end: number }
   | { start: number; excerpt: string }

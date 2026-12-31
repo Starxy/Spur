@@ -6,10 +6,12 @@ the user's site-packages, or the backend virtual environment in the sandbox.
 
 import json
 import os
+import shutil
 import socket
 import sys
 import tempfile
 import zipfile
+from contextlib import suppress
 from pathlib import Path
 
 from filelock import FileLock
@@ -97,6 +99,39 @@ def prepare(paths):
         if target.resolve() != target.absolute():
             raise Problem("实验环境不得经过链接。")
         return verify(target)
+
+
+def native_binaries(paths, env):
+    """Locate tool installations without making every Windows PATH entry readable."""
+    if os.name != "nt":
+        return []
+    directories = []
+    path = env.get("PATH", "")
+    python = shutil.which("python.exe", path=path)
+    folder = Path(python).resolve().parent if python else None
+    if (
+        folder
+        and (folder / "python3.dll").is_file()
+        and (folder / "Lib/encodings/__init__.py").is_file()
+        and not any(
+            p.is_relative_to(folder) for p in (Path.home(), paths.root, paths.codex, paths.skills)
+        )
+    ):
+        directories.append(folder)
+    else:
+        # An app execution alias or an arbitrary shim is not a CPython install.
+        # Keep the rest of the native tools available if the fallback is unavailable.
+        with suppress(Problem, OSError):
+            directories.append(prepare(paths).parent)
+    # Scoop exposes a shared shims folder. Mount only uv's own installation.
+    uv = shutil.which("uv.exe", path=path)
+    if uv and Path(uv).parent.name.casefold() == "shims":
+        tool = Path(uv).parent.parent / "apps" / "uv" / "current"
+        if (tool / "uv.exe").is_file() and tool.resolve().parent == tool.parent.resolve():
+            directories.append(tool.resolve())
+    if directories:
+        env["PATH"] = os.pathsep.join([*(str(p) for p in directories), path])
+    return directories
 
 
 def command(exe, script, *, skill_args=None):

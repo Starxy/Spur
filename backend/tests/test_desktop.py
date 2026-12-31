@@ -175,7 +175,7 @@ def test_private_channel_filters_routes_and_keeps_validation(paths):
     assert [result[i]["status"] for i in range(1, 8)] == [400, 400, 422, 400, 400, 400, 200]
 
 
-def test_legacy_only_hands_over_the_confirmed_idle_instance(paths, monkeypatch):
+def test_web_only_hands_over_the_confirmed_idle_instance(paths, monkeypatch):
     marker = paths.root / "server.json"
     instance = new_id()
     marker.write_text(encode({"instance": instance, "port": 8865}))
@@ -236,38 +236,18 @@ def test_confirmed_handover_keeps_a_real_server_conversation_once(paths):
         assert not thread.is_alive()
 
 
-def test_handover_backs_up_the_old_database_including_wal_before_upgrading(paths):
-    import sqlite3
-    from contextlib import closing
-
-    from spur.db import SCHEMA_VERSION
-
-    with closing(sqlite3.connect(paths.database)) as conn:
-        conn.execute("PRAGMA wal_autocheckpoint=0")
-        conn.execute("CREATE TABLE sample(note TEXT)")
-        conn.execute("INSERT INTO sample VALUES ('合成记录')")
-        conn.execute("PRAGMA user_version=13")
-        conn.commit()
-        desktop_round(paths, call(1, "state"))
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
-    backups = list((paths.root / "backups").glob("*.sqlite3"))
-    assert len(backups) == 1
-    with closing(sqlite3.connect(backups[0])) as copy:
-        assert copy.execute("SELECT note FROM sample").fetchone()[0] == "合成记录"
-        assert copy.execute("PRAGMA user_version").fetchone()[0] == 13
-        assert copy.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-    desktop_round(paths, call(1, "state"))
-    assert list((paths.root / "backups").iterdir()) == backups
-
-
-def test_backup_failure_leaves_source_version_unchanged(paths):
+@pytest.mark.parametrize("version", [0, 13, 23, 999])
+def test_mismatched_database_is_rejected_without_changes(paths, version):
     from spur.db import transaction
 
     with transaction(paths.database) as db:
-        db.execute("PRAGMA user_version=13")
-    (paths.root / "backups").write_text("a file, not a directory")
-    with pytest.raises(Problem, match="无法备份"):
+        db.execute(f"PRAGMA user_version={version}")
+        db.execute("CREATE TABLE sample(note TEXT)")
+        db.execute("INSERT INTO sample VALUES ('合成记录')")
+    with pytest.raises(RuntimeError, match="版本不匹配"):
         desktop_round(paths, call(1, "state"))
     with transaction(paths.database, write=False) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 13
+        assert db.execute("PRAGMA user_version").fetchone()[0] == version
+        assert db.execute("SELECT note FROM sample").fetchone()[0] == "合成记录"
+        assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
     assert not (paths.root / "server.json").exists()

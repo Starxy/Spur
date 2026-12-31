@@ -205,7 +205,14 @@ def test_tool_is_narrowed_per_recipient_and_per_table(paths):
     rooms.send(
         paths.database,
         entry["id"],
-        Post(id=new_id(), revision=1, kind="assign_task", body="核对", recipients=[job.member["id"]]),
+        Post(
+            native_tools=False,
+            id=new_id(),
+            revision=1,
+            kind="assign_task",
+            body="核对",
+            recipients=[job.member["id"]],
+        ),
     )
     work = start(paths, job.member["id"])
     assert invoke(work, "inspect_tables", ids=ids[:1])["scope"][0]["rows"] == 1

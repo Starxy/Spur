@@ -1,7 +1,8 @@
-"""A native session owns exactly one folder. Only /outputs may be writable by Codex."""
+"""Stage authorized private inputs and collect supported files from outputs."""
 
 import os
 from pathlib import Path
+from tempfile import NamedTemporaryFile, mkdtemp
 
 from .config import Paths
 from .db import Problem, event, new_id, transaction
@@ -89,8 +90,6 @@ def file_bytes(folder: Path, name: str):
 
 def write_text(folder: Path, name: str, data: bytes):
     # The MCP writer never follows a destination link or overwrites a shared inode.
-    from tempfile import NamedTemporaryFile
-
     path = output_file(folder, name)
     if not safe_name(name) or path.suffix.lower() not in TEXT_FORMATS:
         raise Problem("只允许 outputs 下的单个文本文件名，如 experiment.py。")
@@ -164,8 +163,35 @@ def outputs(folder: Path):
     return found, skipped
 
 
+def keep_native_edits(paths: Paths, folder: Path, turn_id: str):
+    """Keep in-place edits as deliverables. Re-stage the original on the next turn."""
+    with transaction(paths.database, write=False) as db:
+        sources = db.execute(
+            """SELECT m.id,m.name,m.size,m.sha256 FROM context_receipts r
+               JOIN json_each(r.scope_json,'$.materials') a
+               JOIN materials m ON m.id=json_extract(a.value,'$.id')
+               WHERE r.turn_id=? AND r.sent_at IS NOT NULL
+               AND json_extract(r.scope_json,'$.native_tools')=1
+               AND NOT coalesce(json_extract(r.scope_json,'$.shared_cwd'),0)""",
+            (turn_id,),
+        ).fetchall()
+    for key, name, size, checksum in sources:
+        if not safe_name(name):
+            continue
+        source = directory(folder, "inputs") / f"{key}_{name}"
+        if not regular(source):
+            continue
+        if source.stat().st_size == size and digest(source.read_bytes()) == checksum:
+            continue
+        # A unique directory avoids replacing an explicit output or a previous edit.
+        target = Path(mkdtemp(prefix="附件改稿-", dir=directory(folder, "outputs")))
+        source.rename(target / name)
+
+
 def collect(paths: Paths, session_id: str, turn_id: str):
-    found, skipped = outputs(workspace(paths, session_id))
+    folder = workspace(paths, session_id)
+    keep_native_edits(paths, folder, turn_id)
+    found, skipped = outputs(folder)
     with transaction(paths.database) as db:
         for name, (checksum, data) in found.items():
             last = db.execute(

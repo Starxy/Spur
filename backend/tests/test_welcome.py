@@ -34,7 +34,7 @@ def test_startup_and_opening_a_second_time_do_not_start_the_brief(paths):
             assert len(state["members"]) == 3 and len(state["rooms"]) == 1
             assert len(state["skills"]) == len(starters.STARTERS)
             general = {s["starter"] for s in state["skills"] if s["category"] == "general"}
-            assert general == starters.GENERAL
+            assert not general and not any(s.get("legacy") for s in state["skills"])
             assert all(s["short_description"] for s in state["skills"])
             assert not state["chats"]
             key = client.get("/api/design-example").json()["room_id"]
@@ -164,7 +164,7 @@ def test_first_start_installs_reusable_versions_without_dispatch(paths):
             assert not any(tool.startswith("export_") for tool in member["tools"])
         assert all(resources.skill_snapshot(db, i)[1] for p in project["members"] for i in p["skills"])
         assert db.execute("SELECT count(*) FROM materials").fetchone()[0] == len(design_case.sources())
-    file = paths.skills / "evidence-budget/scripts/audit.py"
+    file = paths.skills / "research-synthesis/scripts/audit.py"
     file.write_text("raise RuntimeError", encoding="utf-8")
     rooms.change_stage(paths.database, key, Stage(stage="archived", revision=1))
     assert welcome.install(paths) == {"room_id": key, "added": 0}
@@ -183,9 +183,9 @@ def test_can_grant_additional_packs_without_dropping_default_methods():
 
 def test_no_implicit_enrollment_or_execution_of_user_skill(paths):
     service.save_member(paths.database, Member(name="Miles", role="私有", model="m", runtime="agy"))
-    name = starters.package("evidence").method.name
+    name = starters.package("synthesis").method.name
     private = resources.create_skill(paths.database, Skill(name=name, description="x", body="x"))
-    user = paths.skills / "sample-coverage" / "SKILL.md"
+    user = paths.skills / "analysis-reproduction" / "SKILL.md"
     user.parent.mkdir(parents=True)
     user.write_text("do not touch", encoding="utf-8")
     assert welcome.install(paths)["room_id"] is None
@@ -231,32 +231,21 @@ def test_existing_roster_previews_resolved_grants_and_returns_to_saved_example(p
         assert len(service.overview(paths.database)["members"]) == 4
 
 
-def test_use_current_suggestion_only_for_untouched_original_design_draft(paths):
-    key = welcome.install(paths)["room_id"]
-    initial = rooms.detail(paths.database, key)
-    question = next(q for q in initial["questions"] if q["prompt"] == design_case.BRIEF)
-    old = "下次组会要决定，是否值得为联合衰老时钟做一轮验证。" + design_case.BRIEF.split("？", 1)[1]
+def test_saved_question_prompt_is_used_verbatim(paths):
+    key = welcome.install(paths, request_team=True)["room_id"]
+    prompt = "只核对同次测量。"
     with transaction(paths.database) as db:
-        db.execute("UPDATE example_projects SET brief=? WHERE room_id=?", (old, key))
-        db.execute("UPDATE project_questions SET prompt=? WHERE id=?", (old, question["id"]))
-    after = rooms.detail(paths.database, key)
-    assert after["example_brief"] == design_case.BRIEF
-    saved = next(q for q in after["questions"] if q["id"] == question["id"])
-    assert saved["prompt"] == old and saved["suggested_prompt"] == design_case.BRIEF
-    for custom, version in [(old + " 我自己核对。", 1), (old, 2)]:
-        with transaction(paths.database) as db:
-            db.execute(
-                "UPDATE project_questions SET prompt=?,version=? WHERE id=?",
-                (custom, version, question["id"]),
-            )
-        after = rooms.detail(paths.database, key)
-        assert all("suggested_prompt" not in q for q in after["questions"])
+        db.execute("UPDATE example_projects SET brief=? WHERE room_id=?", (prompt, key))
+        db.execute("UPDATE project_questions SET prompt=? WHERE room_id=?", (prompt, key))
+    view = rooms.detail(paths.database, key)
+    assert view["example_brief"] == prompt
+    assert view["questions"] and all(q["prompt"] == prompt for q in view["questions"])
 
 
-def test_saved_starter_labels_do_not_change_skill_versions_or_user_edits(paths, monkeypatch):
+def test_only_exact_workflow_checksum_gets_a_starter_label(paths):
     from spur import skill_packages
 
-    current = starters.package("brief")
+    current = starters.package("reporting")
     original = current.method.name
 
     def prepare(title):
@@ -264,15 +253,11 @@ def test_saved_starter_labels_do_not_change_skill_versions_or_user_edits(paths, 
         files["SKILL.md"] = files["SKILL.md"].replace(original.encode(), title.encode())
         return skill_packages.Package(current.slug, files, skill_packages.parse(files["SKILL.md"]))
 
-    prior = prepare("原来的简报名称")
-    monkeypatch.setitem(starters.PREVIOUS, prior.checksum, "brief")
+    prior = current
     old = resources.create_skill(paths.database, prior.method, package=prior)
-    catalog = service.overview(paths.database)["skills"]
-    assert len(catalog) == 1
-    display = catalog[0]
-    assert display["starter"] == "brief" and display["category"] == "research"
-    assert display["catalog_name"] == original and display["name"] == "原来的简报名称"
-    assert display["sha256"] == prior.checksum and display["id"] == old["id"]
+    (display,) = service.overview(paths.database)["skills"]
+    assert display["starter"] == "reporting" and display["category"] == "research"
+    assert display["name"] == original and display["sha256"] == current.checksum
     with transaction(paths.database, write=False) as db:
         saved, files = resources.skill_snapshot(db, old["id"])
         assert saved["name"] == prior.method.name and files == prior.files
@@ -281,4 +266,4 @@ def test_saved_starter_labels_do_not_change_skill_versions_or_user_edits(paths, 
         paths.database, user.method.model_copy(update={"previous": old["id"]}), package=user
     )
     item = next(s for s in service.overview(paths.database)["skills"] if s["id"] == created["id"])
-    assert "starter" not in item and "catalog_name" not in item
+    assert "starter" not in item

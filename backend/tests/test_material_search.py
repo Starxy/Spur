@@ -16,7 +16,7 @@ def test_search_more_than_ten_matches_and_read_exact_context(paths):
     )
     chat = service.create_chat(db, Chat(member_id=reader["id"]))
     service.set_access(db, chat["id"], Access(revision=1, materials=[paper["id"]]))
-    service.send(db, chat["id"], Message(id=new_id(), revision=2, body="请查原文。"))
+    service.send(db, chat["id"], Message(native_tools=False, id=new_id(), revision=2, body="请查原文。"))
     job = start(paths, reader["id"])
     args = {"id": paper["id"], "query": "phase["}
     assert not invoke(job, "search_material", **args)["matches"]

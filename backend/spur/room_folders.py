@@ -70,7 +70,7 @@ def attach(db, group, draft, access, *, automatic):
 
 
 def provision(paths):
-    """Cover older profiles and installed examples without rewriting their conversations."""
+    """Provision managed directories for freshly created examples and unbound rooms."""
     with transaction(paths.database) as db:
         for group in rows(
             db,

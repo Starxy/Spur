@@ -23,8 +23,8 @@ TOOLS = ("write_output", "read_output", "run_python")
 PROFILES = {PERSON: ("python", TOOLS), "Nora": ("standard", ("search_material",))}
 # Keep these trials comparable when the desktop's sample projects change.
 RESEARCH_SKILLS = {
-    PERSON: ("coverage", "experiment", "evidence"),
-    "Nora": ("literature", "evidence", "question"),
+    PERSON: ("analysis",),
+    "Nora": ("synthesis",),
 }
 
 
@@ -64,7 +64,11 @@ def setup(paths, engine, mode, question, files, profile=PERSON):
     if files:
         grants = [materials.upload(db, name, data.encode())["id"] for name, data in files.items()]
         chat = service.set_access(db, chat["id"], Access(revision=chat["revision"], materials=grants))
-    service.send(db, chat["id"], Message(id=new_id(), body=question, revision=chat["revision"]))
+    service.send(
+        db,
+        chat["id"],
+        Message(native_tools=False, id=new_id(), body=question, revision=chat["revision"]),
+    )
     job = jobs.claim(paths)
     if not job or job.native or job.body != question:
         raise Problem("未取得独立会话或题面有变化。")

@@ -99,7 +99,7 @@ export function RoomsPage({ desk }: { desk: Desk }) {
             <p>
               群聊可以点名多人，也可以转为课题。
               <br />
-              课题会保存目标、委托、报告和你的决定。
+              课题可以持续跟进任务、讨论、成果和决定。
             </p>
             {available.length < 2 && (
               <button className="link" onClick={() => desk.edit({})}>
@@ -268,9 +268,12 @@ export function RoomEditor({
   const scopeChanged =
     !!initial &&
     (promote ||
-      data.goal !== initial.goal ||
+      (!project && data.goal !== initial.goal) ||
       data.lead_id !== initial.lead_id ||
       JSON.stringify(data.members) !== JSON.stringify(initial.members.map(original)))
+  const onlyModels = !!initial && !promote && (project || data.goal === initial.goal) && data.lead_id === initial.lead_id &&
+    JSON.stringify(data.members.map(p => ({...p,engine:null}))) ===
+      JSON.stringify(initial.members.map(p => ({...original(p),engine:null})))
   const label = promote ? "转为课题" : initial ? "保存设置" : project ? "创建课题" : "创建群聊"
   function update(id: string, change: Partial<Choice>) {
     set(choices.map((p) => (p.member_id === id ? { ...p, ...change } : p)))
@@ -313,7 +316,7 @@ export function RoomEditor({
               maxLength={100}
               value={title}
               onChange={(e) => name(e.target.value)}
-              placeholder={project ? "例如，样本覆盖核对" : "例如，论文讨论"}
+              placeholder={project ? "例如，基于多源数据的城市热风险评估与预警" : "例如，论文讨论"}
             />
           </label>
           <label>
@@ -323,7 +326,7 @@ export function RoomEditor({
               onChange={(e) => describe(e.target.value)}
               rows={2}
               maxLength={3000}
-              placeholder={project ? "可以先留空，直接从讨论开始" : "这次想讨论什么？"}
+              placeholder={project ? "这项研究要解决什么问题？最终希望取得什么成果？" : "这次想讨论什么？"}
             />
           </label>
           {!initial && <NewRoomDirectory field={folder} />}
@@ -559,10 +562,10 @@ export function RoomEditor({
               return m && engine && <span className="hint" key={m.id}>{m.name}　{names[engine.runtime]} · {engine.model}</span>
             })}
           </p>}
-          <p>
+          {onlyModels ? <p>默认模型仅用于后续消息。保留已有会话、材料授权和排队任务。</p> : <p>
             将取消这个{initial?.kind === "project" ? "课题" : "群聊"}
             的旧队列，请求中断在途工作，并为成员启用新会话。历史记录仅供你查看。
-          </p>
+          </p>}
           <p>已发给模型的内容无法撤回。{promote ? "转为课题后不能转回群聊。" : ""}</p>
         </Confirm>
       )}

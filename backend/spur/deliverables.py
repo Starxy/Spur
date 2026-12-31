@@ -9,14 +9,14 @@ from .materials import INPUT_FORMATS
 from .resources import can_write
 
 
-def review_issue(people, lead, files=(), author=None):
+def review_issue(people, lead, files=(), author=None, *, native=False):
     """A lead may forward only a peer's submission to a different peer."""
     people = [p for p in people if not p["disabled"]]
     if not any(p["member_id"] == lead and "request_review" in p["tools"] for p in people):
         return "请先在课题中给负责人授权安排文件复核。"
     peers = [p for p in people if p["member_id"] != lead]
     reviewers = {p["member_id"] for p in peers if "read_artifact" in p["tools"]}
-    writers = {p["member_id"] for p in peers if can_write(p)}
+    writers = {p["member_id"] for p in peers if native or can_write(p)}
     if author:
         writers.intersection_update({author})
     if not reviewers:

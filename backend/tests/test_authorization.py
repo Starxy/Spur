@@ -20,7 +20,11 @@ from spur.workspace import prepare_files
 def grant(paths, key, name="清单.csv", data=b"id\nQ48\n"):
     file = upload(paths.database, name, data)
     set_access(paths.database, key, Access(revision=1, materials=[file["id"]]))
-    send(paths.database, key, Message(id=new_id(), revision=2, body="只读获准的清单。"))
+    send(
+        paths.database,
+        key,
+        Message(native_tools=False, id=new_id(), revision=2, body="只读获准的清单。"),
+    )
     job = claim(paths)
     job.sending()
     return job, file

@@ -24,10 +24,10 @@ from spur.wire import Connection, environment
 from spur.workspace import prepare_files
 
 METHODS = [
-    ("coverage", "pair_audit", "pairing.json"),
-    ("literature", "doi_audit", None),
-    ("experiment", "paired_runs", "comparison.json"),
-    ("feasibility", "check_counts", None),
+    ("analysis", "pair_audit", "pairing.json"),
+    ("synthesis", "doi_audit", None),
+    ("analysis", "paired_runs", "comparison.json"),
+    ("design", "check_counts", None),
 ]
 
 
@@ -57,8 +57,7 @@ def setup(base, connected):
     inputs = desktop_folders.confirm(paths, files, "复验", [item["name"] for item in files["files"]])
     target = desktop_folders.inspect(paths, results, "delivery")
     destination = desktop_folders.confirm(paths, target, "统计结果", [])["id"]
-    skills = {key: approve(paths, key) for key, _, _ in METHODS}
-    skills["office"] = approve(paths, "office")
+    skills = {key: approve(paths, key) for key in ("analysis", "synthesis", "design", "reporting")}
     member = service.save_member(
         paths.database,
         Member(
@@ -74,7 +73,7 @@ def setup(base, connected):
     )
     chat = service.create_chat(paths.database, Chat(member_id=member["id"]))
     service.set_access(paths.database, chat["id"], Access(revision=1, materials=inputs["materials"]))
-    service.send(paths.database, chat["id"], Message(revision=2, id=new_id(), body="按正式版本复验。"))
+    service.send(paths.database, chat["id"], Message(native_tools=False, revision=2, id=new_id(), body="按正式版本复验。"))
     job = jobs.claim(paths)
     folder, _ = prepare_files(paths, job.session, job.materials, True)
     resources.prepare_skills(job, folder)
@@ -94,12 +93,12 @@ def office_documents(client, skill):
         data = use(client, "read_skill", id=skill, path="assets/" + config)
         original = "测试 稿 " + config
         use(client, "write_output", name=original, text=data["text"])
-        args = dict(
-            name="scripts/build.py",
-            skill_id=skill,
-            argv=["--config", original],
-            request_id=new_id(),
-        )
+        args = {
+            "name": "scripts/build.py",
+            "skill_id": skill,
+            "argv": ["--config", original],
+            "request_id": new_id(),
+        }
         receipt = use(client, "run_python", **args)
         assert receipt.get("exit_code") == 0, receipt
         assert receipt["argv"] == args["argv"] and not receipt["skipped"]
@@ -128,7 +127,7 @@ def audit(base, connected):
         info = rpc.call(
             "initialize",
             {
-                "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.5.0"},
+                "clientInfo": {"name": "spur_v2", "title": "Spur", "version": "0.8.0"},
                 "capabilities": {"experimentalApi": True},
             },
         )
@@ -162,18 +161,18 @@ def audit(base, connected):
             )
             assert run["exitCode"] == 0, run.get("stderr")
             summary = json.loads(run["stdout"])
-            filename = "counts-check.json" if key == "feasibility" else name.replace("_", "-") + ".json"
+            filename = "counts-check.json" if name == "check_counts" else name.replace("_", "-") + ".json"
             output = (folder / "outputs" / filename).read_bytes()
-            if key == "coverage":
+            if name == "pair_audit":
                 assert [summary[k] for k in ("union", "common", "one_to_one", "valid")] == [
                     123,
                     117,
                     116,
                     113,
                 ]
-            elif key == "literature":
+            elif name == "doi_audit":
                 assert [summary[k] for k in ("records", "unique_dois", "with_abstract")] == [3, 2, 1]
-            elif key == "feasibility":
+            elif name == "check_counts":
                 assert summary == {"endpoints": 9, "invalid": 1, "incomplete": 1}
                 rows = {row["endpoint"]: row for row in json.loads(output)["rows"]}
                 assert rows["心血管"]["bounds"] == [4200, 7200]
@@ -185,9 +184,9 @@ def audit(base, connected):
             saved = use(client, destination, name=filename)
             assert (results / saved["path"]).read_bytes() == output
             assert use(client, destination, name=filename)["duplicate"]
-            print("OK", key, summary)
+            print("OK", key, name, summary)
         if connected:
-            office_documents(client, skills["office"])
+            office_documents(client, skills["reporting"])
         desktop_folders.command(job.paths, {"action": "revoke", "key": destination})
         assert "撤回" in use(client, destination, name="check.txt")["error"]
         assert len(list(results.rglob("*.*"))) == len(METHODS)

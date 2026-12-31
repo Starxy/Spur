@@ -53,15 +53,15 @@ npm run check --prefix frontend
 npm run test:e2e --prefix frontend
 ```
 
-Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18974 跑单聊、团队、环境、科研协作、研究计划、自主研究、工作台和首次连接八组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
+Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18974 跑单聊、团队、环境、科研协作、课题任务、自主研究、工作台和首次连接八组测试。每一组独占一份临时库，避免其他场景的成员影响空工作台验证。它使用真实的 HTTP 接口、存储、授权和队列，用合成答复替代运行时。没有已登录的 Codex 或 Antigravity 也能运行。该程序只供测试使用。
 
 单独复验首次连接可运行 `npm run test:e2e --prefix frontend -- --project=connections`。检查无可用模型时的提示、跳过和重试、只连接一个服务时的成员配置、登录失效后的恢复及未发草稿。截图保存在 `frontend/test-results`。后端对应 `test_connections.py` 和 `test_welcome.py`。
 
-单独复验首页可运行 `npm run test:e2e --prefix frontend -- --project=home`。用空工作台、单个课题和多个课题，检查从请示、问题、报告进入原件后能沿原路返回。窄屏实际点击左上角并用键盘走一遍，核对筛选、滚动和焦点。对照未分派、分工变更、待判断和异常投递，确认打开草稿、阅读报告和保存个人结论都不会新增投递。模拟首次读取和追加报告时断线，确认已有报告可读、重试不投递。后端 `tests/test_inbox.py` 另测私下交回、失效授权、暂停与归档、异常去重和待核对交付。
+单独复验首页可运行 `npm run test:e2e --prefix frontend -- --project=home`。用空工作台、单个课题和多个课题，检查从请示、任务、报告进入原件后能沿原路返回。窄屏实际点击左上角并用键盘走一遍，核对筛选、滚动和焦点。对照未分派、分工变更、待确认和异常投递，确认打开草稿、阅读报告和确认任务完成都不会新增投递。模拟首次读取和追加报告时断线，确认已有报告可读、重试不投递。后端 `tests/test_inbox.py` 另测私下交回、失效授权、暂停与归档、异常去重和待核对交付。
 
-用 `npm run test:e2e --prefix frontend -- --project=autonomy` 从课题分工为一人授权资料集，回查检索回执与原文。对照 320、390、1280 和 1440 像素的界面，检查关闭原件后焦点逐级返回，查看记录不会新增投递。后端 `test_library.py` 覆盖旧库升级、同名版本、跨课题干扰、短词、翻页、撤权和工作区隔离。
+用 `npm run test:e2e --prefix frontend -- --project=autonomy` 从课题分工为一人授权资料集，回查检索回执与原文。对照 320、390、1280 和 1440 像素的界面，检查关闭原件后焦点逐级返回，查看记录不会新增投递。后端 `test_library.py` 覆盖同名版本、跨课题干扰、短词、翻页、撤权和工作区隔离。
 
-单独复验课题概览可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=planning`。从调研示例核对关注的问题、交回与分工，模拟保存失败、结论重开、记忆变更、题录断线和切换来源。浏览器测试用替代的题录响应。要取桌面截图，可把 `SPUR_TEST_SHOTS` 环境变量设为已存在的临时绝对目录，运行 `npm --prefix desktop run test:team`，再恢复原环境。见[界面设计与验证](../docs/科研工作台界面设计与验证.md)。
+单独复验课题概览可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=planning`。核对同一课题内的任务、分工、讨论切换、草稿隔离、引用交回、完成和重开。模拟保存失败、调整授权后回查、记忆变更、题录断线和切换来源。浏览器测试用替代的题录响应。要取桌面截图，可把 `SPUR_TEST_SHOTS` 环境变量设为已存在的临时绝对目录，运行 `npm --prefix desktop run test:team`，再恢复原环境。见[界面设计与验证](../docs/科研工作台界面设计与验证.md)。
 
 单独复验科研协作可在仓库根目录运行 `npm run test:e2e --prefix frontend -- --project=research`。用两段单聊验证筛选、草稿和返回。给同名原件不同内容，验证输入 `#` 后按版本选择、定位和逐层退出。群公告只能提示全组共同获准的原件。对照每份材料的版本、摘要和精确位置，检查检索失败后重试、缺失读数、成员笔记和同题会商。打开记录之前和返回之后核对投递数。
 
@@ -75,7 +75,7 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18974
 
 团队场景在 `frontend/e2e/workflow.spec.ts`。用同一组材料验证按人授权、公告、点名、群聊转课题、从引用发起委托、返回原答、成员请示、跨页更换负责人、暂停、停止、归档和断线恢复。故意延迟侧栏请求后，已确认发送的输入框仍应能用键盘点名下一位。验证时覆盖 320、390、1280 和 1440 像素宽度。
 
-`backend/tests/test_teams.py` 经过实际工具入口和 SQLite 队列，检查旧库升级、按角色开放工具、跨成员授权、同会话串行、并发重复提交、真实标准输入输出协议、重启、撤权、循环等待和预留答复次数。模拟成员只在测试进程中加载。重点复验领取后暂停、首条消息连接后暂停、恢复早于中断确认、投递后回执不明、补充要求取消、同伴失败和已经正式交回后的失败。旧库升级不得为旧失败创建新的模型投递。
+`backend/tests/test_teams.py` 经过实际工具入口和 SQLite 队列，检查按角色开放工具、跨成员授权、同会话串行、并发重复提交、真实标准输入输出协议、重启、撤权、循环等待和预留答复次数。模拟成员只在测试进程中加载。重点复验领取后暂停、首条消息连接后暂停、恢复早于中断确认、投递后回执不明、补充要求取消、同伴失败和已经正式交回后的失败。
 
 环境与文件场景在 `frontend/e2e/resources.spec.ts`。复验技能导入、切版、导出再导入、MCP 连接失败后重试、成员与课题逐级授权、关闭页面后继续交接、原版下载、从报告查看复核意见与键盘返回。核对复跑权限没有自动授予自编程序或原生命令行，取消读取交回件后复跑也应关闭。
 
@@ -83,7 +83,7 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18974
 
 文件复核另测取消后再次送审。核对原请求已中止、同一操作号不重投、新操作号重新指定原交回件。没有重新送审时，补充文字不能授予文件权限。正式报告要分别核对仅文字、缺少约定文件、部分文件已审、不同复核意见和未送达的交回件。确认研究者看见的交付范围与成员收到的范围分别计算。
 
-`backend/tests/test_followthrough.py` 覆盖同名分批交付、复跑与人工判断冲突、待核对提交计数、结束等待与改派、复核权限和会话隔离。用旧版数据升级后复查历史报告，检查没有新增模型投递。浏览器复验时，从“后台工作”打开待核对课题，按任务编号定位缺件和复跑差异。分别测试催交、结束等待、通知失败后重试和 Esc 返回。只有作者具备读取权限时，发送按钮应禁用，折起约定区域后仍应显示原因。
+`backend/tests/test_followthrough.py` 覆盖同名分批交付、复跑与人工判断冲突、待核对提交计数、结束等待与改派、复核权限和会话隔离。复查历史报告时确认没有新增模型投递。浏览器复验时，从“后台工作”打开待核对课题，按任务编号定位缺件和复跑差异。分别测试催交、结束等待、通知失败后重试和 Esc 返回。只有作者具备读取权限时，发送按钮应禁用，折起约定区域后仍应显示原因。
 
 目标与接续的用例在 `backend/tests/test_goals.py` 和 `frontend/e2e/workflow.spec.ts`。先交回缺表报告，只追加映射表，确认旧报告允许继续，换接收人后旧内容消失。标注一份原件，从新委托返回它和来源报告。另测预览失败、回执丢失、撤权后恢复、独立复核隔离、执行时修订和并发交回。预设在 `frontend/e2e/resources.spec.ts` 验证。复验时用同份材料比较桌面和窄屏，长报告加载后输入框仍应可见。
 
@@ -117,7 +117,7 @@ Playwright 启动 `backend/tests/simulator.py`，分别用本机 18967 至 18974
 - `MaterialMentions.tsx` 插入已授权版本，`ResearchLog.tsx` 展示检索与对表记录，`Discussions.tsx` 汇集同题答复，`ReportBody.tsx` 在报告正文定位来源。
 - `Rooms.tsx` 管课题和群聊设置，`Room.tsx` 管资料栏和切换，`RoomMessages.tsx` 管发送，`RoomDirectory.tsx` 管目录和修改记录，`MaterialMentions.tsx` 提供文件与技能选择。`taskProgress.ts` 汇总委托状态，供概览、群聊和任务列表共用。`Reports.tsx` 管报告列表和单条阅读，`RoomTimeline.tsx` 展示消息、委派、报告与决定。
 - `ProjectOverview.tsx` 与 `QuestionEditor.tsx` 展示关注的问题、分工和历史结论，`Memory.tsx` 管团队、课题与任务笔记，`Discovery.tsx` 预览公开题录。后端分别见 `backend/spur/agenda.py`、`memory.py`、`discovery.py`。
-- `Resources.tsx` 管技能版本和本机 MCP 服务，`WorkFields.tsx` 复用成员设置和课题内授权。`backend/spur/resources.py` 校验权限，`external.py` 连接指定的本机工具。
+- `Resources.tsx` 管理技能版本，`MCPServers.tsx` 管理外部 MCP 服务，`WorkFields.tsx` 复用成员设置和课题内授权。`backend/spur/resources.py` 校验权限，`mcp_servers.py` 管理服务与工具清单，`external.py` 负责传输。
 - `backend/spur/rooms.py` 保存课题、分工、群历史、委托和投递。`collaboration.py` 核对成员身份、权限和工作关系，处理协作工具。
 - `backend/spur/service.py` 负责成员与授权版本。`jobs.py` 在数据库事务中领取和记录工作，`worker.py` 分配后台执行并核对缺失回执。
 - `Goals.tsx` 显示判断标准、来源预览和历史。`backend/spur/goals.py` 维护委托目标与修订，`continuation.py` 按接收人和历次授权筛选来源，`receipts.py` 记录每次领取、连接、发送与结束。

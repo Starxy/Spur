@@ -4,11 +4,10 @@ import json
 
 from . import agenda, memory
 from .db import new_id
-from .materials import digest
 
 KEY = "aging_design"
 TITLE = "多组学衰老时钟与疾病风险"
-GOAL = "在同一批人中，联合蛋白和代谢时钟，比单一时钟和常规指标更能预测新发疾病吗？"
+GOAL = "同龄人的健康状况可能差别很大。用血液中的蛋白和代谢物分别估算衰老程度，检验这两种估计一起用，能否比只用一种或常规体检指标更准确地预测发病风险。"
 BRIEF = (
     "联合衰老时钟值得做一轮验证吗？"
     "请组织一次会商，让负责文献的同伴找最接近的先例和反例，负责数据的同伴核对可比较的共同样本与缺件。"
@@ -17,21 +16,7 @@ BRIEF = (
 )
 
 
-PREVIOUS_BRIEF = "73691ab457908d5162a90b321cf2ced2a8479a1a51d7caed1e3f697665772e9c"
-DESIGN_QUESTION = "怎样验证联合时钟的额外价值？"
-
-
-def suggest_brief(example, questions):
-    """Adapt the shipped draft only. Keep stored versions and issued work verbatim."""
-    if not example:
-        return None
-    original = example["brief"]
-    if example["name"] != KEY or digest(original.encode()) != PREVIOUS_BRIEF:
-        return original
-    for q in questions:
-        if q["version"] == 1 and q["prompt"] == original and q["title"] == DESIGN_QUESTION:
-            q["suggested_prompt"] = BRIEF
-    return BRIEF
+DESIGN_QUESTION = "设计同一批人使用一种和两种时钟的对照方案"
 
 
 # Keep the investigation reproducible offline. Titles and identifiers are bibliographic metadata.
@@ -166,17 +151,17 @@ DESIGN = """# 可用的比较方案
 ASSIGNMENTS = {
     "Miles": (
         "综合两方证据，提出验证方案。",
-        ("question", "protocol", "brief"),
+        ("design", "reporting"),
         ("本轮问题.md", "评价设计.md"),
     ),
     "Nora": (
         "核对先例、反例和研究空白。",
-        ("literature", "map", "claim"),
+        ("synthesis",),
         ("本轮问题.md", "先例题录.json", "文献笔记.md"),
     ),
     "Zoe": (
         "核对共同样本、事件数和缺件。",
-        ("feasibility", "coverage", "experiment"),
+        ("analysis", "design"),
         ("本轮问题.md", "资源清单.md", "终点覆盖.csv"),
     ),
 }
@@ -184,18 +169,18 @@ ASSIGNMENTS = {
 QUESTIONS = [
     {
         "owner": "Miles",
-        "title": "联合两类组学本身有新意吗？",
+        "title": "核实两类组学联合研究的先例",
         "prompt": "用最接近的先例检验原始设想。",
         "resolution": "Du 等已联合分析 17 个结局。在较完整的临床基线下，联合特征的平均风险排序略逊于只加蛋白。下一步核对两种时钟偏离能否互补。见文献笔记 P4、P5。",
     },
     {
         "owner": "Nora",
-        "title": "已有研究比较过哪几种时钟？",
+        "title": "核查已有研究中的时钟对照和反例",
         "prompt": "查先例题录和文献笔记，按研究而非论文篇数汇总。逐项对照年龄目标、基准、结局和验证方式。找出最接近的反例，说明尚未核实的空白、必须回看的原件与下一条检索式。请交回带记录号的对照表。",
     },
     {
         "owner": "Zoe",
-        "title": "哪些终点有可比较的共同样本？",
+        "title": "逐项核对不同疾病的共同样本和缺失记录",
         "prompt": "按资源清单逐行核对终点覆盖表。计算共同人数的上下界，区分未知、零和矛盾。建议一个优先核查的终点，列出真正开做前还需取得的定义、统计量和许可。请交回可复算的依据。",
     },
     {
@@ -252,7 +237,7 @@ def seed(db, project, owners):
             **{k: v for k, v in entry.items() if k != "owner"},
         )
         agenda.save(db, room, question)
-        if "literature" in ASSIGNMENTS[owner][1]:
+        if "synthesis" in ASSIGNMENTS[owner][1]:
             memory.save(
                 db, memory.Note(id=new_id(), question_id=question.id, body=QUESTION_NOTE, **scope)
             )

@@ -76,7 +76,7 @@ export function NewRoomDirectory({ field }: { field: Choice }) {
     {field.choice ? <>
       <div className="directory-path">{field.choice.path}</div>
       <Access field={field} />
-      <p className="hint">成员可按需读取目录和子目录中的文件，内容会发给其模型。{field.access === "write" && "改稿直接写回原件。"}</p>
+      <p className="hint">成员可将目录和子目录中的内容发给所选模型。{field.access === "write" && "原生群聊可在此运行命令，直接改写或删除原件。请选择可信目录并做好备份。"}</p>
     </> : <p className="hint">自动创建一个空文件夹，成员可在此读写文档。</p>}
     <ErrorNote message={field.error} />
   </section>
@@ -137,13 +137,14 @@ function DirectoryDialog({ room, close }: { room: Room; close: () => void }) {
         </div>
         {editable && (saved || field.choice || field.empty) ? <Access field={field} /> :
           saved && <strong>{directoryLabel(initial)}</strong>}
-        <p className="hint directory-scope">当前成员可按需读取目录和子目录中的文件，内容会发给各自的模型。
-          {field.access === "write" && "修改直接保存，改前版本保存在本机。"}
+        <p className="hint directory-scope">成员可将目录和子目录中的内容发给所选模型。
+          {field.access === "write" && "原生群聊可在此运行命令，直接改写或删除原件。改动记录仅覆盖部分文件，请另行备份。"}
         </p>
         <details className="directory-formats">
           <summary>文件格式与范围</summary>
-          <p>支持 UTF-8 文本、Markdown、CSV、代码等。Word 和 PowerPoint 可替换段内文字，Excel 和 PDF 仅读取文字。单个文件最多 8 MiB。</p>
-          <p>隐藏文件和链接会跳过。单聊、独立复核不使用这个目录。</p>
+          <p>原生群聊直接使用可修改的目录，文件类型和命令权限取决于运行时。改动记录按执行前后版本比较，不包含删除记录或超限文件。</p>
+          <p>只读目录、受限模式和正式委托通过工作台访问。支持 UTF-8 文本、Markdown、CSV、代码等。Word 和 PowerPoint 可替换段内文字，Excel 和 PDF 仅读取文字。单个文件最多 8 MiB，跳过隐藏文件和链接。</p>
+          <p>单聊和独立复核不使用这个目录。</p>
         </details>
         {changed ? <p className="note">保存后，成员从新会话开始。{live && "正在进行的工作将停止。"}
           旧队列会取消，聊天记录和原目录文件保留。</p> :

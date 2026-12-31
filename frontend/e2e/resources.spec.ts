@@ -17,6 +17,43 @@ async function state(p: Page): Promise<Workbench> {
   return (await p.request.get("/api/state", { headers })).json()
 }
 
+test("按服务检测、分配和启停外部 MCP，不展示内部工具", async ({page:p}) => {
+  const {port} = await (await p.request.get("/api/test/mcp", {headers})).json()
+  const member = await (await p.request.post("/api/members", {headers, data:{
+    name:"接入验证", role:"核查",runtime:"codex",model:"gpt-6.2-sol",
+  }})).json()
+  await p.goto("/#resources")
+  await click(p, "MCP 服务")
+  await expect(p.locator(".resources")).not.toContainText(/研究记录|核对数据表|运行 Python/)
+  await click(p,"接入 MCP 服务")
+  const form=dialog(p)
+  await form.getByLabel("服务名称").fill("外部规则库")
+  await form.getByLabel("服务地址").fill("http://127.0.0.1:" + port + "/mcp")
+  await expect(form.getByRole("button",{name:"检测并接入"})).toBeDisabled()
+  await form.getByRole("checkbox").check()
+  await click(p,"检测并接入")
+  const row = p.locator(".mcp-server").filter({hasText:"外部规则库"})
+  await row.locator("summary").click()
+  await expect(row).toContainText("trial_rule")
+  await expect(row).toContainText("write_rule")
+  await row.getByLabel("分配 外部规则库 给成员").selectOption(member.id)
+  await row.getByRole("button",{name:"分配服务"}).click()
+  await expect(form).toContainText("已选中外部服务")
+  await form.locator("summary").filter({ hasText: "受限模式与复核" }).click()
+  await form.getByRole("button", { name: "阅读", exact: true }).click()
+  await expect(form.getByLabel("分配服务 外部规则库")).toBeChecked()
+  await click(p,"保存设置")
+  await expect(row).toContainText("接入验证")
+  await click(p,"停用")
+  await expect(row).toContainText("已停用")
+  const data=await state(p)
+  expect(data.members.find(m=>m.id===member.id)?.tools).toContain(data.servers[0].id)
+  await click(p,"启用")
+  await expect(row).toContainText("已启用")
+  await click(p,"检查连接")
+  await fit(p,320)
+})
+
 test("技能导入、版本固定和失败恢复，键盘返回入口", async ({ page: p }) => {
   await p.goto("/#resources")
   await fit(p, 320)
@@ -51,31 +88,13 @@ test("技能导入、版本固定和失败恢复，键盘返回入口", async ({
   await expect(dialog(p).getByLabel("方法正文")).toHaveValue("检查样本数\n")
   await expect(dialog(p).getByLabel("技能名称")).toHaveValue("版本核对")
   await p.keyboard.press("Escape")
-  await click(p, "MCP 工具")
-  const open = p.getByRole("button", { name: "接入本机服务" })
+  await click(p, "MCP 服务")
+  await expect(p.locator(".resources")).not.toContainText("Spur 内置工具")
+  await expect(p.getByRole("button", { name: "接入本机只读工具" })).toHaveCount(0)
+  const open = p.getByRole("button", { name: "接入 MCP 服务" })
   await open.focus()
   await p.keyboard.press("Enter")
-  await dialog(p).getByLabel("服务端口").fill("80")
-  await expect(dialog(p).getByRole("button", { name: "检查服务" })).toBeDisabled()
-  await p.route("**/api/mcp/inspect", (r) => r.fulfill({ status: 409, json: { message: "测试服务暂不可用" } }), {
-    times: 1,
-  })
-  await dialog(p).getByLabel("服务端口").fill("12060")
-  await click(p, "检查服务")
-  await expect(dialog(p).getByRole("alert")).toContainText("测试服务暂不可用")
-  await p.route(
-    "**/api/mcp/inspect",
-    (r) =>
-      r.fulfill({
-        json: {
-          tools: [{ name: "rule", description: "规则", schema: { properties: {} }, sha256: "a".repeat(64) }],
-        },
-      }),
-    { times: 1 }
-  )
-  await click(p, "检查服务")
-  await dialog(p).getByLabel("服务中的工具").selectOption("rule")
-  await expect(dialog(p).getByRole("button", { name: "登记工具" })).toBeEnabled()
+  await expect(dialog(p).getByLabel("服务地址")).toBeVisible()
   await fit(p, 390)
   await p.keyboard.press("Escape")
   await expect(open).toBeFocused()
@@ -88,35 +107,18 @@ const people = [
 ]
 async function configure(p: Page, m: (typeof people)[number]) {
   const d = dialog(p)
+  await d.locator("summary").filter({ hasText: "受限模式与复核" }).click()
   if (m.python) {
     await d.getByLabel("工作环境", { exact: true }).selectOption("python")
     await d.locator("summary").filter({ hasText: "技能 Skills" }).click()
     await d.getByLabel("分配技能 均值检查").check()
   }
-  await d.locator("summary").filter({ hasText: "MCP 工具" }).click()
   for (const tool of m.tools) await d.getByLabel(tool, { exact: true }).check()
   if (m.python) await expect(d.getByLabel("运行 Python", { exact: true })).toBeChecked()
-  if (m.python) {
-    const permission = d.getByLabel("试验规则", { exact: true })
-    const retain = d.getByLabel("保存试验规则的返回正文")
-    await permission.check()
-    await expect(retain).not.toBeChecked()
-    await retain.check()
-    await permission.uncheck()
-    await expect(retain).toHaveCount(0)
-    await permission.check()
-    await expect(retain).not.toBeChecked()
-    await retain.check()
-  }
 }
 
 test("成员、课题两次授权，正式交回与同伴复核后能从报告查看原文件", async ({ page: p }) => {
   test.setTimeout(65000)
-  const { port, marker } = await (await p.request.get("/api/test/mcp", { headers })).json()
-  const inspection = await p.request.post("/api/mcp/inspect", { headers, data: { port } })
-  const { name, sha256 } = (await inspection.json()).tools[0]
-  const registration = await p.request.post("/api/mcp", { headers, data: { port, name, sha256, label: "试验规则" } })
-  expect(registration.ok()).toBeTruthy()
   await p.request.post("/api/skills", {
     headers,
     data: { name: "均值检查", description: "合成数据", body: "按编号核对" },
@@ -158,6 +160,7 @@ test("成员、课题两次授权，正式交回与同伴复核后能从报告�
   await expect(p.locator(".room .chat-head h1")).toHaveText("计算与核对")
   await fit(p, 390)
   await click(p, "发起委托")
+  await dialog(p).getByLabel("工作模式", { exact: true }).selectOption("controlled")
   await expect(dialog(p).locator(".scope-list > summary")).toContainText("可保存文件 · 可运行 Python")
   await dialog(p).locator(".scope-list > summary").press("Enter")
   await expect(dialog(p).locator(".scope-list")).toContainText("Python 实验")
@@ -186,18 +189,7 @@ test("成员、课题两次授权，正式交回与同伴复核后能从报告�
   await expect(evidence.getByText(/实验评阅 · 复核通过/)).toHaveCount(2)
   await expect(p.locator(".delivery-check")).toContainText("正式交回 2 份文件 · 1 份复核意见")
   await expect(p.locator(".delivery-check.incomplete")).toHaveCount(0)
-  const receipt = p.getByRole("button", { name: "查看返回正文 · 试验规则" })
-  await p.route("**/api/mcp/receipts/*", (route) =>
-    route.fulfill({ status: 409, json: { message: "模拟记录读取失败" } }), { times: 1 })
-  await receipt.focus()
-  await p.keyboard.press("Enter")
-  await expect(dialog(p).getByRole("alert")).toContainText("模拟记录读取失败")
-  await click(p, "重试")
-  await expect(dialog(p).locator("pre")).toContainText("MX-" + marker)
-  await expect(dialog(p)).toContainText(sha256)
   for (const width of [320, 390, 1280, 1440]) await fit(p, width)
-  await p.keyboard.press("Escape")
-  await expect(receipt).toBeFocused()
   await expect(p.locator("aside.context")).toBeHidden()
   await click(p, "课题资料")
   await expect(p.locator("aside.context")).toBeVisible()
@@ -245,7 +237,7 @@ test("复跑与写程序分别授权，收回读取时同步关闭复跑", async
   await d.getByLabel("职责").fill("复核合成实验")
   await d.getByLabel("模型服务").selectOption("agy")
   await d.locator(".member-permissions > summary").press("Enter")
-  await d.locator("summary").filter({ hasText: "MCP 工具" }).click()
+  await d.locator("summary").filter({ hasText: "受限模式与复核" }).click()
   const replay = d.getByLabel("复跑交回程序", { exact: true })
   const read = d.getByLabel("读取交回件", { exact: true })
   await expect(replay).toBeDisabled()
@@ -268,7 +260,7 @@ test("复跑与写程序分别授权，收回读取时同步关闭复跑", async
   await dialog(p).getByLabel("邀请复跑员").check()
   await dialog(p).getByLabel("复跑员的模型与权限").press("Enter")
   await click(p, "复跑员的委托权限")
-  await dialog(p).locator("summary").filter({ hasText: "MCP 工具" }).click()
+  await dialog(p).locator("summary").filter({ hasText: "受限模式与复核" }).click()
   await expect(read).not.toBeChecked()
   await expect(replay).toBeDisabled()
   await read.check()
@@ -291,10 +283,10 @@ test("权限预设切换后仍可逐项收窄，仅在保存时生效", async ({
   const d = dialog(p)
   await d.getByLabel("名字").fill("预设核对人")
   await d.locator(".member-permissions > summary").press("Enter")
+  await d.locator("summary").filter({ hasText: "受限模式与复核" }).click()
   await click(p, "受控计算")
   await expect(d.getByLabel("工作环境", { exact: true })).toHaveValue("python")
   await expect(d.getByLabel("本机终端")).toHaveValue("off")
-  await d.locator("summary").filter({ hasText: "MCP 工具" }).click()
   await expect(d.getByLabel("运行 Python", { exact: true })).toBeChecked()
   await d.getByLabel("运行 Python", { exact: true }).uncheck()
   await expect(d.getByLabel("工作环境", { exact: true })).toHaveValue("standard")
@@ -315,11 +307,11 @@ test("科研方法支持重试、预览和另存，成员的工具单独授权",
   await p.goto("/#resources")
   await click(p, "重试读取方法")
   const library = p.getByRole("region", { name: "科研方法" })
-  await expect(library.getByRole("button")).toHaveCount(6)
+  await expect(library.getByRole("button")).toHaveCount(5)
   const before = await state(p)
-  const first = library.getByRole("button", { name: /文献先例与反证/ })
+  const first = library.getByRole("button", { name: /文献调研与证据综合/ })
   await first.press("Enter")
-  await expect(dialog(p).getByLabel("方法正文")).toHaveValue(/search_literature/)
+  await expect(dialog(p).getByLabel("方法正文")).toHaveValue(/纳入与排除条件/)
   for (const w of [1440, 1280, 390, 320]) await fit(p, w)
   await p.keyboard.press("Escape")
   await expect(first).toBeFocused()
@@ -337,10 +329,10 @@ test("科研方法支持重试、预览和另存，成员的工具单独授权",
   await d.locator(".member-permissions > summary").press("Enter")
   await d.locator("summary").filter({ hasText: "技能 Skills" }).click()
   await click(p, "从科研方法选择")
-  await d.getByRole("button", { name: /样本与数据可行性/ }).click()
+  await d.getByRole("button", { name: /数据分析与实验复现/ }).click()
   await click(p, "保存技能")
-  await expect(d.getByLabel("分配技能 样本与数据可行性")).toBeChecked()
-  await d.locator("summary").filter({ hasText: "MCP 工具" }).click()
+  await expect(d.getByLabel("分配技能 数据分析与实验复现")).toBeChecked()
+  await d.locator("summary").filter({ hasText: "受限模式与复核" }).click()
   const table = d.getByLabel("核对数据表", { exact: true })
   await expect(table).not.toBeChecked()
   await click(p, "查文献")
@@ -354,7 +346,7 @@ test("科研方法支持重试、预览和另存，成员的工具单独授权",
   await expect(p.locator(".person-heading")).toContainText("样本核对人")
   const data = await state(p)
   const person = data.members.find((m) => m.name === "样本核对人")!
-  expect(person.skills).toEqual([data.skills.find((s) => s.name === "样本与数据可行性")!.id])
+  expect(person.skills).toEqual([data.skills.find((s) => s.name === "数据分析与实验复现")!.id])
   expect(person.tools).toEqual(["inspect_tables"])
   expect(person.terminal).toBe("off")
 })

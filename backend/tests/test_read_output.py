@@ -15,7 +15,9 @@ def begin(paths, name, tools):
         paths.database, Member(name=name, role="写作", runtime="codex", model="model", tools=tools)
     )
     chat = service.create_chat(paths.database, Chat(member_id=person["id"]))
-    service.send(paths.database, chat["id"], Message(id=new_id(), revision=1, body="核对文稿"))
+    service.send(
+        paths.database, chat["id"], Message(native_tools=False, id=new_id(), revision=1, body="核对文稿")
+    )
     return start(paths, person["id"])
 
 

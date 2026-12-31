@@ -52,6 +52,7 @@ test("资料集按成员和版本授权，报告可回看当次命中与原文",
   await button(p, "发起委托").press("Enter")
   const work = dialog(p, "发起委托")
   await expect(work).toContainText("资料集 1 份")
+  await work.getByLabel("工作模式", { exact: true }).selectOption("controlled")
   await work.locator("textarea").first().fill("模拟跨资料集回读")
   await button(work, "交给负责人").click()
   await expect.poll(async () => (await detail()).posts.at(-1)?.kind).toBe("submit_report")
@@ -70,16 +71,12 @@ test("资料集按成员和版本授权，报告可回看当次命中与原文",
   await p.keyboard.press("Escape")
   await expect(ref).toBeFocused()
   expect((await detail()).posts).toHaveLength(2)
-  const legacy = await detail()
-  const report = legacy.posts.at(-1)!
-  delete report.draft
-  report.body = report.body.replaceAll("`", "") + " 00000000000000000000000000000000"
-  await p.route("**/api/rooms/" + id, route => route.fulfill({ json: legacy }))
+  const submitted = await detail()
+  const report = submitted.posts.at(-1)!
+  report.body += " `00000000000000000000000000000000`"
+  await p.route("**/api/rooms/" + id, route => route.fulfill({ json: submitted }))
   await p.reload()
-  await p.getByText("正文引用 · 1 项").press("Enter")
-  await p.getByRole("button", { name: /资料检索 / }).first().press("Enter")
-  await expect(receipt).toContainText("PANEL")
-  await p.keyboard.press("Escape")
+  await expect(p.locator(".official .report-citation")).toHaveCount(1)
   await expect(p.locator(".official .markdown").first()).toContainText("00000000000000000000000000000000")
 })
 
@@ -148,6 +145,7 @@ test("核对带证据的记忆草稿，可以搁置、恢复、编辑和重试�
   await p.goto("/#room/" + id)
   await button(p, "发起委托").click()
   const send = dialog(p, "发起委托")
+  await send.getByLabel("工作模式", { exact: true }).selectOption("controlled")
   await send.locator("textarea").first().fill("模拟跨资料集回读")
   await button(send, "交给负责人").click()
   await expect.poll(async () => (await detail()).posts.at(-1)?.kind).toBe("submit_report")
@@ -262,7 +260,7 @@ test("从一个研究问题到负责人答复，重试保持同一委托，复�
   expect(operations[1]).toEqual(operations[0])
   const request = operations[0]
   expect(request).toEqual({ id: expect.any(String), kind: "brief", body: "怎样检验样本独立性？",
-    recipients: [before.lead_id], revision: before.revision, autonomous: true })
+    recipients: [before.lead_id], revision: before.revision, autonomous: true, native_tools: true, engines: { [before.lead_id!]: null } })
   await expect.poll(async () => (await detail()).posts.at(-1)?.kind, { timeout: 25000 }).toBe("submit_report")
   const room = await detail()
   const steps = room.posts.filter(post => post.root_id === request.id)

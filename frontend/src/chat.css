@@ -130,7 +130,28 @@
 .mention-menu .file-link:hover { background:var(--wash) }
 .source-mention { display:inline; color:var(--accent); overflow-wrap:anywhere; text-align:left; padding:1px 3px; background:var(--accent-soft); border-radius:4px }
 .source-mention:hover { text-decoration:underline }
-.compose-bar .model-line { display:flex; gap:6px; justify-content:flex-start; font-size:12px; color:var(--quiet); padding:5px 7px; min-height:34px }
+.turn-picker { display:flex; align-items:center; gap:4px; flex-wrap:wrap; min-width:0 }
+.turn-picker select, .group-compose .turn-picker select {
+  min-width:0; max-width:100%; width:auto; field-sizing:content; min-height:30px;
+  margin:0; padding:3px 5px; font:inherit; font-size:12px; font-weight:540;
+  color:var(--muted); background-color:var(--wash); border:1px solid transparent; border-radius:8px; cursor:pointer;
+}
+.turn-picker select:hover { color:var(--accent); border-color:var(--border) }
+.turn-picker select.turn-engine { max-width:min(100%,300px); color:var(--ink) }
+.turn-picker select:disabled { opacity:.65; cursor:default }
+.provider-switch { flex-basis:100%; order:1; color:var(--accent) }
+.native-hint { display:block; padding:5px 4px 0 }
+@media(max-width:500px) {
+  .turn-picker { gap:3px }
+  .turn-picker select.turn-engine { flex:1 1 124px; min-width:min(100%,124px) }
+  .turn-picker select, .group-compose .turn-picker select { padding-inline:2px; min-height:32px; max-width:100% }
+  .answer-head>span { max-width:100% }
+}
+@media(max-width:365px) {
+  .turn-picker select.turn-engine { flex-basis:180px }
+  .turn-picker select.turn-engine:first-child { flex-basis:100% }
+  .turn-picker select.turn-engine~select { flex-grow:1 }
+}
 .send { border-radius:50%; width:36px; min-height:36px; padding:0; flex:none }
 .send:disabled { background:var(--hover); color:var(--quiet) }
 .caption { padding:9px 3px 0; color:var(--quiet); font-size:12px }
@@ -194,15 +215,13 @@
   .caption { font-size:11px; padding:7px 0 0 1px; line-height:1.55 }
   .compose-bar { gap:4px }
   .compose-bar .attach { padding:6px; font-size:12px; min-height:37px }
-  .compose-bar .model-line { padding:5px; white-space:nowrap }
   .to-bottom { bottom:161px }
 }
 @media (max-width:400px) {
   .compose-bar .skill-trigger span { display:none }
   .compose-bar .skill-trigger { padding:5px; min-width:30px }
-  .compose-bar .model-line span,.events:not([open]) summary span { display:none }
+  .events:not([open]) summary span { display:none }
   .answer-actions .quiet { padding-inline:5px }
-  .compose-bar:has(.quiet) .model-line { display:none }
 }
 @media (max-height:510px) {
   .caption { display:none }

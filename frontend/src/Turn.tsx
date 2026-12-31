@@ -1,5 +1,4 @@
 import { Children, isValidElement, memo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react"
-import { useQuery } from "@tanstack/react-query"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import {
@@ -17,9 +16,9 @@ import { WorkSummary } from "./WorkFields"
 import { ResearchRecords } from "./ResearchLog"
 import { ReferencedText } from "./MaterialMentions"
 import { Avatar } from "./Avatar"
-import { active, api, labels, names, showTime, size, useAction, type Attempt, type Conversation, type Session, type ToolReceipt, type Turn } from "./api"
+import { active, api, forTurn, labels, names, showTime, useAction, type Attempt, type Conversation, type Session, type Turn } from "./api"
 import { ResultFile, MaterialLink } from "./Files"
-import { Busy, Confirm, Copy, Dialog, ErrorNote, StatusLabel, type Desk } from "./shared"
+import { Busy, Confirm, Copy, ErrorNote, StatusLabel, type Desk } from "./shared"
 
 type MarkdownProps = { text: string; inlineCode?: (value: string) => ReactNode }
 
@@ -102,48 +101,6 @@ export const Markdown = memo(function Markdown({ text, inlineCode }: MarkdownPro
   )
 })
 
-export function ToolRecord({ receipt, author, at }: { receipt: ToolReceipt; author: string; at: string }) {
-  const [open, show] = useState(false)
-  const query = useQuery({
-    queryKey: ["mcp", receipt.event_id, receipt.sha256],
-    queryFn: () => api<{ text: string; sha256: string }>("/mcp/receipts/" + receipt.event_id),
-    enabled: open && !!receipt.saved,
-    retry: false,
-    gcTime: 0,
-  })
-  return (
-    <>
-      <button className="link small tool-record" onClick={() => show(true)}>
-        {receipt.saved ? "查看返回正文" : "查看返回摘要"} · {receipt.label}
-      </button>
-      {open && (
-        <Dialog title="本机 MCP 返回记录" close={() => show(false)} className="tool-receipt">
-          <div className="dialog-body">
-            <strong>{receipt.label} · {receipt.name}</strong>
-            <p>{author}　{showTime(at, true)}　127.0.0.1:{receipt.port}/mcp</p>
-            <p className="hint">工具定义 SHA-256　{receipt.tool_sha256}</p>
-            <p className="hint">返回正文 SHA-256　{receipt.sha256} · {size(receipt.size)}</p>
-            {!receipt.saved ? (
-              <p className="note">当时只授权保留摘要，工作台没有保存返回正文。</p>
-            ) : query.isFetching ? (
-              <Busy>核对本机记录…</Busy>
-            ) : query.isError || query.data?.sha256 !== receipt.sha256 ? (
-              <ErrorNote message={query.error?.message || "返回记录与原摘要不符。"}>
-                <button className="link" onClick={() => query.refetch()}>重试</button>
-              </ErrorNote>
-            ) : (
-              <pre tabIndex={0}>{query.data.text}</pre>
-            )}
-          </div>
-          <div className="actions">
-            <button className="secondary" onClick={() => show(false)}>返回</button>
-          </div>
-        </Dialog>
-      )}
-    </>
-  )
-}
-
 function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number }) {
   const [expanded, set] = useState(false)
   const total = a.usage?.totalTokens
@@ -162,15 +119,16 @@ function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number 
         <div>
           <p>{a.runtime_version || "版本未确认"} · {a.method || "连接未确认"}</p>
           <p>实际模型　{a.actual_model || "未确认"} · 推理强度 {a.effort || "未确认"}</p>
-          {a.scope.directory && <p>工作目录　{a.scope.directory.access === "write" ? "可修改" : "只读"}</p>}
+          {a.scope.directory && <p>工作目录　{a.scope.shared_cwd ? "原生读写目录原件" : a.scope.directory.access === "write" ? "工作台代为读写" : "只读"}</p>}
           <p>{tools}　{a.scope.tools.join("、") || "无"}</p>
+          {a.scope.servers?.map(s => <p key={s.id}>外部 MCP　{s.label} · {s.tools.join("、")}</p>)}
           <p>{a.scope.runtime === "codex" ? "会话累计" : "本次用量"}　{total == null ? "未知" : total.toLocaleString() + " tokens"}</p>
           {a.scope.epoch !== undefined && <p>课题授权代次　{a.scope.epoch}</p>}
           {!!a.scope.library?.length && <p>随附 {a.scope.materials.length} 份，另有资料集 {a.scope.library.length} 份可检索</p>}
           {a.scope.source_report_id && <p>接续来源　{a.scope.source_report_id}</p>}
           {a.scope.discussion_replies && <p>本轮一并投递　{a.scope.discussion_replies.length} 份同题答复</p>}
           {a.scope.memories?.map(m => <p key={m.id}>
-            {a.sent_at ? "已发出" : "准备中"} · {m.scope === "team" ? "团队约定" : m.scope === "project" ? "课题记忆" : "问题或任务记忆"}
+            {a.sent_at ? "已发出" : "准备中"} · {m.scope === "team" ? "团队约定" : m.scope === "project" ? "课题记忆" : "任务或委托记忆"}
             {" "}第 {m.version} 版 · {m.id}
           </p>)}
           {a.scope.references.map((r) => <p key={r.id}>引用版本　{r.id} · SHA-256 {r.sha256}</p>)}
@@ -186,7 +144,7 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
   const files = desk.data.materials.filter((f) => ids.includes(f.id))
   const reads = new Set(turn.events.filter((e) => e.kind === "read" && e.material_id).map((e) => e.material_id)).size
   const library = new Set(turn.attempts?.at(-1)?.scope.library?.map(m => m.id))
-  const member = session.member
+  const member = forTurn(session.member, turn.engine)
   return (
     <details className="events">
       <summary>
@@ -197,9 +155,9 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
       </summary>
       <div className="events-body">
         <div className="event-config">
-          <strong>{names[member.runtime]}</strong> 预设模型 {member.model}
+          <strong>{names[member.runtime]}</strong> 本轮模型 {member.model}
           {"　"}
-          <WorkSummary data={desk.data} work={member} />
+          {turn.native_tools ? <span className="hint">原生模式 · 联网与终端</span> : <WorkSummary data={desk.data} work={member} />}
           <span className="hint">
             {member.role}　设置版本 {member.revision}
           </span>
@@ -232,7 +190,6 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
                 ) : (
                   <p>{e.detail}</p>
                 ))}
-              {e.receipt && <ToolRecord receipt={e.receipt} author={member.name} at={e.created_at} />}
             </div>
           </div>
         ))}
@@ -328,7 +285,7 @@ export function Controls({
             </button>
           </>
         )}
-        {current && unknown && session.member.runtime === "codex" && (
+        {current && unknown && (turn.engine || session.member).runtime === "codex" && (
           <button className="link" disabled={action.busy} onClick={() => action.run(() => verb("check"))}>
             <History size={14} />
             核对原回执
@@ -486,7 +443,8 @@ export function Answer({
   const member = session.member
   const pending = active(turn.status)
   const last = turn.events.at(-1)
-  const model = turn.attempts?.at(-1)?.actual_model
+  const receipt = turn.attempts?.at(-1)
+  const model = [receipt?.actual_model || turn.engine?.model, receipt?.effort || turn.engine?.effort].filter(Boolean).join(" · ")
   const completed = turn.status === "done"
   return (
     <div className="answer" id={"answer-" + turn.id} tabIndex={-1}>

@@ -11,6 +11,7 @@ from . import (
     deliverables,
     discussions,
     drafts,
+    engines,
     evidence,
     goals,
     handoffs,
@@ -178,7 +179,11 @@ def save(path: WriteTarget, form: Room, key=None):
             key = new_id()
             reason = "创建课题" if form.kind == "project" else "新建群聊"
             at = now()
-            db.execute("INSERT INTO rooms VALUES (?,?,?,?,?,'active',1,1,?,?)", (key, *fields, at, at))
+            db.execute(
+                """INSERT INTO rooms (id,kind,title,goal,lead_id,stage,revision,epoch,created_at,updated_at)
+                VALUES (?,?,?,?,?,'active',1,1,?,?)""",
+                (key, *fields, at, at),
+            )
         else:
             before = roster(db, key)
             changed = []
@@ -195,7 +200,7 @@ def save(path: WriteTarget, form: Room, key=None):
                     p["duty"],
                     p["can_ask"],
                     sorted(p["materials"]),
-                    participant_settings(p),
+                    {k: v for k, v in participant_settings(p).items() if k != "engine"},
                 )
                 for p in before
             }
@@ -204,15 +209,22 @@ def save(path: WriteTarget, form: Room, key=None):
                     p.duty,
                     p.can_ask,
                     sorted(p.materials),
-                    participant_settings(p.model_dump()),
+                    {k: v for k, v in participant_settings(p.model_dump()).items() if k != "engine"},
                 )
                 for p in form.members
             }:
                 changed.append("参与者或权限")
+            if {p["member_id"]: p["engine"] for p in before} != {
+                p.member_id: p.engine.model_dump() if p.engine else None for p in form.members
+            }:
+                changed.append("默认模型")
             if not changed:
                 return {**old, "members": before}
             reason = "已调整" + "、".join(changed)
-            isolate = changed != ["名称"]
+            metadata = {"名称", "默认模型"}
+            if old["kind"] == "project":
+                metadata.add("目标")
+            isolate = bool(set(changed) - metadata)
             if isolate:
                 stop_work(db, old, reason)
             db.execute(
@@ -282,15 +294,15 @@ def stop_commission(path, key, ref, revision, instruction=""):
         return {"id": ref}
 
 
-def channel(db, group, scope, person):
+def channel(db, group, scope, person, topic_id=None):
     key = group["id"]
     mid = person["member_id"]
     if person["disabled"]:
         raise Problem("接收成员已停用，请重新选择。")
     existing = db.execute(
         """SELECT c.* FROM chats c JOIN room_channels x ON x.chat_id=c.id
-                WHERE x.room_id=? AND x.epoch=? AND x.scope=? AND x.member_id=?""",
-        (key, group["epoch"], scope, mid),
+                WHERE x.room_id=? AND x.epoch=? AND x.scope=? AND x.member_id=? AND x.topic_id IS ?""",
+        (key, group["epoch"], scope, mid, topic_id),
     ).fetchone()
     if existing:
         return dict(existing)
@@ -300,11 +312,12 @@ def channel(db, group, scope, person):
         group["title"],
         room=group,
         scope=scope,
+        topic_id=topic_id,
         materials=person["materials"] + (person.get("library", []) if scope else []),
     )
 
 
-def recent_context(db, group):
+def recent_context(db, group, topic_id=None):
     # Freeze the shared context BEFORE fan-out. Siblings cannot read one another's
     # in-progress answers. Private commissions and their submissions stay separate.
     # Keep the question alongside its answers when a large group replied. A long
@@ -314,7 +327,7 @@ def recent_context(db, group):
         """
         WITH public AS (
             SELECT p.id,p.seq,p.body,p.kind,p.created_at FROM room_posts p
-            WHERE p.room_id=? AND p.epoch=? AND p.root_id=p.id
+            WHERE p.room_id=? AND p.epoch=? AND p.root_id=p.id AND p.topic_id IS ?
               AND (p.kind IN ('note','decision') OR (p.kind='message' AND EXISTS (
                 SELECT 1 FROM room_deliveries d JOIN turns t ON t.id=d.turn_id
                 WHERE d.post_id=p.id AND t.sent_at IS NOT NULL
@@ -331,7 +344,7 @@ def recent_context(db, group):
         UNION ALL
         SELECT seq,'answer',author,body,created_at FROM replies
         ORDER BY seq,created_at,kind DESC,author""",
-        (group["id"], group["epoch"]),
+        (group["id"], group["epoch"], topic_id),
     )
     numbers = {}
     for item in items:
@@ -363,6 +376,9 @@ def enqueue(
     require_review=False,
     isolated_review=False,
     fresh_review=False,
+    engine_choices=None,
+    native_tools=False,
+    topic_id=None,
 ):
     """Persist one authored post and all of its deliveries in the caller's transaction."""
     if not (failure and group["stage"] == "paused"):
@@ -371,11 +387,11 @@ def enqueue(
     if any(mid not in people or people[mid]["disabled"] for mid in recipients):
         raise Problem("接收人不在当前可联系的成员中。")
     at = now()
-    context = recent_context(db, group) if kind == "message" else []
+    context = recent_context(db, group, topic_id) if kind == "message" else []
     db.execute(
         """INSERT INTO room_posts(id,room_id,revision,epoch,root_id,kind,body,
-        sender_id,source_turn,reply_to,quote_turn,quote_post,request_id,recipients_json,context_json,created_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        sender_id,source_turn,reply_to,quote_turn,quote_post,request_id,recipients_json,context_json,created_at,topic_id)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             key,
             group["id"],
@@ -393,11 +409,20 @@ def enqueue(
             encode(recipients),
             encode(context),
             at,
+            topic_id,
         ),
     )
     if failure:
         db.execute("INSERT INTO task_failures VALUES (?,?,?)", (reply_to, failure, key))
     deliverables.save(db, key, expected_files or [], require_review, isolated_review)
+    if root:
+        native_tools = bool(
+            db.execute(
+                """SELECT 1 FROM room_deliveries d JOIN turn_engines e ON e.turn_id=d.turn_id
+               WHERE d.post_id=? AND e.native_tools=1""",
+                (root,),
+            ).fetchone()
+        )
     for mid in recipients:
         scope = "" if kind == "message" else root or key
         if fresh_review:
@@ -415,7 +440,7 @@ def enqueue(
             ).fetchone()
             if match:
                 scope = match["scope"]
-        item = channel(db, group, scope, people[mid])
+        item = channel(db, group, scope, people[mid], topic_id)
         if kind == "reply_message" and discussions.share_delivery(db, key, item):
             continue
         tid = new_id()
@@ -423,6 +448,15 @@ def enqueue(
             """INSERT INTO turns(id,chat_id,session_id,revision,body,status,created_at,updated_at)
                       VALUES (?,?,?,?,?,'queued',?,?)""",
             (tid, item["id"], item["session_id"], item["revision"], body, at, at),
+        )
+        choices = engine_choices or {}
+        engines.freeze(
+            db,
+            tid,
+            item["session_id"],
+            choices.get(mid),
+            mid in choices,
+            native_tools and (not scope or scope == (root or key)),
         )
         db.execute("INSERT INTO room_deliveries VALUES (?,?,?)", (tid, key, mid))
     db.execute("UPDATE rooms SET updated_at=? WHERE id=?", (at, group["id"]))
@@ -648,6 +682,41 @@ def follow_up(db, group, form):
     return root["id"]
 
 
+def check_quote(db, group, form):
+    if form.quote_turn:
+        source = one(
+            db,
+            """SELECT p.* FROM turns t JOIN room_deliveries d ON d.turn_id=t.id
+            JOIN room_posts p ON p.id=d.post_id WHERE t.id=? AND t.status='done' AND t.answer<>''
+            AND p.room_id=? AND p.epoch=? AND p.kind='message' AND p.root_id=p.id""",
+            (form.quote_turn, group["id"], group["epoch"]),
+        )
+    elif form.quote_post:
+        source = post_record(db, group, form.quote_post)
+        # Only the researcher can explicitly cite a final return. Peer replies,
+        # drafts, attachments and other messages in the commission stay private.
+        if (
+            form.kind == "message"
+            and form.topic_id
+            and (
+                source["kind"] == "submit_report"
+                or (source["kind"] == "submit_result" and source["reply_to"] == source["root_id"])
+            )
+        ):
+            return
+        if source["kind"] not in GROUP_KINDS or source["id"] != source["root_id"]:
+            raise Problem("只能引用当前安排下的公开群消息、公告或决定。")
+    else:
+        return
+    if source["topic_id"] == form.topic_id:
+        return
+    if source["topic_id"] and form.project_question:
+        origin = agenda.topic(db, group["id"], source["topic_id"])
+        if origin["task_id"] == form.project_question.id:
+            return
+    raise Problem("请在原讨论中引用消息，或从该任务发起委托。")
+
+
 def send(path: Path, key: str, form: Post):
     with transaction(path) as db:
         group = room(db, key)
@@ -657,9 +726,22 @@ def send(path: Path, key: str, form: Post):
                 key != known["room_id"]
                 or known["sender_id"]
                 or not goals.duplicate(db, form)
+                or not agenda.same_assignment(db, form)
                 or bool(supervision.setting(db, form.id)) != form.supervise
                 or autonomy.enabled(db, form.id) != form.autonomous
                 or json.loads(known["recipients_json"]) != form.recipients
+                or any(
+                    not engines.matches(
+                        db,
+                        tid,
+                        form.engines.get(mid),
+                        mid in form.engines,
+                        form.native_tools if not form.reply_to else None,
+                    )
+                    for tid, mid in db.execute(
+                        "SELECT turn_id,member_id FROM room_deliveries WHERE post_id=?", (form.id,)
+                    )
+                )
                 or decisions.selection(db, form.id) != form.choice
                 or deliverables.requirements(db, form.id)
                 != form.model_dump(include={"expected_files", "require_review", "isolated_review"})
@@ -668,6 +750,8 @@ def send(path: Path, key: str, form: Post):
                     for k, v in form.model_dump(
                         exclude={
                             "recipients",
+                            "engines",
+                            "native_tools",
                             "expected_files",
                             "require_review",
                             "isolated_review",
@@ -686,6 +770,16 @@ def send(path: Path, key: str, form: Post):
             return {"id": form.id, "recipients": form.recipients}
         service.check_revision(group, form.revision)
         active(group)
+        topic = agenda.topic(db, key, form.topic_id) if form.topic_id else None
+        if topic and topic["resolution"]:
+            raise Problem("请先重新打开已完成的任务。")
+        native_tools = form.native_tools
+        if native_tools is None:
+            native_tools = (
+                bool((topic or group)["native_tools"])
+                if form.kind == "message"
+                else form.kind in ("brief", "assign_task")
+            )
         root = None
         if form.reply_to:
             root = follow_up(db, group, form)
@@ -697,7 +791,7 @@ def send(path: Path, key: str, form: Post):
                 raise Problem("只有当前负责人可以接收自主委托。")
             if form.require_review and (
                 issue := deliverables.review_issue(
-                    roster(db, key), group["lead_id"], form.expected_files
+                    roster(db, key), group["lead_id"], form.expected_files, native=native_tools
                 )
             ):
                 raise Problem(issue)
@@ -709,27 +803,24 @@ def send(path: Path, key: str, form: Post):
                 raise Problem("群公告和课题决定不自动唤起成员。")
         else:
             raise Problem("请从原工作跟进。")
-        if form.quote_turn:
-            one(
-                db,
-                """SELECT 1 FROM turns t JOIN room_deliveries d ON d.turn_id=t.id
-               JOIN room_posts p ON p.id=d.post_id WHERE t.id=? AND t.status='done' AND t.answer<>''
-               AND p.room_id=? AND p.epoch=? AND p.kind='message' AND p.root_id=p.id""",
-                (form.quote_turn, key, group["epoch"]),
-            )
-        if form.quote_post:
-            quoted = post_record(db, group, form.quote_post)
-            if quoted["kind"] not in GROUP_KINDS or quoted["id"] != quoted["root_id"]:
-                raise Problem("只能引用当前安排下的公开群消息、公告或决定。")
+        check_quote(db, group, form)
         offer = continuation.validate(db, group, form) if form.continuation else None
+        if form.kind == "message" and topic:
+            db.execute("UPDATE task_topics SET native_tools=? WHERE id=?", (native_tools, form.topic_id))
+        elif form.kind == "message":
+            db.execute("UPDATE rooms SET native_tools=? WHERE id=?", (native_tools, key))
         result = enqueue(
             db,
             group,
             key=form.id,
             root=root,
+            engine_choices=form.engines,
+            native_tools=native_tools,
             **form.model_dump(
                 exclude={
+                    "native_tools",
                     "id",
+                    "engines",
                     "revision",
                     "goal",
                     "continuation",
@@ -749,7 +840,11 @@ def send(path: Path, key: str, form: Post):
             db.execute("INSERT INTO autonomous_commissions VALUES (?)", (form.id,))
         if form.goal:
             goals.register(db, group, form, offer)
+        if topic:
+            db.execute("UPDATE room_posts SET task_title=? WHERE id=?", (topic["task_title"], form.id))
+        elif form.project_question or form.continuation:
             agenda.link(db, group, form)
+        if form.memories:
             memory.attach(db, group, form, offer)
         return result
 
@@ -839,7 +934,8 @@ def summaries(db):
         -- Shared conversation only. Never surface a delegate's draft, private commission or earlier scope.
         LEFT JOIN room_posts shared ON shared.id=(
             SELECT p.id FROM room_posts p
-            WHERE p.room_id=r.id AND p.epoch=r.epoch AND p.root_id=p.id AND p.kind IN ('message','note','decision')
+            WHERE p.room_id=r.id AND p.epoch=r.epoch AND p.root_id=p.id AND p.topic_id IS NULL
+              AND p.kind IN ('message','note','decision')
             ORDER BY p.seq DESC LIMIT 1)
         ORDER BY latest DESC,r.rowid DESC""",
     )
@@ -857,7 +953,7 @@ def summaries(db):
 
 
 def detail(path, key):
-    from . import design_case, room_folders
+    from . import room_folders
 
     with transaction(path, write=False) as db:
         group = room(db, key)
@@ -874,7 +970,7 @@ def detail(path, key):
         posts = rows(
             db,
             """SELECT id,seq,kind,body,revision,epoch,root_id,sender_id,source_turn,reply_to,
-            quote_turn,quote_post,recipients_json,stopped_at,created_at FROM room_posts
+            quote_turn,quote_post,recipients_json,stopped_at,created_at,topic_id FROM room_posts
             WHERE room_id=? ORDER BY seq""",
             (key,),
         )
@@ -963,6 +1059,11 @@ def detail(path, key):
         ):
             by_turn[e["turn_id"]]["events"].append(e)
         service.attach_runs(db, by_turn)
+        for turn in by_turn.values():
+            if choice := turn.get("engine"):
+                turn["session"]["member"].update(choice)
+                attempts = turn.get("attempts", [])
+                turn["session"]["actual_model"] = attempts[-1]["actual_model"] if attempts else None
         for a in rows(
             db,
             """SELECT a.id,a.turn_id,a.name,a.size,a.sha256 FROM artifacts a
@@ -971,17 +1072,36 @@ def detail(path, key):
             (key,),
         ):
             by_turn[a["turn_id"]]["artifacts"].append(a)
-        example = db.execute(
-            "SELECT name,brief FROM example_projects WHERE room_id=?", (key,)
-        ).fetchone()
-        suggestion = design_case.suggest_brief(example, questions)
+        example = db.execute("SELECT brief FROM example_projects WHERE room_id=?", (key,)).fetchone()
+        topics = rows(
+            db,
+            """SELECT t.* FROM task_topics t JOIN project_questions q ON t.task_id=q.id
+               WHERE q.room_id=? ORDER BY t.rowid""",
+            (key,),
+        )
+        by_topic = {t["id"]: {} for t in topics}
+        by_topic[None] = {}
+        for topic_id, mid, sid in db.execute(
+            """SELECT x.topic_id,x.member_id,c.session_id FROM room_channels x JOIN chats c ON c.id=x.chat_id
+               WHERE x.room_id=? AND x.epoch=? AND x.scope=''""",
+            (key, group["epoch"]),
+        ):
+            if choice := engines.selected(db, sid):
+                by_topic[topic_id][mid] = choice
+        for topic in topics:
+            topic.update(native_tools=bool(topic["native_tools"]), engines=by_topic[topic["id"]])
         return {
             **group,
+            "native_tools": bool(group["native_tools"]),
             "members": members,
+            "engines": by_topic[None],
+            "topics": topics,
             "directory": room_folders.summary(db, key),
             "posts": posts,
             "questions": questions,
-            "example_brief": suggestion if not posts and group["revision"] == 1 else None,
+            "example_brief": example["brief"]
+            if example and not posts and group["revision"] == 1
+            else None,
             "versions": versions,
             "max_deliveries": MAX_DELIVERIES,
             "supervision_limits": {
@@ -989,5 +1109,6 @@ def detail(path, key):
                 "goal": supervision.PER_GOAL,
             },
             "review_issue": deliverables.review_issue(members, group["lead_id"]),
+            "native_review_issue": deliverables.review_issue(members, group["lead_id"], native=True),
             "review_formats": sorted(INPUT_FORMATS),
         }

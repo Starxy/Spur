@@ -18,7 +18,7 @@ import { documentFile, ResultFile } from "./Files"
 import { Avatar } from "./Avatar"
 import { excerpt } from "./excerpt"
 import { Conclusion } from "./QuestionEditor"
-import { Answer, Controls, Events, Markdown, ResearcherMessage, RunHistory, ToolRecord, useTranscript } from "./Turn"
+import { Answer, Controls, Events, Markdown, ResearcherMessage, RunHistory, useTranscript } from "./Turn"
 import { Notebook, ResearchRecords } from "./ResearchLog"
 import { commonGrants, ReferencedText } from "./MaterialMentions"
 import { Discussions } from "./Discussions"
@@ -31,6 +31,7 @@ import {
   canRestoreFocus,
   focusPost as jump,
   goRoom,
+  goProjectTask,
   goPost,
   historical,
   labels,
@@ -42,6 +43,7 @@ import {
   type Room,
   type RoomDraft,
   type RoomPost,
+  type TaskTopic,
 } from "./api"
 import { Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
 import { GroupComposer, Proposal, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
@@ -90,7 +92,8 @@ function Quotation({ room, post }: { room: Room; post: RoomPost }) {
       title={text}
       onClick={() => {
         const id = post.quote_turn || ref.id
-        if (document.getElementById("post-" + ref.id)) jump(id)
+        if (isReturn(ref)) goRoom(room.id, "reports", ref.id)
+        else if (document.getElementById("post-" + ref.id)) jump(id)
         else goPost(room.id, id)
       }}
     >
@@ -107,11 +110,18 @@ export function GroupFeed({
   edit,
   drafts,
   anchor,
-}: View & { edit: () => void; drafts: GroupDrafts; anchor?: string }) {
-  const posts = room.posts.filter(publicPost)
+  topic,
+  lastResult,
+  canAssign = true,
+}: View & {
+  edit: () => void; drafts: GroupDrafts; anchor?: string; topic?: TaskTopic
+  canAssign?: boolean; lastResult?: RoomPost
+}) {
+  const posts = room.posts.filter(p => publicPost(p) && (p.topic_id ?? undefined) === topic?.id)
+  const task = topic && room.questions.find(q => q.id === topic.task_id)
   const people = room.members.filter((p) => !p.disabled)
   const project = room.kind === "project"
-  const live = room.stage === "active"
+  const live = room.stage === "active" && !task?.resolution
   const [quote, setQuote] = useState<RoomDraft["quote"]>()
   const { scroller, stick, onScroll, below, latest } = useTranscript()
   const tail = posts.at(-1)
@@ -129,7 +139,7 @@ export function GroupFeed({
         className="transcript"
         ref={scroller}
         tabIndex={0}
-        aria-label="群聊记录"
+        aria-label={topic ? "任务讨论记录" : "群聊记录"}
         onScroll={onScroll}
       >
         <div className="transcript-width group-feed">
@@ -147,13 +157,13 @@ export function GroupFeed({
                   to={p.kind === "message"
                     ? p.recipients.map((mid) => "@" + historical(room, p, mid)?.name).join("　")
                     : kinds[p.kind]}
-                  actions={current(room, p) && (
+                  actions={live && current(room, p) && (
                     <>
                       <button className="quiet small" onClick={() => setQuote({ post: p.id })}>
                         <CornerUpLeft size={13} />
                         引用
                       </button>
-                      {project && !!people.length && !!room.example_brief && (
+                      {project && !!people.length && canAssign && (!!room.example_brief || !!topic) && (
                         <button className="quiet small" onClick={() =>
                           assign({ kind: room.lead_id ? "brief" : "assign_task", quote: { post: p.id } })
                         }>
@@ -174,11 +184,11 @@ export function GroupFeed({
                     ids={t.materials}
                     changes={<ChangedFiles room={room} turn={t} />}
                     session={t.session}
-                    current={!!t.current}
+                    current={live && !!t.current}
                     desk={desk}
                     quote={() => setQuote({ post: p.id, turn: t.id })}
                     commission={
-                      project
+                      project && canAssign
                         ? () =>
                             assign({
                               kind: room.lead_id ? "brief" : "assign_task",
@@ -194,7 +204,28 @@ export function GroupFeed({
           {tail && tail.epoch !== room.epoch && (
             <div className="restart-note">安排已更新，成员将从新会话开始。旧讨论仅供你回看。</div>
           )}
-          {!posts.length && (
+          {!posts.length && task && (
+            <div className="topic-start">
+                {task.resolution ? <p className="pre">已完成　{task.resolution}</p> :
+                  task.prompt && <p className="pre">{task.prompt}</p>}
+                {task.blocker && <p className="pre warn-text">受阻　{task.blocker}</p>}
+                {lastResult && <section className="task-delivery" aria-label="最近交回">
+                  <div className="line">
+                    <strong>{lastResult.epoch === room.epoch ? "最近交回" : "此前分工下的交回"}</strong>
+                    <span>{historical(room, lastResult, lastResult.sender_id)?.name}</span>
+                    <time>{showTime(lastResult.created_at, true)}</time>
+                    <button type="button" className="link small" onClick={() => goRoom(room.id, "reports", lastResult.id)}>
+                      查看原文<ChevronRight size={14}/>
+                    </button>
+                  </div>
+                  <p className="summary-line">{excerpt(lastResult.body.slice(0, 350))}</p>
+                  {lastResult.files.map(file => <ResultFile key={file.id} file={file}/>)}
+                </section>}
+                {!task.resolution && !lastResult && !task.blocker && !task.prompt &&
+                  <p className="hint">尚无讨论。{live && "点名成员后，可以一起查看或修改课题工作目录中的资料。"}</p>}
+            </div>
+          )}
+          {!posts.length && !task && (
             <div className="chat-welcome">
               <div className="faces-line">
                 {people.length ? (
@@ -232,6 +263,7 @@ export function GroupFeed({
       {live && (
         <GroupComposer
           key={room.epoch}
+          topic={topic}
           room={room}
           desk={desk}
           drafts={drafts}
@@ -239,7 +271,8 @@ export function GroupFeed({
           clear={() => setQuote(undefined)}
           edit={edit}
           latest={latest}
-          study={project && room.lead_id ? assign : undefined}
+          study={project && room.lead_id && canAssign && (!task?.owner_id || task.owner_id === room.lead_id)
+            ? assign : undefined}
         />
       )}
     </div>
@@ -248,7 +281,7 @@ export function GroupFeed({
 
 export function Status({ room, task }: { room: Room; task: TaskProgress }) {
   const { root, turns, result, working, issue, request, waiting } = task
-  if (task.group === "judgment") return <span className="warn-text">待判断</span>
+  if (task.group === "judgment") return <span className="warn-text">待确认</span>
   if (result?.delivery_check?.incomplete) return <span className="warn-text">提交有待核对</span>
   if (result?.delivery_check && !result.delivery_check.submitted)
     return <span className="hint">{root.kind === "brief" ? "已汇报" : "已交回"} · 仅文字</span>
@@ -293,7 +326,7 @@ export function TaskList({ room, assign, tasks }: View & { tasks: TaskProgress[]
     <div className="page-scroll">
       <div className="work-width">
         <div className="line work-title">
-          <h2 className="grow">委托与任务</h2>
+          <h2 className="grow">委托记录</h2>
           {room.stage === "active" && room.members.some((m) => !m.disabled) && (
             <button className="secondary" onClick={() => assign({ kind: "assign_task" })}>
               直接指派
@@ -471,23 +504,6 @@ function DeliverySummary({ post, room, summary }: { post: RoomPost; room: Room; 
         <p key={issue.run_id + issue.name}>
           {replayProblem[issue.reason]}　{issue.name} · 运行 {issue.run_id.slice(0, 8)} {taskLink(issue.task_id)}
         </p>
-      ))}
-    </div>
-  )
-}
-
-function ToolEvidence({ steps }: { steps: RoomPost[] }) {
-  const records = steps.flatMap((p) => p.deliveries).flatMap((t) =>
-    t.events.flatMap((e) => e.receipt ? [{ author: t.session.member.name, receipt: e.receipt, at: e.created_at }] : [])
-  )
-  if (!records.length) return null
-  return (
-    <div className="tool-evidence">
-      <strong>委托中的本机 MCP 返回记录</strong>
-      {records.map((record) => (
-        <div key={record.receipt.event_id}>
-          {record.author} · {showTime(record.at)}　<ToolRecord {...record} />
-        </div>
       ))}
     </div>
   )
@@ -819,7 +835,6 @@ export function Record({
         )}
         <Evidence post={post} room={room} desk={desk} />
         {!isReport && (post.id === root.id || need) && <Discussions room={room} root={root} desk={desk} reveal={jump} />}
-        {isReport && !summary && <ToolEvidence steps={room.posts.filter((p) => p.root_id === root.id)} />}
         {shared.length > 0 && (
           <p className="hint">
             本轮一并投递 {shared.length + 1} 份答复，另见
@@ -844,7 +859,7 @@ export function Record({
         <div className="line record-actions">
           {question && !question.resolution && (
             <button className={check?.incomplete ? "secondary" : "primary"} onClick={() => decide(question)}>
-              <CheckCircle2 size={16} />记录结论
+              <CheckCircle2 size={16} />确认任务完成
             </button>
           )}
           {canContinue && (
@@ -897,7 +912,12 @@ export function Record({
             </button>
           )}
           {sender && <Copy value={post.body} label="复制" />}
-          {isTask(post) && <MemoryButton room={room} desk={desk} root={root} label="任务记忆" />}
+          {isTask(post) && <MemoryButton room={room} desk={desk} root={root} label="委托记忆" />}
+          {(isTask(post) || isReport) && root.project_question && (
+            <button className="link small" onClick={() => goProjectTask(room.id, root.project_question!.id)}>
+              返回课题任务<ChevronRight size={13} />
+            </button>
+          )}
           {summary && publicPost(post) && (
             <button className="link small" onClick={() => goPost(room.id, post.id)}>返回群聊<ChevronRight size={13} /></button>
           )}
@@ -909,7 +929,7 @@ export function Record({
         </div>}
         {deciding && <Conclusion room={room} question={deciding} close={() => decide(undefined)} />}
         {question?.resolution && <section className="my-conclusion">
-          <strong>我的结论</strong><p className="pre">{question.resolution}</p>
+          <strong>完成情况</strong><p className="pre">{question.resolution}</p>
         </section>}
         {summary && root.id !== post.id && <footer className="report-context">
           <button className="original-request" aria-label="查看原委托" onClick={() => goRoom(room.id, "tasks", root.id)}>
@@ -920,7 +940,6 @@ export function Record({
           {isReport && <>
             <GoalHistory room={room} root={root} desk={desk} />
             <Sources room={room} post={post} desk={desk} />
-            <ToolEvidence steps={room.posts.filter(p => p.root_id === root.id)} />
             <div className="line draft-links">
               <DraftButton room={room} post={post} desk={desk} />
               {room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}

@@ -39,7 +39,7 @@ def test_preview_and_retry_do_not_queue_or_change_an_existing_project(paths):
             assert member["tools"] == sorted(expected["tools"])
             assert member["runtime"] == (expected["runtime"] or "codex")
             assert member["model"] == DEFAULT_MODELS[member["runtime"]]
-            assert member["terminal"] == "off" and not member["save_responses"]
+            assert member["terminal"] == "off" and "save_responses" not in member
             assert member["can_ask"] == (member["member_id"] == room["lead_id"])
         rooms.change_stage(paths.database, key, Stage(stage="archived", revision=1))
         assert client.get("/api/example").json() == created
@@ -74,7 +74,14 @@ def test_stale_plan_conflicts_and_concurrent_create(paths):
     rooms.send(
         db,
         room["id"],
-        Post(id=new_id(), kind="brief", revision=1, recipients=[room["lead_id"]], body=plan["brief"]),
+        Post(
+            native_tools=False,
+            id=new_id(),
+            kind="brief",
+            revision=1,
+            recipients=[room["lead_id"]],
+            body=plan["brief"],
+        ),
     )
     job = claim(paths)
     assert job.member["id"] == room["lead_id"]

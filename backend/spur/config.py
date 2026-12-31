@@ -16,11 +16,7 @@ class Paths:
     def local(cls):
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
         root = base / "SpurV2"
-        # Keep the dedicated login created before V2, without moving or copying credentials.
-        previous = base / "Spur" / "runtime-prototype" / "codex-profile"
         profile = root / "codex-profile"
-        if not profile.exists() and previous.is_dir():
-            profile = previous
         return cls(root, profile, Path.home() / ".spur")
 
     @property

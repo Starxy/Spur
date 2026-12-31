@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUp, AtSign, Network, RotateCcw, Send, X } from "lucide-react"
+import { ArrowUp, AtSign, FileCheck2, Network, RotateCcw, Send, X } from "lucide-react"
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
+import { ExecutionPicker, RoomPicker } from "./EnginePicker"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
 import { LoginNotice } from "./Connections"
 import { directoryLabel } from "./RoomDirectory"
+import { isReturn } from "./taskProgress"
+import { excerpt } from "./excerpt"
 import { ChooseMemory } from "./Memory"
 import { documentFile } from "./Files"
 import { commonGrants, useMentions } from "./MaterialMentions"
@@ -12,13 +15,17 @@ import {
   api,
   ApiError,
   canRestoreFocus,
+  forTurn,
   goRoom,
+  historical,
   modelLabel,
   names,
   providers,
   refresh,
+  showTime,
   recordId as postId,
   type DecisionOption,
+  type EngineChoices,
   type MemoryNote,
   type ProjectQuestion,
   type NewPost,
@@ -27,6 +34,7 @@ import {
   type Room,
   type RoomDraft,
   type RoomPost,
+  type TaskTopic,
 } from "./api"
 import { Busy, Dialog, ErrorNote, Icon, type Desk } from "./shared"
 
@@ -196,6 +204,34 @@ export function ReviseDialog({ room, root, close }: { room: Room; root: RoomPost
 
 export type GroupDrafts = Map<string, RoomDraft>
 
+function ReturnPicker({ room, reports, choose, close }: {
+  room: Room; reports: RoomPost[]; choose: (id: string) => void; close: () => void
+}) {
+  const [id, select] = useState(reports[0]?.id)
+  const selected = reports.find(p => p.id === id)
+  return <Dialog title="引用课题交回" close={close}>
+    <div className="dialog-body form-body">
+      <label>选择交回版本
+        <select data-focus value={id} onChange={e => select(e.target.value)}>
+          {reports.map(p => {
+            const parent = room.posts.find(r => r.id === p.root_id)
+            const task = room.questions.find(q => q.id === parent?.project_question?.id)
+            return <option key={p.id} value={p.id}>{task?.title || excerpt(parent?.body || p.body).slice(0, 45)}
+              {" · "}{historical(room, p, p.sender_id)?.name} · {showTime(p.created_at, true)} · #{p.seq}
+            </option>
+          })}
+        </select>
+      </label>
+      <p className="hint">只引用下方正文。附件和成员之间的消息不会一并发送。</p>
+      {selected && <p className="pre source-text">{selected.body}</p>}
+    </div>
+    <div className="actions">
+      <button className="secondary" type="button" onClick={close}>取消</button>
+      <button className="primary" type="button" disabled={!selected} onClick={() => choose(id)}>加入草稿</button>
+    </div>
+  </Dialog>
+}
+
 export function GroupComposer({
   room,
   desk,
@@ -205,6 +241,7 @@ export function GroupComposer({
   edit,
   latest,
   study,
+  topic,
 }: {
   room: Room
   desk: Desk
@@ -214,21 +251,29 @@ export function GroupComposer({
   edit: () => void
   latest: () => void
   study?: (plan: Assignment) => void
+  topic?: TaskTopic
 }) {
-  const key = room.id + "/" + room.epoch
+  const key = room.id + "/" + room.epoch + (topic ? "/" + topic.id : "")
   const input = useRef<HTMLTextAreaElement>(null)
   const people = room.members.filter((p) => !p.disabled)
-  const last = room.posts.findLast(p => p.epoch === room.epoch && p.kind === "message")
+  const last = room.posts.findLast(p => p.epoch === room.epoch && p.kind === "message" &&
+    (p.topic_id ?? undefined) === topic?.id)
+  const taskOwner = topic && room.questions.find(q => q.id === topic.task_id)?.owner_id
   const previous = last?.recipients.length === 1 ? last.recipients[0] : undefined
   const first = people.find(p => p.member_id === previous) ||
-    people.find(p => p.member_id === room.lead_id) || people[0]
+    people.find(p => p.member_id === taskOwner) || people.find(p => p.member_id === room.lead_id) || people[0]
   const fallback = first ? [first.member_id] : []
   const [draft, setDraft] = useState<RoomDraft>(
     () => drafts.get(key) || { kind: "message", body: "", recipients: fallback }
   )
   const [picking, pick] = useState(false)
+  const [citing, cite] = useState(false)
+  const reports = topic ? room.posts.filter(p => p.epoch === room.epoch && isReturn(p)).reverse() : []
   const refocus = useRef(false)
   const message = draft.kind === "message"
+  const saved = topic ? topic.engines : room.engines
+  const engines = { ...saved, ...draft.engines }
+  const native = draft.native_tools ?? topic?.native_tools ?? room.native_tools
   function update(d: RoomDraft) {
     drafts.set(key, d)
     setDraft(d)
@@ -238,7 +283,7 @@ export function GroupComposer({
     (post) => {
       const recipients = post.kind === "message" && post.recipients.length === 1 ? post.recipients : fallback
       refocus.current = true
-      update({ kind: "message", body: "", recipients })
+      update({ kind: "message", body: "", recipients, engines, native_tools: native })
       latest()
     },
     (unsure) => update({ ...draft, unsure })
@@ -285,9 +330,12 @@ export function GroupComposer({
       draft.unsure || {
         id: postId(),
         revision: room.revision,
+        topic_id: topic?.id,
         body: draft.body.trim(),
         kind: draft.kind,
         recipients: message ? draft.recipients : [],
+        engines: message ? Object.fromEntries(draft.recipients.map(id => [id, engines[id] ?? null])) : undefined,
+        native_tools: message && native,
         quote_post: draft.quote?.turn ? undefined : draft.quote?.post,
         quote_turn: draft.quote?.turn,
       }
@@ -301,7 +349,7 @@ export function GroupComposer({
         <ErrorNote message={action.error || (draft.unsure ? "这条消息尚未核对回执。" : "")} />
         {message && providers.map(name => {
           if (desk.data.runtimes[name].state !== "login") return null
-          const affected = selected.filter(m => m.runtime === name).map(m => m.name)
+          const affected = selected.filter(m => (engines[m.member_id] || m).runtime === name).map(m => m.name)
           return affected.length ? <LoginNotice key={name} desk={desk} name={name} members={affected} /> : null
         })}
         <div className="composer group-compose">
@@ -316,13 +364,14 @@ export function GroupComposer({
           )}
           <textarea
             ref={input}
-            aria-label="群消息内容"
+            aria-label={topic ? "任务讨论内容" : "群消息内容"}
             rows={1}
             maxLength={16000}
             disabled={locked}
             placeholder={
               message
-                ? !people.length ? "邀请成员后就能讨论" : study ? "想讨论什么，或需要改哪份文件？" : "输入问题，@ 点名成员"
+                ? !people.length ? "邀请成员后就能讨论" : topic ? "围绕这项任务讨论，@ 点名成员" :
+                  study ? "想讨论什么，或需要改哪份文件？" : "输入问题，@ 点名成员"
                 : draft.kind === "note"
                   ? "写一条群公告…"
                   : "记录决定和理由…"
@@ -353,7 +402,7 @@ export function GroupComposer({
               {visible.map(p => (
                 <button className="chip" type="button" key={p.member_id} aria-label={"点名" + p.name}
                   aria-pressed={draft.recipients.includes(p.member_id)}
-                  title={p.name + " · " + (p.duty || p.role) + " · " + names[p.runtime]}
+                  title={p.name + " · " + (p.duty || p.role) + " · " + names[(engines[p.member_id] || p).runtime]}
                   onClick={() => address([p.member_id])} disabled={locked}>
                   <Avatar color={p.color} size={20} /><span className="ellipsis">{p.name}</span>
                 </button>
@@ -365,21 +414,31 @@ export function GroupComposer({
               </button>}
             </div>
           )}
+          {message && !!selected.length && <div className="turn-picker">
+            <RoomPicker desk={desk} people={selected} choices={engines} saved={saved}
+              locked={locked} update={engines => update({...draft,engines})} />
+            <ExecutionPicker native={native} set={native_tools => update({...draft,native_tools})} locked={locked}/>
+          </div>}
           <div className="compose-bar">
             <select
               aria-label="消息类型"
               value={draft.kind}
               disabled={locked}
-              onChange={(e) => update({ ...draft, kind: e.target.value as RoomDraft["kind"] })}
+              onChange={(e) => update({ ...draft, kind: e.target.value as RoomDraft["kind"], quote: undefined })}
             >
-              <option value="message">群消息</option>
-              <option value="note">群公告</option>
+              <option value="message">{topic ? "讨论" : "群消息"}</option>
+              <option value="note">{topic ? "留记录" : "群公告"}</option>
               {room.kind === "project" && <option value="decision">记录决定</option>}
             </select>
             {!draft.unsure && !people.length && (
               <button className="attach" disabled={locked} onClick={edit}>邀请成员</button>
             )}
             {mentions.button}
+            {message && !!reports.length && !draft.unsure && <button type="button"
+              className="quiet cite-return" disabled={locked} aria-label="引用课题交回" title="引用课题交回"
+              onClick={() => cite(true)}>
+              <FileCheck2 size={16}/><span>引用交回</span>
+            </button>}
             {study && message && !draft.quote && !draft.unsure && (
               <button type="button" className="quiet study-start" disabled={locked} onClick={() =>
                 study({ kind: "brief", autonomous: true, fromDraft: draft.body.trim(), onSent: () => {
@@ -400,7 +459,7 @@ export function GroupComposer({
             )}
             <button
               className="primary send"
-              aria-label={draft.unsure ? "用原请求重试" : "发送群消息"}
+              aria-label={draft.unsure ? "用原请求重试" : topic ? "发送任务讨论" : "发送群消息"}
               title={draft.unsure ? "用原请求重试" : "Enter 发送，Shift + Enter 换行"}
               disabled={!canSend}
               onClick={send}
@@ -409,6 +468,17 @@ export function GroupComposer({
             </button>
           </div>
         </div>
+        {message && native && !!selected.length && <span className="hint native-hint">
+          联网搜索 · 终端执行 · {room.directory && !room.directory.desktop_only
+            ? room.directory.access === "write" ? "可直接修改目录原件" : "共享目录只读"
+            : "读写独立工作区"}
+        </span>}
+        {citing && <ReturnPicker room={room} reports={reports} close={() => cite(false)}
+          choose={post => {
+            update({ ...draft, quote: { post } })
+            cite(false)
+            requestAnimationFrame(() => input.current?.focus())
+          }} />}
         {picking && (
           <Recipients
             room={room}
@@ -473,7 +543,7 @@ export function AssignmentForm({
   const [member, select] = useState(plan.target || "")
   const [goal, setGoal] = useState<ResearchGoal>()
   const question = plan.question
-  const prompt = question?.suggested_prompt ?? question?.prompt
+  const prompt = question?.prompt
   const [memories, chooseNotes] = useState<MemoryNote[]>([])
   const example = plan.kind === "brief" && !plan.quote && !plan.ref && !plan.report && !question ? initial.example_brief : ""
   const [detailed, editDetails] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" :
@@ -501,11 +571,14 @@ export function AssignmentForm({
   const brief = kind === "brief"
   const direct = kind === "assign_task"
   const newWork = brief || direct
+  const [choices, setChoices] = useState<EngineChoices>({})
+  const [native, setNative] = useState(true)
+  const reviewPermission = native ? initial.native_review_issue : initial.review_issue
   const unsupported = expected.filter((name) =>
     !initial.review_formats.some((ext) => name.toLowerCase().endsWith(ext))
   )
   const reviewIssue = brief && review && !autonomous
-    ? initial.review_issue || (unsupported.length ? "无法复核 " + unsupported.join("、") + "。请用 UTF-8 文件或可提取文字的 PDF、DOCX、XLSX、PPTX。" : "")
+    ? reviewPermission || (unsupported.length ? "无法复核 " + unsupported.join("、") + "。请用 UTF-8 文件或可提取文字的 PDF、DOCX、XLSX、PPTX。" : "")
     : ""
   const target = people.find((p) => p.member_id === (brief ? initial.lead_id : member))
   const solo = direct || initial.posts.some((p) => p.id === plan.ref?.root_id && p.kind === "assign_task")
@@ -523,7 +596,13 @@ export function AssignmentForm({
     return { ...person, tools }
   }
   const recipient = target && forRequest(target)
-  const scope = brief ? people.map(forRequest) : recipient ? [recipient] : []
+  const latest = prior && initial.posts.flatMap(p => p.deliveries).findLast(t => t.session_id === prior.session_id)
+  const activeNative = newWork ? native : !!latest?.native_tools
+  const savedEngine = latest?.engine
+  const activeChoices = recipient ? { [recipient.member_id]: savedEngine ?? null, ...choices } : choices
+  const activeRecipient = recipient && forTurn(recipient, activeChoices[recipient.member_id])
+  const scope = brief ? people.map(p => p.member_id === activeRecipient?.member_id ? activeRecipient : forRequest(p))
+    : activeRecipient ? [activeRecipient] : []
   const selection = useContinuation(initial, plan.report, recipient?.member_id, brief)
   const handoff = selection.draft
   const limits = initial.supervision_limits
@@ -554,7 +633,7 @@ export function AssignmentForm({
     const frame = requestAnimationFrame(() => {
       if (!canRestoreFocus()) return
       const field = editor.current
-      const first = field?.form?.querySelector("select") || field
+      const first = field?.form?.querySelector<HTMLElement>("select[data-focus]") || field
       first?.focus({ preventScroll: true })
     })
     return () => cancelAnimationFrame(frame)
@@ -564,7 +643,7 @@ export function AssignmentForm({
     room: newWork ? initial : undefined,
     skills: desk.data.skills.filter(s => recipient?.skills.includes(s.id) &&
       (!prior || prior.session.member.skills.includes(s.id))),
-    canRun: recipient?.tools.includes("run_python"),
+    canRun: activeNative || recipient?.tools.includes("run_python"),
   })
   const answered = kind === "decision" && room.posts.some((p) => p.kind === "decision" && p.reply_to === plan.ref?.id)
   const message = [choice, body.trim()].filter(Boolean).join("\n")
@@ -587,8 +666,13 @@ export function AssignmentForm({
         onSubmit={(e) => {
           e.preventDefault()
           if (blocked || !recipient) return
+          const routing = newWork ? {
+            engines: { [recipient.member_id]: choices[recipient.member_id] ?? null },
+            native_tools: native,
+          } : recipient.member_id in choices ? { engines: { [recipient.member_id]: choices[recipient.member_id] } } : {}
           if (autonomous) {
             void action.send(unsure || {
+              ...routing,
               id: postId(), revision: initial.revision, kind: "brief", recipients: [recipient.member_id],
               body: message, autonomous: true, project_question: linked,
             })
@@ -596,6 +680,7 @@ export function AssignmentForm({
           }
           void action.send(
             unsure || {
+              ...routing,
               id: postId(),
               kind,
               body: message,
@@ -609,7 +694,7 @@ export function AssignmentForm({
               require_review: brief && review ? true : undefined,
               supervise: brief && supervise && allowance > 0 ? true : undefined,
               isolated_review: brief && review && isolated ? true : undefined,
-              goal: handoff?.goal || (goal || question || memories.length
+              goal: handoff?.goal || (goal || memories.length
                 ? { ...(goal || blankGoal), question: body.trim() } : undefined),
               project_question: linked,
               memories: memories.length ? memories.map(({ id, version }) => ({ id, version })) : undefined,
@@ -654,8 +739,7 @@ export function AssignmentForm({
             <div className="line recipient">
               <Avatar color={recipient.color} size={35} />
               <span className="grow">
-                <strong>{recipient.name}</strong>　{names[recipient.runtime]}
-                {!inline && " · " + modelLabel(recipient, desk.data)}
+                <strong>{recipient.name}</strong>　{names[(activeRecipient || recipient).runtime]}
                 <span className="hint">
                   {recipient.duty || recipient.role} · {directoryLabel(initial)}
                   {!!recipient.materials.length && " · " + recipient.materials.length + " 份材料"}
@@ -664,6 +748,12 @@ export function AssignmentForm({
               </span>
             </div>
           )}
+          {recipient && <div className="turn-picker">
+            <RoomPicker desk={desk} people={[recipient]} choices={activeChoices} locked={locked} update={setChoices}
+              saved={savedEngine ? { [recipient.member_id]: savedEngine } : undefined}/>
+            {newWork && <ExecutionPicker native={native} set={setNative} locked={locked}/>}
+            {activeNative && <span className="hint">参与者可联网搜索、读写独立工作区和使用终端。独立复核沿用受限权限。</span>}
+          </div>}
           {plan.ref && <p className="pre source-text">{plan.ref.body}</p>}
           {kind === "decision" && plan.ref?.options && (
             <fieldset className="proposals" disabled={locked}>
@@ -713,7 +803,7 @@ export function AssignmentForm({
               value={body}
               {...mentions.field}
               onKeyDown={mentions.handleKey}
-              placeholder={autonomous ? "写下你想解决的研究问题…" : plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "写清研究问题、需要的依据和不能做的事…" : "告诉成员接下来怎么做…"}
+              placeholder={autonomous ? "写下你想解决的研究问题…" : plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "说明要做什么、需要交回什么和应遵守的限制…" : "告诉成员接下来怎么做…"}
             />
           </div>
           {autonomous && <div className="study-scope">
@@ -722,11 +812,11 @@ export function AssignmentForm({
               本次不带入旧会话和记忆，不自动确认研究结论。</p>
           </div>}
           {recipient && (
-            <Capabilities desk={desk} person={recipient} count={recipient.materials.length + (recipient.library?.length ?? 0)}
+            <Capabilities desk={desk} person={activeRecipient || recipient} native={activeNative} count={recipient.materials.length + (recipient.library?.length ?? 0)}
               scope={scope} route={solo ? "direct" : "team"}>
               {scope.map((p) => (
                 <div key={p.member_id} className="scope-person">
-                  <strong>{p.name}</strong>　{names[p.runtime]} · {modelLabel(p, desk.data)}
+                  <strong>{p.name}</strong>　{names[(activeChoices[p.member_id] || p).runtime]} · {modelLabel(activeChoices[p.member_id] || p, desk.data)}
                   <span className="hint">
                     {p.duty || p.role} · {p.materials.length} 份材料
                     {!!p.library?.length && " · 资料集 " + p.library.length + " 份"}
@@ -735,8 +825,8 @@ export function AssignmentForm({
                     {brief && p.can_ask && p.tools.includes("convene") &&
                       (people.length >= 3 ? " · 可向 2 至 4 人发起专题会商" : " · 同伴不足 2 人，无法会商")}
                   </span>
-                  <span className="hint">{scopeText(p)}</span>
-                  <WorkSummary data={desk.data} work={p} />
+                  {!activeNative && <span className="hint">{scopeText(p)}</span>}
+                  <WorkSummary data={desk.data} work={p} native={activeNative} />
                   {!!p.library?.length && <details>
                     <summary>按需检索的 {p.library.length} 份资料 · 不复制到工作区</summary>
                     {desk.data.materials.filter(f => p.library?.includes(f.id)).map(f => (
@@ -754,7 +844,7 @@ export function AssignmentForm({
                     ))}
                 </div>
               ))}
-              {brief && !initial.review_issue && scope.some(p => p.tools.includes("replay_python")) && (
+              {brief && !reviewPermission && scope.some(p => p.tools.includes("replay_python")) && (
                 <p>复跑会在独立沙箱执行收到的程序，可读取复核人获准的材料。</p>
               )}
               {newWork && !plan.report && !autonomous && <p>本次委托不附带群聊历史。</p>}
@@ -825,7 +915,7 @@ export function AssignmentForm({
                   需要独立文件复核
                 </label>
               )}
-              {brief && review && !initial.review_issue && (
+              {brief && review && !reviewPermission && (
                 <>
                   {expected.some(name => documentFile.test(name)) && (
                     <p className="hint">Office 和 PDF 只复核提取的文字，可能含隐藏的单元格。图表、版式和公式结果请另行核对。</p>
@@ -864,7 +954,7 @@ export function AssignmentForm({
         </div>
       </form>
   )
-  if (inline) return <section className="assign question-work" aria-label="委托研究问题">{form}</section>
+  if (inline) return <section className="assign question-work" aria-label="委托课题任务">{form}</section>
   return (
     <Dialog title={autonomous ? "自主研究" : plan.report ? "继续这个问题" : newWork ? "发起委托" : label}
       close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>

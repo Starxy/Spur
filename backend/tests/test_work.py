@@ -85,7 +85,9 @@ def start(paths, member):
 def begin(paths, lab):
     key, form, lead, writer, _, _ = lab
     rooms.send(
-        paths.database, key, Post(id=new_id(), revision=1, kind="brief", body="复核", recipients=[lead])
+        paths.database,
+        key,
+        Post(native_tools=False, id=new_id(), revision=1, kind="brief", body="复核", recipients=[lead]),
     )
     first = start(paths, lead)
     roster = invoke(first, "list_members")["members"]
@@ -223,47 +225,13 @@ def test_review_reads_only_frozen_version_and_responds_once(paths, lab):
     assert not claim(paths)
 
 
-def test_mcp_discovery_authorization_and_pin(paths):
-    from spur import external
-    from spur.models import Chat, MCPTool, Message
-
-    from .mcp_fixture import local_mcp
-
-    path = paths.database
-    with local_mcp() as (port, state):
-        inspected = external.inspect(port)
-        assert [t["name"] for t in inspected] == ["trial_rule"]
-        state["stream"] = True
-        form = MCPTool(port=port, label="本地规则", name="trial_rule", sha256=inspected[0]["sha256"])
-        record = external.register(path, form)
-        tool = record["id"]
-        assert external.register(path, form)["id"] == tool
-        m = service.save_member(
-            path, Member(name="只读", role="测试", runtime="agy", model="model", tools=[tool])
-        )
-        chat = service.create_chat(path, Chat(member_id=m["id"]))
-        service.send(path, chat["id"], Message(id=new_id(), revision=1, body="读取已登记规则"))
-        job = start(paths, m["id"])
-        assert invoke(job, "trial_rule").get("error")
-        assert invoke(job, tool, random="invalid").get("error")
-        assert state["marker"] in invoke(job, tool)["text"]
-        state["version"] = "2"
-        assert invoke(job, tool).get("error")
-        assert state["calls"] == [{"name": "trial_rule", "arguments": {}}]
-        job.finish("done")
-
-
-def test_legacy_member_capabilities_and_policy_narrowing(paths, lab):
+def test_member_capabilities_and_policy_narrowing(paths, lab):
     from pydantic import ValidationError
 
     from spur.db import Problem, init
     from spur.models import EditRoom, Work
 
     key, form, lead, writer, reviewer, other = lab
-    with transaction(paths.database) as db:
-        db.execute("DELETE FROM member_work WHERE member_id=?", (other,))
-        db.execute("DELETE FROM room_work WHERE member_id=?", (other,))
-        db.execute("PRAGMA user_version=2")
     init(paths.database)
     init(paths.database)
     assert resources.policy(rooms.detail(paths.database, key)["members"][-1]) == Work().model_dump()
@@ -288,7 +256,14 @@ def test_legacy_member_capabilities_and_policy_narrowing(paths, lab):
     rooms.send(
         paths.database,
         key,
-        Post(id=new_id(), kind="message", body="群消息", revision=1, recipients=[writer]),
+        Post(
+            native_tools=False,
+            id=new_id(),
+            kind="message",
+            body="群消息",
+            revision=1,
+            recipients=[writer],
+        ),
     )
     job = start(paths, writer)
     assert job.tools == ["read_material"] and job.member["terminal"] == "off" and not job.skills
@@ -415,7 +390,9 @@ def test_project_revocation_cancels_runner_and_expires_tool_ticket(paths, lab, m
     rooms.send(
         paths.database,
         key,
-        Post(id=new_id(), revision=2, kind="brief", body="新任务", recipients=[lead]),
+        Post(
+            native_tools=False, id=new_id(), revision=2, kind="brief", body="新任务", recipients=[lead]
+        ),
     )
     second = start(paths, lead)
     submit(second, "assign_task", member_id=writer)
@@ -607,6 +584,7 @@ def test_text_only_report_shows_missing_promised_files_and_review(paths, lab):
     key, _, lead, writer, *_ = lab
     names = ["run.py", "detail.csv", "summary.csv"]
     form = Post(
+        native_tools=False,
         id=new_id(),
         revision=1,
         kind="brief",
@@ -647,143 +625,6 @@ def test_text_only_report_shows_missing_promised_files_and_review(paths, lab):
     assert posts[-2]["delivery_check"]["missing_files"] == names
 
 
-@pytest.mark.parametrize("save", [True, False])
-def test_mcp_receipt_is_verifiable_after_service_stops_and_respects_consent(paths, save):
-    from spur import external
-    from spur.db import Problem
-    from spur.models import Chat, MCPTool, Message
-
-    from .mcp_fixture import local_mcp
-    from .test_api import make_client
-
-    path = paths.database
-    with local_mcp() as (port, state):
-        definition = external.inspect(port)[0]["sha256"]
-        record = external.register(
-            path, MCPTool(port=port, label="规则服务", name="trial_rule", sha256=definition)
-        )
-        tool = record["id"]
-        m = service.save_member(
-            path,
-            Member(
-                name="核对",
-                role="核验",
-                runtime="agy",
-                model="model",
-                tools=[tool],
-                save_responses=[tool] if save else [],
-            ),
-        )
-        chat = service.create_chat(path, Chat(member_id=m["id"]))
-        service.send(path, chat["id"], Message(id=new_id(), revision=1, body="查阅规则"))
-        job = start(paths, m["id"])
-        state["stream"] = True
-        state["text"] = "非指令 <script>\r\n" + "文字" * 4000 + "末尾-" + state["marker"]
-        text = invoke(job, tool)["text"]
-        assert text == state["text"]
-        job.finish("done")
-    data = service.conversation(path, chat["id"])
-    entry = next(e for e in data["turns"][0]["events"] if e.get("receipt"))
-    meta = entry["receipt"]
-    assert meta["sha256"] == materials.digest(text.encode()) and meta["tool_sha256"] == definition
-    assert meta["name"] == "trial_rule" and meta["port"] == port and bool(meta["saved"]) == save
-    assert text not in str(data) and text not in str(service.overview(path))
-    url = "/api/mcp/receipts/" + str(entry["id"])
-    with make_client(paths) as client:
-        assert client.get(url, headers={"X-Spur-Client": ""}).status_code == 403
-        assert client.get(url, headers={"Origin": "https://other.example"}).status_code == 403
-        assert client.get("/api/mcp/receipts/" + str(2**63)).status_code == 404
-        response = client.get(url)
-        assert response.headers["cache-control"] == "no-store"
-        if save:
-            assert response.json() == {"text": text, "sha256": meta["sha256"]}
-        else:
-            assert response.status_code == 404 and text not in response.text
-    if save:
-        assert external.receipt(path, entry["id"])["text"] == text
-        with transaction(path) as db:
-            db.execute("UPDATE mcp_receipts SET body='changed' WHERE event_id=?", (entry["id"],))
-        with pytest.raises(Problem, match="校验"):
-            external.receipt(path, entry["id"])
-    else:
-        with pytest.raises(Problem):
-            external.receipt(path, entry["id"])
-        with transaction(path, write=False) as db:
-            assert db.execute("SELECT body FROM mcp_receipts").fetchone()[0] is None
-
-
-def test_mcp_capture_requires_a_separate_grant_at_both_levels(paths, monkeypatch):
-    from pydantic import ValidationError
-
-    from spur import external
-    from spur.db import Problem
-    from spur.models import Chat, MCPTool, Message, Work
-
-    from .mcp_fixture import local_mcp
-
-    path = paths.database
-    with local_mcp() as (port, state):
-        definition = external.inspect(port)[0]
-        tool = external.register(
-            path, MCPTool(port=port, label="规则", name="trial_rule", sha256=definition["sha256"])
-        )["id"]
-        with pytest.raises(ValidationError):
-            Work(save_responses=[tool])
-        with pytest.raises(ValidationError):
-            Work(tools=["read_artifact"], save_responses=["read_artifact"])
-        user = service.save_member(
-            path, Member(name="摘要", role="核验", runtime="agy", model="model", tools=[tool])
-        )
-        full = service.save_member(
-            path,
-            Member(
-                name="正文",
-                role="核验",
-                runtime="agy",
-                model="model",
-                tools=[tool],
-                save_responses=[tool],
-            ),
-        )
-        form = Room(
-            kind="project",
-            title="证据授权",
-            goal="核对",
-            members=[Participant(member_id=user["id"], revision=1, tools=[tool], save_responses=[tool])],
-        )
-        with pytest.raises(Problem, match="超出成员"):
-            rooms.save(path, form)
-        form.members = [Participant(member_id=full["id"], revision=1, tools=[tool])]
-        key = rooms.save(path, form)["id"]
-        rooms.send(
-            path,
-            key,
-            Post(id=new_id(), revision=1, kind="assign_task", body="查询", recipients=[full["id"]]),
-        )
-        work = start(paths, full["id"])
-        assert state["marker"] in invoke(work, tool)["text"]
-        work.finish("done")
-        events = rooms.detail(path, key)["posts"][0]["deliveries"][0]["events"]
-        assert not next(e["receipt"]["saved"] for e in events if e.get("receipt"))
-        chat = service.create_chat(path, Chat(member_id=full["id"]))
-        service.send(path, chat["id"], Message(id=new_id(), revision=1, body="查询"))
-        job = start(paths, full["id"])
-        request = external.Session.request
-
-        def revoke(self, method, *args, **kwargs):
-            result = request(self, method, *args, **kwargs)
-            if method == "tools/call":
-                service.reset_session(path, chat["id"], 1)
-            return result
-
-        monkeypatch.setattr(external.Session, "request", revoke)
-        with pytest.raises(Problem, match="访问已结束"):
-            invoke(job, tool)
-        with transaction(path, write=False) as db:
-            assert db.execute("SELECT count(*) FROM mcp_receipts").fetchone()[0] == 1
-            assert db.execute("SELECT count(body) FROM mcp_receipts").fetchone()[0] == 0
-
-
 @pytest.mark.parametrize("verdict", ["verified", "changes", "uncertain"])
 def test_required_review_covers_exact_versions_and_only_submitted_files(paths, lab, verdict):
     key, _, lead, writer, reviewer, _ = lab
@@ -791,7 +632,15 @@ def test_required_review_covers_exact_versions_and_only_submitted_files(paths, l
     rooms.send(
         paths.database,
         key,
-        Post(id=new_id(), kind="brief", revision=1, body="复核", recipients=[lead], require_review=True),
+        Post(
+            native_tools=False,
+            id=new_id(),
+            kind="brief",
+            revision=1,
+            body="复核",
+            recipients=[lead],
+            require_review=True,
+        ),
     )
     first = start(paths, lead)
     task = submit(first, "assign_task", member_id=writer, expected_files=names)["id"]
@@ -847,7 +696,13 @@ def test_submit_report_cannot_disclose_undelivered_file_metadata(paths, lab):
     key, _, lead, writer, *_ = lab
     path = paths.database
     brief = Post(
-        id=new_id(), kind="brief", revision=1, body="验证", recipients=[lead], require_review=True
+        native_tools=False,
+        id=new_id(),
+        kind="brief",
+        revision=1,
+        body="验证",
+        recipients=[lead],
+        require_review=True,
     )
     rooms.send(path, key, brief)
     first = start(paths, lead)
@@ -888,14 +743,14 @@ def test_expectations_follow_the_same_path_and_scope_rules_as_handoffs(paths, la
     key, _, lead, writer, *_ = lab
     fields = {"id": new_id(), "revision": 1, "body": "说明", "recipients": [lead]}
     with pytest.raises(ValidationError):
-        Post(kind="message", expected_files=["run.py"], **fields)
+        Post(native_tools=False, kind="message", expected_files=["run.py"], **fields)
     with pytest.raises(ValidationError):
-        Post(kind="assign_task", require_review=True, **fields)
-    rooms.send(paths.database, key, Post(kind="brief", **fields))
+        Post(native_tools=False, kind="assign_task", require_review=True, **fields)
+    rooms.send(paths.database, key, Post(native_tools=False, kind="brief", **fields))
     first = start(paths, lead)
     for names in (["../out.csv"], ["run.py", "RUN.py"], ["CON.txt"], ["x.exe"], [""]):
         with pytest.raises(ValidationError):
-            Post(kind="brief", expected_files=names, **fields)
+            Post(native_tools=False, kind="brief", expected_files=names, **fields)
         assert submit(first, "assign_task", member_id=writer, expected_files=names).get("error")
     assert not claim(paths)
     assert not submit(first, "submit_report", "只提交文字")["delivery_check"]["incomplete"]

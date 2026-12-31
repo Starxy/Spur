@@ -9,13 +9,13 @@ import {
   Plus,
   Plug,
   SquareTerminal,
-  Unplug,
   UsersRound,
 } from "lucide-react"
-import { api, exportPackage, navigate, showTime, skillLimit, skillTitle, useAction, type Skill, type Tool } from "./api"
+import { api, exportPackage, navigate, showTime, skillLimit, skillTitle, useAction, type Skill } from "./api"
 import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { desktop, local, type SavedSkill as FullSkill } from "./desktop"
 import { FolderName, PackageFiles, SkillCopy } from "./SkillFiles"
+import { ConnectServer, MCPServers } from "./MCPServers"
 import { DesktopSkills } from "./DesktopSkills"
 import { SkillLibrary } from "./SkillLibrary"
 import { SkillImport } from "./SkillImport"
@@ -106,7 +106,7 @@ function AssignSkill({ desk, skill }: { desk: Desk; skill: Skill }) {
           : full ? "已选满 " + skillLimit + " 项，请先调整成员设置。"
           : "将在成员设置中勾选 v" + skill.version + "，保存后生效。"}
         {!!skill.script_count && !selected.tools.includes("run_python") && selected.terminal !== "write" &&
-          " 当前没有运行脚本的权限。"}
+          " 受限模式下没有运行脚本的权限。"}
       </p>}
     </div>
   )
@@ -252,7 +252,6 @@ export function MethodLibrary({ desk, saved }: { desk: Desk; saved?: (skill: Ski
           <span className="grow">
             <strong>{m.name}</strong>
             <span className="hint">{m.description}</span>
-            <span className="hint">可配合　{m.tools.map((t) => desk.data.tools.find((v) => v.id === t)?.label ?? t).join("、")}</span>
           </span>
           <ChevronRight size={16} />
         </button>
@@ -292,7 +291,7 @@ export function SkillView({
           )}
           <span className="hint">SHA-256 {selected.sha256.slice(0, 12)}</span>
         </div>
-        <p>{selected.catalog_name ? selected.short_description : selected.description}</p>
+        <p>{selected.description}</p>
         {result.data?.slug && <div className="line pack-mention">
           <code>{"$" + result.data.slug}</code>
           <span className="hint">{result.data.explicit_only ? "仅在消息中点名时使用" : "按需使用，也可在消息中点名"}</span>
@@ -350,189 +349,12 @@ export function SkillView({
   )
 }
 
-type AvailableTool = {
-  name: string
-  description: string
-  sha256: string
-  schema: { properties?: Record<string, unknown> }
-}
-export function RegisterTool({ close, saved }: Close & { saved?: (tool: Tool) => void }) {
-  const [port, change] = useState("")
-  const [tools, found] = useState<AvailableTool[]>()
-  const [id, choose] = useState("")
-  const [label, caption] = useState("")
-  const action = useAction()
-  const selected = tools?.find((t) => t.name === id)
-  const valid = Number.isInteger(+port) && +port >= 1024 && +port <= 65535
-  return (
-    <Dialog title="接入本机 MCP 工具" close={close} busy={action.busy} className="skill-editor">
-      <div className="dialog-body form-body">
-        <p>仅连接你信任的本机服务。检查时读取工具清单，分配后才可调用。</p>
-        <div className="line service-port">
-          <label className="grow">
-            服务端口
-            <input
-              data-focus
-              inputMode="numeric"
-              value={port}
-              maxLength={5}
-              placeholder="1024–65535"
-              disabled={action.busy}
-              onChange={(e) => {
-                change(e.target.value.replace(/[^0-9]/g, ""))
-                found(undefined)
-                choose("")
-                action.setError("")
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            className="secondary"
-            disabled={!valid || action.busy}
-            onClick={() => {
-              choose("")
-              found(undefined)
-              void action.run(
-                () => api<{ tools: AvailableTool[] }>("/mcp/inspect", "POST", { port: +port }),
-                (r) => found(r.tools)
-              )
-            }}
-          >
-            检查服务
-          </button>
-        </div>
-        <p className="hint">http://127.0.0.1:{valid ? port : "端口"}/mcp　不传递个人应用凭据。</p>
-        {action.busy && <Busy>正在核对服务…</Busy>}
-        {tools &&
-          (!tools.length ? (
-            <p className="note">未发现可接入工具。仅支持声明只读、参数为基本类型的工具。</p>
-          ) : (
-            <label>
-              服务中的工具
-              <select
-                value={id}
-                onChange={(e) => {
-                  choose(e.target.value)
-                  caption(e.target.value.slice(0, 48))
-                }}
-              >
-                <option value="">选择一项工具</option>
-                {tools.map((t) => (
-                  <option key={t.name}>{t.name}</option>
-                ))}
-              </select>
-            </label>
-          ))}
-        {selected && (
-          <>
-            <div className="tool-description">
-              <p>{selected.description}</p>
-              <span className="hint">参数　{Object.keys(selected.schema.properties || {}).join("、") || "无"}</span>
-              <span className="hint">定义版本　{selected.sha256.slice(0, 12)}</span>
-              <details>
-                <summary>查看参数定义</summary>
-                <pre className="pre">{JSON.stringify(selected.schema, null, 2)}</pre>
-              </details>
-            </div>
-            <label>
-              显示名称
-              <input maxLength={48} value={label} onChange={(e) => caption(e.target.value)} />
-            </label>
-            <p className="note">
-              服务会收到成员提供的参数，并按自身权限执行。只读声明由服务提供，Spur 的终端限制不适用于外部服务。
-            </p>
-          </>
-        )}
-        <ErrorNote message={action.error} />
-      </div>
-      <div className="actions">
-        <button type="button" className="secondary" onClick={close} disabled={action.busy}>
-          取消
-        </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={!selected || !label.trim() || action.busy}
-          onClick={() =>
-            action.run(
-              () => api<Tool>("/mcp", "POST", { port: +port, name: id, sha256: selected?.sha256, label }),
-              (t) => {
-                saved?.(t)
-                close()
-              }
-            )
-          }
-        >
-          登记工具
-        </button>
-      </div>
-    </Dialog>
-  )
-}
-
-function ToolView({ desk, tool, close }: Close & { desk: Desk; tool: Tool }) {
-  const check = useAction()
-  const [verified, show] = useState<AvailableTool>()
-  const refresh = async () => {
-    show(undefined)
-    const info = await api<{ tools: AvailableTool[] }>("/mcp/inspect", "POST", { port: tool.port })
-    const current = info.tools.find((t) => t.name === tool.name)
-    if (!current) throw Error("当前服务没有可用的同名工具，未执行调用。")
-    if (current.sha256 !== tool.sha256)
-      throw Error("服务或工具定义已变化，原授权不能用于新版本。请检查后重新登记和分配。")
-    return current
-  }
-  return (
-    <Dialog title={tool.label} busy={check.busy} close={close} className="skill-editor">
-      <div className="dialog-body form-body">
-        <div className="tool-description">
-          <p>{tool.description}</p>
-          <span className="hint">
-            127.0.0.1:{tool.port}/mcp　{tool.name}
-          </span>
-          <span className="hint">定义版本　{tool.sha256}</span>
-        </div>
-        <p className="hint">检查仅查询本机服务和工具定义。调用时服务会收到成员提供的参数，按服务自身权限执行。</p>
-        <Owners desk={desk} id={tool.id} field="tools" />
-        {verified && (
-          <div className="tool-description">
-            <p className="success" role="status">
-              与登记版本一致，未调用工具。
-            </p>
-            <details>
-              <summary>查看参数定义</summary>
-              <pre className="pre">{JSON.stringify(verified.schema, null, 2)}</pre>
-            </details>
-          </div>
-        )}
-        <ErrorNote message={check.error} />
-      </div>
-      <div className="actions">
-        <button type="button" className="secondary" disabled={check.busy} onClick={close}>
-          返回
-        </button>
-        <button type="button" className="primary" disabled={check.busy} onClick={() => check.run(refresh, show)}>
-          {check.busy ? <Busy /> : <Plug size={15} />}重新检查
-        </button>
-      </div>
-    </Dialog>
-  )
-}
-
 export function Resources({ desk }: { desk: Desk }) {
   const [tab, setTab] = useState<"skill" | "tool" | "delivery">("skill")
   const [add, create] = useState(false)
   const [selected, show] = useState<Skill>()
-  const [tool, inspect] = useState<Tool>()
-  const { skills, tools, members, runtimes } = desk.data
+  const { skills, members, runtimes } = desk.data
   const latest = skills.filter((s, i) => skills.findIndex((item) => item.family === s.family) === i)
-  const external = tools.filter((t) => t.port)
-  const owners = (key: string, field: "skills" | "tools") =>
-    members
-      .filter((m) => m[field].includes(key))
-      .map((m) => m.name)
-      .join("、")
   const skill = tab === "skill"
   const library = !!latest.length && <SkillLibrary skills={latest} members={members} show={show} />
   return (
@@ -544,7 +366,7 @@ export function Resources({ desk }: { desk: Desk }) {
             {skill && <SkillImport />}
             <button className="primary" onClick={() => create(true)}>
               {skill ? <Plus size={17} /> : <Plug size={17} />}
-              {skill ? "新建技能" : "接入本机服务"}
+              {skill ? "新建技能" : "接入 MCP 服务"}
             </button>
           </div>}
         </div>
@@ -554,7 +376,7 @@ export function Resources({ desk }: { desk: Desk }) {
               技能 Skills
             </button>
             <button aria-pressed={tab === "tool"} onClick={() => setTab("tool")}>
-              MCP 工具
+              MCP 服务
             </button>
             {desktop && <button aria-pressed={tab === "delivery"} onClick={() => setTab("delivery")}>交付目录</button>}
           </div>
@@ -567,61 +389,13 @@ export function Resources({ desk }: { desk: Desk }) {
         skill && desktop ? <DesktopSkills desk={desk}>{library}</DesktopSkills> : skill ? (
           <>
             {library}
-            <h3>科研方法</h3>
-            <MethodLibrary desk={desk} />
+            {!latest.some(s => s.starter) && <><h3>科研方法</h3>
+            <MethodLibrary desk={desk} /></>}
           </>
         ) : (
-          <>
-            <section>
-              <h3>本机服务</h3>
-              {!external.length && (
-                <p className="hint line">
-                  <Unplug size={16} />
-                  尚未接入服务。只连接你指定的端口。
-                </p>
-              )}
-              {external.map((t) => (
-                <div className="tool-row" key={t.id}>
-                  <span>
-                    <strong>{t.label}</strong>
-                    <button
-                      className="link small inspect-tool"
-                      onClick={() => inspect(t)}
-                      aria-label={"查看并检查 " + t.label}
-                    >
-                      查看与检查
-                      <ChevronRight size={13} />
-                    </button>
-                  </span>
-                  <div>
-                    {t.description}
-                    <span className="hint">
-                      127.0.0.1:{t.port}/mcp　{t.name}　{t.sha256?.slice(0, 10)}
-                    </span>
-                  </div>
-                  <span className="hint">{owners(t.id, "tools") || "未分配"}</span>
-                </div>
-              ))}
-            </section>
-            <section>
-              <h3>Spur 内置工具</h3>
-              {tools
-                .filter((t) => !t.port && !t.destination)
-                .map((t) => (
-                  <div className="tool-row" key={t.id}>
-                    <strong>
-                      {t.label}
-                      <span className="hint">{t.id}</span>
-                    </strong>
-                    <div>{t.description}</div>
-                    <span className="hint">{owners(t.id, "tools") || "未分配"}</span>
-                  </div>
-                ))}
-              <p className="hint">按编号读取授权材料、查阅已分配技能和角色所需的协作工具会随任务提供。</p>
-            </section>
-          </>
+          <MCPServers desk={desk} />
         )}
-        {tab !== "delivery" && <section className="resource-runtime">
+        {skill && <section className="resource-runtime">
           <SquareTerminal size={20} />
           <div className="grow">
             <strong>Python 3.12 标准库</strong>
@@ -638,8 +412,7 @@ export function Resources({ desk }: { desk: Desk }) {
           </button>
         </section>}
       </div>
-      {add && (skill ? <SkillEditor close={() => create(false)} /> : <RegisterTool close={() => create(false)} />)}
-      {tool && <ToolView desk={desk} tool={tool} close={() => inspect(undefined)} />}
+      {add && (skill ? <SkillEditor close={() => create(false)} /> : <ConnectServer close={() => create(false)} />)}
       {selected && <SkillView skill={selected} desk={desk} editable close={() => show(undefined)} />}
     </div>
   )

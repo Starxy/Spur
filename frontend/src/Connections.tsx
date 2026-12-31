@@ -85,13 +85,13 @@ function Details({ data, name }: { data: Workbench; name: Runtime }) {
       <summary>连接详情</summary>
       {model && <p>新建成员默认使用 {modelLabel({ runtime: name, model }, data)}</p>}
       {name === "codex" ? <>
-        <p>Spur 单独保存 Codex 的登录和会话。</p>
+        <p>Spur 单独保存 Codex 的登录和会话。原生模式可联网、读写工作区和运行终端命令。</p>
         {check.checking_tools && <Busy>正在检查终端和 Python，已有模型可以使用</Busy>}
-        {!!check.terminal.length && <p>终端已通过只读{check.terminal.includes("write") && "、仅 outputs 可写"}和目录隔离检查。</p>}
+        {!!check.terminal.length && <p>受限模式的终端已通过只读{check.terminal.includes("write") && "、仅 outputs 可写"}和目录隔离检查。</p>}
         {check.python && <p>Python 3.12 已通过运行、目录隔离和本机连接限制检查。</p>}
         {check.terminal_error && <p className="warn-text">{check.terminal_error}</p>}
         {check.python_error && <p className="warn-text">{check.python_error}</p>}
-      </> : <p>使用本机 Antigravity 账号。会话单独保存，原生终端关闭。运行 Python 需在 Codex 通过环境检查后另行授权。</p>}
+      </> : <p>使用本机 Antigravity 账号，会话单独保存。原生模式使用 agy 的终端沙箱和自动审批，可联网与读写工作目录。受限模式关闭原生终端。</p>}
       <p className="hint">{check.version} {check.checked_at && "检查于 " + showTime(check.checked_at, true)}</p>
     </details>
   )

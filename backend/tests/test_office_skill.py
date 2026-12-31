@@ -36,8 +36,8 @@ def run(paths, skill, *args):
 
 @pytest.mark.parametrize("name", ["book", "report"])
 def test_sample_is_reproducible_and_re_readable(paths, name):
-    source = package("office").files[f"assets/{name}.json"]
-    skill = prepare(paths, "office", {"example.json": source})
+    source = package("reporting").files[f"assets/{name}.json"]
+    skill = prepare(paths, "reporting", {"example.json": source})
     creation = run(paths, skill)
     assert creation.returncode == 0, creation.stderr
     answer = json.loads(creation.stdout)
@@ -63,7 +63,7 @@ def test_formulas_stay_literal_and_boolean_is_not_a_number(paths):
             {"name": "原始", "rows": [["文字", "状态", "缺失", "有效"], ["=2+3", True, None, 0]]}
         ],
     }
-    skill = prepare(paths, "office", {"example.json": json.dumps(obj)})
+    skill = prepare(paths, "reporting", {"example.json": json.dumps(obj)})
     assert not run(paths, skill).returncode
     data = (paths.root / "outputs/表.xlsx").read_bytes()
     with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -85,7 +85,7 @@ def test_formulas_stay_literal_and_boolean_is_not_a_number(paths):
     ],
 )
 def test_bad_targets_or_cells_never_produce_a_workbook(paths, change):
-    obj = json.loads(package("office").files["assets/book.json"])
-    skill = prepare(paths, "office", {"example.json": json.dumps({**obj, **change})})
+    obj = json.loads(package("reporting").files["assets/book.json"])
+    skill = prepare(paths, "reporting", {"example.json": json.dumps({**obj, **change})})
     assert run(paths, skill).returncode != 0
     assert not list((paths.root / "outputs").iterdir())

@@ -51,12 +51,23 @@ class Provider {
                     Console.WriteLine(json.Serialize(new { id = msg["id"], error = new { message = "no sandbox" } }));
                     continue;
                 case "session/new":
-                    var folder = args[Array.IndexOf(args, "--gemini-dir") + 1];
-                    var dir = Directory.CreateDirectory(Path.Combine(folder, "antigravity-cli", "conversations"));
-                    File.WriteAllText(Path.Combine(dir.FullName, "probe.db"), "test");
+                case "session/set_config_option":
+                    string model = "account-agy";
+                    if ((string)msg["method"] == "session/new") {
+                        var folder = args[Array.IndexOf(args, "--gemini-dir") + 1];
+                        var dir = Directory.CreateDirectory(Path.Combine(folder, "antigravity-cli", "conversations"));
+                        File.WriteAllText(Path.Combine(dir.FullName, "probe.db"), "test");
+                    } else {
+                        // Only the throwaway connection probe can inspect per-model effort levels.
+                        var settings = (Dictionary<string, object>)msg["params"];
+                        model = (string)settings["value"];
+                        if (codex || (string)settings["sessionId"] != "probe" ||
+                            (string)settings["configId"] != "model" ||
+                            (model != "other" && model != "account-agy")) goto default;
+                    }
                     value = new { sessionId = "probe", configOptions = new object[] {
                         new { id = "mode", currentValue = "default" },
-                        new { id = "model", currentValue = "account-agy", options = new[] {
+                        new { id = "model", currentValue = model, options = new[] {
                             new { value = "other" }, new { value = "account-agy" } } }
                     }};
                     break;

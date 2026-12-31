@@ -9,7 +9,7 @@ HEADER = "endpoint,pool,a,b,both,eligible,events\n"
 
 
 def test_pack_links_are_readable():
-    for key in ("map", "feasibility", "protocol"):
+    for key in starters.STARTERS:
         pack = starters.package(key)
         assert any(f.startswith("references/") for f in pack.files)
         assert any(f.startswith("assets/") for f in pack.files)
@@ -21,7 +21,7 @@ def test_pack_links_are_readable():
 def test_cross_check_unknown_invalid_and_zero_events_separately(paths):
     skill = prepare(
         paths,
-        "feasibility",
+        "design",
         {
             "data.csv": HEADER
             + "A,100,75,80,60,58,0\nB,100,75,80,54,45,\nC,100,75,80,,30,50\nD,100,75,80,,,\n",
@@ -41,13 +41,13 @@ def test_cross_check_unknown_invalid_and_zero_events_separately(paths):
 
 @pytest.mark.parametrize("text", ["", "A,10,3,4,1,1\n", "A,10,3,4,1,1,-1\n", "A,10,3,4,1,1,0\n" * 2])
 def test_count_script_rejects_invalid_input(paths, text):
-    skill = prepare(paths, "feasibility", {"data.csv": HEADER + text})
+    skill = prepare(paths, "design", {"data.csv": HEADER + text})
     run = execute(paths, skill / "scripts/check_counts.py")
     assert run.returncode != 0 and "无法复算" in run.stderr
     assert not (paths.root / "outputs/counts-check.json").exists()
 
 
 def test_ambiguous_version_is_not_picked_by_name(paths):
-    skill = prepare(paths, "feasibility", {"one.csv": HEADER, "two.csv": HEADER})
+    skill = prepare(paths, "design", {"one.csv": HEADER, "two.csv": HEADER})
     run = execute(paths, skill / "scripts/check_counts.py")
     assert run.returncode != 0 and "唯一" in run.stderr

@@ -121,7 +121,7 @@ function Review({ room, desk, post, close }: Context & { close: () => void }) {
             <label>下次可在哪些委托中选用
               <select value={scope} disabled={action.busy} onChange={e => share(e.target.value)}>
                 <option value="task">仅接续这次委托时</option>
-                {question && <option value="question">同一问题 · {question.title}</option>}
+                {question && <option value="question">同一任务 · {question.title}</option>}
                 <option value="project">这个课题的所有委托</option>
               </select>
               <span className="hint">采纳后保留原稿和出处。只有你在委托中选用，接收人才会看到记忆内容。</span>

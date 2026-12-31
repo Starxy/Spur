@@ -9,7 +9,7 @@ if __name__ == "__main__":
     # Invoked as python -I -u <absolute file>, working directory is untrusted.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from spur import collaboration, desktop_folders, work_tools
+from spur import __version__, collaboration, desktop_folders, work_tools
 from spur.db import Problem, encode, transaction
 from spur.materials import CHUNK, MAX_TEXT, read_material, ticket_identity
 
@@ -35,7 +35,7 @@ def handle(path: Path, token: str, method: str, params: dict):
         return {
             "protocolVersion": params["protocolVersion"],
             "capabilities": {"tools": {}},
-            "serverInfo": {"name": "spur", "version": "0.1.0"},
+            "serverInfo": {"name": "spur", "version": __version__},
         }
     if method == "ping":
         return {}
@@ -44,7 +44,11 @@ def handle(path: Path, token: str, method: str, params: dict):
             identity = ticket_identity(db, token)
             who = collaboration.actor(db, identity["id"])
             tools = desktop_folders.available(db, work_tools.names(db, identity, who))
-            return {"tools": [READER, *(work_tools.describe(db, name) for name in tools)]}
+            return {
+                "tools": [
+                    READER if name == READER["name"] else work_tools.describe(db, name) for name in tools
+                ]
+            }
     if method == "tools/call":
         name = params["name"]
         args = params.get("arguments", {})

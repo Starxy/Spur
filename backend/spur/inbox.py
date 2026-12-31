@@ -63,7 +63,10 @@ def snapshot(path, room=None, limit=5):
         questions = rows(
             db,
             f"""
-            SELECT q.id,q.room_id,r.epoch,q.title AS text,q.phase,m.name AS owner,
+            SELECT q.id,q.room_id,r.epoch,q.title AS text,q.blocker,m.name AS owner,
+                   EXISTS(SELECT 1 FROM question_work w WHERE w.question_id=q.id) AS has_work,
+                   EXISTS(SELECT 1 FROM task_topics tt JOIN room_posts msg ON msg.topic_id=tt.id
+                          WHERE tt.task_id=q.id AND msg.epoch=r.epoch) AS discussed,
                    result.id AS report_id,q.updated_at AS created_at
             FROM project_questions q JOIN rooms r ON r.id=q.room_id
             LEFT JOIN room_members rm ON rm.room_id=q.room_id AND rm.member_id=q.owner_id

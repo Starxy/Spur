@@ -339,14 +339,18 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
             <dd>
               {names[m.runtime]}　{modelLabel(m, data)}
             </dd>
-            <dt>工作环境</dt>
+            <dt>原生模式</dt>
+            <dd>联网搜索、工作目录读写与终端执行</dd>
+            <dt>受限模式</dt>
             <dd>
               {environmentTitle(m)}　{modes[m.terminal]}
             </dd>
             <dt>技能</dt>
             <dd>{skillLabels(m, data).join("、") || "未分配"}</dd>
-            <dt>MCP 工具</dt>
-            <dd>{toolLabels(m, data).join("、") || "仅随任务提供的基础工具"}</dd>
+            <dt>MCP 服务</dt>
+            <dd>{toolLabels({...m,tools:m.tools.filter(t=>t.startsWith("srv_"))},data).join("、") || "未分配"}</dd>
+            <dt>其他授权</dt>
+            <dd>{toolLabels({...m,tools:m.tools.filter(t=>!t.startsWith("srv_"))},data).join("、") || "无"}</dd>
             <dt>角色指令</dt>
             <dd className="pre">{m.instructions || "未填写"}</dd>
           </dl>

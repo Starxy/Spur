@@ -43,12 +43,11 @@ def latest(db):
 
 
 def summary(package, saved):
-    # Prefer the established working folder. A legacy single-document skill can
-    # be upgraded only through a preview showing its existing name and version.
     by_slug = next(
         (s for s in saved if s["slug"] and normalized(s["slug"]) == normalized(package.slug)), None
     )
     by_name = next((s for s in saved if normalized(s["name"]) == normalized(package.method.name)), None)
+    # A web-authored text skill can be copied into a working directory explicitly.
     if by_name and by_name != by_slug and (by_slug or by_name["slug"]):
         raise Problem("同名技能已关联另一目录，请修改名称。")
     previous = by_slug or by_name
@@ -150,7 +149,7 @@ def create(paths, slug, fields):
     except ValidationError:
         raise Problem("请核对方法名称、说明和正文。") from None
     if method.previous is not None:
-        raise Problem("编辑旧版时请先核对原技能目录。")
+        raise Problem("更新已有技能时请编辑原目录并核对变化。")
     with transaction(paths.database, write=False) as db:
         if any(
             normalized(s["name"]) == normalized(method.name) for s in rows(db, "SELECT name FROM skills")

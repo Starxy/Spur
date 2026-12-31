@@ -22,7 +22,11 @@ def desk(paths, documents, tools=("search_literature",), runtime="codex", *, rea
     records = [materials.upload(db, name, content.encode()) for name, content in documents.items()]
     ids = [m["id"] for m in records]
     updated = service.set_access(db, chat["id"], Access(revision=1, materials=ids))
-    service.send(db, chat["id"], Message(id=new_id(), revision=updated["revision"], body="核对文献"))
+    service.send(
+        db,
+        chat["id"],
+        Message(native_tools=False, id=new_id(), revision=updated["revision"], body="核对文献"),
+    )
     job = start(paths, person["id"]) if ready else claim(paths)
     return job, ids, chat["id"]
 

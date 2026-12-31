@@ -8,11 +8,12 @@ from dataclasses import dataclass, field
 from . import (
     collaboration,
     desktop_folders,
+    engines,
     goals,
+    mcp_servers,
     memory,
     receipts,
     resources,
-    room_files,
     room_folders,
     rooms,
     supervision,
@@ -51,15 +52,20 @@ class Job:
     version: str | None = None
     requested_effort: str | None = None
     usage: dict | None = None
+    handoff: list[dict] = field(default_factory=list)
+    servers: list[dict] = field(default_factory=list, repr=False)
 
     @property
     def tools(self):
-        return [
-            "read_material",
-            *(self.team["tools"] if self.team else []),
-            *resources.optional_tools(self.member, self.team),
-            *room_files.tools(self.directory),
-        ]
+        return resources.turn_tools(self.member, self.team, self.directory, bool(self.materials))
+
+    @property
+    def native_tools(self):
+        return bool(self.member.get("native_tools"))
+
+    @property
+    def shared_cwd(self):
+        return self.native_tools and resources.shared_workspace(self.team, self.directory)
 
     @property
     def path(self):
@@ -82,8 +88,11 @@ class Job:
             raise Problem("接续时运行环境或原生会话不符。请检查连接或重新开始会话。")
         if self.member["model"] != model:
             raise Problem("实际模型与成员设置不符，请检查连接和成员设置。")
-        if model == DEFAULT_MODELS[self.member["runtime"]] and effort != EFFORT:
-            raise Problem("运行时未确认 high 推理强度，已停止投递。请重新检查连接。")
+        expected = self.requested_effort
+        if not self.native_tools and not expected and model == DEFAULT_MODELS[self.member["runtime"]]:
+            expected = EFFORT
+        if expected and effort != expected:
+            raise Problem(f"运行时未确认 {expected} 推理强度，已停止投递。请重新检查连接。")
         with transaction(self.path) as db:
             if not db.execute(
                 "SELECT 1 FROM turns WHERE id=? AND status='preparing' AND ticket_hash=?",
@@ -242,6 +251,9 @@ def claim(paths: Paths) -> Job | None:
         )
         event(db, row["id"], "connect", "正在核对运行环境")
         person = resources.with_work(json.loads(row["member_json"]))
+        effort, switched = engines.resolve(db, row, person)
+        if resources.needs_skill_reader(db, person, row["body"]):
+            person["manual_skill"] = True
         person["tools"] = desktop_folders.available(db, person["tools"])
         library = set(person.get("library", ()))
         job = Job(
@@ -249,15 +261,26 @@ def claim(paths: Paths) -> Job | None:
             row["id"],
             row["session_id"],
             person,
-            row["native_id"],
-            row["identity"],
+            None if switched else row["native_id"],
+            None if switched else row["identity"],
             [key for key in json.loads(row["materials_json"]) if key not in library],
             row["body"],
             row["quote"],
             token,
             team=collaboration.context(db, row["id"]),
             directory=room_folders.claim(db, row["id"], paths.desktop),
+            requested_effort=effort,
+            handoff=engines.handoff(db, row["session_id"]) if switched else [],
+            servers=mcp_servers.assigned(db, paths, person),
         )
+        if switched:
+            event(
+                db,
+                row["id"],
+                "session",
+                "切换服务或工作模式，建立新会话",
+                "仅接续当前授权范围内的最近对话。",
+            )
         job.attempt = receipts.begin(db, job, row)
         return job
 

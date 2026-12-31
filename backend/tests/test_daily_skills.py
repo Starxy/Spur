@@ -10,7 +10,7 @@ from .test_method_scripts import execute, prepare
 def test_compare_text_with_numbers_and_reordered_versions(paths):
     before = "范围\n原始两批\n成本 17 元"
     after = "范围\n仅剩一批\n成本 16 元\n"
-    skill = prepare(paths, "compare", {"B.md": before, "A.md": after})
+    skill = prepare(paths, "revision", {"B.md": before, "A.md": after})
     (paths.root / "outputs/versions.json").write_text('{"before":"B.md","after":"A.md"}')
     result = execute(paths, skill / "scripts/compare.py")
     assert result.returncode == 0, result.stderr
@@ -21,9 +21,9 @@ def test_compare_text_with_numbers_and_reordered_versions(paths):
 
 
 def test_weekend_and_holiday_slack(paths):
-    config = json.loads(package("schedule").files["assets/plan.json"])
+    config = json.loads(package("reporting").files["assets/plan.json"])
     config["holidays"] = ["2027-01-05", "2027-01-06"]
-    skill = prepare(paths, "schedule", {"plan.json": json.dumps(config)})
+    skill = prepare(paths, "reporting", {"plan.json": json.dumps(config)})
     result = execute(paths, skill / "scripts/schedule.py")
     assert result.returncode == 0, result.stderr
     info = json.loads(result.stdout)
@@ -34,9 +34,9 @@ def test_weekend_and_holiday_slack(paths):
 
 @pytest.mark.parametrize("bad", ["验收", "缺项"])
 def test_dependencies_must_be_known_and_acyclic(paths, bad):
-    config = json.loads(package("schedule").files["assets/plan.json"])
+    config = json.loads(package("reporting").files["assets/plan.json"])
     config["tasks"][0]["after"] = [bad]
-    skill = prepare(paths, "schedule", {"plan.json": json.dumps(config)})
+    skill = prepare(paths, "reporting", {"plan.json": json.dumps(config)})
     assert execute(paths, skill / "scripts/schedule.py").returncode != 0
     assert not (paths.root / "outputs/schedule.json").exists()
 
@@ -48,8 +48,8 @@ def test_decimal_sums_keep_ids_missing_and_invalid_apart(paths):
     )
     skill = prepare(
         paths,
-        "summary",
-        {"明细.csv": raw, "summary.json": package("summary").files["assets/summary.json"]},
+        "analysis",
+        {"明细.csv": raw, "summary.json": package("analysis").files["assets/summary.json"]},
     )
     result = execute(paths, skill / "scripts/summarize.py")
     assert result.returncode == 0, result.stderr
@@ -63,11 +63,11 @@ def test_decimal_sums_keep_ids_missing_and_invalid_apart(paths):
 
 
 def test_feasibility_before_preferences_and_ties(paths):
-    data = json.loads(package("decide").files["assets/options.json"])
+    data = json.loads(package("design").files["assets/options.json"])
     data["options"].update(
         {"丁": {"价格": 305}, "甲二": data["options"]["甲"], "戊": {"价格": 300, "续航": 12}}
     )
-    skill = prepare(paths, "decide", {"options.json": json.dumps(data)})
+    skill = prepare(paths, "design", {"options.json": json.dumps(data)})
     result = execute(paths, skill / "scripts/frontier.py")
     assert result.returncode == 0, result.stderr
     info = json.loads(result.stdout)
@@ -77,7 +77,7 @@ def test_feasibility_before_preferences_and_ties(paths):
 
 
 def test_delivery_uses_current_exact_bytes_and_can_be_rechecked(paths):
-    skill = prepare(paths, "deliver", {})
+    skill = prepare(paths, "reporting", {})
     folder = paths.root / "outputs"
     (folder / "checks.json").write_bytes((skill / "assets/checks.json").read_bytes())
 

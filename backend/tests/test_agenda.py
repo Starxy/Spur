@@ -59,7 +59,7 @@ def test_reopen_keeps_decision_and_summary_without_publishing_private_text(team)
 
 def test_plan_does_not_send_then_link_to_root_and_followup(paths, team):
     path, key, _, lead, *_ = team
-    q = add(team, phase="资源调查", prompt="对齐版本")
+    q = add(team, prompt="对齐版本")
     before = rooms.detail(path, key)
     assert before["questions"] == [q] and not before["posts"]
     form = request(q, lead)

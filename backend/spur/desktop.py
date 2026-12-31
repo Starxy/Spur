@@ -51,7 +51,7 @@ def notices(paths: Paths):
 
 
 def acquire(paths: Paths, takeover: str | None):
-    """Only a fresh confirmation for the current, idle legacy instance can close it."""
+    """Only a fresh confirmation for the current, idle web instance can close it."""
     paths.prepare()
     info = running(paths)
     if not info:
@@ -183,7 +183,7 @@ def main():
     if args.login:
         raise SystemExit(login(Paths.local(), console=True))
     outgoing = sys.stdout.buffer
-    sys.stdout = sys.stderr  # Reserve stdout for the wire, including during legacy shutdown.
+    sys.stdout = sys.stderr  # Reserve stdout for the wire, including during web server shutdown.
     try:
         asyncio.run(
             serve(Paths.local(), sys.stdin.buffer, outgoing, takeover=args.take_over, defaults=True)

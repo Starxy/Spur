@@ -41,7 +41,7 @@ test("real private pipe supports large files and simultaneous requests, then let
   const replies = await Promise.all([get("materials/" + info.id + "/file"), get("state"), get("methods")])
   assert.equal(await replies[0].text(), text)
   assert.equal((await replies[1].json()).materials[0].id, info.id)
-  assert.ok((await replies[2].json()).length >= 6)
+  assert.equal((await replies[2].json()).length, 5)
   await host.close()
   assert.equal(await fs.stat(path.join(temp, "store", "server.json")).catch(() => null), null)
   await assert.rejects(host.send({ op: "activity" }), /未连接/)

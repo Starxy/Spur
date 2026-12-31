@@ -1,0 +1,91 @@
+"""Conversation choices and immutable per-recipient routing for queued work."""
+
+import json
+
+from .db import encode, one
+
+
+def selected(db, session):
+    last = db.execute(
+        """SELECT e.engine_json,e.pinned FROM turns t JOIN turn_engines e ON e.turn_id=t.id
+        WHERE t.session_id=? ORDER BY t.seq DESC LIMIT 1""",
+        (session,),
+    ).fetchone()
+    return json.loads(last["engine_json"]) if last and last["pinned"] else None
+
+
+def freeze(db, turn, session, choice, explicit, native_tools):
+    engine = choice.model_dump(exclude_none=True) if choice else None
+    if not explicit:
+        engine = selected(db, session)
+    pinned = engine is not None
+    if not pinned:
+        person = one(
+            db,
+            """SELECT m.runtime,m.model,w.settings_json,x.scope,s.member_json
+            FROM sessions s JOIN chats c ON c.id=s.chat_id JOIN members m ON m.id=c.member_id
+            LEFT JOIN room_channels x ON x.chat_id=c.id
+            LEFT JOIN room_work w ON w.room_id=x.room_id AND w.member_id=x.member_id
+            WHERE s.id=?""",
+            (session,),
+        )
+        if person["scope"]:
+            # Existing assignments continue on their original service.
+            person = json.loads(person["member_json"])
+        elif person["settings_json"]:
+            person.update(json.loads(person["settings_json"]).get("engine") or {})
+        engine = {"runtime": person["runtime"], "model": person["model"]}
+    db.execute(
+        "INSERT INTO turn_engines VALUES (?,?,?,?,?)",
+        (turn, encode(engine), native_tools, pinned, explicit),
+    )
+
+
+def matches(db, turn, choice, explicit, native_tools=None):
+    row = one(db, "SELECT * FROM turn_engines WHERE turn_id=?", (turn,))
+    if native_tools is not None and bool(row["native_tools"]) != native_tools:
+        return False
+    if not explicit:
+        return not row["explicit"]
+    return bool(
+        row["explicit"]
+        and (json.loads(row["engine_json"]) if row["pinned"] else None)
+        == (choice.model_dump(exclude_none=True) if choice else None)
+    )
+
+
+def resolve(db, row, person):
+    route = one(db, "SELECT engine_json,native_tools FROM turn_engines WHERE turn_id=?", (row["id"],))
+    engine = json.loads(route["engine_json"])
+    last = db.execute(
+        """SELECT e.engine_json,e.native_tools FROM turns t JOIN turn_engines e ON e.turn_id=t.id
+        WHERE t.session_id=? AND t.sent_at IS NOT NULL ORDER BY t.seq DESC LIMIT 1""",
+        (row["session_id"],),
+    ).fetchone()
+    native_tools = bool(route["native_tools"])
+    switched = last is not None and (
+        json.loads(last["engine_json"])["runtime"] != engine["runtime"]
+        or bool(last["native_tools"]) != native_tools
+    )
+    person.update(engine)
+    if native_tools:
+        person["native_tools"] = True
+    if person["runtime"] == "agy" and person["terminal"] in ("read", "write"):
+        # A scoped Codex terminal grant is not permission for an unsandboxed ACP shell.
+        person["terminal"] = "off"
+    return engine.get("effort"), switched
+
+
+def handoff(db, session):
+    # Only final exchanges in this member's still-authorized session. No events,
+    # failed requests, tool output, hidden reasoning, or turns from earlier grants.
+    data = []
+    for row in db.execute(
+        """SELECT body,answer FROM turns WHERE session_id=? AND status='done'
+           AND sent_at IS NOT NULL AND answer<>'' ORDER BY seq DESC LIMIT 6""",
+        (session,),
+    ):
+        data.append(
+            {k: v if len(v) <= 1800 else v[:900] + "…（节选）" + v[-900:] for k, v in dict(row).items()}
+        )
+    return data[::-1]

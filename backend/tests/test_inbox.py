@@ -30,7 +30,7 @@ def test_empty_inbox_is_read_only_and_validates_filters(client):
 
 def test_planned_question_tracks_its_lifecycle_without_exposing_drafts(paths, team):
     path, key, _, lead, *_ = team
-    q = add(team, phase="调研", prompt="私有委托草稿")
+    q = add(team, prompt="私有委托草稿")
     before = inbox.snapshot(path)
     assert before["questions"][0]["owner"] == "知远" and "私有" not in str(before)
     assert not inbox.snapshot(path, new_id())["questions"]

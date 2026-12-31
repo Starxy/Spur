@@ -19,6 +19,7 @@ import { MaterialLink } from "./Files"
 import { RoomEditor } from "./Rooms"
 import { RoomDirectoryButton } from "./RoomDirectory"
 import { ProjectOverview, QuestionWork } from "./ProjectOverview"
+import { ProjectTask } from "./ProjectTask"
 import { Notebook } from "./ResearchLog"
 import { AssignmentForm, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { GroupFeed, TaskDetail, TaskList } from "./RoomTimeline"
@@ -172,7 +173,11 @@ type ViewProps = Omit<PageProps, "id"> & {
   assign: (plan?: Assignment) => void
 }
 function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
-  const overview = room.kind === "project" && !route.tab && !route.question
+  const anchor = route.tab === "discussion" && route.post
+    ? room.posts.find(p => p.id === route.post || p.deliveries.some(t => t.id === route.post)) : undefined
+  const topic = anchor?.topic_id ? room.topics.find(item => item.id === anchor.topic_id) : undefined
+  const taskId = route.plan || topic?.task_id
+  const overview = room.kind === "project" && !route.tab && !route.question && !taskId
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1180px)").matches)
   const [panel, show] = useState(false)
   const [editing, edit] = useState<Kind>()
@@ -191,7 +196,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
   const judgments = reports.filter(t => t.group === "judgment").length
   const alerts = decisions + incomplete + judgments
   const task = tasks.find(t => t.root.id === route.task)
-  const tab = project ? route.tab : undefined
+  const tab = project && !taskId ? route.tab : undefined
   const view = { room, desk, assign }
   const editRoom = () => edit(room.kind)
   const details = <Details room={room} desk={desk} edit={edit} stage={change} />
@@ -208,8 +213,8 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
   useEffect(() => {
     if (!wide || overview) show(false)
     assign(undefined)
-  }, [route.tab, route.task, route.post, route.question])
-  const recent = tasks.find(t => t.root.epoch === room.epoch)
+  }, [route.tab, route.task, route.post, route.question, route.plan, route.topic])
+  const recent = tasks.find(t => !t.root.project_question && t.root.epoch === room.epoch)
   return (
     <div className={"thread room" + (overview ? " overview" : "")}>
       <div className="chat-head">
@@ -229,7 +234,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
         </div>
         {!project && <Notebook room={room} desk={desk} />}
         <RoomDirectoryButton room={room} />
-        {project && !route.question && live && !!people.length && (
+        {project && !route.question && !taskId && live && !!people.length && (
           <button className="secondary start-task" aria-label="发起委托"
             onClick={() => assign({ kind: lead ? "brief" : "assign_task" })}>
             <Plus size={16} />发起委托
@@ -258,7 +263,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
                 群聊
               </button>
               <button aria-current={tab === "tasks" ? "page" : undefined} onClick={() => goRoom(room.id, "tasks")}>
-                委托与任务
+                委托记录
                 {!!pending.length && <span>{pending.length}</span>}
               </button>
               <button
@@ -268,7 +273,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
                 报告与决定
                 {alerts ? (
                   <span className="attention" title={[
-                    decisions && decisions + " 项等你决定", incomplete && incomplete + " 份待核对", judgments && judgments + " 项待判断",
+                    decisions && decisions + " 项等你决定", incomplete && incomplete + " 份待核对", judgments && judgments + " 项待确认",
                   ].filter(Boolean).join("，")}>{alerts}</span>
                 ) : (
                   !!reports.length && <span>{reports.length}</span>
@@ -293,14 +298,17 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
               onClick={() => openProgress(room, recent)}
             >
               <span>
-                {{ decision: "等你决定", review: "待核对", attention: "待处理", judgment: "待判断",
+                {{ decision: "等你决定", review: "待核对", attention: "待处理", judgment: "待确认",
                   working: "进行中", history: recent.result ? "最新提交" : "最近委托" }[recent.group]}
               </span>
               <span className="ellipsis grow">{excerpt((recent.request || recent.result || recent.root).body.slice(0, 180))}</span>
               <ChevronRight size={14} />
             </button>
           )}
-          {project && route.question ? (
+          {project && taskId ? (
+            <ProjectTask key={taskId} {...view} drafts={drafts} tasks={tasks} taskId={taskId}
+              topicId={route.topic || topic?.id} anchor={route.post} edit={editRoom} />
+          ) : project && route.question ? (
             <QuestionWork key={route.question} {...view} questionId={route.question} edit={editRoom} />
           ) : overview ? (
             <ProjectOverview {...view} drafts={drafts} tasks={tasks} edit={editRoom} details={() => show(true)} />

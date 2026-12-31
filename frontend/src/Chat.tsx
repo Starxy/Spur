@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react"
 import {
   ArrowDown,
   ArrowUp,
@@ -18,12 +18,14 @@ import {
   X,
 } from "lucide-react"
 import { Capabilities, WorkSummary } from "./WorkFields"
+import { ExecutionPicker, TurnPicker } from "./EnginePicker"
 import { Avatar } from "./Avatar"
 import { LoginNotice } from "./Connections"
 import {
   active,
   api,
   ApiError,
+  forTurn,
   modelLabel,
   names,
   navigate,
@@ -70,12 +72,12 @@ function Details({
         </button>
         <dl className="facts">
           <dt>运行时</dt>
-          <dd>{names[member.runtime]}</dd>
-          <dt>{session.connected ? "实际模型" : "计划模型"}</dt>
-          <dd>{modelLabel({ ...member, model: session.actual_model || member.model }, desk.data)}</dd>
+          <dd>{names[chat.engine?.runtime || member.runtime]}</dd>
+          <dt>对话模型</dt>
+          <dd>{modelLabel(chat.engine || member, desk.data)}</dd>
           <dt>工作环境</dt>
           <dd>
-            <WorkSummary data={desk.data} work={session.member} />
+            <WorkSummary data={desk.data} work={member} native={chat.native_tools} />
           </dd>
         </dl>
         {member.instructions && <details className="role-guidance">
@@ -98,7 +100,7 @@ function Details({
         {allowed.length ? (
           allowed.map((f) => <MaterialLink key={f.id} file={f} desk={desk} />)
         ) : (
-          <p className="hint">仅可使用你发来的消息。</p>
+          <p className="hint">尚未授权材料库中的文件。</p>
         )}
         {chat.access.length > 1 && (
           <details className="access-log">
@@ -179,11 +181,13 @@ function Composer({
   desk,
   access,
   drafts,
+  onChoiceChanged,
   quote,
   onQuoted,
   stale,
 }: Props & {
   drafts: Map<string, Draft>
+  onChoiceChanged: () => void
   quote?: Turn
   onQuoted: () => void
 }) {
@@ -195,18 +199,25 @@ function Composer({
   const ahead = chat.turns.some((t) => t.session_id === session && active(t.status))
   const waiting = chat.turns.some((t) => t.session_id === session && ["blocked", "unknown"].includes(t.status))
   const canSend = draft.body.trim() && !action.busy && !stale
-  const check = desk.data.runtimes[member.runtime]
-  const issue = unavailable(member, check, desk.data.runtimes.codex)
+  const engine = draft.engine === undefined ? chat.engine : draft.engine
+  const native = draft.native_tools ?? chat.native_tools
+  const activeMember = forTurn(member, engine)
+  const previous = chat.turns.findLast(t => t.session_id === session && t.sent_at)
+  const check = desk.data.runtimes[activeMember.runtime]
+  const issue = native ? check.error || !check.models.some(m => m.id === activeMember.model)
+    : unavailable(activeMember, check, desk.data.runtimes.codex)
+  const cleared = { body: "", engine, native_tools: native }
 
   function update(value: Draft) {
     drafts.set(session, value)
     setDraft(value)
+    if (value.engine !== draft.engine || value.native_tools !== draft.native_tools) onChoiceChanged()
   }
   const mentions = useMentions({
     input: editor,
     files: desk.data.materials.filter((file) => chat.materials.includes(file.id)),
     skills: desk.data.skills.filter(s => member.skills.includes(s.id)),
-    canRun: member.tools.includes("run_python"),
+    canRun: native || member.tools.includes("run_python"),
     body: draft.body,
     update: (body) => update({ ...draft, body }),
     locked: stale || action.busy || !!draft.unsure,
@@ -227,7 +238,7 @@ function Composer({
   }, [quote, session])
   useEffect(() => {
     if (draft.unsure && chat.turns.some((t) => t.id === draft.unsure?.id)) {
-      update({ body: "" })
+      update(cleared)
       action.setError("")
     }
   }, [chat.turns, draft.unsure])
@@ -239,6 +250,8 @@ function Composer({
       revision: chat.revision,
       body: draft.body.trim(),
       quote_id: draft.quote,
+      engine: engine ?? null,
+      native_tools: native,
     }
     void action.run(
       async () => {
@@ -251,7 +264,7 @@ function Composer({
         }
       },
       () => {
-        update({ body: "" })
+        update(cleared)
         requestAnimationFrame(() => editor.current?.focus())
       }
     )
@@ -271,7 +284,7 @@ function Composer({
           <>
             <ErrorNote message={action.error} />
             {stale && <p className="note warning">授权或接收方已变化，正在重新核对。</p>}
-            {check.state === "login" ? <LoginNotice desk={desk} name={member.runtime} members={[member.name]} />
+            {check.state === "login" ? <LoginNotice desk={desk} name={activeMember.runtime} members={[member.name]} />
             : issue && !check.checking && !check.checking_tools && (
               <div className="note warning">
                 连接未就绪，发送后会保留待办。
@@ -288,7 +301,7 @@ function Composer({
                   <Icon
                     label="取消引用"
                     disabled={!!draft.unsure || action.busy}
-                    onClick={() => update({ body: draft.body })}
+                    onClick={() => update({ ...draft, quote: undefined })}
                   >
                     <X size={15} />
                   </Icon>
@@ -311,6 +324,14 @@ function Composer({
                   }
                 }}
               />
+              <div className="turn-picker">
+                <TurnPicker desk={desk} person={member} value={engine}
+                  previous={previous?.engine?.runtime || (previous && chat.sessions.find(s => s.id === session)?.member.runtime)}
+                  locked={stale || action.busy || !!draft.unsure}
+                  onChange={engine => update({...draft,engine})} />
+                <ExecutionPicker native={native} locked={stale || action.busy || !!draft.unsure}
+                  set={native_tools => update({...draft,native_tools})} />
+              </div>
               <div className="compose-bar">
                 <button type="button" className="attach" disabled={action.busy || stale} onClick={access}>
                   <Paperclip size={16} />
@@ -318,15 +339,6 @@ function Composer({
                 </button>
                 {mentions.button}
                 {mentions.skillButton}
-                <button
-                  type="button"
-                  className="model-line ellipsis"
-                  title={names[member.runtime] + " · " + modelLabel(member, desk.data)}
-                  onClick={desk.connections}
-                >
-                  {names[member.runtime]}
-                  <span className="ellipsis">{modelLabel(member, desk.data)}</span>
-                </button>
                 <div className="spacer" />
                 {draft.unsure && (
                   <button
@@ -351,7 +363,8 @@ function Composer({
                 </button>
               </div>
             </div>
-            <Capabilities desk={desk} person={member} count={chat.materials.length} route="chat" />
+            {native ? <span className="hint native-hint">联网搜索 · 读写本会话工作区 · 终端执行</span>
+              : <Capabilities desk={desk} person={activeMember} count={chat.materials.length} route="chat" />}
             {(waiting || ahead) && <p className="caption" role="status">
               {waiting ? "前一轮待处理，新消息将排队。" : "工作进行中，新消息将按顺序排队。"}
             </p>}
@@ -401,7 +414,14 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
   const { scroller, stick, below, onScroll, latest: newMessages } = useTranscript()
   const latest = chat.turns.at(-1)
   const session = chat.sessions.find((s) => s.id === chat.session_id)!
-  const member = { ...session.member, color: chat.member.color }
+  const member = { ...session.member, color: chat.member.color, runtime: chat.member.runtime, model: chat.member.model }
+  // Keep the side panel in sync with the draft without re-rendering the
+  // transcript on every keystroke.
+  const [, onChoiceChanged] = useReducer(version => version + 1, 0)
+  const draft = drafts.get(session.id)
+  const engine = draft?.engine === undefined ? chat.engine : draft.engine
+  const native = draft?.native_tools ?? chat.native_tools
+  const activeMember = forTurn(member, engine)
   const sessionTurns = chat.turns.filter((t) => t.session_id === session.id)
   const access = () => !stale && setPop("access")
   const close = () => setPop(undefined)
@@ -417,6 +437,8 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
   const details = (
     <Details
       {...shared}
+      member={activeMember}
+      chat={{ ...chat, engine, native_tools: native }}
       rename={() => setPop("rename")}
       reset={() => setPop({ reset: chat.revision })}
       reveal={reveal}
@@ -514,6 +536,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
             key={session.id}
             {...shared}
             drafts={drafts}
+            onChoiceChanged={onChoiceChanged}
             quote={quote}
             onQuoted={() => setQuote(undefined)}
           />
@@ -528,7 +551,8 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
             {details}
           </Dialog>
         )}
-        {pop === "access" && <AccessEditor desk={desk} member={member} chat={chat} stale={stale} close={close} />}
+        {pop === "access" && <AccessEditor desk={desk} member={activeMember} chat={chat}
+          native={native} stale={stale} close={close} />}
         {pop === "rename" && <Rename chat={chat} close={close} />}
         {typeof pop === "object" && (
           <Confirm

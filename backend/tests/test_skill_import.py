@@ -43,9 +43,9 @@ def selection(review):
 
 
 def test_zip_many_select_some_and_exact_roundtrip(paths):
-    files = examples("evidence", "coverage", "summary")
-    files["evidence-budget/agents/openai.yaml"] = b"policy:\n  allow_implicit_invocation: false\n"
-    files["evidence-budget/references/a.pdf"] = synthetic_pdf().getvalue()
+    files = examples("synthesis", "analysis", "reporting")
+    files["research-synthesis/agents/openai.yaml"] = b"policy:\n  allow_implicit_invocation: false\n"
+    files["research-synthesis/references/a.pdf"] = synthetic_pdf().getvalue()
     files["README.md"] = b"Not part of a skill"
     body = archive(files)
     with make_client(paths) as client:
@@ -57,8 +57,8 @@ def test_zip_many_select_some_and_exact_roundtrip(paths):
         assert first["ignored"] == 1 and len(first["items"]) == 3
         assert client.get("/api/state").json()["skills"] == []
         assert not paths.skills.exists()
-        chosen = first["items"][0]
-        assert chosen["slug"] == "evidence-budget" and chosen["explicit_only"]
+        chosen = next(item for item in first["items"] if item["slug"] == "research-synthesis")
+        assert chosen["slug"] == "research-synthesis" and chosen["explicit_only"]
         assert any("Synthetic record Q48" in f["text"] for f in chosen["files"])
         items = [selection(chosen)]
         saved = submit(selected=items).json()["saved"]
@@ -69,7 +69,7 @@ def test_zip_many_select_some_and_exact_roundtrip(paths):
         assert download.status_code == 200 and download.headers["content-type"] == "application/zip"
         with zipfile.ZipFile(io.BytesIO(download.content)) as data:
             assert {n: data.read(n) for n in data.namelist()} == {
-                k: v for k, v in files.items() if k.startswith("evidence-budget/")
+                k: v for k, v in files.items() if k.startswith("research-synthesis/")
             }
         reopened = submit(archive=b64(download.content)).json()["items"][0]
         assert reopened["state"] == "same" and reopened["sha256"] == chosen["sha256"]
@@ -112,7 +112,7 @@ def test_codex_metadata_and_svg_survive_import_without_enabling_icons_or_tools(p
 
 def test_desktop_directory_updates_are_atomic_and_do_not_overwrite_user_edits(paths):
     paths = replace(paths, desktop=True)
-    files = examples("evidence", "summary")
+    files = examples("synthesis", "reporting")
 
     def submit(selected=None):
         form = skill_import.Request(
@@ -123,18 +123,18 @@ def test_desktop_directory_updates_are_atomic_and_do_not_overwrite_user_edits(pa
 
     items = submit()["items"]
     assert len(items) == 2
-    first, second = map(selection, items)
+    first, second = sorted(map(selection, items), key=lambda s: s["slug"], reverse=True)
     good = submit([first])["saved"][0]
     assert good["working"] == "created"
     local = paths.skills / first["slug"] / "SKILL.md"
     local.write_text("edited", encoding="utf-8")
-    files["evidence-budget/references/readback.md"] = b"change"
+    files["research-synthesis/references/readback.md"] = b"change"
     with pytest.raises(Problem, match="有变化"):
         submit([second, first])
     with transaction(paths.database, write=False) as db:
         assert len(resources.catalog(db)["skills"]) == 1
     assert not (paths.skills / second["slug"]).exists()
-    item = submit()["items"][0]
+    item = next(item for item in submit()["items"] if item["slug"] == first["slug"])
     assert [f["path"] for f in item["files"] if f["state"] == "changed"] == ["references/readback.md"]
     result = submit([selection(item)])["saved"][0]
     assert result["version"] == 2 and result["working"] == "kept" and local.read_text() == "edited"
@@ -154,14 +154,14 @@ def test_desktop_directory_updates_are_atomic_and_do_not_overwrite_user_edits(pa
     ],
 )
 def test_untrusted_zip_names(paths, bad):
-    body = archive({**examples("coverage"), "sample-coverage/" + bad: b"x"})
+    body = archive({**examples("analysis"), "analysis-reproduction/" + bad: b"x"})
     with pytest.raises(Problem):
         skill_import.submit(paths, skill_import.Request(**body))
     assert not paths.skills.exists()
 
 
 def test_flat_zip_name_and_standard_metadata(paths):
-    package = starters.package("compare")
+    package = starters.package("revision")
     request = skill_import.Request(**archive(package.files))
     assert skill_import.submit(paths, request)["items"][0]["slug"] == package.slug
     for payload in [
@@ -180,12 +180,12 @@ def test_flat_zip_name_and_standard_metadata(paths):
 
 
 def test_links_and_duplicate_selection_are_rejected(paths):
-    linked = zipfile.ZipInfo("sample-coverage/assets/linked.md")
+    linked = zipfile.ZipInfo("analysis-reproduction/assets/linked.md")
     linked.external_attr = (stat.S_IFLNK | 0o777) << 16
-    body = archive({**examples("coverage"), linked: b"../private"})
+    body = archive({**examples("analysis"), linked: b"../private"})
     with pytest.raises(Problem, match="链接"):
         skill_import.submit(paths, skill_import.Request(**body))
-    body = archive(examples("summary"))
+    body = archive(examples("reporting"))
     item = selection(skill_import.submit(paths, skill_import.Request(**body))["items"][0])
     with pytest.raises(Problem, match="只能选择一次"):
         skill_import.submit(paths, skill_import.Request(**body, selected=[item, item]))

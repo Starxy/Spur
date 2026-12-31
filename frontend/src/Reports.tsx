@@ -22,7 +22,7 @@ function ReportRow({ room, post, root, judgment }: { room: Room; post: RoomPost;
           {author && <strong>{author.name}</strong>}
           <span className={pending ? "warn-text" : ""}>{label}</span>
           {post.delivery_check?.incomplete ? <span className="warn-text">待核对</span> :
-            judgment && <span className="warn-text">待判断</span>}
+            judgment && <span className="warn-text">待确认</span>}
           <time dateTime={post.created_at}>{showTime(post.created_at)}</time>
         </span>
         <span className="line-clamp">{excerpt(post.body.slice(0, 180))}</span>

@@ -163,7 +163,8 @@ def test_reject_wrong_scope_duplicate_and_stale_links(team):
     with pytest.raises(Problem):
         save(team, "越界", room=True, room_id=other, question_id=q["id"])
     assert not rooms.detail(path, key)["posts"]
-    rooms.save(path, EditRoom(revision=1, **{**form.model_dump(), "goal": "新的研究范围"}), key)
+    form.members[1].materials.clear()
+    rooms.save(path, EditRoom(revision=1, **form.model_dump()), key)
     assert not find(team, room_id=key, view="available")
     with pytest.raises(Problem, match="范围"):
         post(team, revision=2, memories=[project], goal={"question": "三"})

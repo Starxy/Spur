@@ -202,7 +202,7 @@ def export(path, key):
     with transaction(path, write=False) as db:
         skill, files = resources.skill_snapshot(db, key)
     if not files:
-        raise Problem("旧版单文件技能请先保存为目录。")
+        raise Problem("导出 ZIP 需要完整的技能目录。")
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as writer:
         for name, data in sorted(files.items()):

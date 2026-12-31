@@ -84,6 +84,7 @@ def commission(paths, case, mode, runtime, *, supervise=False):
     params = {"supervise": True} if supervise and team else {}
     body = (REVIEW if mode in ("challenge", "replicate") else "") + case.question
     form = Post(
+        native_tools=False,
         id=new_id(),
         kind="brief" if team else "assign_task",
         revision=1,

@@ -53,7 +53,7 @@ def plan(meta, ids, split):
         "schedule": list(ids),
         "questions": {i: meta[i] for i in ids},
         "sources": {"qasper": {"url": qasper.URL, "sha256": qasper.DATA}},
-        "skills": {"claim": starters.package("claim").checksum},
+        "skills": {"synthesis": starters.package("synthesis").checksum},
         "brief": BRIEF,
         "engines": ENGINES,
         "duties": DUTIES,
@@ -67,7 +67,7 @@ def prepare(paths, prompt, files):
         raise FileExistsError("禁止复用会话。")
     init(path)
     paper = materials.upload(path, "paper.md", files["paper.md"].encode())["id"]
-    skill = starters.package("claim")
+    skill = starters.package("synthesis")
     ref = resources.create_skill(path, skill.method, package=skill)["id"]
     people = []
     for name, engine in ENGINES.items():
@@ -110,6 +110,7 @@ def prepare(paths, prompt, files):
         path,
         project["id"],
         Post(
+            native_tools=False,
             id=new_id(),
             revision=1,
             kind="brief",
@@ -185,7 +186,7 @@ def review(db, protocol, qid, prompt, key):
             and scope["terminal"] == "off"
             and scope["environment"] == "standard"
             and [i["sha256"] for i in scope["materials"]] == [checksum]
-            and [i["sha256"] for i in scope["skills"]] == [protocol["skills"]["claim"]]
+            and [i["sha256"] for i in scope["skills"]] == [protocol["skills"]["synthesis"]]
             and set(scope["tools"]) == allowed,
             "模型、原件或授权回执不符。",
         )

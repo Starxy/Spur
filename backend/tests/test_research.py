@@ -67,12 +67,10 @@ def test_revocation_during_research_does_not_leak_or_persist_result(paths, monke
         assert not db.execute("SELECT * FROM research_runs").fetchall()
 
 
-def test_previous_database_keeps_pending_work_and_gains_no_receipts(paths):
+def test_restart_keeps_pending_work_and_gains_no_receipts(paths):
     job, _, _ = desk(paths, {"draft.md": "example"}, ready=False)
     with transaction(job.path) as db:
         before = list(map(tuple, db.execute("SELECT * FROM turns")))
-        db.execute("DROP TABLE research_runs")
-        db.execute("PRAGMA user_version=7")
     init(job.path)
     init(job.path)
     with transaction(job.path, write=False) as db:

@@ -56,12 +56,12 @@ def plan(db):
     methods = {m["key"]: m for m in resources.methods()}
     sources = research_case.sources()
     roles = [
-        ("知远", "负责人，核对证据和判据，汇总研究建议。", "jade", "brief", "convene", None, ()),
+        ("知远", "负责人，核对证据和判据，汇总研究建议。", "jade", "reporting", "convene", None, ()),
         (
             "青禾",
             "文献员，核查先例和文献证据，标注检索范围。",
             "sky",
-            "literature",
+            "synthesis",
             "search_literature",
             "agy",
             (".json", ".ris"),
@@ -70,7 +70,7 @@ def plan(db):
             "方差",
             "数据员，核对共同样本和有效读数，说明排除原因。",
             "indigo",
-            "coverage",
+            "analysis",
             "inspect_tables",
             "codex",
             (".md", ".csv"),

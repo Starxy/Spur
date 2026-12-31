@@ -5,7 +5,7 @@ import re
 import tempfile
 from pathlib import Path
 
-from . import resources
+from . import __version__, mcp_servers, resources
 from .config import DEFAULT_MODELS, EFFORT, Paths, model_option
 from .db import Problem, transaction
 from .jobs import TIMEOUT, Job
@@ -16,7 +16,6 @@ from .native import (
     instructions,
     login_status,
     mcp,
-    previous_instructions,
     prompt,
     require,
 )
@@ -100,7 +99,7 @@ def initialize(rpc):
         {
             "protocolVersion": 1,
             "clientCapabilities": {},
-            "clientInfo": {"name": "spur", "version": "0.1.0"},
+            "clientInfo": {"name": "spur", "version": __version__},
         },
     )
     require(info["protocolVersion"] == 1, "此 Antigravity 版本不支持 ACP 1。")
@@ -109,12 +108,27 @@ def initialize(rpc):
 
 def config(result):
     options = {x["id"]: x for x in result.get("configOptions", [])}
-    require(options.get("mode", {}).get("currentValue") == "default", "Antigravity 实际权限模式不符。")
+    require(
+        options.get("mode", {}).get("currentValue") in ("default", "auto"),
+        "Antigravity 实际权限模式不符。",
+    )
     require("model" in options, "无法核对实际模型，请检查 Antigravity 版本。")
     return options
 
 
-def select_model(rpc, sid, result, chosen):
+def ready_config(rpc, sid, result):
+    # A cold ACP worker can return the mode before its model list is ready.
+    # Re-read the current settings once, before the durable send boundary.
+    options = {o["id"]: o for o in result.get("configOptions", [])}
+    mode = options.get("mode", {}).get("currentValue")
+    if mode in ("default", "auto") and not options.get("model", {}).get("options"):
+        return rpc.call(
+            "session/set_config_option", {"sessionId": sid, "configId": "mode", "value": mode}
+        )
+    return result
+
+
+def select_model(rpc, sid, result, chosen, effort=None, *, fallback=True):
     def select(key, value):
         return config(
             rpc.call(
@@ -132,15 +146,17 @@ def select_model(rpc, sid, result, chosen):
     require(any(o["value"] == chosen for o in model["options"]), "成员模型不在可选清单，请调整设置。")
     if model["currentValue"] != chosen:
         settings = select("model", chosen)
-    if chosen == DEFAULT_MODELS["agy"]:
+    if fallback and not effort and chosen == DEFAULT_MODELS["agy"]:
+        effort = EFFORT
+    if effort:
         level = settings.get("thought_level", {})
-        if not any(o["value"] == EFFORT for o in level.get("options", [])):
-            raise UnsupportedEffort("此模型未提供 high 推理强度。")
-        if level.get("currentValue") != EFFORT:
-            settings = select("thought_level", EFFORT)
+        if not any(o["value"] == effort for o in level.get("options", [])):
+            raise UnsupportedEffort(f"此模型未提供 {effort} 推理强度。")
+        if level.get("currentValue") != effort:
+            settings = select("thought_level", effort)
         require(
-            settings.get("thought_level", {}).get("currentValue") == EFFORT,
-            "Antigravity 未确认 high 推理强度，已停止投递。",
+            settings.get("thought_level", {}).get("currentValue") == effort,
+            f"Antigravity 未确认 {effort} 推理强度，已停止投递。",
         )
     require(settings["model"]["currentValue"] == chosen, "Antigravity 返回的实际模型与成员设置不符。")
     return chosen, settings.get("thought_level", {}).get("currentValue")
@@ -159,18 +175,36 @@ def inspect(paths: Paths):
             info = initialize(rpc)
             result = rpc.call("session/new", {"cwd": str(folder), "mcpServers": []})
             verify_session(profile, result["sessionId"])
-            model = config(result)["model"]
-            options = [
-                model_option("agy", o["value"], o.get("name") or o["value"]) for o in model["options"]
-            ]
+            settings = config(ready_config(rpc, result["sessionId"], result))
+            model = settings["model"]
+            options = []
+            # ACP only reports thinking levels for the active model. This is
+            # a throwaway session; no prompt or user session is touched.
+            for entry in model["options"]:
+                key = entry["value"]
+                if settings["model"]["currentValue"] != key:
+                    try:
+                        settings = config(
+                            rpc.call(
+                                "session/set_config_option",
+                                {
+                                    "sessionId": result["sessionId"],
+                                    "configId": "model",
+                                    "value": key,
+                                },
+                            )
+                        )
+                    except Problem:
+                        continue
+                if settings["model"]["currentValue"] != key:
+                    continue
+                option = model_option("agy", key, entry.get("name") or key)
+                level = settings.get("thought_level", {})
+                option["efforts"] = [o["value"] for o in level.get("options", [])]
+                current = level.get("currentValue")
+                option["effort"] = current if current in option["efforts"] else None
+                options.append(option)
             available = catalog(options, model.get("currentValue"))
-            if available["suggested"] == DEFAULT_MODELS["agy"]:
-                try:
-                    select_model(rpc, result["sessionId"], result, available["suggested"])
-                except UnsupportedEffort:
-                    available = catalog(
-                        [o for o in options if not o["default"]], model.get("currentValue")
-                    )
             return {
                 "version": info.get("agentInfo", {}).get("version", "ACP 1"),
                 **available,
@@ -179,7 +213,7 @@ def inspect(paths: Paths):
             }
 
 
-def permission(params, sid, tools=("read_material",)):
+def permission(params, sid, tools=("read_material",), servers=()):
     call = params.get("toolCall", {})
     raw = call.get("rawInput")
     allowed = (
@@ -188,8 +222,14 @@ def permission(params, sid, tools=("read_material",)):
         and call.get("name") == "call_mcp_tool"
         and isinstance(raw, dict)
         and raw == call.get("args")
-        and raw.get("ServerName") == "spur"
-        and raw.get("ToolName") in tools
+        and (
+            (raw.get("ServerName") == "spur" and raw.get("ToolName") in tools)
+            or any(
+                raw.get("ServerName") == s["id"]
+                and raw.get("ToolName") in [t["name"] for t in s["tools"]]
+                for s in servers
+            )
+        )
     )
     choice = "allow_once" if allowed else "reject_once"
     option = next((o for o in params.get("options", []) if o.get("kind") == choice), None)
@@ -238,16 +278,7 @@ def prepare_role(job: Job, folder: Path):
     role = header + instructions(job.member, job.team) + "\n"
     if role_file.exists():
         require(regular(role_file), "角色文件已变化，请重新开始会话。")
-        saved = role_file.read_text("utf-8")
-        if saved != role:
-            require(
-                any(
-                    saved == header + previous_instructions(job.member, job.team, legacy=legacy) + "\n"
-                    for legacy in (False, True)
-                ),
-                "角色文件已变化，请重新开始会话。",
-            )
-            return saved
+        require(role_file.read_text("utf-8") == role, "角色文件已变化，请重新开始会话。")
     else:
         with role_file.open("x", encoding="utf-8", newline="\n") as stream:
             stream.write(role)
@@ -255,9 +286,11 @@ def prepare_role(job: Job, folder: Path):
 
 
 def run(job: Job, folder: Path, records: list):
-    require(job.member["terminal"] == "off", "Antigravity 不开放原生终端。")
-    role = prepare_role(job, folder)
-    profile = directory(folder.parent, "agy-profile")
+    require(job.native_tools or job.member["terminal"] == "off", "受限模式不开放 Antigravity 终端。")
+    role = instructions(job.member, job.team) if job.native_tools else prepare_role(job, folder)
+    profile = directory(
+        job.paths.root, "work", job.session, "agy-native" if job.native_tools else "agy-profile"
+    )
     identity = digest(str(profile).encode())
     require(not job.identity or job.identity == identity, "Antigravity 配置目录已变化。")
     chunks = []
@@ -266,7 +299,7 @@ def run(job: Job, folder: Path, records: list):
     def receive(method, params):
         if method == "session/request_permission":
             allowed, result = permission(
-                params, job.native if accepting and not job.stopping() else None, job.tools
+                params, job.native if accepting and not job.stopping() else None, job.tools, job.servers
             )
             if not allowed:
                 job.note("denied", "已拒绝额外权限")
@@ -278,19 +311,43 @@ def run(job: Job, folder: Path, records: list):
             chunks.append(update["content"].get("text", ""))
             job.progress("".join(chunks))
         if update["sessionUpdate"] == "tool_call":
-            job.note("tool", "成员正在使用工具", str(update.get("title") or "")[:240])
+            label = {
+                "run_command": "运行命令",
+                "search_web": "网页搜索",
+                "read_file": "读取文件",
+                "write_file": "写入文件",
+                "replace_file_content": "编辑文件",
+            }.get(update.get("name"))
+            job.note("tool", label or "成员正在使用工具", str(update.get("title") or "")[:600])
+        if update["sessionUpdate"] == "tool_call_update" and update.get("status") in (
+            "completed",
+            "failed",
+        ):
+            job.note(
+                "tool_result",
+                str(update.get("name") or "工具")
+                + (" · 完成" if update["status"] == "completed" else " · 失败"),
+                str(update.get("title") or "")[:600],
+            )
 
-    args = [*command(profile), "--agent", AGENT]
+    args = command(profile) + (["--sandbox"] if job.native_tools else ["--agent", AGENT])
     env = profile_env(profile)
+    if job.native_tools:
+        from . import python_env
+
+        python_env.native_binaries(job.paths, env)
     if job.native:
         verify_session(profile, job.native)
     with Connection(args, folder, receive, timeout=TIMEOUT, env=env, on_tick=Cancellation(job)) as rpc:
         info = initialize(rpc)
         caps = info["agentCapabilities"]
         job.version = info.get("agentInfo", {}).get("version") or job.version
-        server = mcp(job)
-        env = [{"name": k, "value": v} for k, v in server.pop("env").items()]
-        params = {"cwd": str(folder), "mcpServers": [{**server, "name": "spur", "env": env}]}
+        servers = mcp_servers.for_acp(job)
+        if job.tools:
+            server = mcp(job)
+            variables = [{"name": k, "value": v} for k, v in server.pop("env").items()]
+            servers.append({**server, "name": "spur", "env": variables})
+        params = {"cwd": str(folder), "mcpServers": servers}
         method = "session/new"
         if job.native:
             if "resume" in caps.get("sessionCapabilities", {}):
@@ -303,10 +360,28 @@ def run(job: Job, folder: Path, records: list):
         sid = result.get("sessionId", job.native)
         require(sid and (not job.native or job.native == sid), "Antigravity 恢复了不同的会话。")
         verify_session(profile, sid)
-        model, effort = select_model(rpc, sid, result, job.member["model"])
+        result = ready_config(rpc, sid, result)
+        mode = "auto" if job.native_tools else "default"
+        if config(result)["mode"]["currentValue"] != mode:
+            result = rpc.call(
+                "session/set_config_option", {"sessionId": sid, "configId": "mode", "value": mode}
+            )
+        require(config(result)["mode"]["currentValue"] == mode, "Antigravity 未启用所选权限模式。")
+        model, effort = select_model(
+            rpc, sid, result, job.member["model"], job.requested_effort, fallback=not job.native_tools
+        )
         job.connected(sid, identity, model, method, effort)
-        job.note("policy", "已核对 ACP 模型与默认权限模式", "只允许当前授权的 Spur 工具。")
-        text = tool_guide(job) + prompt(job, records)
+        job.note(
+            "policy",
+            "已核对 ACP 模型与权限模式",
+            "原生工具 · 终端沙箱 · 自动审批" if job.native_tools else "仅放行已授权的 Spur 请求。",
+        )
+        text = prompt(job, records)
+        if job.native_tools:
+            if method == "session/new":
+                text = role + "\n\n" + text
+        elif job.tools:
+            text = tool_guide(job) + text
         request = {"sessionId": sid, "prompt": [{"type": "text", "text": text}]}
         job.sending(role=role, prompt=text)
         job.accepted(str(rpc.number + 1))

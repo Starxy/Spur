@@ -99,6 +99,7 @@ def prepare(paths):
     if room["posts"] or [n["body"] for n in notes] != [design_case.PROJECT_NOTE]:
         raise Problem("需要全新的调研与方案示例，且仅有一条适用的课题记忆。")
     request = Post(
+        native_tools=False,
         id=new_id(),
         revision=room["revision"],
         kind="brief",

@@ -27,7 +27,7 @@ def test_room_member_model_applies_to_private_and_group_turns_and_keeps_defaults
     another = rooms.save(path, form)["id"]
     settings = edit(form, engine=AGY)
     saved = rooms.save(path, settings, key)
-    assert saved["lead_id"] == lead and saved["epoch"] == 2
+    assert saved["lead_id"] == lead and saved["epoch"] == 1
     assert saved["members"][1]["materials"] == form.members[1].materials
     assert saved["members"][1]["can_ask"]
     assert saved["members"][0]["runtime"] == "agy" and saved["members"][1]["runtime"] == "codex"
@@ -52,12 +52,17 @@ def test_room_member_model_applies_to_private_and_group_turns_and_keeps_defaults
     assert peer_job.materials == form.members[1].materials
     peer_job.finish("cancelled")
     reset = rooms.save(path, EditRoom(**form.model_dump(), revision=2), key)
-    assert reset["members"][0]["engine"] is None and reset["epoch"] == 3
+    assert reset["members"][0]["engine"] is None and reset["epoch"] == 1
     old = rooms.detail(path, key)["posts"][0]["deliveries"][0]
     assert old["attempts"][0]["actual_model"] == AGY["model"]
     assert old["session"]["member"]["runtime"] == "agy"
     rooms.save(path, settings.model_copy(update={"revision": 3}), key)
     post(team, kind="message", revision=4, recipients=[lead])
+    # Changing defaults must not silently discard the failed delegation notification.
+    followup = claim(paths)
+    assert followup.team["data"]["kind"] == "delivery_failure"
+    assert followup.member["model"] == AGY["model"]
+    followup.finish("done", answer="已记录")
     chat = claim(paths)
     assert chat.member["runtime"] == "agy" and chat.member["model"] == AGY["model"]
     assert chat.tools == ["read_material"] and chat.member["terminal"] == "off"

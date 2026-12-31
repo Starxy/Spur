@@ -29,6 +29,9 @@ def begin(db, job, row):
     prior = data.get("previous_work", {})
     scope = {
         "runtime": job.member["runtime"],
+        "native_tools": job.native_tools,
+        "requested_model": job.member["model"],
+        "requested_effort": job.requested_effort,
         "terminal": job.member["terminal"],
         "environment": job.member["environment"],
         "tools": job.tools,
@@ -51,6 +54,12 @@ def begin(db, job, row):
     }
     if job.directory:
         scope["directory"] = job.directory
+        scope["shared_cwd"] = job.shared_cwd
+    if job.servers:
+        scope["servers"] = [
+            {"id": s["id"], "label": s["label"], "tools": [t["name"] for t in s["tools"]]}
+            for s in job.servers
+        ]
     if library := set(job.member.get("library", ())):
         scope["library"] = [m for m in scope["materials"] if m["id"] in library]
         scope["materials"] = [m for m in scope["materials"] if m["id"] not in library]

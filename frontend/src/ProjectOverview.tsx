@@ -1,7 +1,7 @@
 import { useState } from "react"
 import {
   ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronRight, CircleHelp, MessageCircle,
-  FileStack, ListChecks, Plus, Settings2, X,
+  Circle, FileStack, ListChecks, Plus, Settings2, X,
 } from "lucide-react"
 import { Avatar } from "./Avatar"
 import { Reconnect } from "./Connections"
@@ -10,13 +10,13 @@ import { QuestionEditor } from "./QuestionEditor"
 import { Status, TaskRow, type View } from "./RoomTimeline"
 import { AssignmentForm, GroupComposer, publicPost, type Assignment, type GroupDrafts } from "./RoomMessages"
 import { finished, isReturn, isTask, openProgress, taskSections, type TaskProgress } from "./taskProgress"
-import { goRoom, returnToHome, type ProjectQuestion, type Room } from "./api"
+import { goProjectTask, goRoom, returnToHome, type ProjectQuestion, type Room } from "./api"
 import { excerpt } from "./excerpt"
 import "./project.css"
 
 type Item = { question: ProjectQuestion; work: TaskProgress[] }
 
-function questionPlan(room: Room, question: ProjectQuestion): Assignment {
+export function questionPlan(room: Room, question: ProjectQuestion): Assignment {
   const target = question.owner_id || undefined
   return { kind: target && target === room.lead_id ? "brief" : "assign_task", target, question }
 }
@@ -41,7 +41,7 @@ export function QuestionWork({ room, desk, questionId, edit }: View & { question
   }
   return <div className="page-scroll">
     <div className="work-width question-state">
-      <h2>{question?.title || "未找到这项问题"}</h2>
+      <h2>{question?.title || "未找到这项任务"}</h2>
       {question?.resolution ? <p className="pre">{question.resolution}</p> :
         report ? <button className="primary" onClick={() => goRoom(room.id, "reports", report.id)}>查看交回</button> :
         work && !finished(room, work) ? <button className="primary"
@@ -61,29 +61,35 @@ function QuestionRow({ item, room, assign, edit }: Pick<View, "room" | "assign">
   item: Item; edit: () => void
 }) {
   const { question: q, work } = item
-  const latest = work.findLast(t => t.root.epoch === room.epoch)
+  const latest = work.at(-1)
   const task = latest && !latest.closed ? latest : undefined
   const report = latest?.result
   const owner = room.members.find(m => !m.disabled && m.member_id === (task?.root.recipients[0] || q.owner_id))
   const needsAnswer = task?.request
   const ready = room.stage === "active" && (owner || (!q.owner_id && room.members.some(m => !m.disabled)))
-  const open = !q.resolution && latest && (task || report) ? () => openProgress(room, latest) : edit
+  const topics = new Set(room.topics.filter(t => t.task_id === q.id).map(t => t.id))
+  const discussion = room.posts.findLast(p => p.topic_id && topics.has(p.topic_id) && p.epoch === room.epoch)
+  const returned = work.filter(t => t.result).length
+  const open = () => goProjectTask(room.id, q.id)
   return <div id={"question-" + q.id} className={"plan-item" + (q.resolution ? " concluded" : "")}>
     <button className="question-name" onClick={open} title={q.title}>
-      {q.resolution ? <CheckCircle2 size={18} /> : needsAnswer ? <CircleHelp size={18} /> : <MessageCircle size={16} />}
+      {q.resolution ? <CheckCircle2 size={18} /> : needsAnswer || q.blocker ? <CircleHelp size={18} /> : <Circle size={16} />}
       <span className="grow">
         <strong>{q.title}</strong>
         {memoryChanged(latest?.root) && <span className="warn-text small">　所用记忆有变化</span>}
         {q.resolution
           ? <span className="summary-line">{q.resolution}</span>
           : <span className="line question-meta">
-            {task ? <Status room={room} task={task} /> : report ? (
-              <span className="warn-text">{report.delivery_check?.incomplete ? "提交待核对" : "待判断"}</span>
-            ) : latest ? <span>上次委托已停止</span> : null}
+            {task ? <Status room={room} task={task} /> : q.blocker ? <span className="warn-text">受阻</span> : report ? (
+              report.epoch !== room.epoch ? <span>已有交回</span> :
+                <span className="warn-text">{report.delivery_check?.incomplete ? "提交待核对" : "待确认"}</span>
+            ) : latest ? <span>上次委托已停止</span> : <span>{discussion ? "讨论中" : owner ? "待开始" : "待分派"}</span>}
+            {q.blocker ? <span className="grow ellipsis" title={q.blocker}>{q.blocker}</span> :
+              <>{discussion && <span>{topics.size} 段讨论</span>}{!!returned && <span>{returned} 次交回</span>}</>}
           </span>}
       </span>
     </button>
-    {q.resolution ? <button className="conclusion-open" onClick={edit} aria-label={"查看结论 · " + q.title}>
+    {q.resolution ? <button className="conclusion-open" onClick={edit} aria-label={"查看完成情况 · " + q.title}>
       <ChevronRight size={17} />
     </button> : <>
       <button className="person-on-task" onClick={edit} aria-label={"查看分工 · " + q.title}>
@@ -93,6 +99,8 @@ function QuestionRow({ item, room, assign, edit }: Pick<View, "room" | "assign">
         {needsAnswer ? "答复" : "进展"}<ChevronRight size={15} />
       </button> : report ? <button className="plan-next" onClick={() => goRoom(room.id, "reports", report.id)}>
         {report.kind === "submit_report" ? "报告" : "结果"}<ChevronRight size={15} />
+      </button> : q.blocker || discussion ? <button className="plan-next" onClick={open}>
+        查看<ChevronRight size={15} />
       </button> : ready ? <button className="plan-next" aria-label={(owner ? "委托给 " + owner.name : "选择接手人") + " · " + q.title}
         onClick={() => assign(questionPlan(room, q))}>{owner ? "委托" : "分派"}<ArrowUpRight size={15} /></button> :
         <button className="plan-next" onClick={edit}>{room.stage === "active" ? "安排" : "查看"}<ChevronRight size={15} /></button>}
@@ -129,11 +137,11 @@ export function ProjectOverview({ room, desk, assign, tasks, details, edit, draf
   })
   const todos = filtered.filter(i => !i.question.resolution)
   const known = filtered.filter(i => i.question.resolution)
-  const unplanned = tasks.filter(t => !t.root.project_question && t.root.epoch === room.epoch)
+  const unplanned = tasks.filter(t => !t.root.project_question && t.root.epoch === room.epoch &&
+    (!filterPerson || t.root.recipients.includes(filterPerson.member_id)))
   const active = taskSections(unplanned.filter(t => t.group !== "history"))
   const recent = unplanned.filter(t => t.group === "history")
-  const showPlan = !!items.length || !!room.example_brief
-  const lastPost = room.posts.findLast(p => p.epoch === room.epoch && publicPost(p))
+  const lastPost = room.posts.findLast(p => !p.topic_id && p.epoch === room.epoch && publicPost(p))
   const row = (item: Item) => <QuestionRow key={item.question.id} room={room} item={item} assign={assign}
     edit={() => open(item.question.id)} />
   const live = room.stage === "active"
@@ -142,47 +150,47 @@ export function ProjectOverview({ room, desk, assign, tasks, details, edit, draf
     <div className="plan-sheet">
       <div className="plan-columns">
         <div className="plan-main">
-          {live && !!people.length && <div className="project-compose">
-            <GroupComposer key={room.id + "/" + room.epoch} room={room} desk={desk} drafts={drafts} edit={edit}
-              clear={() => undefined} study={room.lead_id ? assign : undefined}
-              latest={() => { if (location.hash === "#room/" + room.id) goRoom(room.id, "discussion") }} />
-          </div>}
           {live && !people.length && <div className="plan-blank">
             <button className="secondary" onClick={edit}><Plus size={16} />邀请成员</button>
           </div>}
-          {lastPost && <button className="last-discussion" onClick={() => goRoom(room.id, "discussion")}>
-            <MessageCircle size={15} />最近讨论
-            <span className="grow ellipsis">{excerpt(lastPost.body.slice(0, 140))}</span>
-            <ChevronRight size={15} />
-          </button>}
           {filterPerson && <div className="plan-filters">
             <button onClick={() => filterOwner(undefined)}>{filterPerson.name}<X size={14} aria-label="清除成员" /></button>
           </div>}
-          {active.map(({ title, items }, index) => <WorkList key={title} room={room} tasks={items} title={title}
-            more={index === 0 || items.length > 3} />)}
-          {showPlan && <section className="plan-section">
+          <section className="plan-section">
             <div className="plan-heading">
-              <h2>关注的问题</h2>
-              {editable && <button className="quiet" onClick={() => open("new")}><Plus size={16} />添加问题</button>}
+              <h2>课题任务{todos.length > 0 && <span className="count">{todos.length}</span>}</h2>
+              {editable && <button className="link" onClick={() => open("new")}><Plus size={16} />新建任务</button>}
             </div>
             {!!todos.length && todos.map(row)}
             {!todos.length && <div className="plan-blank">
               <ListChecks size={23} />
               {room.example_brief && !items.length && !tasks.length ? <h3 className="grow">已有委托草稿</h3> :
-                <span className="grow">{!items.length ? "还没有研究问题" :
-                  filterPerson ? "该成员暂无问题" : "暂无新问题"}</span>}
+                <span className="grow">{!items.length ? "接下来要完成哪件事？可以先建任务，稍后再分工。" :
+                  filterPerson ? "该成员暂无待办" : "当前任务均已完成"}</span>}
               {live && !!people.length && room.example_brief && !items.length &&
                 <button className="secondary" onClick={() => assign({ kind: room.lead_id ? "brief" : "assign_task" })}>查看委托草稿</button>}
             </div>}
-          </section>}
+          </section>
+          {active.map(({ title, items }, index) => <WorkList key={title} room={room} tasks={items} title={title}
+            more={index === 0 || items.length > 3} />)}
           {!!known.length && <section className="plan-section">
-            <div className="plan-heading"><h2>已有结论 <span className="count">{known.length}</span></h2></div>
+            <div className="plan-heading"><h2>已完成 <span className="count">{known.length}</span></h2></div>
             {known.map(row)}
           </section>}
           {!!recent.length && <WorkList room={room} tasks={recent} title="最近委托" more={!active.length} />}
-          {!showPlan && editable && <button className="quiet add-plan" onClick={() => open("new")}>
-            <Plus size={16} />添加问题
-          </button>}
+          {(lastPost || (live && !!people.length)) && <section className="plan-section project-talk">
+            <div className="plan-heading"><h2>课题群聊</h2></div>
+            {lastPost && <button className="last-discussion" onClick={() => goRoom(room.id, "discussion")}>
+              <MessageCircle size={15} />最近讨论
+              <span className="grow ellipsis">{excerpt(lastPost.body.slice(0, 140))}</span>
+              <ChevronRight size={15} />
+            </button>}
+            {live && !!people.length && <div className="project-compose">
+              <GroupComposer key={room.id + "/" + room.epoch} room={room} desk={desk} drafts={drafts} edit={edit}
+                clear={() => undefined} study={room.lead_id ? assign : undefined}
+                latest={() => { if (location.hash === "#room/" + room.id) goRoom(room.id, "discussion") }} />
+            </div>}
+          </section>}
         </div>
         <aside aria-label="课题分工与材料" className="plan-aside">
           <section className="plan-section">
@@ -193,7 +201,7 @@ export function ProjectOverview({ room, desk, assign, tasks, details, edit, draf
             {people.map(m => (
               <div key={m.member_id} className="plan-member">
               <button className="person-on-plan" disabled={!items.length}
-                aria-label={"筛选 " + m.name + " 的问题"} aria-pressed={m.member_id === owner}
+                aria-label={"筛选 " + m.name + " 的任务"} aria-pressed={m.member_id === owner}
                 onClick={() => filterOwner(m.member_id === owner ? undefined : m.member_id)}>
                 <Avatar color={m.color} size={34} />
                 <span className="grow"><strong>{m.name}</strong>

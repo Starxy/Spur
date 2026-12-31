@@ -84,6 +84,7 @@ def follow(paths, room_id, report_id, case, *, supervise):
     if offer["restriction"]:
         raise Problem(offer["restriction"])
     form = Post(
+        native_tools=False,
         id=new_id(),
         revision=revision,
         kind=offer["kind"],

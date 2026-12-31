@@ -8,7 +8,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
-from . import desktop_folders, research_tools, skill_packages, starters
+from . import desktop_folders, mcp_servers, research_tools, skill_packages, starters
 from .db import Problem, WriteTarget, encode, new_id, now, one, rows, transaction, write_scope
 from .materials import digest
 from .models import Skill, Work
@@ -50,24 +50,12 @@ SKILL_INFO = """SELECT id,family,version,name,description,sha256,created_at,
     (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id AND path LIKE 'scripts/%.py') AS script_count,
     (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id AND path LIKE 'assets/%') AS asset_count
     FROM skills s"""
-MCP_INFO = "id,label,port,name,description,sha256,created_at"
 LEVELS = ("off", "read", "write")
-
-# Keep the original six plain-text methods for legacy examples and comparable runs.
-# The full default skills, including their attachments, live in starters.STARTERS.
-METHODS = {
-    "question": ["convene", "record_finding"],
-    "literature": ["search_literature", "record_finding"],
-    "coverage": ["inspect_tables", "record_finding"],
-    "experiment": ["write_output", "run_python", "read_artifact", "replay_python"],
-    "brief": ["record_finding", "read_artifact"],
-    "writing": ["search_literature", "inspect_tables", "read_artifact"],
-}
 
 
 def methods():
     examples = []
-    for key, tools in METHODS.items():
+    for key in starters.STARTERS:
         method = starters.package(key).method
         examples.append(
             {
@@ -76,7 +64,7 @@ def methods():
                 "description": method.description,
                 # The original web templates supply plain instructions without attachments.
                 "body": method.body.partition("\n\n## 配套文件\n")[0],
-                "tools": tools,
+                "tools": [],
             }
         )
     return examples
@@ -112,22 +100,20 @@ def catalog(db):
         if linked := siblings.get(skill["id"]):
             skill["related_slugs"] = linked
         key = starters.by_checksum().get(skill["sha256"])
-        if not key and (key := starters.PREVIOUS.get(skill["sha256"])):
-            skill["catalog_name"] = starters.catalog()[key]["name"]
         if key:
             skill.update(
                 starter=key,
-                category="general" if key in starters.GENERAL else "research",
+                category="research",
                 short_description=starters.STARTERS[key][1],
             )
     return {
         "skills": skills,
+        "servers": mcp_servers.catalog(db),
         "tools": [
             *[
                 {"id": key, "label": label, "description": detail}
                 for key, (label, detail) in BUILTINS.items()
             ],
-            *rows(db, f"SELECT {MCP_INFO} FROM mcp_tools ORDER BY rowid DESC"),
             *desktop_folders.tools(db),
         ],
     }
@@ -143,7 +129,11 @@ def with_work(row):
 
 
 def can_write(member):
-    return member["terminal"] == "write" or "write_output" in member.get("tools", ())
+    return (
+        member.get("native_tools")
+        or member["terminal"] == "write"
+        or "write_output" in member.get("tools", ())
+    )
 
 
 def validate(db, form: Work, person=None):
@@ -152,7 +142,6 @@ def validate(db, form: Work, person=None):
         or (form.environment != "standard" and form.environment != person["environment"])
         or set(form.skills) - set(person["skills"])
         or set(form.tools) - set(person["tools"])
-        or set(form.save_responses) - set(person["save_responses"])
     ):
         raise Problem("课题授权不能超出成员设置，请先核对成员的工作环境。")
     families = set()
@@ -162,12 +151,14 @@ def validate(db, form: Work, person=None):
             raise Problem("同一项技能只能选择一个版本。")
         families.add(skill["family"])
     for tool in set(form.tools) - BUILTINS.keys():
-        if tool.startswith(desktop_folders.PREFIX):
+        if tool.startswith(mcp_servers.PREFIX):
+            one(db, "SELECT id FROM mcp_servers WHERE id=?", (tool,))
+        elif tool.startswith(desktop_folders.PREFIX):
             desktop_folders.registered(db, tool, desktop_folders.DELIVERY)
             if form.terminal != "write" and "write_output" not in form.tools:
                 raise Problem("写出到本机目录需要先授权保存文件或可写终端。")
         else:
-            one(db, "SELECT id FROM mcp_tools WHERE id=?", (tool,))
+            raise Problem("未找到已登记的工具或服务。")
 
 
 def skill_hash(name, description, body):
@@ -263,6 +254,20 @@ def skill_for_turn(db, key, turn):
     return info, files
 
 
+def needs_skill_reader(db, person, body):
+    if not person.get("native_tools") or not person.get("skills") or "$" not in body:
+        return False
+    return any(
+        mentioned(body, slug) and catalog_metadata(config).get("explicit_only")
+        for slug, config in db.execute(
+            """SELECT m.slug,a.data FROM skills s JOIN skill_sources m ON m.family=s.family
+               JOIN skill_package_files a ON a.skill_id=s.id AND a.path=?
+               WHERE s.id IN (SELECT value FROM json_each(?))""",
+            (skill_packages.AGENTS, encode(person["skills"])),
+        )
+    )
+
+
 def related_skills(db, current, granted, turn):
     """Map references to already granted ids, without loading any sibling content."""
     links = skill_packages.sibling_names(current["body"])
@@ -355,7 +360,7 @@ def personal_tools(tools):
 
 
 def optional_tools(person, team):
-    tools = list(person.get("tools", ()))
+    tools = [name for name in person.get("tools", ()) if not name.startswith(mcp_servers.PREFIX)]
     if "convene" in tools and (not team or "send_message" not in team["tools"]):
         tools.remove("convene")
     if person.get("skills"):
@@ -369,3 +374,32 @@ def optional_tools(person, team):
     else:
         tools = [name for name in tools if name != "replay_python"]
     return tools
+
+
+def shared_workspace(team, directory):
+    return bool(directory and directory["access"] == "write" and team and not team["tools"])
+
+
+def turn_tools(person, team, directory, has_materials):
+    from . import room_files
+
+    optional = optional_tools(person, team)
+    cooperation = team["tools"] if team else []
+    shared = person.get("native_tools") and shared_workspace(team, directory)
+    if person.get("native_tools"):
+        optional = [
+            t
+            for t in optional
+            if t.startswith(desktop_folders.PREFIX)
+            or t in ("read_artifact", "request_review", "replay_python", "convene")
+            or (t == "search_library" and person.get("library"))
+        ]
+        if person.get("manual_skill"):
+            optional.append("read_skill")
+    reader = not person.get("native_tools") or (shared and has_materials) or "search_library" in optional
+    return [
+        *(["read_material"] if reader else []),
+        *cooperation,
+        *optional,
+        *(() if shared else room_files.tools(directory)),
+    ]

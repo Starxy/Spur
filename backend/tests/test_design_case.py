@@ -17,7 +17,7 @@ def test_design_sample_sources_and_checks(paths):
     papers = list(literature.csl_records(data["先例题录.json"]))
     assert len(papers) == 5 and len({literature.doi(r["doi"]) for _, _, r in papers}) == 5
     assert all(r["title"] and r["year"] and not r["abstract"] for _, _, r in papers)
-    skill = prepare(paths, "feasibility", data)
+    skill = prepare(paths, "design", data)
     run = execute(paths, skill / "scripts/check_counts.py")
     assert run.returncode == 0, run.stderr
     assert json.loads(run.stdout) == {"endpoints": 9, "invalid": 1, "incomplete": 1}
@@ -80,6 +80,7 @@ def test_fresh_design_uses_restricted_grants_and_reproducible_investigation(path
     notes = memory.search(path, memory.Search(view="available", room_id=room, question_id=ref))["items"]
     note = next(n for n in notes if n["question_id"] == ref)
     post = Post(
+        native_tools=False,
         id=new_id(),
         kind="assign_task",
         recipients=[owner],

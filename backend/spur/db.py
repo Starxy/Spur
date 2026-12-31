@@ -3,12 +3,12 @@
 import json
 import sqlite3
 from collections.abc import Iterator
-from contextlib import closing, contextmanager
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 25
 
 
 class Problem(Exception):
@@ -31,86 +31,18 @@ def encode(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
-def backup_before_upgrade(path: Path):
-    """Called only by the workbench owner, before starting any worker."""
-    if not path.exists():
-        return None
-    try:
-        if path.resolve() != path.absolute() or path.stat().st_nlink != 1:
-            raise Problem("数据库不能经过链接，未进行升级。")
-        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as source:
-            version = source.execute("PRAGMA user_version").fetchone()[0]
-            if not 0 < version < SCHEMA_VERSION:
-                return None
-            backups = path.parent / "backups"
-            if backups.resolve() != backups.absolute():
-                raise Problem("备份目录不能经过链接，未进行升级。")
-            backups.mkdir(mode=0o700, exist_ok=True)
-            dest = backups / f"workbench-v{version}-{now()[:10]}-{new_id()[:12]}.sqlite3"
-            pending = dest.with_suffix(".partial")
-            pending.touch(mode=0o600, exist_ok=False)
-            try:
-                # SQLite backup includes committed WAL pages without copying live lock files.
-                with closing(sqlite3.connect(pending)) as target:
-                    source.backup(target)
-                    if target.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
-                        raise Problem("原库备份未通过校验，已停止升级。")
-                    if target.execute("PRAGMA user_version").fetchone()[0] != version:
-                        raise Problem("原库版本已变化，已停止升级。")
-                pending.rename(dest)
-                return dest
-            finally:
-                pending.unlink(missing_ok=True)
-    except (sqlite3.Error, OSError):
-        raise Problem("无法备份工作台数据库，未进行升级。请检查可用空间和本机目录权限。") from None
-
-
 def init(path: Path):
     with transaction(path, write=False) as db:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version != SCHEMA_VERSION and (
+            version != 0 or db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone()
+        ):
+            raise RuntimeError("工作台数据库版本不匹配，已停止启动。")
         db.commit()
         db.execute("PRAGMA journal_mode = WAL")
-        version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in range(SCHEMA_VERSION + 1):
-            raise RuntimeError("此数据目录由另一个版本创建，已停止启动。")
-        schema = Path(__file__).with_name("schema.sql").read_text("utf-8")
-        db.executescript("BEGIN IMMEDIATE;\n" + schema)
-        if version < 19:
-            from .materials import index_material
-
-            for item in db.execute(
-                """SELECT id,name,extracted FROM materials WHERE NOT EXISTS
-                (SELECT 1 FROM indexed_materials WHERE material_id=materials.id)"""
-            ):
-                index_material(db, item["id"], item["name"], item["extracted"])
-        if 0 < version < 4:
-            # Release old unanswered requests without queuing a billable wake-up.
-            # A pending reply or an already submitted result remains authoritative.
-            db.execute("""
-                INSERT OR IGNORE INTO task_failures(task_id,turn_id)
-                SELECT p.id,t.id FROM room_posts p JOIN room_deliveries d ON d.post_id=p.id
-                JOIN turns t ON t.id=d.turn_id JOIN rooms r ON r.id=p.room_id AND r.epoch=p.epoch
-                JOIN room_posts root ON root.id=p.root_id
-                WHERE p.sender_id IS NOT NULL AND p.kind IN ('assign_task','send_message')
-                    AND t.status IN ('cancelled','closed','failed') AND root.stopped_at IS NULL
-                    AND NOT EXISTS (SELECT 1 FROM room_posts a WHERE a.reply_to=p.id
-                        AND a.kind IN ('submit_result','reply_message'))
-                    AND NOT EXISTS (SELECT 1 FROM turns q WHERE q.chat_id=t.chat_id AND q.session_id=t.session_id
-                        AND q.status IN ('queued','preparing','sending','running','stopping','unknown','blocked'))
-                    AND NOT EXISTS (
-                        SELECT 1 FROM room_posts q LEFT JOIN room_deliveries z ON z.post_id=q.id
-                        LEFT JOIN turns child ON child.id=z.turn_id
-                        WHERE t.sent_at IS NOT NULL AND q.root_id=p.root_id AND q.sender_id=d.member_id
-                          AND q.kind IN ('send_message','request_decision')
-                          AND (child.id IS NULL OR child.status NOT IN ('failed','cancelled','closed'))
-                          AND NOT EXISTS (SELECT 1 FROM room_posts a WHERE a.reply_to=q.id
-                            AND a.kind IN ('reply_message','decision')))
-            """)
-            db.execute("""
-                UPDATE sessions SET native_id=NULL,identity=NULL,actual_model=NULL
-                WHERE native_id IS NOT NULL AND NOT EXISTS (
-                    SELECT 1 FROM turns t WHERE t.chat_id=sessions.chat_id
-                        AND t.session_id=sessions.id AND t.sent_at IS NOT NULL)
-            """)
+        if not version:
+            schema = Path(__file__).with_name("schema.sql").read_text("utf-8")
+            db.executescript("BEGIN IMMEDIATE;\n" + schema)
 
 
 @contextmanager

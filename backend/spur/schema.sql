@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS chats (
     revision INTEGER NOT NULL DEFAULT 1,
     session_id TEXT NOT NULL REFERENCES sessions DEFERRABLE INITIALLY DEFERRED,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    native_tools INTEGER NOT NULL DEFAULT 1 CHECK (native_tools IN (0,1))
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS sessions (
@@ -135,7 +136,8 @@ CREATE TABLE IF NOT EXISTS rooms (
     revision INTEGER NOT NULL,
     epoch INTEGER NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    native_tools INTEGER NOT NULL DEFAULT 1 CHECK (native_tools IN (0,1))
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS room_members (
@@ -158,16 +160,19 @@ CREATE TABLE IF NOT EXISTS room_versions (
     PRIMARY KEY (room_id, revision)
 ) STRICT;
 
--- Private chats never appear here. Ordinary group replies share one channel per
--- member. Each commission has its own channels, even in the same project.
+-- Per-member conversations in a task topic, room, and commission are distinct.
+-- Only commissions use a non-empty scope and their additional grants.
 CREATE TABLE IF NOT EXISTS room_channels (
     chat_id TEXT PRIMARY KEY REFERENCES chats,
     room_id TEXT NOT NULL REFERENCES rooms,
     epoch INTEGER NOT NULL,
     scope TEXT NOT NULL,
     member_id TEXT NOT NULL REFERENCES members,
-    UNIQUE (room_id, epoch, scope, member_id)
+    topic_id TEXT REFERENCES task_topics(id),
+    CHECK (topic_id IS NULL OR scope='')
 ) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS room_channel_key
+    ON room_channels(room_id,epoch,scope,member_id,coalesce(topic_id,''));
 
 CREATE TABLE IF NOT EXISTS room_posts (
     seq INTEGER PRIMARY KEY,
@@ -191,10 +196,14 @@ CREATE TABLE IF NOT EXISTS room_posts (
     context_json TEXT NOT NULL DEFAULT '[]',
     stopped_at TEXT,
     created_at TEXT NOT NULL,
+    topic_id TEXT REFERENCES task_topics(id),
+    task_title TEXT,
+    CHECK (topic_id IS NULL OR (id=root_id AND kind IN ('message','note','decision'))),
     FOREIGN KEY (room_id,revision) REFERENCES room_versions (room_id,revision),
     UNIQUE (root_id,sender_id,request_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS room_feed ON room_posts (room_id, epoch, seq);
+CREATE INDEX IF NOT EXISTS topic_feed ON room_posts(room_id,epoch,topic_id,seq);
 CREATE INDEX IF NOT EXISTS commission ON room_posts (root_id, seq);
 CREATE UNIQUE INDEX IF NOT EXISTS single_answer ON room_posts (reply_to)
     WHERE kind IN ('reply_message','submit_result','decision') AND reply_to IS NOT NULL;
@@ -207,8 +216,7 @@ CREATE TABLE IF NOT EXISTS room_deliveries (
     UNIQUE (post_id,member_id)
 ) STRICT;
 
--- Existing members and projects start with no additional capabilities. Settings on
--- a project can only narrow the corresponding member's approved capabilities.
+-- A project can only narrow the corresponding member's approved capabilities.
 CREATE TABLE IF NOT EXISTS member_work (
     member_id TEXT PRIMARY KEY REFERENCES members,
     settings_json TEXT NOT NULL
@@ -246,16 +254,13 @@ CREATE TABLE IF NOT EXISTS skill_package_files (
     PRIMARY KEY (skill_id,path)
 ) STRICT;
 
-CREATE TABLE IF NOT EXISTS mcp_tools (
+CREATE TABLE IF NOT EXISTS mcp_servers (
     id TEXT PRIMARY KEY,
-    label TEXT NOT NULL,
-    port INTEGER NOT NULL,
-    name TEXT NOT NULL,
-    description TEXT NOT NULL,
-    schema_json TEXT NOT NULL,
-    sha256 TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    UNIQUE (port,name,sha256)
+    label TEXT NOT NULL UNIQUE,
+    config_json TEXT NOT NULL UNIQUE,
+    tools_json TEXT NOT NULL,
+    enabled INTEGER NOT NULL CHECK (enabled IN (0,1)),
+    checked_at TEXT NOT NULL
 ) STRICT;
 
 -- A formal handoff freezes the submitted bytes before the return is enqueued.
@@ -326,18 +331,6 @@ CREATE TABLE IF NOT EXISTS delivery_requirements (
     require_review INTEGER NOT NULL CHECK (require_review IN (0,1))
 ) STRICT;
 
--- Keep the original definition and response digests even when the member
--- is only allowed to use the result transiently. Never store argument values.
-CREATE TABLE IF NOT EXISTS mcp_receipts (
-    event_id INTEGER PRIMARY KEY REFERENCES events(id),
-    tool_id TEXT NOT NULL REFERENCES mcp_tools(id),
-    tool_sha256 TEXT NOT NULL,
-    sha256 TEXT NOT NULL,
-    size INTEGER NOT NULL,
-    body TEXT
-) STRICT;
-
--- No existing commission silently changes session policy on upgrade.
 CREATE TABLE IF NOT EXISTS isolated_reviews (
     root_id TEXT PRIMARY KEY REFERENCES room_posts(id)
 ) STRICT;
@@ -525,21 +518,30 @@ CREATE TABLE IF NOT EXISTS desktop_exports (
     PRIMARY KEY (folder_id,artifact_id)
 ) STRICT;
 
--- A planned question exists before any model call. Its accepted conclusion
--- belongs to the researcher, independently of a submitted report.
+-- Agenda items are long-lived tasks. Only the researcher records completion.
 CREATE TABLE IF NOT EXISTS project_questions (
     id TEXT PRIMARY KEY,
     room_id TEXT NOT NULL REFERENCES rooms(id),
     version INTEGER NOT NULL,
     title TEXT NOT NULL,
-    phase TEXT NOT NULL,
     owner_id TEXT REFERENCES members(id),
     prompt TEXT NOT NULL,
     resolution TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    blocker TEXT NOT NULL DEFAULT '',
+    CHECK (resolution='' OR blocker='')
 ) STRICT;
 CREATE INDEX IF NOT EXISTS questions_by_room ON project_questions(room_id);
+
+CREATE TABLE IF NOT EXISTS task_topics (
+    id TEXT PRIMARY KEY,
+    task_id TEXT NOT NULL REFERENCES project_questions(id),
+    title TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    native_tools INTEGER NOT NULL DEFAULT 1 CHECK (native_tools IN (0,1)),
+    UNIQUE (task_id,title)
+) STRICT;
 
 CREATE TABLE IF NOT EXISTS question_revisions (
     question_id TEXT NOT NULL REFERENCES project_questions(id),
@@ -659,4 +661,14 @@ CREATE TABLE IF NOT EXISTS room_edits (
 CREATE INDEX IF NOT EXISTS edits_by_folder ON room_edits(folder_id,created_at);
 CREATE INDEX IF NOT EXISTS edits_by_turn ON room_edits(turn_id);
 
-PRAGMA user_version = 22;
+-- The session freezes the member and grants. Each queued message separately
+-- freezes the requested engine, even while another turn is still running.
+CREATE TABLE IF NOT EXISTS turn_engines (
+    turn_id TEXT PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+    engine_json TEXT NOT NULL,
+    native_tools INTEGER NOT NULL CHECK (native_tools IN (0,1)),
+    pinned INTEGER NOT NULL CHECK (pinned IN (0,1)),
+    explicit INTEGER NOT NULL CHECK (explicit IN (0,1))
+) STRICT;
+
+PRAGMA user_version = 25;

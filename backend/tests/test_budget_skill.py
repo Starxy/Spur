@@ -7,7 +7,7 @@ from .test_method_scripts import execute, prepare
 
 
 def test_paired_recount_and_reasons(paths):
-    skill = prepare(paths, "evidence", sources())
+    skill = prepare(paths, "synthesis", sources())
     result = execute(paths, skill / "scripts/audit.py")
     assert result.returncode == 0, result.stderr
     scores = json.loads(result.stdout)
@@ -42,7 +42,7 @@ def test_rejects_incomplete_comparisons(paths, change):
     else:
         lines[-1] = "P01,S1,S1,S2,S3,S4"
     inputs["回引五句.csv"] = "\n".join(lines)
-    skill = prepare(paths, "evidence", inputs)
+    skill = prepare(paths, "synthesis", inputs)
     result = execute(paths, skill / "scripts/audit.py")
     assert result.returncode and "无法复算" in result.stderr
     assert not (paths.root / "outputs/evidence-audit.json").exists()

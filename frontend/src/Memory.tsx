@@ -12,8 +12,8 @@ import "./memory.css"
 
 type Scope = { room?: Room; question?: ProjectQuestion; root?: RoomPost; source?: RoomPost; desk?: Desk }
 type SelectNotes = { chosen: MemoryNote[]; update: (items: MemoryNote[]) => void }
-const headings = { team: "团队约定", project: "课题记忆", question: "问题记忆" }
-const labelOf = (note: MemoryNote) => note.root_id ? "任务记忆" : headings[note.scope]
+const headings = { team: "团队约定", project: "课题记忆", question: "任务记忆" }
+const labelOf = (note: MemoryNote) => note.root_id ? "委托记忆" : headings[note.scope]
 
 function sourceFor(room: Room | undefined, note: MemoryNote) {
   return room?.posts.find(p => p.id === (note.source_post || note.root_id))
@@ -43,7 +43,7 @@ function EditNote({ room, question, root, source, existing, close }: Scope & { e
   const qid = existing ? existing.question_id : share === "question" ? related?.id : question?.id
   const rootId = existing ? existing.root_id : share === "task" ? root?.id : undefined
   const post = existing ? existing.source_post : source?.id
-  const label = !roomId ? "团队约定" : qid ? "问题记忆" : rootId ? "任务记忆" : "课题记忆"
+  const label = !roomId ? "团队约定" : qid ? "任务记忆" : rootId ? "委托记忆" : "课题记忆"
   const action = useAction()
   const versions = useQuery({
     queryKey: ["memory-versions", roomId, id],
@@ -67,7 +67,7 @@ function EditNote({ room, question, root, source, existing, close }: Scope & { e
           {source && root && !existing ? <label>下次可在哪些委托中选用
             <select value={share} onChange={e => setShare(e.target.value)} disabled={action.busy}>
               <option value="task">仅从这份报告接续时</option>
-              {related && <option value="question">同一研究问题下的委托</option>}
+              {related && <option value="question">同一任务下的委托</option>}
               <option value="project">这个课题的所有委托</option>
             </select>
             <span className="hint">只保存你写下的要点，原文留在出处。</span>
@@ -140,7 +140,7 @@ function Notes({ room, question, root, desk, close, select }: Scope & { close: (
     queryFn: () => api<Page>("/memories/search", "POST", scope),
     enabled: saved,
   })
-  const heading = !room ? "团队约定" : question ? "问题记忆" : root ? "任务记忆" : "研究记忆"
+  const heading = !room ? "团队约定" : question ? "任务记忆" : root ? "委托记忆" : "研究记忆"
   const writable = !select && room?.stage !== "archived"
   const add = !room ? "团队约定" : specific ? heading : "课题记忆"
   const [pages, setPages] = useState<number[]>([])

@@ -51,18 +51,9 @@ export function ReportBody({ room, post, desk }: { room: Room; post: RoomPost; d
       </button>
     )
   }, [index])
-  // Older reports contain bare identifiers. Keep the historical text intact.
-  const bare = index && !post.draft ? [...new Set(post.body.match(/(?<![a-f0-9`])[a-f0-9]{32}(?![a-f0-9`])/g))]
-    .filter(id => index.has(id)) : []
   return (
     <>
       <Markdown text={post.body} inlineCode={index ? inlineCode : undefined} />
-      {!!bare.length && <details className="record-history">
-        <summary>正文引用 · {bare.length} 项</summary>
-        {bare.map(id => <button type="button" className="link small" key={id} onClick={() => show(index!.get(id))}>
-          <CornerUpLeft size={13} />{index!.get(id)!.label}
-        </button>)}
-      </details>}
       {selected && ("run" in selected ? (
         <RunDetail desk={desk} run={selected.run} close={() => show(undefined)} />
       ) : (

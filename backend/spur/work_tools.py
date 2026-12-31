@@ -71,9 +71,7 @@ def describe(db, tool):
     if tool in collaboration.TOOLS:
         return collaboration.describe(tool)
     if tool not in INPUTS:
-        from .external import describe as external_tool
-
-        return external_tool(db, tool)
+        raise Problem("未登记的工作台工具。")
     description, fields = INPUTS[tool]
     props = {
         key: {
@@ -141,13 +139,11 @@ def describe(db, tool):
 
 def names(db, identity, who):
     person = json.loads(identity["member_json"])
+    person["native_tools"] = bool(identity["native_tools"])
+    person["manual_skill"] = resources.needs_skill_reader(db, person, identity["body"])
     team = {"tools": who.tools} if who else None
     folder = room_folders.for_turn(db, identity["id"]) if who else None
-    return [
-        *(who.tools if who else []),
-        *resources.optional_tools(person, team),
-        *room_files.tools(folder),
-    ]
+    return resources.turn_tools(person, team, folder, bool(json.loads(identity["materials_json"])))
 
 
 def authorize(db, ticket, tool):
@@ -160,7 +156,7 @@ def authorize(db, ticket, tool):
     if who and (
         tool in ("write_output", "run_python", "replay_python", "record_finding")
         or tool in room_files.WRITE
-        or tool.startswith(("ext_", desktop_folders.PREFIX))
+        or tool.startswith(desktop_folders.PREFIX)
     ):
         goals.ensure_current(db, identity["id"])
     return identity, who
@@ -401,9 +397,7 @@ def invoke(path, ticket, tool, args):
             from .experiments import run
 
             return run(path, ticket, args, tool=tool)
-        from .external import call
-
-        return call(path, ticket, tool, args)
+        raise Problem("未登记的工作台工具。")
     except (Problem, OSError, UnicodeError) as exc:
         message = str(exc) if isinstance(exc, Problem) else "工具无法处理当前文件，请检查工作区。"
         with transaction(path) as db:

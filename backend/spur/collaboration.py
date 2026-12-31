@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import (
+    agenda,
     autonomy,
     decisions,
     deliverables,
@@ -230,7 +231,8 @@ class Actor:
 
 def actor(db, turn_id):
     delivery = db.execute(
-        """SELECT d.member_id,p.*,c.scope,c.chat_id FROM room_deliveries d
+        """SELECT d.member_id,p.*,c.scope,c.chat_id,e.native_tools FROM room_deliveries d
+        JOIN turn_engines e ON e.turn_id=d.turn_id
         JOIN turns t ON t.id=d.turn_id JOIN room_channels c ON c.chat_id=t.chat_id
         JOIN room_posts p ON p.id=d.post_id WHERE d.turn_id=?""",
         (turn_id,),
@@ -248,6 +250,9 @@ def actor(db, turn_id):
         raise Problem("当前成员不在有效名册中。")
     root = rooms.post_record(db, group, delivery["root_id"])
     isolated = bool(delivery["scope"] and delivery["scope"] != root["id"])
+    if delivery["native_tools"] and not isolated:
+        for person in people.values():
+            person["native_tools"] = True
     return Actor(
         group,
         people,
@@ -355,14 +360,28 @@ def context(db, turn_id):
     group, post = who.group, who.post
     sender = who.people.get(post["sender_id"])
     person = who.people[who.member_id]
+    # A project description may change while a commission or message is queued.
+    # Use the original wording; actor() above still verifies live access.
+    original = json.loads(
+        one(
+            db,
+            "SELECT settings_json FROM room_versions WHERE room_id=? AND revision=?",
+            (group["id"], who.root["revision"]),
+        )["settings_json"]
+    )
     data = {
-        "title": group["title"],
-        "goal": group["goal"],
+        "title": original["title"],
+        "goal": original["goal"],
         "my_duty": person["duty"] or person["role"],
         "kind": post["kind"],
         "from": sender["name"] if sender else "研究者",
         "id": post["id"],
     }
+    if post["topic_id"]:
+        topic = agenda.topic(db, group["id"], post["topic_id"])
+        data.update(project_task=post["task_title"], topic=topic["title"])
+    elif who.root["task_title"] and goals.is_owner(who):
+        data["project_task"] = who.root["task_title"]
     data.update(handoffs.attach_context(db, post))
     if (
         post["kind"] == "send_message"
@@ -389,9 +408,9 @@ def context(db, turn_id):
         )
         data.update(quote=cited["answer"], quote_author=cited["author"])
     if post["quote_post"]:
-        data.update(
-            quote=rooms.post_record(db, group, post["quote_post"])["body"], quote_author="研究者"
-        )
+        cited = rooms.post_record(db, group, post["quote_post"])
+        author = who.people.get(cited["sender_id"])
+        data.update(quote=cited["body"], quote_author=author["name"] if author else "研究者")
     if post["reply_to"]:
         ref = rooms.post_record(db, group, post["reply_to"])
         data["in_reply_to"] = {"id": ref["id"], "kind": ref["kind"], "body": ref["body"]}
@@ -454,18 +473,18 @@ def contacts(db, who):
                 "model": p["model"],
                 "can_ask": p["can_ask"],
                 "busy": bool(busy),
-                "environment": p["environment"],
-                "terminal": p["terminal"],
+                "environment": "native" if p.get("native_tools") else p["environment"],
+                "terminal": "write" if p.get("native_tools") else p["terminal"],
                 "tools": [
                     name
                     for name in desktop_folders.available(db, p["tools"])
                     if (name != "request_review" or who.group["lead_id"] == mid)
                     and (name != "convene" or p["can_ask"])
-                ],
-                "local_tools": [
-                    one(db, "SELECT label,name FROM mcp_tools WHERE id=?", (key,))
-                    for key in p["tools"]
-                    if key.startswith("ext_")
+                    and (
+                        not p.get("native_tools")
+                        or name in ("convene", "read_artifact", "request_review", "replay_python")
+                        or name.startswith(("srv_", "export_"))
+                    )
                 ],
                 "skills": [
                     one(db, "SELECT name,version FROM skills WHERE id=?", (key,)) for key in p["skills"]

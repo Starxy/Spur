@@ -4,7 +4,7 @@ import json
 import unicodedata
 from pathlib import Path
 
-from . import notebook, resources
+from . import engines, notebook, resources
 from . import receipts as runtime_receipts
 from .db import Problem, WriteTarget, encode, event, new_id, now, one, rows, transaction, write_scope
 from .models import Access, Chat, EditMember, Member, Message
@@ -172,8 +172,8 @@ def save_member(path: WriteTarget, form: Member, key: str | None = None):
                 data,
             )
             db.execute("INSERT OR REPLACE INTO member_work VALUES (?,?)", (key, encode(settings)))
-            # A purely visual change is safe to apply without discarding the native conversation.
-            if changes != {"color"}:
+            # Model defaults apply to future sends; queued messages already have a route.
+            if changes - {"color", "runtime", "model"}:
                 reason = "成员设置已更改"
                 if "disabled" in changes:
                     reason = "成员已停用" if form.disabled else "成员已恢复"
@@ -195,21 +195,42 @@ def save_member(path: WriteTarget, form: Member, key: str | None = None):
                 ):
                     db.execute("DELETE FROM grants WHERE chat_id=?", (item["id"],))
                     advance(db, item, reason, isolate=True)
+            elif changes & {"runtime", "model"}:
+                from . import rooms
+
+                # Invalidate open confirmation dialogs, not existing grants or in-flight work.
+                for item in rows(
+                    db,
+                    """SELECT * FROM chats WHERE member_id=? AND NOT EXISTS
+                       (SELECT 1 FROM room_channels WHERE chat_id=chats.id)""",
+                    (key,),
+                ):
+                    advance(db, item, "已调整默认模型", isolate=False)
+                for group in rows(db, """SELECT room_id FROM room_members WHERE member_id=?""", (key,)):
+                    db.execute(
+                        "UPDATE rooms SET revision=revision+1,updated_at=? WHERE id=?",
+                        (now(), group["room_id"]),
+                    )
+                    rooms.snapshot(db, group["room_id"], "已调整成员默认模型")
         if not previous:
             db.execute("INSERT INTO member_work VALUES (?,?)", (data["id"], encode(settings)))
         return member(db, data["id"])
 
 
-def start_channel(db, member_id, title, *, room=None, scope="", materials=()):
+def start_channel(db, member_id, title, *, room=None, scope="", materials=(), topic_id=None):
     check_enabled(member(db, member_id))
     key, at = new_id(), now()
-    db.execute("INSERT INTO chats VALUES (?,?,?,1,?,?,?)", (key, member_id, title, new_id(), at, at))
+    db.execute(
+        """INSERT INTO chats (id,member_id,title,revision,session_id,created_at,updated_at)
+        VALUES (?,?,?,1,?,?,?)""",
+        (key, member_id, title, new_id(), at, at),
+    )
     reason = "新建单聊"
     if room:
-        reason = "独立委托" if scope else "群聊"
+        reason = "独立委托" if scope else "任务讨论" if topic_id else "群聊"
         db.execute(
-            "INSERT INTO room_channels VALUES (?,?,?,?,?)",
-            (key, room["id"], room["epoch"], scope, member_id),
+            "INSERT INTO room_channels VALUES (?,?,?,?,?,?)",
+            (key, room["id"], room["epoch"], scope, member_id, topic_id),
         )
         db.executemany("INSERT INTO grants VALUES (?,?)", [(key, m) for m in materials])
     item = one(db, "SELECT * FROM chats WHERE id=?", (key,))
@@ -263,7 +284,15 @@ def send(path: Path, key: str, form: Message):
         item = chat(db, key)
         known = db.execute("SELECT * FROM turns WHERE id=?", (form.id,)).fetchone()
         if known:
-            if key != known["chat_id"] or any(known[k] != v for k, v in form.model_dump().items()):
+            if (
+                key != known["chat_id"]
+                or any(
+                    known[k] != v for k, v in form.model_dump(exclude={"engine", "native_tools"}).items()
+                )
+                or not engines.matches(
+                    db, form.id, form.engine, "engine" in form.model_fields_set, form.native_tools
+                )
+            ):
                 raise Problem("这条消息的操作号已用于其他内容，请核对原消息。")
             return {"id": form.id, "status": known["status"]}
         check_revision(item, form.revision)
@@ -280,8 +309,20 @@ def send(path: Path, key: str, form: Message):
             "VALUES (?,?,?,?,?,?,'queued',?,?)",
             (form.id, key, item["session_id"], form.revision, form.body, form.quote_id, at, at),
         )
+        native_tools = bool(item["native_tools"]) if form.native_tools is None else form.native_tools
+        engines.freeze(
+            db,
+            form.id,
+            item["session_id"],
+            form.engine,
+            "engine" in form.model_fields_set,
+            native_tools,
+        )
         title = item["title"] or " ".join(form.body.split())[:42]
-        db.execute("UPDATE chats SET updated_at=?,title=? WHERE id=?", (at, title, key))
+        db.execute(
+            "UPDATE chats SET updated_at=?,title=?,native_tools=? WHERE id=?",
+            (at, title, native_tools, key),
+        )
         return {"id": form.id, "status": "queued"}
 
 
@@ -359,6 +400,7 @@ def conversation(path: Path, key: str):
         # Editing needs the full profile. The current session has narrower tool
         # grants, and the separately polled directory may be an older revision.
         result["member"] = member(db, result["member_id"])
+        result["engine"] = engines.selected(db, result["session_id"])
         result["materials"] = grants(db, key)
         result["sessions"] = rows(
             db,
@@ -369,8 +411,6 @@ def conversation(path: Path, key: str):
         )
         for s in result["sessions"]:
             s["member"] = resources.with_work(json.loads(s.pop("member_json")))
-            # Existing direct sessions may still store profile-only tools.
-            s["member"]["tools"] = resources.personal_tools(s["member"]["tools"])
         result["access"] = rows(
             db,
             """
@@ -406,12 +446,19 @@ def conversation(path: Path, key: str):
         ):
             by_id[artifact["turn_id"]]["artifacts"].append(artifact)
         attach_runs(db, by_id)
+        result["native_tools"] = bool(result["native_tools"])
         return {**result, "turns": turns}
 
 
 def attach_runs(db, turns):
     if not turns:
         return
+    for record in db.execute(
+        "SELECT turn_id,engine_json,native_tools FROM turn_engines WHERE turn_id IN (SELECT value FROM json_each(?))",
+        (encode(list(turns)),),
+    ):
+        turns[record["turn_id"]]["engine"] = json.loads(record["engine_json"])
+        turns[record["turn_id"]]["native_tools"] = bool(record["native_tools"])
     # Pass the turn IDs as one parameter even in a long-running project.
     keys = encode(list(turns))
     runtime_receipts.attach(db, turns, keys)
@@ -427,21 +474,6 @@ def attach_runs(db, turns):
         (keys,),
     ):
         turns[row["turn_id"]].setdefault("research", []).append(dict(row))
-    receipts = {
-        row["event_id"]: dict(row)
-        for row in db.execute(
-            """SELECT r.event_id,r.tool_id,r.tool_sha256,r.sha256,r.size,r.body IS NOT NULL AS saved,
-                      m.label,m.name,m.port
-               FROM events e JOIN mcp_receipts r ON r.event_id=e.id JOIN mcp_tools m ON m.id=r.tool_id
-               WHERE e.turn_id IN (SELECT value FROM json_each(?))""",
-            (keys,),
-        )
-    }
-    if receipts:
-        for turn in turns.values():
-            for entry in turn["events"]:
-                if entry["id"] in receipts:
-                    entry["receipt"] = receipts[entry["id"]]
     for row in db.execute(
         """SELECT x.id,x.turn_id,x.script,x.sha256,x.created_at,x.result_json,r.task_id,r.artifact_id
         FROM experiments x LEFT JOIN experiment_replays r ON r.experiment_id=x.id

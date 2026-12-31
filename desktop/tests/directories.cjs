@@ -1,5 +1,5 @@
 // Native directory picks are stubbed at the OS boundary. Files, SQLite, IPC
-// and the MCP bridge use the same paths as in the installed app.
+// and native change tracking use the same paths as in the installed app.
 const { expect } = require("../../frontend/node_modules/@playwright/test")
 const path = require("node:path")
 const fs = require("node:fs/promises")
@@ -39,6 +39,8 @@ async function verifyDirectories(app, page, root, verifyLayout) {
   await button("创建群聊").click()
   const editor = page.getByLabel("群消息内容")
   await expect(editor).toBeVisible()
+  await expect(page.getByLabel("工作模式")).toHaveValue("native")
+  await expect(page.locator(".group-zone")).toContainText("直接修改目录原件")
   await button("工作目录").click()
   await expect(directory).toContainText(external)
   await button("打开文件夹").click()
@@ -126,7 +128,7 @@ async function verifyDirectories(app, page, root, verifyLayout) {
   await expect(files).not.toContainText("初版")
   await editor.press("Escape")
   await expect(editor).toHaveValue("")
-  console.log("OK: native pick, group MCP read/edit/create, restore, read-only, reload, fresh folder")
+  console.log("OK: native pick, direct edit/create, restore, read-only bridge, reload, fresh folder")
 }
 
 module.exports = { verifyDirectories }

@@ -54,7 +54,7 @@ def test_private_discovery_review_save_and_stale_checks(paths):
         assert len(resources.catalog(db)["skills"]) == 2
 
 
-def test_legacy_working_copy_and_frozen_file_preview(paths):
+def test_web_skill_working_copy_and_frozen_file_preview(paths):
     first = resources.create_skill(
         paths.database, Skill(name="样本", description="表格", body="请看 0。")
     )
@@ -105,7 +105,7 @@ def test_starters_have_their_own_guide_and_template_without_assigning_members(pa
     info = request(paths, "review", slug=slug)
     assert index[key]["name"] == info["name"]
     assert index[key]["scripts"] == info["scripts"]
-    assert index[key]["category"] in ("general", "research")
+    assert index[key]["category"] == "research"
     entry = next(f["text"] for f in info["files"] if f["path"] == "SKILL.md")
     assert info["name"] in entry
     for kind in ("references/", "assets/"):

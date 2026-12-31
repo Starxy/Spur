@@ -6,7 +6,7 @@ import pytest
 from pydantic import ValidationError
 
 from spur import rooms, service
-from spur.db import Problem, init, new_id, transaction
+from spur.db import Problem, init, new_id
 from spur.jobs import claim
 from spur.models import Post
 
@@ -115,9 +115,6 @@ def test_only_an_explicit_matching_answer_can_select_an_option(paths, team):
     j = start(paths, lead)
     question = submit(j, "request_decision", "还有补充材料吗？")["id"]
     j.finish("done")
-    with transaction(path) as db:
-        db.execute("DROP TABLE decision_options")
-        db.execute("PRAGMA user_version=10")
     init(path)
     assert "options" not in rooms.detail(path, key)["posts"][-1]
     with pytest.raises(ValidationError):

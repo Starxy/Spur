@@ -39,7 +39,7 @@
 }
 .room.overview>.chat-head>.icon:first-child { position:absolute; left:calc(var(--gutter) - 39px); top:clamp(26px,4vh,44px) }
 .room.overview .room-name h1 { font-size:clamp(22px,1.85vw,28px); font-weight:665; letter-spacing:-.022em;
-  overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden }
+  overflow-wrap:anywhere; text-wrap:balance; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden }
 .room.overview .start-task { font-size:14px; padding:8px 15px; font-weight:570; gap:6px; min-height:37px }
 .project-aim { grid-column:1/-1; display:flex; align-items:baseline; gap:12px; font-size:15px; line-height:1.8; color:var(--muted) }
 .project-aim p { min-width:0; text-wrap:pretty;
@@ -144,7 +144,8 @@
   .task-row .task-outcome { font-size:12px; grid-column:2 }
   .room.overview { --page-pad:17px }
   .room.overview>.chat-head { padding:13px 10px 6px 49px; gap:8px 3px }
-  .room.overview .room-name h1 { font-size:17px }
+  .room.overview .room-name h1 { font-size:17px; -webkit-line-clamp:4 }
+  .room.overview .project-aim p { -webkit-line-clamp:4 }
   .room.overview .project-aim { margin-left:calc(var(--page-pad) - 49px); padding-right:7px; gap:8px; align-items:center }
   .room.overview .start-task { padding:7px 10px; font-size:13px; min-height:34px }
   .room.overview .start-task svg { display:none }
@@ -170,6 +171,7 @@
   .room .room-tabs .notebook-button { padding:0 }
 }
 @media(max-height:570px) {
+  .room.overview .room-name h1 { -webkit-line-clamp:2 }
   .room.overview .project-aim p { -webkit-line-clamp:1 }
   .room.overview>.chat-head { padding-block:9px 3px }
   .room.overview>.chat-head>.icon:first-child { top:10px }
@@ -195,15 +197,64 @@
   .assign .assignment-message .line { flex-wrap:wrap; gap:2px 8px }
 }
 
-.project-compose { margin-bottom:25px; min-width:0 }
+.project-compose { margin-block:14px 25px; min-width:0 }
 .project-compose .group-zone { padding:0; background:transparent; overflow:visible; max-height:none }
 .project-compose .compose-width { padding:0; margin:0; max-width:100% }
 .project-compose .composer { padding:14px 15px 12px; border-radius:14px }
 .project-compose .composer textarea { min-height:48px }
 .project-compose .mention-menu { position:static; max-height:min(200px,26dvh); box-shadow:none; width:100% }
-.last-discussion { color:var(--quiet); width:100%; font-size:13px; padding:8px 3px; margin:-12px 0 20px; gap:8px }
+.last-discussion { color:var(--quiet); width:100%; font-size:13px; padding:8px 3px; margin:8px 0 0; gap:8px }
 .last-discussion .grow { margin-left:8px; text-align:left; color:var(--muted) }
 .last-discussion:hover,.last-discussion:hover .grow { color:var(--accent) }
+.plan-item .question-meta { flex-wrap:nowrap; font-weight:400 }
+.plan-item .question-meta>span:first-child { flex:none }
+.plan-item .question-meta>.ellipsis { white-space:nowrap }
+.project-task { container-type:inline-size }
+.project-task-head {
+  width:min(100%,966px); margin-inline:auto; padding:18px clamp(20px,2vw,36px) 0;
+  border-bottom:1px solid var(--border); display:grid; gap:4px 14px;
+  grid-template-columns:minmax(0,1fr) auto; align-items:center;
+}
+.task-title,.task-summary,.topic-switch { display:flex; align-items:center; gap:9px; min-width:0 }
+.project-task .task-title { grid-column:1/-1 }
+.task-title h2 { font-size:18px; text-wrap:pretty; overflow-wrap:anywhere; display:-webkit-box;
+  -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.task-title>.icon:first-child { margin-left:-8px }
+.task-title .task-commission { flex:none; padding:6px 12px; min-height:34px; font-size:13px }
+.task-summary { font-size:13px; color:var(--quiet); min-height:40px; flex-wrap:wrap; gap:2px 11px }
+.task-summary>span:first-child { font-weight:600; color:var(--muted); max-width:100%; overflow-wrap:anywhere }
+.task-summary>.ellipsis { min-width:0; flex:1 0 96px }
+.task-summary button { padding-inline:4px }
+.topic-switch { justify-content:flex-end; padding-block:5px 9px }
+.topic-switch select { font-size:13px; max-width:225px; min-width:0; margin:0; min-height:34px; padding:4px 8px }
+.topic-switch button { flex:none; font-size:13px }
+.topic-start { margin-block:4px; display:grid; gap:10px; color:var(--muted); font-size:15px; line-height:1.8 }
+.topic-start .hint { font-size:13px }
+.task-delivery { display:grid; min-width:0; gap:8px; padding-block:16px }
+.task-delivery+.task-delivery { border-top:1px solid var(--border) }
+.task-delivery .summary-line { margin:0; -webkit-line-clamp:3 }
+.task-delivery>.line>strong { overflow-wrap:anywhere }
+.task-delivery>.line { flex-wrap:wrap }
+.topic-start .task-delivery { border-top:1px solid var(--border); margin-top:8px; font-size:14px }
+.topic-start .task-delivery strong { color:var(--ink) }
+.topic-start .task-delivery .summary-line { font-size:14px; color:var(--muted) }
+.topic-start .task-delivery time { color:var(--quiet); font-size:13px }
+@container (max-width:680px) {
+  .project-task-head { padding:10px 15px 0; grid-template-columns:minmax(0,1fr); gap:3px }
+  .project-task .task-title { gap:3px }
+  .task-title h2 { font-size:16px }
+  .task-title .task-commission { padding-inline:8px }
+  .task-title .task-commission svg { display:none }
+  .task-summary { min-height:27px; gap:2px 7px }
+  .topic-switch { justify-content:space-between; padding-block:3px 7px }
+  .topic-switch select { flex:1 }
+  .group-compose .cite-return { padding-inline:4px }
+  .group-compose .cite-return span { display:none }
+}
+@media(max-height:550px) {
+  .project-task-head { padding-top:4px }
+  .task-title h2 { -webkit-line-clamp:1 }
+}
 @media(max-width:600px) {
   .project-compose { margin-bottom:19px }
   .project-compose .composer { padding:12px 9px 8px }

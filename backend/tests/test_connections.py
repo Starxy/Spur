@@ -91,7 +91,8 @@ def test_old_agy_falls_back_to_acp_without_leaking_details(paths, monkeypatch, m
     assert [c.args[0] for c in rpc.call.call_args_list] == ["initialize", "session/new"]
 
 
-def test_agy_keeps_supported_alternative_when_high_unavailable(paths, monkeypatch):
+@pytest.mark.parametrize("levels", [["low"], ["low", "high"]])
+def test_agy_uses_the_runtime_default_effort_for_each_model(paths, monkeypatch, levels):
     monkeypatch.setattr(antigravity, "login_status", lambda *_: True)
     monkeypatch.setattr(antigravity, "verify_session", lambda *_: None)
     rpc = MagicMock()
@@ -106,16 +107,42 @@ def test_agy_keeps_supported_alternative_when_high_unavailable(paths, monkeypatc
                     "currentValue": DEFAULT_MODELS["agy"],
                     "options": [{"value": DEFAULT_MODELS["agy"]}, {"value": "available"}],
                 },
-                {"id": "thought_level", "options": [{"value": "low"}]},
+                {
+                    "id": "thought_level",
+                    "currentValue": "low",
+                    "options": [{"value": x} for x in levels],
+                },
             ],
+        },
+        {
+            "configOptions": [
+                {"id": "mode", "currentValue": "default"},
+                {"id": "model", "currentValue": "available"},
+            ]
         },
     ]
     monkeypatch.setattr(
         antigravity, "Connection", MagicMock(return_value=MagicMock(__enter__=lambda _: rpc))
     )
     check = antigravity.inspect(paths)
-    assert [o["id"] for o in check["models"]] == ["available"]
-    assert check["suggested"] == "available"
+    assert [o["id"] for o in check["models"]] == [DEFAULT_MODELS["agy"], "available"]
+    assert check["models"][0]["efforts"] == levels and check["models"][0]["effort"] == "low"
+    assert check["models"][1]["efforts"] == []
+
+
+def test_agy_refreshes_incomplete_startup_settings_before_prompt():
+    rpc = MagicMock()
+    initial = {"configOptions": [{"id": "mode", "currentValue": "default"}]}
+    ready = {
+        "configOptions": [*initial["configOptions"], {"id": "model", "options": [{"value": "model"}]}]
+    }
+    rpc.call.return_value = ready
+    assert antigravity.ready_config(rpc, "session", initial) == ready
+    rpc.call.assert_called_once_with(
+        "session/set_config_option", {"sessionId": "session", "configId": "mode", "value": "default"}
+    )
+    assert antigravity.ready_config(rpc, "session", ready) == ready
+    assert rpc.call.call_count == 1
 
 
 def test_catalog_only_suggests_valid_reported_ids():
@@ -148,6 +175,7 @@ def test_codex_suggests_the_account_default_with_its_supported_effort():
     }
     check = native.catalog(codex.models(rpc))
     assert check["suggested"] == "account-model" and check["models"][0]["effort"] == "medium"
+    assert check["models"][0]["efforts"] == ["medium"]
     assert len(check["models"]) == 2
 
 
@@ -197,6 +225,7 @@ def test_auth_failure_during_use_invalidates_stale_catalog(paths, monkeypatch):
     job = Mock(
         member={"model": "test", "runtime": "agy", "terminal": "off", "environment": "standard"},
         tools=[],
+        servers=[],
     )
     job.stopping.return_value = False
     with pytest.raises(Problem, match="登录"):

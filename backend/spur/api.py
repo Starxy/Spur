@@ -18,10 +18,10 @@ from . import (
     discovery,
     drafts,
     example,
-    external,
     goals,
     inbox,
     materials,
+    mcp_servers,
     memory,
     research_tools,
     resources,
@@ -34,7 +34,7 @@ from . import (
     welcome,
 )
 from .config import FRONTEND, PORT, Paths
-from .db import Problem, backup_before_upgrade, init, one, transaction
+from .db import Problem, init, one, transaction
 from .models import (
     Access,
     Chat,
@@ -42,8 +42,6 @@ from .models import (
     EditRoom,
     FollowUpPolicy,
     Id,
-    MCPServer,
-    MCPTool,
     Member,
     Message,
     Positive,
@@ -81,7 +79,6 @@ def create_app(
     async def lifespan(_app):
         paths.prepare()
         with FileLock(paths.root / "workbench.lock", timeout=0):
-            backup_before_upgrade(db)
             init(db)
             if defaults:
                 welcome.install(paths, skills_only=True)
@@ -249,19 +246,21 @@ def create_app(
         item = skill["files"][index]
         return {**item, "text": preview(item["path"], files[item["path"]])}
 
-    @app.post("/api/mcp/inspect")
-    def inspect_mcp(form: MCPServer):
-        return {"tools": external.inspect(form.port)}
+    @app.post("/api/mcp/servers")
+    def connect_server(form: mcp_servers.Server):
+        return mcp_servers.register(paths, form)
 
-    @app.post("/api/mcp")
-    def register_mcp(form: MCPTool):
-        return external.register(db, form)
+    @app.post("/api/mcp/servers/{key}/check")
+    def check_server(key: mcp_servers.ServerId):
+        return mcp_servers.refresh(paths, key)
 
-    @app.get("/api/mcp/receipts/{event_id}")
-    def mcp_receipt(event_id: int):
-        if not 0 < event_id < 2**63:
-            raise Problem("无效的工作记录编号。", 404)
-        return external.receipt(db, event_id)
+    @app.patch("/api/mcp/servers/{key}")
+    def switch_server(key: mcp_servers.ServerId, form: mcp_servers.Switch):
+        return mcp_servers.enable(paths, key, form.enabled)
+
+    @app.post("/api/mcp/servers/{key}/remove")
+    def forget_server(key: mcp_servers.ServerId):
+        return mcp_servers.remove(paths, key)
 
     @app.post("/api/members")
     def create(form: Member):
@@ -331,6 +330,10 @@ def create_app(
     @app.post("/api/rooms/{key}/questions")
     def save_question(key: Id, form: agenda.Question):
         return agenda.save(db, key, form)
+
+    @app.post("/api/rooms/{key}/questions/{task}/topics")
+    def add_topic(key: Id, task: Id, form: agenda.Topic):
+        return agenda.add_topic(db, key, task, form)
 
     @app.get("/api/rooms/{key}/questions/{question}")
     def question_history(key: Id, question: Id):

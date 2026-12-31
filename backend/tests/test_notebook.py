@@ -49,7 +49,9 @@ def test_recall_is_current_session_only_even_after_restoring_original_grant(path
     job.finish("done")
 
     def follow(revision):
-        service.send(job.path, chat, Message(id=new_id(), revision=revision, body="继续"))
+        service.send(
+            job.path, chat, Message(native_tools=False, id=new_id(), revision=revision, body="继续")
+        )
         return start(paths, job.member["id"])
 
     next_turn = follow(2)
@@ -121,7 +123,11 @@ def test_handoff_selects_only_authors_own_findings_and_requires_reconfirmation(p
         ],
     )
     key = rooms.save(db, form)["id"]
-    rooms.send(db, key, Post(id=new_id(), revision=1, kind="brief", recipients=[lead], body="核对"))
+    rooms.send(
+        db,
+        key,
+        Post(native_tools=False, id=new_id(), revision=1, kind="brief", recipients=[lead], body="核对"),
+    )
     first = start(paths, lead)
     note = record(first, "gap", "原作者缺口")["id"]
     task = submit(first, "assign_task", member_id=other)["id"]

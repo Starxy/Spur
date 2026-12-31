@@ -2,7 +2,6 @@
 
 import json
 import os
-import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -56,6 +55,7 @@ def team(paths):
 def post(team, kind="brief", recipients=None, **kwargs):
     path, key, _, lead, *_ = team
     form = Post(
+        native_tools=kwargs.pop("native_tools", False),
         id=new_id(),
         revision=kwargs.pop("revision", 1),
         kind=kind,
@@ -138,7 +138,9 @@ def test_ambiguous_address_is_never_used_to_guess_a_recipient(paths, team, monke
 def test_full_delivery_dedup_restart_and_visibility(paths, team):
     path, key, form, lead, reviewer, keeper = team
     private = service.create_chat(path, Chat(member_id=lead))
-    service.send(path, private["id"], Message(id=new_id(), body="不应转发", revision=1))
+    service.send(
+        path, private["id"], Message(native_tools=False, id=new_id(), body="不应转发", revision=1)
+    )
     dm = claim(paths)
     dm.finish("done", answer="秘密")
     outsider = member(path, "未受邀")
@@ -229,7 +231,7 @@ def test_full_delivery_dedup_restart_and_visibility(paths, team):
     with pytest.raises(Problem):
         service.conversation(path, cid)
     with pytest.raises(Problem):
-        service.send(path, cid, Message(id=new_id(), body="绕开课题", revision=1))
+        service.send(path, cid, Message(native_tools=False, id=new_id(), body="绕开课题", revision=1))
 
 
 def test_conversation_previews_hide_drafts_commissions_and_prior_scopes(paths, team):
@@ -256,7 +258,7 @@ def test_conversation_previews_hide_drafts_commissions_and_prior_scopes(paths, t
     assert preview() is None
 
     chat = service.create_chat(path, Chat(member_id=reviewer, title="单独核对"))
-    service.send(path, chat["id"], Message(id=new_id(), revision=1, body="只查原件"))
+    service.send(path, chat["id"], Message(native_tools=False, id=new_id(), revision=1, body="只查原件"))
     turn = start(paths, reviewer)
     assert service.overview(path)["chats"][0]["preview"] == "只查原件"
     turn.finish("done", answer="合" * 200)
@@ -293,10 +295,22 @@ def test_group_fanout_and_new_epoch(paths, team):
         rooms.send(
             path,
             second,
-            Post(id=new_id(), kind="message", revision=1, recipients=[lead], body="引", quote_turn=a.id),
+            Post(
+                native_tools=False,
+                id=new_id(),
+                kind="message",
+                revision=1,
+                recipients=[lead],
+                body="引",
+                quote_turn=a.id,
+            ),
         )
     rooms.send(
-        path, second, Post(id=new_id(), kind="message", revision=1, recipients=[lead], body="新课题")
+        path,
+        second,
+        Post(
+            native_tools=False, id=new_id(), kind="message", revision=1, recipients=[lead], body="新课题"
+        ),
     )
     separate = start(paths, lead)
     assert separate.session != a.session and "议程" not in str(separate.team)
@@ -482,20 +496,9 @@ def test_stage_transition_group_to_project_and_archive(paths, team):
         rooms.save(path, EditRoom(**form.model_dump(), revision=2), key)
 
 
-def test_schema_upgrade_does_not_replace_data(paths, person, chat_id):
+def test_reopening_does_not_replace_data(paths, person, chat_id):
     path = paths.database
-    service.send(path, chat_id, Message(id=new_id(), body="原有消息", revision=1))
-    with sqlite3.connect(path) as raw:
-        for table in (
-            "room_deliveries",
-            "room_posts",
-            "room_channels",
-            "room_versions",
-            "room_members",
-            "rooms",
-        ):
-            raw.execute("DROP TABLE " + table)
-        raw.execute("PRAGMA user_version=1")
+    service.send(path, chat_id, Message(native_tools=False, id=new_id(), body="原有消息", revision=1))
     init(path)
     init(path)
     assert service.overview(path)["members"][0]["id"] == person["id"]
@@ -614,7 +617,9 @@ def test_quotations_use_only_group_discussion_in_this_epoch(paths, team):
 def test_conversation_anchors_on_the_new_question_and_keeps_only_relevant_public_context(paths, team):
     path, _, _, lead, reviewer, keeper = team
     personal = service.create_chat(path, Chat(member_id=reviewer, title="单独核对"))
-    service.send(path, personal["id"], Message(id=new_id(), revision=1, body="私聊草稿"))
+    service.send(
+        path, personal["id"], Message(native_tools=False, id=new_id(), revision=1, body="私聊草稿")
+    )
     private = start(paths, reviewer)
     assert native.prompt(private, []).endswith("研究者的消息\n私聊草稿")
     private.finish("done", answer="私下看法")
@@ -868,36 +873,6 @@ def test_cancelling_an_unsent_follow_up_preserves_live_assignment(paths, team):
     back.finish("done")
 
 
-@pytest.mark.parametrize("stage", ["cancelled", "failed", "closed"])
-def test_upgrade_unblocks_old_peer_failures_without_sending_new_work(paths, team, stage):
-    path, key, _, lead, peer, _ = team
-    brief = post(team)
-    first = start(paths, lead)
-    task = submit(first, "assign_task", member_id=peer)["id"]
-    first.finish("done")
-    # v3 had no failure notice and no way to release this return reservation.
-    with transaction(path) as db:
-        db.execute("DROP TABLE task_failures")
-        db.execute("PRAGMA user_version=3")
-        db.execute(
-            "UPDATE turns SET status=? WHERE id=(SELECT turn_id FROM room_deliveries WHERE post_id=?)",
-            (stage, task),
-        )
-    init(path)
-    init(path)
-    recover(paths)
-    assert not claim(paths)
-    assert service.overview(path)["rooms"][0]["issues"] == 1
-    failure = rooms.detail(path, key)["posts"][-1]["failure"]
-    assert failure == {"task_id": task, "notice_id": None, "status": stage}
-    post(team, "follow_up", [lead], reply_to=brief.id)
-    back = start(paths, lead)
-    assert not back.team["data"]["pending"]
-    assert back.team["data"]["failures"][0]["task_id"] == task
-    assert submit(back, "submit_report")["state"] == "submitted"
-    back.finish("done")
-
-
 def test_failure_during_consultation_return_releases_original_task(paths, team):
     _, _, _, lead, peer, keeper = team
     post(team)
@@ -920,7 +895,7 @@ def test_failure_during_consultation_return_releases_original_task(paths, team):
     assert not claim(paths)
 
 
-def test_upgrade_preserves_a_live_consultation_and_its_parent(paths, team):
+def test_restart_preserves_a_live_consultation_and_its_parent(paths, team):
     path, key, _, lead, peer, keeper = team
     post(team)
     first = start(paths, lead)
@@ -929,8 +904,6 @@ def test_upgrade_preserves_a_live_consultation_and_its_parent(paths, team):
     work = start(paths, peer)
     question = submit(work, "send_message", member_id=keeper)["id"]
     work.finish("failed")
-    with transaction(path) as db:
-        db.execute("PRAGMA user_version=3")
     init(path)
     assert not any(p.get("failure") for p in rooms.detail(path, key)["posts"])
     other = start(paths, keeper)

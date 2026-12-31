@@ -28,6 +28,7 @@ def offer(team, report, revision=1, recipient=None, brief=True):
 def continue_form(view, body="补表后呢？", **kwargs):
     goal = kwargs.pop("goal", view["goal"])
     return Post(
+        native_tools=False,
         id=new_id(),
         revision=view["revision"],
         kind=view["kind"],
@@ -237,7 +238,11 @@ def test_selected_handoff_read_cannot_be_used_as_a_new_review(paths, lab):
     form.members[0].revision = 2
     form.members[0].tools.append("read_artifact")
     rooms.save(path, EditRoom(revision=2, **form.model_dump()), key)
-    rooms.send(path, key, Post(id=new_id(), revision=3, kind="brief", recipients=[lead], body="test"))
+    rooms.send(
+        path,
+        key,
+        Post(native_tools=False, id=new_id(), revision=3, kind="brief", recipients=[lead], body="test"),
+    )
     j = lab_start(paths, lead)
     task = submit(j, "assign_task", member_id=writer)
     j.finish("done")
@@ -452,16 +457,22 @@ def test_rules_are_specific_to_effective_tools_and_lead_route(paths, team):
     role = instructions(j.member, j.team)
     assert "只反映你个人的授权" in role and "list_members" in role
     assert "send_message" not in role and "submit_result" not in role and "request_review" not in role
-    assert len(role) < len(instructions(j.member, j.team, legacy=True))
     j.finish("done")
 
 
-def test_antigravity_guide_and_unchanged_legacy_role(paths, lab):
+def test_antigravity_guide_and_exact_role_required(paths, lab):
     key, _, _, _, reviewer, _ = lab
     rooms.send(
         paths.database,
         key,
-        Post(id=new_id(), revision=1, kind="assign_task", body="请直接核对", recipients=[reviewer]),
+        Post(
+            native_tools=False,
+            id=new_id(),
+            revision=1,
+            kind="assign_task",
+            body="请直接核对",
+            recipients=[reviewer],
+        ),
     )
     j = lab_start(paths, reviewer)
     specs = bridge.handle(j.path, j.ticket, "tools/list", {})["tools"]
@@ -475,19 +486,8 @@ def test_antigravity_guide_and_unchanged_legacy_role(paths, lab):
     new = antigravity.prepare_role(j, directory)
     path = directory / ".agents" / "agents" / (antigravity.AGENT + ".md")
     assert "assign_task" not in new and "submit_result" in new
-    previous = new.replace(
-        instructions(j.member, j.team), antigravity.previous_instructions(j.member, j.team)
-    )
-    assert previous != new
-    path.write_text(previous, encoding="utf-8")
-    assert antigravity.prepare_role(j, directory) == previous
-    assert path.read_text("utf-8") == previous
-    old = new.replace(instructions(j.member, j.team), instructions(j.member, j.team, legacy=True))
-    assert "assign_task" in old
-    path.write_text(old, encoding="utf-8")
-    assert antigravity.prepare_role(j, directory) == old
-    assert path.read_text("utf-8") == old
-    path.write_text(old + "变化", encoding="utf-8")
+    assert antigravity.prepare_role(j, directory) == new
+    path.write_text(new + "变化", encoding="utf-8")
     with pytest.raises(Problem, match="角色文件"):
         antigravity.prepare_role(j, directory)
     j.finish("done")
@@ -560,7 +560,16 @@ def test_isolated_review_never_receives_old_report_or_owner_goal(paths, lab):
     key, _, lead, writer, reviewer, _ = lab
     path = paths.database
     rooms.send(
-        path, key, Post(id=new_id(), revision=1, kind="brief", body="判据 G971", recipients=[lead])
+        path,
+        key,
+        Post(
+            native_tools=False,
+            id=new_id(),
+            revision=1,
+            kind="brief",
+            body="判据 G971",
+            recipients=[lead],
+        ),
     )
     j = lab_start(paths, lead)
     ref = submit(j, "submit_report", "旧判断 Q572")["id"]
@@ -596,7 +605,7 @@ def test_isolated_review_never_receives_old_report_or_owner_goal(paths, lab):
     j.finish("done")
 
 
-def test_v5_upgrade_keeps_unknown_and_queued_in_place(paths, team):
+def test_restart_keeps_unknown_and_queued_in_place(paths, team):
     from spur.db import init
 
     path, key, _, lead, *_ = team
@@ -605,11 +614,6 @@ def test_v5_upgrade_keeps_unknown_and_queued_in_place(paths, team):
     sent.finish("unknown")
     post(team, kind="follow_up", reply_to=root.id, body="补充材料")
     with transaction(path) as db:
-        # Reproduce v5 with a live queue and an already sent but unconfirmed
-        # turn. No backfilled receipt may masquerade as actual confirmation.
-        for table in ("context_receipts", "goal_commissions", "goal_revisions", "goals"):
-            db.execute("DROP TABLE " + table)
-        db.execute("PRAGMA user_version=5")
         before = [tuple(r) for r in db.execute("SELECT * FROM turns ORDER BY seq")]
     init(path)
     init(path)
@@ -622,7 +626,7 @@ def test_v5_upgrade_keeps_unknown_and_queued_in_place(paths, team):
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
     t = [t for p in rooms.detail(path, key)["posts"] for t in p["deliveries"]]
     assert [x["status"] for x in t] == ["unknown", "queued"]
-    assert not any(x["attempts"] for x in t)
+    assert len(t[0]["attempts"]) == 1 and not t[1]["attempts"]
     assert t[0]["session_id"] == t[1]["session_id"] == sent.session
 
 
@@ -631,7 +635,16 @@ def test_stale_owner_cannot_write_draft_or_start_new_calculation(paths, lab):
     path = paths.database
     job_id = new_id()
     rooms.send(
-        path, key, Post(id=job_id, revision=1, kind="assign_task", recipients=[writer], body="旧口径")
+        path,
+        key,
+        Post(
+            native_tools=False,
+            id=job_id,
+            revision=1,
+            kind="assign_task",
+            recipients=[writer],
+            body="旧口径",
+        ),
     )
     j = lab_start(paths, writer)
     goals.revise(path, key, job_id, correction())

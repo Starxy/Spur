@@ -34,7 +34,9 @@ def ask(paths, skill, body="找出访视条件", siblings=(), **kw):
         ),
     )
     chat = service.create_chat(paths.database, Chat(member_id=person["id"]))
-    service.send(paths.database, chat["id"], Message(revision=1, id=new_id(), body=body))
+    service.send(
+        paths.database, chat["id"], Message(native_tools=False, revision=1, id=new_id(), body=body)
+    )
     return start(paths, person["id"])
 
 
@@ -186,14 +188,10 @@ def test_batch_of_references_and_script_is_bounded_atomic_and_resumable(paths):
         )
 
 
-def test_sync_legacy_v13_skills_without_changing_original(paths):
+def test_text_method_and_new_edition_both_keep_original_contents(paths):
     db = paths.database
     original = Skill(name="synthetic-review", description="检查", body="保留原版。")
     old = resources.create_skill(db, original)
-    with transaction(db) as conn:
-        conn.execute("DROP TABLE skill_package_files")
-        conn.execute("DROP TABLE skill_sources")
-        conn.execute("PRAGMA user_version=13")
     init(db)
     updated = install(paths, previous=old["id"])
     with transaction(db, write=False) as conn:

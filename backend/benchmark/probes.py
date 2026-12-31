@@ -65,7 +65,15 @@ def arrange(paths, case, name, runtime, supervise):
     rooms.send(
         paths.database,
         key,
-        Post(id=new_id(), kind="brief", body=case.question, recipients=[lead], revision=1, **extra),
+        Post(
+            native_tools=False,
+            id=new_id(),
+            kind="brief",
+            body=case.question,
+            recipients=[lead],
+            revision=1,
+            **extra,
+        ),
     )
     return key
 

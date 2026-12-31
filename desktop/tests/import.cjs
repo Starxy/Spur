@@ -106,7 +106,7 @@ async function codexPackage(app, page, root) {
 }
 
 async function officePreview(app, page, root) {
-  const skill = path.resolve(__dirname, "../../backend/spur/methods/office-delivery")
+  const skill = path.resolve(__dirname, "../../backend/spur/methods/research-briefing")
   const output = path.join(root, "outputs")
   await fs.mkdir(output)
   for (const config of ["book.json", "report.json"]) {
@@ -170,7 +170,7 @@ async function run() {
   let app
   try {
     await fs.mkdir(folder)
-    for (const key of ["evidence-budget", "work-schedule"]) {
+    for (const key of ["research-synthesis", "research-briefing"]) {
       await fs.cp(path.resolve(__dirname, "../../backend/spur/methods", key), path.join(folder, key),
         { recursive: true, filter: f => !f.includes("__pycache__") })
     }
@@ -185,10 +185,10 @@ async function run() {
     const button = name => page.getByRole("button", { name, exact: true })
     await button("工具与设置").click()
     await button("技能与工具").click()
-    await expect(page.locator(".starter-grid article")).toHaveCount(19)
-    await expect(button("添加 数据资源与可行性调查")).toBeVisible()
-    await expect(button("添加 可编辑的文稿与表格")).toBeVisible()
-    await expect(button("添加 原文判读与最小引用")).toBeVisible()
+    await expect(page.locator(".starter-grid article")).toHaveCount(5)
+    await expect(button("添加 研究设计")).toBeVisible()
+    await expect(button("添加 科研汇报")).toBeVisible()
+    await expect(button("添加 文献调研与证据综合")).toBeVisible()
     await verifyWidths(app, page, "add-builtin")
     await button("新建技能").click()
     const editor = page.getByRole("dialog", { name: "新建技能" })
@@ -206,15 +206,16 @@ async function run() {
     await expect(importer.getByRole("alert")).toContainText("ZIP")
     await importer.getByLabel("选择技能文件夹").setInputFiles(folder)
     await expect(button("保存 2 项技能")).toBeEnabled()
-    await importer.getByLabel("选择 任务拆解与排期").uncheck()
+    await importer.getByLabel("选择 科研汇报").uncheck()
+    await importer.getByRole("button", { name: /^文献调研与证据综合/ }).press("Enter")
     await importer.getByRole("button", { name:/scripts\/audit.py/ }).press("Enter")
     await expect(importer.getByLabel("scripts/audit.py 文件内容")).toContainText("def compare(")
     await verifyWidths(app, page, "inspect")
     await button("保存 1 项技能").click()
     await button("完成").click()
     const copied = path.join(root,"store/home/skills")
-    expect(await fs.readdir(copied)).toEqual(["evidence-budget"])
-    await page.getByRole("button", { name:/论文出处与选句复核.*v1/ }).first().click()
+    expect(await fs.readdir(copied)).toEqual(["research-synthesis"])
+    await page.getByRole("button", { name:/文献调研与证据综合.*v1/ }).first().click()
     const returned = path.join(root, "审阅技能.zip")
     await app.evaluate(({ session }, target) => {
       session.defaultSession.once("will-download", (_event, item) => { item.setSavePath(target) })
@@ -222,6 +223,7 @@ async function run() {
     await button("导出完整 ZIP").click()
     await expect.poll(() => fs.stat(returned).then(stat => stat.size).catch(() => 0)).toBeGreaterThan(500)
     await page.keyboard.press("Escape")
+    await page.getByRole("button", { name: /^当前技能/ }).click()
     await button("导入技能包").click()
     await importer.getByLabel("选择技能 ZIP").setInputFiles(returned)
     await expect(importer.getByText("已保存", { exact:true })).toBeVisible()

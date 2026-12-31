@@ -1,19 +1,15 @@
 import { useState } from "react"
 import {
-  BookOpen, BookOpenText, CalendarRange, ChartNoAxesCombined, CheckCheck, ChevronRight, CodeXml, GitCompare,
-  FileDiff, FilePenLine, FlaskConical, ListChecks, Microscope, Presentation, Quote, Ruler, Scale, Table2,
+  BookOpen, BookOpenText, ChevronRight, CodeXml, FilePenLine, FlaskConical, Microscope, Presentation,
   type LucideIcon,
 } from "lucide-react"
 import { skillTitle, type Member, type Skill } from "./api"
 import { SearchBox } from "./shared"
 
 export const skillIcons: Record<string, LucideIcon> = {
-  question: Microscope, literature: BookOpenText, coverage: ListChecks, evidence: ChartNoAxesCombined,
-  experiment: FlaskConical, brief: Presentation, writing: FilePenLine, decide: Scale, deliver: CheckCheck,
-  schedule: CalendarRange, summary: Table2, compare: FileDiff, quantity: Ruler, contrast: GitCompare, claim: Quote,
-  office: FilePenLine,
+  synthesis: BookOpenText, design: Microscope, analysis: FlaskConical, revision: FilePenLine, reporting: Presentation,
 }
-const labels = { all: "全部", general: "通用", research: "科研", personal: "个人" }
+const labels = { all: "当前技能", research: "科研", personal: "个人" }
 type Group = keyof typeof labels
 
 export function SkillLibrary({ skills, members, show }: {
@@ -26,10 +22,10 @@ export function SkillLibrary({ skills, members, show }: {
   const groups = Object.keys(labels) as Group[]
   const rows = skills.map(s => ({
     skill: s,
-    group: s.category ?? "personal" as const,
+    group: s.category === "research" ? "research" as const : "personal" as const,
     owners: members.filter(m => m.skills.includes(s.id)).map(m => m.name + (m.disabled ? "（已停用）" : "")),
   }))
-  const counts = (key: Group) => key === "all" ? rows.length : rows.filter(r => r.group === key).length
+  const counts = (key: Group) => rows.filter(r => key === "all" || r.group === key).length
   const terms = filter.trim().toLowerCase().split(/\s+/)
   const matches = rows.filter(({ skill: s, owners, group }) => {
     if (category !== "all" && group !== category) return false
@@ -41,7 +37,8 @@ export function SkillLibrary({ skills, members, show }: {
     <section className="skill-library" aria-label="已保存的技能">
       <div className="skills-filters">
         <div role="group" aria-label="技能分类">
-          {groups.map(group => (group === "all" || counts(group) > 0 || category === group) && (
+          {groups.map(group => (group === "all" || category === group ||
+            (counts(group) > 0 && counts(group) < counts("all"))) && (
             <button key={group} type="button" onClick={() => choose(group)}
               aria-pressed={group === category}>
               {labels[group]} <span>{counts(group)}</span>

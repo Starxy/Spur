@@ -17,7 +17,7 @@ export function DesktopSkills({ desk, saved, children }: {
     queryKey: ["desktop-skills"], queryFn: () => local(desktop!.scanSkills()), retry: false,
     refetchOnWindowFocus: "always",
   })
-  const changes = dir.data?.items.filter(x => x.state !== "same" || saved)
+  const changes = dir.data?.items.filter(x => saved || x.state !== "same")
   const entries = new Set(dir.data?.items.map(x => x.slug))
   const starters = Object.entries(dir.data?.starters ?? {}).filter(([, m]) => {
     const stored = desk.data.skills.find(s => s.slug === m.slug)
@@ -84,7 +84,7 @@ export function DesktopSkills({ desk, saved, children }: {
               return (
                 <article key={key}>
                   <div className="line">
-                    <span className={"skill-symbol " + m.category}><Glyph size={19} /></span>
+                    <span className="skill-symbol research"><Glyph size={19} /></span>
                     <strong className="grow">{m.name}</strong>
                     <button type="button" className="link small" aria-label={"添加 " + m.name} disabled={action.busy}
                       onClick={() => action.run(() => local(desktop!.addStarter(key)), added)}>
@@ -93,7 +93,7 @@ export function DesktopSkills({ desk, saved, children }: {
                   </div>
                   <p>{m.description}</p>
                   <span className="hint">
-                    {m.category === "general" ? "通用" : "科研"} · ${m.slug}
+                    科研 · ${m.slug}
                     {m.scripts > 0 && <span className="version"> · {m.scripts} 份 Python 脚本</span>}
                   </span>
                 </article>

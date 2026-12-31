@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import uvicorn
 
-from spur import welcome
+from spur import room_files, welcome
 from spur.api import create_app
 from spur.bridge import handle
 from spur.config import Paths, model_option
@@ -46,7 +46,7 @@ class SimulatedConnections(Connections):
             "version": "UI test",
             "python": name == "codex",
             "models": [
-                model_option(name, key, key)
+                {**model_option(name, key, key), "efforts": ["low", "medium", "high"]}
                 for key in (
                     ["gpt-6.3-astra", "gpt-6.2-sol"]
                     if name == "codex"
@@ -72,8 +72,10 @@ class SimulatedConnections(Connections):
             job.native or new_id(),
             job.member["runtime"],
             job.member["model"],
-            "thread/resume" if job.native else "thread/start",
-            "high",
+            ("thread/resume" if job.native else "thread/start")
+            if job.member["runtime"] == "codex"
+            else ("session/resume" if job.native else "session/new"),
+            job.requested_effort or "high",
         )
         job.sending()
         job.accepted(new_id())
@@ -125,6 +127,17 @@ class SimulatedConnections(Connections):
             return use(tool, request_id=new_id(), body=body, **args)
 
         if job.body in ("把 #「摘要.md」 里的样本人数改为 480 人。", "摘要里现在写了多少人？"):
+            if job.shared_cwd:
+                assert not any(t.endswith("room_file") for t in job.tools)
+                with room_files.native_directory(job) as folder:
+                    abstract = folder / "摘要.md"
+                    text = abstract.read_text("utf-8")
+                    if job.body == "摘要里现在写了多少人？":
+                        return text
+                    abstract.write_text(text.replace("待核对", "480 人"), "utf-8")
+                    (folder / "记录").mkdir(exist_ok=True)
+                    (folder / "记录/修改.md").write_text("已核对人数。", "utf-8")
+                return "摘要.md 中的样本人数已改为 480 人。"
             if "#「" in job.body:
                 path = job.body.split("#「")[1].split("」")[0]
             else:
@@ -388,9 +401,6 @@ class SimulatedConnections(Connections):
             return "请已授权成员计算。"
         if kind == "assign_task" and job.body == "核对合成计算":
             method = use("read_skill", id=job.member["skills"][0])
-            for name in job.tools:
-                if name.startswith("ext_"):
-                    use(name)
             use("write_output", name="trial.py", text="print(sum([1,2,3]))")
             use("write_output", name="scores.csv", text="total\\n6\\n")
             deliver(
