@@ -18,8 +18,19 @@ from .workspace import regular
 
 ENTRY = "SKILL.md"
 AGENTS = "agents/openai.yaml"
-FOLDERS = {"assets", "references", "scripts", "agents"}
-ROOT_FILES = {ENTRY, "LICENSE", "LICENSE.txt", "LICENSE.md", "NOTICE", "NOTICE.txt"}
+FOLDERS = {"assets", "references", "scripts", "agents", "core", "journal-formats", "tests"}
+ROOT_FILES = {
+    ENTRY,
+    "LICENSE",
+    "LICENSE.txt",
+    "LICENSE.md",
+    "NOTICE",
+    "NOTICE.txt",
+    "manifest.yaml",
+    "README.md",
+    "README_EN.md",
+    "CHANGELOG.md",
+}
 FORMATS = TEXT_FORMATS | {
     ".sh",
     ".ps1",
@@ -71,6 +82,7 @@ def valid_name(name: str):
         len(name) <= 160
         and 2 <= len(parts) <= 5
         and parts[0] in FOLDERS - {"agents"}
+        and (parts[0] not in {"core", "journal-formats", "tests"} or name.endswith((".md", ".py")))
         and all(safe_name(p) for p in parts)
         and (
             Path(name).suffix.lower() in FORMATS
@@ -266,7 +278,7 @@ class Package:
         if siblings:
             names = "、".join("$" + slug for slug in siblings[:24])
             notes.append(
-                f"文中引用的其他技能需分别分配。{names}" + (" 等" if len(siblings) > 24 else "")
+                f"文中还引用了 {names}" + (" 等" if len(siblings) > 24 else "") + "，请核对授权版本。"
             )
         return notes
 

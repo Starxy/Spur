@@ -129,7 +129,7 @@ def test_first_start_installs_reusable_versions_without_dispatch(paths):
         for table in ("turns", "members", "rooms", "materials", "project_questions"):
             assert not db.execute(f"SELECT 1 FROM {table}").fetchone()
         assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='example_projects'").fetchone()
-    file = paths.skills / "rival-hypotheses/scripts/compare.py"
+    file = paths.skills / "hypothesis-generation/scripts/validate_prediction_matrix.py"
     file.write_text("raise RuntimeError", encoding="utf-8")
     assert welcome.install(paths) == 0
     assert file.read_text() == "raise RuntimeError"
@@ -147,7 +147,7 @@ def test_can_grant_additional_packs_without_dropping_default_methods():
 def test_no_implicit_enrollment_or_execution_of_user_skill(paths):
     name = starters.package("sources").method.name
     private = resources.create_skill(paths.database, Skill(name=name, description="x", body="x"))
-    user = paths.skills / "frame-question" / "SKILL.md"
+    user = paths.skills / "ccf-idea-optimizer" / "SKILL.md"
     user.parent.mkdir(parents=True)
     user.write_text("do not touch", encoding="utf-8")
     assert welcome.install(paths) == len(starters.STARTERS) - 1
@@ -160,7 +160,8 @@ def test_no_implicit_enrollment_or_execution_of_user_skill(paths):
     welcome.first_team(paths, conn.snapshot())
     members = service.overview(paths.database)["members"]
     assert all(private["id"] not in m["skills"] and "run_python" not in m["tools"] for m in members)
-    assert next(m for m in members if m["role"] == "证据溯源")["skills"] == []
+    assigned = next(m for m in members if m["role"] == "证据溯源")["skills"]
+    assert assigned and private["id"] not in assigned
 
 
 def test_only_exact_workflow_checksum_gets_a_starter_label(paths):

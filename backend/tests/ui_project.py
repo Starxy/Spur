@@ -1,6 +1,6 @@
 """Small disposable projects for UI tests. Not imported by the application."""
 
-from spur import agenda, materials, memory, room_folders, service, welcome
+from spur import agenda, materials, memory, room_folders, service, starters, welcome
 from spur.db import new_id
 from spur.models import Member, Participant, Room
 
@@ -22,7 +22,7 @@ def create(paths, *, reading=False):
         python = reading and i == 2
         if python:
             tools += ["write_output", "run_python"]
-        grants = [skills[k] for k in methods[i]]
+        grants = [skills[k] for k in starters.group(methods[i])]
         person = Member(
             name=name,
             role=role["role"],
@@ -30,7 +30,7 @@ def create(paths, *, reading=False):
             runtime="agy" if reading and i == 0 else "codex",
             model=("gemini-4-neon" if not i else "gpt-6.3-astra") if reading else "gpt-6.2-sol",
             tools=tools,
-            skills=grants + ([skills["frame"]] if i == 2 else []),
+            skills=[skills[k] for k in starters.group((*methods[i], "frame"))] if i == 2 else grants,
             environment="python" if python else "standard",
         )
         saved = service.save_member(db, person)

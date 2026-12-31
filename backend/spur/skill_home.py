@@ -1,4 +1,4 @@
-"""Desktop-only working copies, reviews and publication to the existing skill catalog."""
+"""Working copies, package reviews and publication to the skill catalog."""
 
 import json
 import os
@@ -7,18 +7,20 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from . import resources
+from . import resources, starters
 from . import skill_packages as packages
 from .db import Problem, rows, transaction
 from .models import Skill
 from .starters import STARTERS as STARTERS
-from .starters import catalog
-from .starters import package as starter_package
 
 
 def starter(paths, key):
-    bundle = starter_package(key)
+    bundle = starters.package(key)
     packages.write_new(paths, bundle.slug, bundle.files)
+    for other in starters.group((key,))[1:]:
+        required = starters.package(other)
+        if not (paths.skills / required.slug).exists():
+            packages.write_new(paths, required.slug, required.files)
     return {"slug": bundle.slug}
 
 
@@ -42,6 +44,48 @@ def latest(db):
     )
 
 
+def inventory(db, keys=starters.STARTERS):
+    """An edited namesake never inherits an assignment automatically."""
+    saved = latest(db)
+    existing = {normalized(item["name"]) for item in saved}
+    linked = {normalized(item["slug"]): item for item in saved if item["slug"]}
+    added, ids = {}, {}
+    for key in keys:
+        bundle = starters.package(key)
+        old = linked.get(normalized(bundle.slug))
+        if old:
+            if old["sha256"] == bundle.checksum:
+                ids[key] = old["id"]
+            continue
+        if normalized(bundle.method.name) not in existing:
+            added[key] = bundle
+    return ids, added
+
+
+def publish(db, keys):
+    ids, additions = inventory(db, keys)
+    for key in keys:
+        if key in ids:
+            continue
+        bundle = additions.get(key)
+        if bundle is None:
+            raise Problem(
+                f"原版 ${starters.STARTERS[key]['slug']} 与同名个人版本冲突，请先核对技能目录。"
+            )
+        ids[key] = resources.create_skill(db, bundle.method, package=bundle)["id"]
+    return [ids[k] for k in keys]
+
+
+def save_method(path, key):
+    """Web selection publishes the entire bundle and its exact prerequisites atomically."""
+    if key not in starters.STARTERS:
+        raise Problem("未找到这份技能包。")
+    with transaction(path) as db:
+        sid, *required = publish(db, starters.group((key,)))
+        item = next(s for s in resources.catalog(db)["skills"] if s["id"] == sid)
+        return {**item, "required_ids": required}
+
+
 def summary(package, saved):
     by_slug = next(
         (s for s in saved if s["slug"] and normalized(s["slug"]) == normalized(package.slug)), None
@@ -61,9 +105,10 @@ def summary(package, saved):
         "sha256": checksum,
         "count": len(package.files),
         "ignored": package.ignored,
-        "scripts": sum(p.startswith("scripts/") for p in package.files),
+        "scripts": sum(p.startswith("scripts/") and p.endswith(".py") for p in package.files),
         "notes": package.notes,
         **packages.invocation(package.files),
+        **starters.metadata(checksum),
         "previous": previous,
         "state": "new" if not previous else "same" if previous["sha256"] == checksum else "changed",
     }
@@ -96,7 +141,7 @@ def scan(paths):
                     )
                     found.append({"slug": item.name, "state": "error", "error": reason})
     found.sort(key=lambda x: x["slug"].casefold())
-    return {"root": str(root), "items": found, "omitted": omitted, "starters": catalog()}
+    return {"root": str(root), "items": found, "omitted": omitted, "starters": starters.catalog()}
 
 
 def review(paths, slug, *, checksum=None, previous=None, save=False):
@@ -104,7 +149,10 @@ def review(paths, slug, *, checksum=None, previous=None, save=False):
         raise Problem("无效的技能目录名。")
     package = packages.load(packages.home(paths) / slug)
     with transaction(paths.database, write=save) as db:
-        return inspect_package(db, package, checksum=checksum, previous=previous, save=save)
+        result = inspect_package(db, package, checksum=checksum, previous=previous, save=save)
+        if save and (key := starters.BY_CHECKSUM.get(checksum)):
+            result["required_ids"] = publish(db, starters.group((key,))[1:])
+        return result
 
 
 def inspect_package(db, package, *, checksum=None, previous=None, save=False):
@@ -119,7 +167,7 @@ def inspect_package(db, package, *, checksum=None, previous=None, save=False):
             raise Problem("预览后技能已有更新，请重新核对版本。")
         form = package.method.model_copy(update={"previous": previous})
         saved = resources.create_skill(db, form, package=package)
-        return {**saved, **packages.invocation(package.files)}
+        return {**saved, **packages.invocation(package.files), **starters.metadata(checksum)}
     old = resources.skill_record(db, prior["id"]) if prior else {}
     before = {f["path"]: f["sha256"] for f in old.get("files", [])}
     files = []

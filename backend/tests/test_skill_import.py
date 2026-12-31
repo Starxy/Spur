@@ -44,8 +44,10 @@ def selection(review):
 
 def test_zip_many_select_some_and_exact_roundtrip(paths):
     files = examples("sources", "hypotheses", "frame")
-    files["trace-evidence/agents/openai.yaml"] = b"policy:\n  allow_implicit_invocation: false\n"
-    files["trace-evidence/references/a.pdf"] = synthetic_pdf().getvalue()
+    files["scientific-critical-thinking/agents/openai.yaml"] = (
+        b"policy:\n  allow_implicit_invocation: false\n"
+    )
+    files["scientific-critical-thinking/references/a.pdf"] = synthetic_pdf().getvalue()
     files["README.md"] = b"Not part of a skill"
     body = archive(files)
     with make_client(paths) as client:
@@ -57,8 +59,8 @@ def test_zip_many_select_some_and_exact_roundtrip(paths):
         assert first["ignored"] == 1 and len(first["items"]) == 3
         assert client.get("/api/state").json()["skills"] == []
         assert not paths.skills.exists()
-        chosen = next(item for item in first["items"] if item["slug"] == "trace-evidence")
-        assert chosen["slug"] == "trace-evidence" and chosen["explicit_only"]
+        chosen = next(item for item in first["items"] if item["slug"] == "scientific-critical-thinking")
+        assert chosen["slug"] == "scientific-critical-thinking" and chosen["explicit_only"]
         assert any("Synthetic record Q48" in f["text"] for f in chosen["files"])
         items = [selection(chosen)]
         saved = submit(selected=items).json()["saved"]
@@ -69,7 +71,7 @@ def test_zip_many_select_some_and_exact_roundtrip(paths):
         assert download.status_code == 200 and download.headers["content-type"] == "application/zip"
         with zipfile.ZipFile(io.BytesIO(download.content)) as data:
             assert {n: data.read(n) for n in data.namelist()} == {
-                k: v for k, v in files.items() if k.startswith("trace-evidence/")
+                k: v for k, v in files.items() if k.startswith("scientific-critical-thinking/")
             }
         reopened = submit(archive=b64(download.content)).json()["items"][0]
         assert reopened["state"] == "same" and reopened["sha256"] == chosen["sha256"]
@@ -128,14 +130,16 @@ def test_desktop_directory_updates_are_atomic_and_do_not_overwrite_user_edits(pa
     assert good["working"] == "created"
     local = paths.skills / first["slug"] / "SKILL.md"
     local.write_text("edited", encoding="utf-8")
-    files["trace-evidence/references/lineage.md"] = b"change"
+    files["scientific-critical-thinking/references/evidence_hierarchy.md"] = b"change"
     with pytest.raises(Problem, match="有变化"):
         submit([second, first])
     with transaction(paths.database, write=False) as db:
         assert len(resources.catalog(db)["skills"]) == 1
     assert not (paths.skills / second["slug"]).exists()
     item = next(item for item in submit()["items"] if item["slug"] == first["slug"])
-    assert [f["path"] for f in item["files"] if f["state"] == "changed"] == ["references/lineage.md"]
+    assert [f["path"] for f in item["files"] if f["state"] == "changed"] == [
+        "references/evidence_hierarchy.md"
+    ]
     result = submit([selection(item)])["saved"][0]
     assert result["version"] == 2 and result["working"] == "kept" and local.read_text() == "edited"
 
@@ -154,7 +158,7 @@ def test_desktop_directory_updates_are_atomic_and_do_not_overwrite_user_edits(pa
     ],
 )
 def test_untrusted_zip_names(paths, bad):
-    body = archive({**examples("hypotheses"), "rival-hypotheses/" + bad: b"x"})
+    body = archive({**examples("hypotheses"), "hypothesis-generation/" + bad: b"x"})
     with pytest.raises(Problem):
         skill_import.submit(paths, skill_import.Request(**body))
     assert not paths.skills.exists()
@@ -180,7 +184,7 @@ def test_flat_zip_name_and_standard_metadata(paths):
 
 
 def test_links_and_duplicate_selection_are_rejected(paths):
-    linked = zipfile.ZipInfo("rival-hypotheses/assets/linked.md")
+    linked = zipfile.ZipInfo("hypothesis-generation/assets/linked.md")
     linked.external_attr = (stat.S_IFLNK | 0o777) << 16
     body = archive({**examples("hypotheses"), linked: b"../private"})
     with pytest.raises(Problem, match="链接"):

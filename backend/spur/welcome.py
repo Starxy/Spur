@@ -18,7 +18,7 @@ TEAM = {
             "综合时比较最强解释与反例，指出哪条异议改变了你的看法，保留有价值的少数意见。"
             "分清成员观点和自己的新推断，不替研究者作最终决定。简单问题直接答。"
         ),
-        "skills": ("frame", "synthesize"),
+        "skills": starters.group(("frame", "synthesize", "review"), related=True),
         "tools": ["convene", "search_material"],
     },
     "许澄": {
@@ -29,7 +29,7 @@ TEAM = {
             "给它找一个更简单却也能解释同一现象的对手，指出双方在什么条件下预期不同。"
             "允许跳出题面的框架，但标清哪一步是猜想。不要把研究设想写成已观察到的结果。"
         ),
-        "skills": ("hypotheses", "frame"),
+        "skills": starters.group(("hypotheses", "frame", "review"), related=True),
         "tools": ["search_material"],
     },
     "林溪": {
@@ -40,7 +40,7 @@ TEAM = {
             "区分原文、转述和你的推断。没读到的出处不要补写。只有设想时，推演拿掉一条关键前提后"
             "还剩什么价值，给出值得保留的方向。"
         ),
-        "skills": ("sources",),
+        "skills": starters.group(("sources", "literature", "reading", "review"), related=True),
         "tools": ["search_material", "search_literature"],
     },
     "周衡": {
@@ -51,7 +51,7 @@ TEAM = {
             "检视比较是否公平，定义、选择偏差和信息泄漏是否足以解释现象。"
             "挑最重要的异议，提出能保留研究价值的修改和你愿意改判的条件。不要为反对而反对。"
         ),
-        "skills": ("critique", "hypotheses"),
+        "skills": starters.group(("critique", "hypotheses", "sources", "review"), related=True),
         "tools": ["search_material"],
     },
 }
@@ -59,9 +59,13 @@ TEAM = {
 
 def templates(skills):
     return [
-        {**role, "name": name, "skills": [skills[k] for k in role["skills"] if k in skills]}
-        for name, role in TEAM.items()
+        {**role, "name": name, "skills": assigned(role["skills"], skills)} for name, role in TEAM.items()
     ]
+
+
+def assigned(keys, skills):
+    """Do not substitute a personal fork for a pinned prerequisite."""
+    return [skills[k] for k in keys if all(d in skills for d in starters.group((k,)))]
 
 
 def role_templates(catalog):
@@ -70,24 +74,6 @@ def role_templates(catalog):
     for skill in catalog:
         latest.setdefault(skill["family"], skill)
     return templates({s["starter"]: s["id"] for s in latest.values() if "starter" in s})
-
-
-def inventory(db):
-    """An edited namesake never inherits an assignment automatically."""
-    saved = skill_home.latest(db)
-    existing = {skill_home.normalized(item["name"]) for item in saved}
-    linked = {skill_home.normalized(item["slug"]): item for item in saved if item["slug"]}
-    added, ids = {}, {}
-    for key in starters.STARTERS:
-        bundle = starters.package(key)
-        old = linked.get(skill_home.normalized(bundle.slug))
-        if old:
-            if old["sha256"] == bundle.checksum:
-                ids[key] = old["id"]
-            continue
-        if skill_home.normalized(bundle.method.name) not in existing:
-            added[key] = bundle
-    return ids, added
 
 
 def first_team(paths, checks):
@@ -113,7 +99,7 @@ def first_team(paths, checks):
         if not available:
             raise Problem("请先连接 Codex 或 Antigravity，再开始使用。")
 
-        skills, _ = inventory(db)
+        skills, _ = skill_home.inventory(db)
         providers = list(available)
         for i, template in enumerate(templates(skills)):
             runtime = providers[i % len(providers)]
@@ -123,9 +109,9 @@ def first_team(paths, checks):
 def install(paths):
     """Publish bundled versions, never overwrite an edited working copy or create a project."""
     with transaction(paths.database) as db:
-        _, additions = inventory(db)
-        for bundle in additions.values():
-            resources.create_skill(db, bundle.method, package=bundle)
+        ids, additions = skill_home.inventory(db)
+        for key, bundle in additions.items():
+            ids[key] = resources.create_skill(db, bundle.method, package=bundle)["id"]
     for bundle in additions.values():
         try:
             if not (paths.skills / bundle.slug).exists():

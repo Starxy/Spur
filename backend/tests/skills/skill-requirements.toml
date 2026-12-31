@@ -1,8 +1,22 @@
-# Only for isolated developer tests. The workbench never installs dependencies.
-[rival-hypotheses]
+# Runtime in Spur's restricted Python sandbox. Upstream test tools are separate.
+[hypothesis-generation]
 python = "3.12"
 packages = []
+suite = "tests/hypothesis-generation"
 
-[trace-evidence]
+[scientific-brainstorming]
 python = "3.12"
 packages = []
+suite = "tests/scientific-brainstorming"
+
+[nature-shared]
+python = "3.12"
+packages = []
+suite = "skills/nature-shared/tests"
+
+[ccf-common]
+python = "3.12"
+packages = []
+suite = "skills/ccf-common/scripts"
+# Repository audits, not preflight or discussion. check_v04 needs the full CCFA tree.
+maintenance = { "check_sources.py" = ["PyYAML"], "check_v04.py" = ["PyYAML"] }

@@ -117,7 +117,7 @@ def test_home_update_respects_running_grants(paths, runtime):
     assert ref["text"].encode() == FILES["references/key.md"]
     assert "error" in invoke(job, "read_skill", id=new["id"], path="references/key.md")
     assert "error" in invoke(job, "run_python", name="verify.py", request_id="no")
-    dest = next(iter(resources.skill_files(workspace(paths, job.session), job.member)))
+    dest = resources.skill_path(workspace(paths, job.session), job.skills[0]["skill"])
     assert dest.read_text("utf-8").endswith(edited.method.body + "\n")
     assert (dest.parent / "assets/tables/sample.csv").read_bytes() == FILES["assets/tables/sample.csv"]
     with transaction(paths.database) as db:
@@ -203,7 +203,7 @@ def test_text_method_and_new_edition_both_keep_original_contents(paths):
 def test_does_not_propagate_metadata_permissions_to_native_files(paths):
     raw = ENTRY.replace(b"name:", b"allowed-tools: [shell]\nname:")
     job = ask(paths, install(paths, {"SKILL.md": raw}))
-    dest = next(iter(resources.skill_files(workspace(paths, job.session), job.member)))
+    dest = resources.skill_path(workspace(paths, job.session), job.skills[0]["skill"])
     assert "allowed-tools" not in dest.read_text("utf-8")
     assert job.member["terminal"] == "off"
 
@@ -308,7 +308,7 @@ dependencies:
         assert entry["explicit_only"] and "starter" not in entry
     job = ask(paths, skill, body=text, runtime=runtime)
     folder = workspace(paths, job.session)
-    native = next(iter(resources.skill_files(folder, job.member)))
+    native = resources.skill_path(folder, resources.skill_name(skill["id"]))
     assert not native.parent.exists()
     if runtime == "agy":
         assert resources.skill_name(skill["id"]) not in antigravity.prepare_role(job, folder)

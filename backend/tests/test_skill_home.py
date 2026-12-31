@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from spur import desktop, resources, skill_home, skill_packages
+from spur import desktop, resources, skill_home, skill_packages, starters
 from spur.db import Problem, transaction
 from spur.models import Skill
 from tests.test_api import make_client
@@ -97,8 +97,8 @@ def test_import_is_a_copy_and_cannot_select_other_folders(paths):
     assert skill_home.scan(paths)["items"][0]["state"] == "new"
 
 
-@pytest.mark.parametrize("key", skill_home.STARTERS)
-def test_starters_have_their_own_guide_and_template_without_assigning_members(paths, key):
+@pytest.mark.parametrize("key", starters.STARTERS)
+def test_starters_retain_original_files_without_assigning_members(paths, key):
     index = request(paths, "scan")["starters"]
     slug = index[key]["slug"]
     assert request(paths, "starter", key=key) == {"slug": slug}
@@ -108,13 +108,49 @@ def test_starters_have_their_own_guide_and_template_without_assigning_members(pa
     assert index[key]["category"] == "research"
     entry = next(f["text"] for f in info["files"] if f["path"] == "SKILL.md")
     assert info["name"] in entry
-    for kind in ("references/", "assets/"):
-        assert any(f["path"].startswith(kind) and f["path"] in entry for f in info["files"])
+    package = skill_packages.load(paths.skills / slug)
+    assert package.ignored == 0 and package.checksum == starters.STARTERS[key]["sha256"]
+    assert {f["path"] for f in info["files"]} == set(package.files)
+    assert any(f.startswith(("references/", "core/")) for f in package.files)
     with transaction(paths.database, write=False) as db:
         assert not resources.catalog(db)["skills"]
         assert not db.execute("SELECT count(*) FROM members").fetchone()[0]
     with pytest.raises(Problem, match="不会覆盖"):
         request(paths, "starter", key=key)
+
+
+@pytest.mark.parametrize("key", ["frame", "review", "common"])
+def test_desktop_starter_saves_its_verified_prerequisites_together(paths, key):
+    name = request(paths, "starter", key=key)["slug"]
+    group = starters.group((key,))
+    assert {item["starter"] for item in request(paths, "scan")["items"]} == set(group)
+    summary = request(paths, "review", slug=name)
+    assert summary["required_slugs"] == starters.dependencies(key)
+    saved = request(paths, "save", slug=name, checksum=summary["sha256"])
+    with transaction(paths.database, write=False) as db:
+        actual = resources.catalog(db)["skills"]
+        by_id = {item["id"]: item["starter"] for item in actual}
+        assert len(actual) == len(group)
+        assert tuple(by_id[sid] for sid in [saved["id"], *saved["required_ids"]]) == group
+        assert not db.execute("SELECT 1 FROM members").fetchone()
+
+
+def test_conflicting_personal_preflight_keeps_its_contents_and_rolls_back_other_installs(paths):
+    name = request(paths, "starter", key="frame")["slug"]
+    path = paths.skills / "ccf-common/references/preferences.md"
+    changed = path.read_bytes() + b"\nPersonal notes\n"
+    path.write_bytes(changed)
+    info = request(paths, "review", slug="ccf-common")
+    mine = request(paths, "save", slug="ccf-common", checksum=info["sha256"])
+    assert "starter" not in mine
+    summary = request(paths, "review", slug=name)
+    with pytest.raises(Problem, match="ccf-common"):
+        request(paths, "save", slug=name, checksum=summary["sha256"])
+    with pytest.raises(Problem, match="ccf-common"):
+        skill_home.save_method(paths.database, "frame")
+    assert path.read_bytes() == changed
+    with transaction(paths.database, write=False) as db:
+        assert [s["id"] for s in resources.catalog(db)["skills"]] == [mine["id"]]
 
 
 def test_desktop_authoring_is_file_backed_and_never_overwrites(paths):

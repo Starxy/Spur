@@ -28,6 +28,7 @@ from . import (
     room_folders,
     rooms,
     service,
+    skill_home,
     skill_import,
     supervision,
     welcome,
@@ -201,6 +202,10 @@ def create_app(
     @app.get("/api/methods")
     def research_methods():
         return resources.methods()
+
+    @app.post("/api/methods/{key}")
+    def add_research_method(key: str):
+        return skill_home.save_method(db, key)
 
     @app.post("/api/discovery")
     def lookup_literature(form: discovery.Lookup):

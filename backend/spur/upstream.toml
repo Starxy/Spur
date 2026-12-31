@@ -1,0 +1,117 @@
+# Pinned upstream directories. Each bundle also carries its repository license.
+# sha256 covers the slug and the complete file manifest, including the license.
+
+[sources.nature]
+repo = "Yuan1z0825/nature-skills"
+commit = "c1e0fd6b2407fa0be5bd4ae5709396597d7cef01"
+directory = "skills/"
+license = "LICENSE"
+
+[sources.kdense]
+repo = "K-Dense-AI/scientific-agent-skills"
+commit = "cf1d86a151032053f89089b79f24642240b754cb"
+directory = "skills/"
+license = "LICENSE.md"
+
+[sources.ccfa]
+repo = "mikubaka88/CCFA-Skills"
+commit = "093dc3b338d50584751e1c9f53722762fcca3cc0"
+directory = ""
+license = "LICENSE"
+# Links from the shared rules to separate workflows, not idea-review prerequisites.
+external_references = [
+    "ccf-paper-reviewer/references/fixed-output-format.md",
+    "ccf-paper-reviewer/references/plain-expert-review.md",
+    "ccf-paper-writer/references/materials-to-manuscript.md",
+    "ccf-paper-writer/references/writing-execution.md",
+    "ccf-paper-writer/scripts/check_prose_quality.py",
+    "ccf-pipeline-orchestrator/references/autonomous-research.md",
+    "ccf-skill-forger/references/local-commands.md",
+]
+
+[skills.frame]
+slug = "ccf-idea-optimizer"
+source = "ccfa"
+title = "研究选题与思路发展"
+description = "从具体困难寻找研究问题，比较不同机制和有区分力的预期。"
+requires = ["humanization", "common"]
+related = ["literature", "critique"]
+sha256 = "2bc69f701265c3f4ce77c207360bac79d68ed3fbe2c96dd3effb45217f4df385"
+
+[skills.hypotheses]
+slug = "hypothesis-generation"
+source = "kdense"
+title = "假设生成"
+description = "从观察提出竞争解释，明确因果假设、区分性预测和反证条件。"
+sha256 = "de2c76525e3602aba7050d2cd95dce8722d9a821078ea53c65fbb6e254f58f7d"
+
+[skills.sources]
+slug = "scientific-critical-thinking"
+source = "kdense"
+title = "科学证据评估"
+description = "辨析主张与证据，检查混杂、测量偏差、样本重叠和推断边界。"
+sha256 = "2ce76979c7e1e39c478d8caea65703b32d886817c3b131c917152bb28b86f1cc"
+
+[skills.critique]
+slug = "ccf-idea-reviewer"
+source = "ccfa"
+title = "研究想法评议"
+description = "评价重要性、创新与机制。默认只看构想，无需已有实验结果。"
+requires = ["humanization", "common"]
+related = ["literature", "frame"]
+sha256 = "eff5366e88e5e221fb105f01b5f3c57543b8cab5e23b302043445fb88f4167b6"
+
+[skills.synthesize]
+slug = "scientific-brainstorming"
+source = "kdense"
+title = "科研头脑风暴"
+description = "独立构思后再讨论，比较方向、保留异议并记录改判条件。"
+related = ["hypotheses"]
+sha256 = "9f4623a2c9efcfdfc2ec3c845fe3148e54d6edcee5bf503e7233ef1dab1ef04f"
+
+[skills.literature]
+slug = "ccf-literature-searcher"
+source = "ccfa"
+title = "相关文献与先例检索"
+description = "检索最近似的工作，核对原文、来源版本和实质区别。"
+requires = ["humanization", "common"]
+sha256 = "baa4485a28761bfafcd3bfae55639a6e40fa4d2e08d00b356117eed394d12cc9"
+
+[skills.reading]
+slug = "nature-paper-xray"
+source = "nature"
+title = "Nature 论文精读"
+description = "从单篇论文还原问题与推理过程，核对公式、对照和证据边界。"
+requires = ["shared"]
+sha256 = "f62fc4707d169dad973b296268616e24af5709d049e0bb93f6a6ef463550ee4f"
+
+[skills.review]
+slug = "nature-reviewer"
+source = "nature"
+title = "Nature 模拟审稿"
+description = "针对手稿或节选，按三份互盲意见、独立核查和综合评审组织反馈。"
+requires = ["shared"]
+sha256 = "a8e77806cec7e69db155c620bc11d7cc31ce15fa55963be48d0742b433420858"
+
+[skills.humanization]
+slug = "ccf-humanization"
+source = "ccfa"
+title = "CCFA 表达规范"
+description = "CCFA 的第一项前置技能。保留推理依据与不确定性，去掉空泛表述。"
+requires = ["common"]
+sha256 = "066074d9e5002fdd14b5a30c2b320b96bf123c9f2b002f193f27cf02ff9aff91"
+
+[skills.common]
+slug = "ccf-common"
+source = "ccfa"
+title = "CCFA 通用约定"
+description = "CCFA 的共享规则。按需查阅任务范围、证据要求、偏好和交接约定。"
+requires = ["humanization"]
+sha256 = "a5d6e7c2196b111b3f4b30c0a3ca416e3ea6729f714ff7271463f5ca7421a212"
+
+[skills.shared]
+slug = "nature-shared"
+source = "nature"
+title = "Nature 共享参考"
+description = "供 Nature 技能按需读取论文类型和一致性检查等资料。"
+sha256 = "b221afff89a2e0e13423d79713030f5a6b61f8f3204d47c9ecba8a593d7e8a80"

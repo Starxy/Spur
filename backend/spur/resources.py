@@ -8,7 +8,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
-from . import desktop_folders, mcp_servers, research_tools, skill_packages, starters
+from . import desktop_folders, mcp_servers, python_env, research_tools, skill_packages, starters
 from .db import Problem, WriteTarget, encode, new_id, now, one, rows, transaction, write_scope
 from .materials import digest
 from .models import Skill, Work
@@ -46,7 +46,8 @@ SKILL_INFO = """SELECT id,family,version,name,description,sha256,created_at,
     (SELECT slug FROM skill_sources m WHERE m.family=s.family AND EXISTS(
       SELECT 1 FROM skill_package_files WHERE skill_id=s.id)) AS slug,
     (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id) AS file_count,
-    (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id AND path LIKE 'references/%') AS reference_count,
+    (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id AND
+      (path LIKE 'references/%' OR path LIKE 'core/%' OR path LIKE 'journal-formats/%')) AS reference_count,
     (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id AND path LIKE 'scripts/%.py') AS script_count,
     (SELECT count(*) FROM skill_package_files WHERE skill_id=s.id AND path LIKE 'assets/%') AS asset_count
     FROM skills s"""
@@ -56,14 +57,19 @@ LEVELS = ("off", "read", "write")
 def methods():
     examples = []
     for key in starters.STARTERS:
-        method = starters.package(key).method
+        bundle = starters.package(key)
+        method = bundle.method
         examples.append(
             {
                 "key": key,
                 "name": method.name,
                 "description": method.description,
-                # The original web templates supply plain instructions without attachments.
-                "body": method.body.partition("\n\n## 配套文件\n")[0],
+                "body": method.body,
+                "title": starters.STARTERS[key]["title"],
+                "summary": starters.STARTERS[key]["description"],
+                "upstream": starters.metadata(bundle.checksum)["upstream"],
+                "file_count": len(bundle.files),
+                "dependencies": starters.dependencies(key),
                 "tools": [],
             }
         )
@@ -99,13 +105,7 @@ def catalog(db):
         skill.update(metadata.get(skill["id"], {}))
         if linked := siblings.get(skill["id"]):
             skill["related_slugs"] = linked
-        key = starters.by_checksum().get(skill["sha256"])
-        if key:
-            skill.update(
-                starter=key,
-                category="research",
-                short_description=starters.STARTERS[key][1],
-            )
+        skill.update(starters.metadata(skill["sha256"]))
     return {
         "skills": skills,
         "servers": mcp_servers.catalog(db),
@@ -144,12 +144,18 @@ def validate(db, form: Work, person=None):
         or set(form.tools) - set(person["tools"])
     ):
         raise Problem("课题授权不能超出成员设置，请先核对成员的工作环境。")
-    families = set()
+    families, bundled = set(), set()
     for key in form.skills:
-        skill = one(db, "SELECT family FROM skills WHERE id=?", (key,))
+        skill = one(db, "SELECT family,sha256 FROM skills WHERE id=?", (key,))
         if skill["family"] in families:
             raise Problem("同一项技能只能选择一个版本。")
         families.add(skill["family"])
+        if name := starters.BY_CHECKSUM.get(skill["sha256"]):
+            bundled.add(name)
+    missing = set(starters.group(bundled)) - bundled
+    if missing:
+        names = "、".join("$" + starters.STARTERS[k]["slug"] for k in sorted(missing))
+        raise Problem("请同时选择内置技能依赖的原版技能 " + names + "。")
     for tool in set(form.tools) - BUILTINS.keys():
         if tool.startswith(mcp_servers.PREFIX):
             one(db, "SELECT id FROM mcp_servers WHERE id=?", (tool,))
@@ -228,6 +234,7 @@ def skill_snapshot(db, key):
         "slug": package.slug,
         "notes": package.notes,
         **skill_packages.invocation(files),
+        **starters.metadata(package.checksum),
     }, files
 
 
@@ -245,11 +252,29 @@ def mentioned(body, slug):
     )
 
 
-def skill_for_turn(db, key, turn):
+def shared_references(db, granted):
+    """Only a verified Nature owner plus its granted library can use passive references."""
+    return any(
+        "shared" in starters.STARTERS[name].get("requires", ())
+        for (sha,) in db.execute(
+            "SELECT sha256 FROM skills WHERE id IN (SELECT value FROM json_each(?))", (encode(granted),)
+        )
+        if (name := starters.BY_CHECKSUM.get(sha))
+    )
+
+
+def skill_for_turn(db, key, turn, *, attachments=(), granted=()):
     info, files = skill_snapshot(db, key)
     if info.get("explicit_only") and not mentioned(
         one(db, "SELECT body FROM turns WHERE id=?", (turn,))["body"], info["slug"]
     ):
+        if (
+            attachments
+            and starters.BY_CHECKSUM.get(info["sha256"]) == "shared"
+            and all(p.startswith(("core/", "journal-formats/")) for p in attachments)
+            and shared_references(db, granted)
+        ):
+            return info, files
         raise Problem("这项技能需在当前消息中用 $" + info["slug"] + " 明确点名。")
     return info, files
 
@@ -270,12 +295,17 @@ def needs_skill_reader(db, person, body):
 
 def related_skills(db, current, granted, turn):
     """Map references to already granted ids, without loading any sibling content."""
-    links = skill_packages.sibling_names(current["body"])
+    starter = starters.BY_CHECKSUM.get(current["sha256"])
+    links = (
+        starters.dependencies(starter, related=True)
+        if starter
+        else skill_packages.sibling_names(current["body"])
+    )
     if not links:
         return []
     available = rows(
         db,
-        """SELECT m.slug, s.id, s.version, a.data
+        """SELECT m.slug, s.id, s.version, s.sha256, a.data
            FROM skills s JOIN skill_sources m ON s.family=m.family
            JOIN skill_package_files f ON f.skill_id=s.id AND f.path=?
            LEFT JOIN skill_package_files a ON a.skill_id=s.id AND a.path=?
@@ -283,38 +313,52 @@ def related_skills(db, current, granted, turn):
         (skill_packages.ENTRY, skill_packages.AGENTS, encode(granted), current["id"]),
     )
     body = one(db, "SELECT body FROM turns WHERE id=?", (turn,))["body"]
-    by_name = {
-        row["slug"]: {"package": row["slug"], "id": row["id"], "version": row["version"]}
-        for row in available
-        if row["data"] is None
-        or not catalog_metadata(row["data"]).get("explicit_only")
-        or mentioned(body, row["slug"])
-    }
+    by_name = {}
+    for row in available:
+        slug = row["slug"]
+        if slug not in links:
+            continue
+        other = starters.BY_CHECKSUM.get(row["sha256"])
+        if starter and not other:
+            continue
+        item = {"package": slug, "id": row["id"], "version": row["version"]}
+        if (
+            row["data"]
+            and catalog_metadata(row["data"]).get("explicit_only")
+            and not mentioned(body, slug)
+        ):
+            if not starter or other != "shared":
+                continue
+            item["references_only"] = True
+        by_name[slug] = item
     return [by_name[slug] for slug in links if slug in by_name]
 
 
-def skill_files(folder, member):
-    return {
-        folder / ".agents" / "skills" / skill_name(key) / "SKILL.md": key
-        for key in member.get("skills", [])
-    }
+def skill_path(folder, name):
+    return folder / ".agents" / "skills" / name / skill_packages.ENTRY
 
 
 def native_skills(job):
     # Both runtimes reuse the role and workspace across messages. A manual
     # package is therefore always delivered via the per-turn MCP tools.
-    return [s["id"] for s in job.skills if not s.get("explicit_only")]
+    return [s["skill"] for s in job.skills if not s.get("explicit_only")]
 
 
-def stage_skill(folder, dest, skill, bundle):
-    name = dest.parent.name
+def native_files(name, skill, bundle):
+    if skill["sha256"] in starters.BY_CHECKSUM:
+        return bundle
+    # Keep user metadata inert. Only a pinned, byte-verified package can use its
+    # upstream name and header in the runtime's native discovery directory.
     description = f"{skill['name']} v{skill['version']}。{skill['description']}"[:1024]
     body = f"---\nname: {name}\ndescription: {json.dumps(description, ensure_ascii=False)}\n---\n{skill['body']}\n"
-    # Only our generated header configures the native runtime.
-    for relative, data in {**bundle, skill_packages.ENTRY: body.encode()}.items():
-        if relative == skill_packages.AGENTS:
-            continue
-        target = dest.parent / relative
+    files = {**bundle, skill_packages.ENTRY: body.encode()}
+    files.pop(skill_packages.AGENTS, None)
+    return files
+
+
+def stage_skill(folder, root, files):
+    for relative, data in files.items():
+        target = root / relative
         directory(folder, *target.parent.relative_to(folder).parts)
         if target.exists():
             if not regular(target) or target.stat().st_size != len(data) or target.read_bytes() != data:
@@ -325,25 +369,39 @@ def stage_skill(folder, dest, skill, bundle):
 
 
 def prepare_skills(job, folder):
-    files = skill_files(folder, job.member)
+    granted = job.member.get("skills", [])
     with transaction(job.path, write=False) as db:
-        for dest, key in files.items():
+        for key in granted:
             skill, bundle = skill_snapshot(db, key)
+            starter = starters.BY_CHECKSUM.get(skill["sha256"])
+            name = skill["slug"] if starter else skill_name(key)
+            dest = skill_path(folder, name)
             explicit = mentioned(job.body, skill.get("slug"))
             if skill.get("explicit_only"):
-                if dest.parent.exists():
+                if starter == "shared" and shared_references(db, granted):
+                    if dest.exists():
+                        raise Problem("共享参考目录中出现了可调用入口，请重新开始会话。")
+                    refs = {
+                        p: b for p, b in bundle.items() if p.startswith(("core/", "journal-formats/"))
+                    }
+                    stage_skill(folder, dest.parent, refs)
+                elif dest.parent.exists():
                     raise Problem("工作区仍有仅点名使用的技能副本，请重新开始会话。")
                 if not explicit:
                     continue
             else:
-                stage_skill(folder, dest, skill, bundle)
+                stage_skill(folder, dest.parent, native_files(name, skill, bundle))
+                if starter == "synthesize" and job.native_tools:
+                    launcher = python_env.BRAINSTORM_LAUNCHER
+                    stage_skill(folder, folder / ".agents", {launcher.name: launcher.read_bytes()})
             job.skills.append(
                 {
                     "id": key,
                     "name": skill["name"],
                     "version": skill["version"],
                     "description": skill["description"],
-                    "skill": skill_name(key),
+                    "skill": name,
+                    **({"starter": starter} if starter else {}),
                     **({"requested": True} if explicit else {}),
                     **({"explicit_only": True} if skill.get("explicit_only") else {}),
                     **({"package": skill["slug"], "files": len(bundle)} if bundle else {}),

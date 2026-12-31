@@ -274,7 +274,8 @@ def use(db, identity, who, tool, args, base):
         granted = json.loads(identity["member_json"]).get("skills", [])
         if key not in granted:
             raise Problem("这项技能不在本轮授权中。")
-        item, files = resources.skill_for_turn(db, key, tid)
+        attachments = args.get("paths", [args["path"]] if "path" in args else [])
+        item, files = resources.skill_for_turn(db, key, tid, attachments=attachments, granted=granted)
         if "path" in args or "paths" in args:
             return read_attachments(db, tid, key, item, files, args)
         links = resources.related_skills(db, item, granted, tid)

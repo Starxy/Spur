@@ -22,6 +22,7 @@ from .workspace import directory, regular
 
 VERSION = f"{sys.version_info.major}{sys.version_info.minor}"
 STEM = f"python{VERSION}"
+BRAINSTORM_LAUNCHER = Path(__file__).with_name("brainstorm_windows.py")
 EXCLUDED = {
     "site-packages",
     "test",
@@ -134,10 +135,12 @@ def native_binaries(paths, env):
     return directories
 
 
-def command(exe, script, *, skill_args=None):
+def command(exe, script, *, skill_args=None, brainstorm=False):
     command = [str(exe), "-I", "-B", "-S", "-X", "utf8"]
     if skill_args is None:
         return [*command, str(script)]
+    if brainstorm and os.name == "nt":
+        return [*command, "-c", BRAINSTORM_LAUNCHER.read_text("utf-8"), str(script), *skill_args]
     # Isolated Python ignores the script directory. Allow imports only from
     # this frozen helper directory in addition to the bundled standard library.
     bootstrap = (

@@ -1,2 +1,5 @@
 * text=auto eol=lf
 *.pdf binary
+# Preserve the upstream bytes, including Markdown hard breaks.
+backend/spur/methods/** -text -whitespace
+backend/third_party/kdense/** -text -whitespace

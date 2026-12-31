@@ -5,7 +5,7 @@ import os
 import time
 from pathlib import Path
 
-from . import codex, handoffs, python_env, resources
+from . import codex, handoffs, python_env, resources, starters
 from .config import Paths
 from .db import Problem, encode, event, new_id, now, one, transaction
 from .materials import digest, safe_name
@@ -14,7 +14,7 @@ from .work_tools import authorize
 from .workspace import directory, file_bytes, outputs, stage_inputs, workspace
 
 
-def execute(paths, folder, script, tick, *, skill_args=None):
+def execute(paths, folder, script, tick, *, skill_args=None, brainstorm=False):
     exe = python_env.prepare(paths)
     args, env, _ = codex.command(paths, folder, "write", exe)
     with Connection(args, folder, env=env, timeout=50, on_tick=tick) as rpc:
@@ -23,7 +23,7 @@ def execute(paths, folder, script, tick, *, skill_args=None):
         result = rpc.call(
             "command/exec",
             {
-                "command": python_env.command(exe, script, skill_args=skill_args),
+                "command": python_env.command(exe, script, skill_args=skill_args, brainstorm=brainstorm),
                 "cwd": str(folder),
                 "timeoutMs": 30000,
                 "outputBytesCap": 16000,
@@ -180,7 +180,10 @@ def run(path, ticket, args, *, tool="run_python"):
     try:
         before, _ = output_versions(folder)
         check(None)
-        receipt = execute(paths, folder, script, check, **({"skill_args": argv} if skill_id else {}))
+        options = {"skill_args": argv} if skill_id else {}
+        if skill_id and starters.BY_CHECKSUM.get(skill["sha256"]) == "synthesize":
+            options["brainstorm"] = True
+        receipt = execute(paths, folder, script, check, **options)
         title = ("复跑回执" if replay else "Python 回执") + f" · 退出码 {receipt['exit_code']}"
         detail = (receipt["stderr"] + "\n" + receipt["stdout"]).strip()
         try:

@@ -1,5 +1,6 @@
-"""Curated, standalone Agent Skills folders. Never load personal configuration."""
+"""Pinned upstream skills. Spur metadata lives outside the original folders."""
 
+import tomllib
 from functools import cache
 from pathlib import Path
 
@@ -7,40 +8,66 @@ from . import skill_packages
 from .db import Problem
 
 METHODS = Path(__file__).with_name("methods")
-
-# Keys are stable across releases and independent of translated titles.
-STARTERS = {
-    "frame": ("frame-question", "从现象和分歧中挑出值得追问、会改变研究方向的问题。"),
-    "hypotheses": ("rival-hypotheses", "提出能解释同一现象的不同机制，找出预测分叉的条件。"),
-    "sources": ("trace-evidence", "追到原始观察，厘清来源重叠、反证和已有工作的边界。"),
-    "critique": ("challenge-idea", "独立评价想法，找出最强反例与能保住核心价值的改法。"),
-    "synthesize": ("synthesize-reviews", "比较独立意见，保留少数观点，提出有取舍的下一版假设。"),
-}
+LOCK = tomllib.loads(Path(__file__).with_name("upstream.toml").read_text("utf-8"))
+STARTERS = LOCK["skills"]
+BY_CHECKSUM = {item["sha256"]: key for key, item in STARTERS.items()}
 
 
 def package(key, root=METHODS):
-    data = STARTERS.get(key)
-    if not data:
+    spec = STARTERS.get(key)
+    if not spec:
         raise Problem("未找到这份技能包。")
-    return skill_packages.load(root / data[0])
+    bundle = skill_packages.load(root / spec["slug"])
+    if bundle.ignored or bundle.checksum != spec["sha256"]:
+        raise Problem(f"内置技能 {bundle.slug} 的文件与上游清单不符，请核对安装包。")
+    return bundle
 
 
-@cache
-def by_checksum():
-    """Label only byte-identical versions, never a personal edit with the same slug."""
-    return {package(key).checksum: key for key in STARTERS}
+def group(keys, *, related=False):
+    """Resolve CCFA's reciprocal preflight once, retaining the declared order."""
+    result = list(dict.fromkeys(keys))
+    for key in result:
+        spec = STARTERS[key]
+        for other in (*spec.get("requires", ()), *(spec.get("related", ()) if related else ())):
+            if other not in result:
+                result.append(other)
+    return tuple(result)
+
+
+def dependencies(key, *, related=False):
+    return [STARTERS[k]["slug"] for k in group((key,), related=related) if k != key]
+
+
+def metadata(checksum):
+    """Only a complete pinned bundle receives the upstream attribution and links."""
+    key = BY_CHECKSUM.get(checksum)
+    if not key:
+        return {}
+    spec = STARTERS[key]
+    source = LOCK["sources"][spec["source"]]
+    return {
+        "starter": key,
+        "category": "research",
+        "display_name": spec["title"],
+        "short_description": spec["description"],
+        "upstream": source["repo"] + "@" + source["commit"][:12],
+        "required_slugs": dependencies(key),
+        "related_slugs": dependencies(key, related=True),
+    }
 
 
 @cache
 def catalog():
-    """Describe the same packages for the desktop catalog and web templates."""
+    """Keep localized labels out of SKILL.md, saved snapshots and exported ZIPs."""
     entries = {}
-    for key, (slug, description) in STARTERS.items():
+    for key, spec in STARTERS.items():
         bundle = package(key)
         entries[key] = {
             "name": bundle.method.name,
-            "slug": slug,
-            "description": description,
+            "title": spec["title"],
+            "slug": bundle.slug,
+            "description": spec["description"],
+            "dependencies": dependencies(key),
             "category": "research",
             "scripts": sum(f.startswith("scripts/") and f.endswith(".py") for f in bundle.files),
         }

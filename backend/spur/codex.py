@@ -275,8 +275,7 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
         "模型支持的推理强度已变化，请重新检查连接。",
     )
     visible = rpc.call("skills/list", {"cwds": [str(folder)], "forceReload": True})["data"][0]["skills"]
-    allowed = resources.native_skills(job)
-    enabled = {p for p, key in resources.skill_files(folder, job.member).items() if key in allowed}
+    enabled = {resources.skill_path(folder, name) for name in resources.native_skills(job)}
     discovered = {Path(skill["path"]) for skill in visible if skill["enabled"]}
     require(set(enabled) <= discovered, "Codex 未发现全部获准技能，已停止投递。")
     disabled = [
