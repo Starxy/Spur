@@ -281,7 +281,7 @@ def test_paired_reports_fork_the_same_immutable_stage(paths, monkeypatch, runtim
                 return {"status": "failed", "error": "control failed"}
             args = {"task_id": data["task_id"]} if mode == "assign" else {}
             assert submit(job, "submit_result" if args else "submit_report", "首轮 47 对", **args)["id"]
-            return {"status": "done", "answer": "本轮已交回"}
+            return {"status": "done", "answer": "本轮已提交结果"}
 
     monkeypatch.setattr(worker, "Connections", Local)
     write(

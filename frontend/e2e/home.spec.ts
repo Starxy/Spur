@@ -239,12 +239,12 @@ test("多条记录只打开选中的请示或报告，能回到原列表且不�
   expect(sent).toEqual([])
 })
 
-test("追加报告失败时保留当前列表，重试后能打开更早的交回", async ({ page }) => {
+test("追加报告失败时保留当前列表，重试后能打开更早的任务结果", async ({ page }) => {
   const room = await sample(page)
   const reports = Array.from({ length: 6 }, (_, i) => ({
     room_id: room.id, epoch: room.epoch, id: record(), root_id: record(),
     author: "潘雨", color: "indigo", kind: "submit_result", created_at: "2026-01-01T00:00:00Z",
-    text: "第 " + (6 - i) + " 次核对的直接交回",
+    text: "第 " + (6 - i) + " 次核对结果",
   }))
   let fail = true
   await page.route("**/api/inbox**", route => {
@@ -257,7 +257,7 @@ test("追加报告失败时保留当前列表，重试后能打开更早的交�
   await page.goto("/#home")
   const list = page.locator(".home-report")
   await expect(list).toHaveCount(5)
-  await expect(list.first()).toContainText("直接交回")
+  await expect(list.first()).toContainText("任务结果")
   await button(page, "查看更早的报告").press("Enter")
   await expect(page.getByRole("alert")).toContainText("暂时无法读取更早的报告")
   await expect(list).toHaveCount(5)
@@ -276,7 +276,7 @@ test("待委托直接确认草稿，待判断直接读报告并记录结论，�
   const title = "两份导出是否完整？"
   const prompt = "查清样本缺失的范围。"
   const room = await create(page, "rooms", {
-    title: "从交回记录结论", kind: "project", goal: "确认数据完整性",
+    title: "根据任务结果记录结论", kind: "project", goal: "确认数据完整性",
     members: [{ member_id: peer.member_id, revision: peer.revision }],
   })
   const path = "rooms/" + room.id
@@ -407,7 +407,7 @@ test("没有参与成员时可在原页添加，分工生效后才能委托", as
   expect((await get<Room>(page, path)).posts).toHaveLength(0)
 })
 
-test("概览、群聊提醒和任务列表优先显示请示，能直接查看对应的请示和交回", async ({ page }) => {
+test("概览、群聊提醒和任务列表优先显示请示，能直接查看对应的请示和任务结果", async ({ page }) => {
   const design = await sample(page)
   const lead = design.members.find(m => m.member_id === design.lead_id)!
   const room = await create(page, "rooms", {

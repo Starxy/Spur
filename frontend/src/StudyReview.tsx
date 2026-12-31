@@ -2,13 +2,13 @@ import { ArrowUpRight } from "lucide-react"
 import { focusPost, goRoom, historical, type Room, type RoomPost, type StudySignal } from "./api"
 
 const issues = {
-  conflict: "同名数字或单位不一致", untraced: "交回正文缺可追溯编号或核对值",
-  objection: "文件复核有异议", limit: "交回含限制", combine: "合并多方结果", updated: "研究目标已修订",
+  conflict: "同名数字或单位不一致", untraced: "结果正文缺少来源编号或核对值",
+  objection: "文件复核有异议", limit: "结果有局限", combine: "合并多方结果", updated: "研究目标已修订",
 }
 const limits: Record<string, string> = {
-  no_peer: "无同伴可派工", no_results: "未收到调查交回", budget: "剩余投递不足",
+  no_peer: "无同伴可派工", no_results: "未收到调查结果", budget: "剩余投递不足",
   no_permission: "未获咨询权限", round_limit: "两轮方案复核后仍有分歧或新材料",
-  missing_return: "有请求未交回", open: "有未决意见", conflict: "冲突值未选定依据",
+  missing_return: "有请求尚未收到答复", open: "有未决意见", conflict: "冲突值未选定依据",
 }
 const actions = { change: "修改方案", keep: "保留原案", open: "暂未解决" }
 export const stances = { support: "支持", revise: "建议修改", uncertain: "证据不足" }

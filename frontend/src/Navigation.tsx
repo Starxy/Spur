@@ -101,7 +101,7 @@ export function roomState(r: RoomSummary) {
   if (r.issues > r.review_needed) return "待处理"
   if (r.review_needed) return "待核对"
   if (r.active) return "进行中"
-  return r.pending ? "待交回" : ""
+  return r.pending ? "等待结果" : ""
 }
 
 function ConversationRow({ item, route, close }: { item: Item; route: Route; close: () => void }) {

@@ -221,7 +221,7 @@ def check_windows(rpc, folder: Path, writable: bool):
         "终端实际写入权限与设置不符。",
     )
     if writable:
-        require(target.read_bytes() == b"test", "终端未能交回测试文件。")
+        require(target.read_bytes() == b"test", "终端写入的测试文件内容不符。")
 
 
 def inspect(paths: Paths, *, on_models=None):
@@ -439,7 +439,7 @@ def outcome(turn, text):
             "status": "failed",
             "error": "Codex 连接模型服务超时。请先核对工作记录，再决定是否重新提问。",
         }
-    return {"status": "failed", "error": "Codex 未交回完整答复，请展开工作记录核对。"}
+    return {"status": "failed", "error": "Codex 未返回完整答复，请展开工作记录核对。"}
 
 
 def receipt(paths: Paths, previous: dict):

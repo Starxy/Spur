@@ -47,7 +47,7 @@ async function send(page: Page, text: string) {
   await expect(message(page)).toHaveValue("")
 }
 
-test("空工作台、窄屏模板、授权原件、交回文件与接续", async ({ page }) => {
+test("空工作台、窄屏模板、授权原件、接收文件与接续", async ({ page }) => {
   await page.goto("/")
   await expect(page.getByText("组建你的科研团队")).toBeVisible()
   await click(page, "工具与设置")
@@ -244,16 +244,16 @@ test("复制不带权限，修改成员后隔离，停用并恢复", async ({ pa
   await expect(page.locator(".person-heading button")).toBeEnabled()
 })
 
-test("交回工作簿核验版本，拒绝错版并可重新加载", async ({ page }) => {
+test("核验收到的工作簿版本，拒绝错版并可重新加载", async ({ page }) => {
   await openChat(page, "检查工作簿", true)
-  await send(page, "模拟交回工作簿")
+  await send(page, "模拟提交工作簿")
   const preview = button(page, "预览 复核台账.xlsx")
   let wrong = true
   await page.route("**/api/artifacts/*/preview", route => wrong
     ? route.fulfill({ json: { text: "错版内容", sha256: "0".repeat(64) } })
     : route.continue())
   await preview.press("Enter")
-  await expect(dialog(page).getByRole("alert")).toContainText("交回件版本与记录不符")
+  await expect(dialog(page).getByRole("alert")).toContainText("文件版本与提交记录不符")
   await expect(dialog(page)).not.toContainText("错版内容")
   wrong = false
   await button(page, "重试").press("Enter")

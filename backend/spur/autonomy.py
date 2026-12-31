@@ -194,7 +194,7 @@ def discuss(db, who, args, addresses, send, state):
             raise Problem("该操作号已用于不同的请求或方案复核。")
         return discussions.convene(db, who, args, addresses, send)
     if state["step"] == "waiting":
-        raise Problem("仍有工作或答复在投递，请结束本轮，等全部交回后再请同伴复核方案。")
+        raise Problem("仍有工作或答复在投递，请结束本轮，等收到全部结果和答复后再请同伴复核方案。")
     if not state["results"]:
         raise Problem("请先用 assign_task 派工，等实际收到调查结果后再发起方案复核。")
     if len(args["member_ids"]) > state["max_reviewers"]:
@@ -256,7 +256,7 @@ def report(state, args):
         limits.append("conflict")
     if limits and not args.get("limitations"):
         raise Problem(
-            "还有缺交回、未完成复核、未决意见或未选定依据的冲突。请在 limitations 中明确说明限制，勿当作已核实。"
+            "仍有请求未获答复、复核未完成、意见未决或冲突未选定依据。请在 limitations 中明确说明限制，勿当作已核实。"
         )
     return actions, state["signals"], limits
 
@@ -308,7 +308,7 @@ def guidance(study):
     if study["role"] == "investigator":
         return (
             "围绕收到的具体问题独立核查。只用本人获准的资料，给出判断和能定位的依据，"
-            "说明足以改变结论的反例或缺口。涉及关键计算且工具允许时复算，必要时在 files 交回脚本与结果。"
+            "说明足以改变结论的反例或缺口。涉及关键计算且工具允许时复算，必要时通过 files 提交脚本和结果文件。"
             "关键结论写入正文，检索回执或实验编号可供追溯。原委派用 submit_result，咨询用 reply_message。"
         )
     return (
@@ -317,7 +317,7 @@ def guidance(study):
         "用 list_members 找合适的同伴，按需并行 assign_task，约定可核对的依据。"
         "研究者必须决定的取舍才请示。\n"
         "list_tasks.study 反映实际交接。choose 可直接作答或协作。"
-        "waiting 时结束本轮等答复，缺交回时查 can_remind 和 can_close。"
+        "waiting 时结束本轮等答复，未收到答复时查 can_remind 和 can_close。"
         "discuss 时针对 signals 的冲突、反例、证据缺口或多方合并问题，用 discuss_plan 请同伴复核。"
         "member_ids 选 1 至 max_reviewers 人，reason 写疑点，body 给可分享的方案和要核对的问题。"
         "普通咨询不能替代方案复核。\n"

@@ -654,5 +654,5 @@ def test_stale_owner_cannot_write_draft_or_start_new_calculation(paths, lab):
     j.finish("done")
     j = lab_start(paths, writer)
     assert invoke(j, "write_output", name="new.py", text="print(42)")["size"] == 9
-    assert submit(j, "submit_result", "按新判据交回", task_id=job_id)["id"]
+    assert submit(j, "submit_result", "按新判据提交结果", task_id=job_id)["id"]
     j.finish("done")

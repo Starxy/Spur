@@ -13,7 +13,7 @@ function ReportRow({ room, post, root, judgment }: { room: Room; post: RoomPost;
   const question = post.kind === "request_decision"
   const pending = current(room, post) && needsDecision(room, post)
   const label = question ? pending ? "待决定" : "成员请示"
-    : post.kind === "decision" ? "我的决定" : post.kind === "submit_report" ? "正式报告" : "直接交回"
+    : post.kind === "decision" ? "我的决定" : post.kind === "submit_report" ? "正式报告" : "任务结果"
   const answer = isReturn(post) ? answerLead(post.body).text : undefined
   return (
     <a className="report-row" id={"report-" + post.id} href={"#room/" + room.id + "/reports/" + post.id}

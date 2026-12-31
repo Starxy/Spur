@@ -110,7 +110,7 @@ def snapshot(db, turn_id, name, checksum, data):
     ).fetchone()
     if saved:
         if saved["sha256"] != checksum:
-            raise Problem("本轮已经交回过这个文件名的其他版本，请另存新文件。")
+            raise Problem("本轮已提交同名文件的其他版本，请换个文件名另存。")
         return saved["id"]
     key = new_id()
     db.execute(
@@ -205,6 +205,6 @@ def collect(paths: Paths, session_id: str, turn_id: str):
             try:
                 snapshot(db, turn_id, name, checksum, data)
             except Problem:
-                event(db, turn_id, "warning", "交回后文件又有变化，保留交回时的版本", name)
+                event(db, turn_id, "warning", "文件在提交后有改动，已保留提交时的版本", name)
         if skipped:
             event(db, turn_id, "warning", "部分输出未收录", "仅收录常用格式、大小合规的独立文件。")

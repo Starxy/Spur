@@ -25,7 +25,7 @@ TOTALS = ("合计", "总计", "总和", "sum", "total")
 class Fact(Input):
     label: str = Field(pattern="^" + LABEL + "$")
     source: str = Field(
-        min_length=1, max_length=400, description="本轮原件 id、已获准交回件 id 或随本次交回的文件名"
+        min_length=1, max_length=400, description="本轮原件 id、获准读取的附件 id 或本次提交的文件名"
     )
     column: str = Field(min_length=1, max_length=128)
     op: Literal["cell", "sum", "mean", "min", "max", "count"] = "cell"
@@ -98,7 +98,7 @@ def resolve(db, who, proposed):
         try:
             choice = Resolution.model_validate(raw)
         except ValidationError as exc:
-            raise Problem("解决异议需要原异议、复核交回编号和具体理由。") from exc
+            raise Problem("解决异议需要原异议编号、后续复核意见编号和具体理由。") from exc
         earlier, later = seen.get(choice.objection_id), seen.get(choice.review_id)
         if (
             not earlier
@@ -393,7 +393,7 @@ class Conflict(Problem):
             "value": fact["value"],
         }
         location = (
-            ("交回 " + fact["via"])
+            ("任务结果 " + fact["via"])
             if "via" in fact
             else (
                 f"{fact['source']['name']} · {fact['column']} · {fact['op']} · 数据行 {str(fact['rows'])[:90]}"
@@ -433,7 +433,7 @@ def received_facts(received, args, explicit):
         try:
             choice = Citation.model_validate(raw)
         except ValidationError as exc:
-            raise Problem("引用数字需填写 label、via 和选择这一份交回的 reason。") from exc
+            raise Problem("引用数字需填写 label、via 和选用该结果的理由 reason。") from exc
         if (
             choice.label in selected
             or choice.label in explicit
@@ -455,7 +455,7 @@ def received_facts(received, args, explicit):
             if args.get("limitations") and token not in body:
                 continue
             raise Problem(
-                f"{label} 的交回数值或单位不同。请核对 list_tasks.reported_values，"
+                f"各份结果中 {label} 的数值或单位不同。请核对 list_tasks.reported_values，"
                 "在 citations 选定 label、via 并说明 reason，或省略引用并用 limitations 说明限制。"
             )
         chosen = next(f for f in group if f["via"] == ref.via) if ref else group[-1]

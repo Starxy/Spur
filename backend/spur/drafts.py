@@ -37,14 +37,14 @@ def fields():
             "type": "string",
             "minLength": 1,
             "maxLength": 600,
-            "description": "建议保留的简短判断、适用范围、反例和重查条件，作为研究者待审草稿。收件人只看到正式正文和交回证据。",
+            "description": "建议保留的简短判断、适用范围、反例和重查条件，作为研究者待审草稿。收件人只看到正式提交的正文和依据。",
         },
         "source_ids": {
             "type": "array",
             "maxItems": 12,
             "uniqueItems": True,
             "items": {"type": "string", "pattern": "^[a-f0-9]{32}$"},
-            "description": "可选。仅填本人本会话的检索或对表 receipt、研究记录或实验 id，或实际收到的交回和答复 id。不填文件、任务或他人回执。",
+            "description": "可选。仅填本人本会话的检索或对表 receipt、研究记录或实验 id，或实际收到的任务结果和答复的 id。不填文件、任务或他人回执。",
         },
     }
 
@@ -91,7 +91,7 @@ def sources(db, who, args, body, proof):
             }
     if set(explicit) - links.keys():
         raise Problem(
-            "source_ids 有无法定位的来源。仅引用本会话的回执、研究记录、已执行实验或已收到的交回答复。"
+            "source_ids 有无法定位的来源。仅引用本会话的回执、研究记录、已执行实验或收到的任务结果和答复。"
         )
     # Cite explicitly selected sources first. Avoid growing the project payload
     # without bound when a long investigation has many incidental lookups.

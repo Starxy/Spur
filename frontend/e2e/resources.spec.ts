@@ -103,7 +103,7 @@ test("技能导入、版本固定和失败恢复，键盘返回入口", async ({
 const people = [
   { name: "实验统筹", tools: ["安排文件复核"], runtime: "codex" },
   { name: "实验执行", tools: ["检索材料"], runtime: "codex", python: true },
-  { name: "实验评阅", tools: ["读取交回件"], runtime: "agy" },
+  { name: "实验评阅", tools: ["读取已提交的文件"], runtime: "agy" },
 ]
 async function configure(p: Page, m: (typeof people)[number]) {
   const d = dialog(p)
@@ -117,7 +117,7 @@ async function configure(p: Page, m: (typeof people)[number]) {
   if (m.python) await expect(d.getByLabel("运行 Python", { exact: true })).toBeChecked()
 }
 
-test("成员、课题两次授权，正式交回与同伴复核后能从报告查看原文件", async ({ page: p }) => {
+test("成员、课题两次授权，提交文件并经同伴复核后能从报告查看原文件", async ({ page: p }) => {
   test.setTimeout(65000)
   await p.request.post("/api/skills", {
     headers,
@@ -167,7 +167,7 @@ test("成员、课题两次授权，正式交回与同伴复核后能从报告�
   await dialog(p).locator(".scope-list > summary").press("Enter")
   await dialog(p).getByLabel("委托内容").fill("合成实验与复核")
   await dialog(p).locator(".expected summary").click()
-  await dialog(p).getByLabel("交回文件名").fill("trial.py\nscores.csv")
+  await dialog(p).getByLabel("要提交的文件名").fill("trial.py\nscores.csv")
   await dialog(p).getByLabel("需要独立文件复核").check()
   await dialog(p).getByLabel("每次送审新开独立会话").check()
   await expect(dialog(p)).toContainText("不带入复核人此前的对话")
@@ -187,7 +187,7 @@ test("成员、课题两次授权，正式交回与同伴复核后能从报告�
   const evidence = p.locator(".file-evidence")
   await expect(evidence.locator(".file-record")).toHaveCount(2)
   await expect(evidence.getByText(/实验评阅 · 复核通过/)).toHaveCount(2)
-  await expect(p.locator(".delivery-check")).toContainText("正式交回 2 份文件 · 1 份复核意见")
+  await expect(p.locator(".delivery-check")).toContainText("已提交 2 份文件 · 1 份复核意见")
   await expect(p.locator(".delivery-check.incomplete")).toHaveCount(0)
   for (const width of [320, 390, 1280, 1440]) await fit(p, width)
   await expect(p.locator("aside.context")).toBeHidden()
@@ -208,7 +208,7 @@ test("成员、课题两次授权，正式交回与同伴复核后能从报告�
   await expect(dialog(p).locator(".review-receipt")).toContainText("已完整读取指定文件")
   await expect(dialog(p).locator(".review-receipt")).toContainText("独立会话复核")
   await dialog(p).getByText("工作记录", { exact: true }).click()
-  await expect(dialog(p)).toContainText("读取交回件 trial.py")
+  await expect(dialog(p)).toContainText("读取已提交的文件 trial.py")
   await fit(p, 320)
   await p.keyboard.press("Escape")
   await expect(review).toBeFocused()
@@ -226,7 +226,7 @@ test("成员、课题两次授权，正式交回与同伴复核后能从报告�
   await expect(steps.locator(".review-receipt")).toContainText("复核通过")
   await fit(p, 1440)
   await p.locator(".review-target .link").first().click()
-  await expect(p.locator(".handoff:focus .file-evidence")).toContainText("正式交回")
+  await expect(p.locator(".handoff:focus .file-evidence")).toContainText("已提交的文件")
 })
 
 test("复跑与写程序分别授权，收回读取时同步关闭复跑", async ({ page: p }) => {
@@ -238,8 +238,8 @@ test("复跑与写程序分别授权，收回读取时同步关闭复跑", async
   await d.getByLabel("模型服务").selectOption("agy")
   await d.locator(".member-permissions > summary").press("Enter")
   await d.locator("summary").filter({ hasText: "研究工具与复核" }).click()
-  const replay = d.getByLabel("复跑交回程序", { exact: true })
-  const read = d.getByLabel("读取交回件", { exact: true })
+  const replay = d.getByLabel("复跑送审脚本", { exact: true })
+  const read = d.getByLabel("读取已提交的文件", { exact: true })
   await expect(replay).toBeDisabled()
   await read.check()
   await replay.check()
@@ -292,11 +292,11 @@ test("权限预设切换后仍可逐项收窄，仅在保存时生效", async ({
   await expect(d.getByLabel("工作环境", { exact: true })).toHaveValue("standard")
   await expect(d.getByLabel("保存文件", { exact: true })).toBeChecked()
   await click(p, "独立复核")
-  await expect(d.getByLabel("读取交回件", { exact: true })).toBeChecked()
-  await expect(d.getByLabel("复跑交回程序", { exact: true })).not.toBeChecked()
+  await expect(d.getByLabel("读取已提交的文件", { exact: true })).toBeChecked()
+  await expect(d.getByLabel("复跑送审脚本", { exact: true })).not.toBeChecked()
   await expect(d.getByLabel("保存文件", { exact: true })).not.toBeChecked()
   await click(p, "阅读")
-  await expect(d.getByLabel("读取交回件", { exact: true })).not.toBeChecked()
+  await expect(d.getByLabel("读取已提交的文件", { exact: true })).not.toBeChecked()
   await fit(p, 320)
   await p.keyboard.press("Escape")
   expect((await state(p)).members.some((x) => x.name === "预设核对人")).toBe(false)

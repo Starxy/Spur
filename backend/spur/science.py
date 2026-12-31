@@ -35,7 +35,7 @@ class Conditions(Input):
 
 
 class Basis(Conditions):
-    source: Id = Field(description="本人获准材料 id、本会话实验 id 或已收到的交回消息 id")
+    source: Id = Field(description="可引用的 id 来自授权材料、本会话实验、收到的任务结果或答复")
     quote: Text = Field(description="该版本原文、实验 stdout 或收到的正文中唯一的连续原句，含必要上下文")
     study: Text = Field(description="研究标识或资料来源。同一研究不同版本沿用同一标识")
     version: Text = Field(description="论文版本和位置、数据批次或分析版本")
@@ -83,20 +83,20 @@ def guidance(data):
     if data.get("claim_review"):
         return (
             "独立复核这条判断。先用 read_material 查阅所选原件，再检查研究对象、比较条件和替代解释。"
-            "用 submit_result 交回独立理由、出处和可成立的最窄表述。assessment 只评原句，"
+            "用 submit_result 提交独立复核的理由、出处和可成立的最窄表述。assessment 只评原句，"
             "直接支持用 supports，相反证据用 contradicts，缺少对应比较用 insufficient，"
             "原句含多个可分的判断且仅部分成立用 partial。数字吻合但对象或对照不同，不支持原归因。"
             "可选 claims 的 statement 逐字取自你这次的 body，basis.source 填所选原件的 32 位 id"
             "或本人成功实验 id，quote 逐字取自原文或实验 stdout。"
         )
     instruction = (
-        "简单任务直接交回。科研问题由你选择调查路径。区分按规则得到的结果与是否值得据此行动。"
+        "简单任务直接提交结果。科研问题由你选择调查路径。区分按规则得到的结果与是否值得据此行动。"
         "判断关系到后续投入时，优先用现有材料检验最可能推翻它的竞争解释，尤其留意异常好或相互矛盾的结果。"
-        "区分观察、可能原因和已证实原因。若需跟踪竞争解释，可在正式交回附 hypotheses"
+        "区分观察、可能原因和已证实原因。若需跟踪竞争解释，可在提交结果时附上 hypotheses"
         "（label、statement、alternative、test、status、reason）。优先用 claims 保存一两条关键判断，"
         "statement 逐字取自 body，分别写主张和每条 basis 的 population、comparison，"
-        "每条依据写 study、version、relation、reason。source 用本人授权原件 id、本人实验 id 或已收交回消息 id，"
-        "quote 对应原文、stdout 或交回正文中的唯一连续摘录。区分版本、反例与缺口。数字吻合不能证明归因。"
+        "每条依据写 study、version、relation、reason。source 填授权原件、本人实验、收到的任务结果或答复的 id，"
+        "quote 须逐字摘自原文、stdout、任务结果或答复，且在该来源中只出现一次。区分版本、反例与缺口。数字吻合不能证明归因。"
         "depends_on 仅列本人获准原件 id，不列同伴文件。"
     )
     if data.get("previous_work", {}).get("report", {}).get("science"):
@@ -104,7 +104,7 @@ def guidance(data):
     if data.get("evidence", {}).get("claims"):
         instruction += (
             "同伴 evidence.claims 标出已绑定的正文原句，needs_review 提醒核对条件或反例。"
-            "引用时只用这条交回的 id 与正文，不把同伴的判断当成你读过原件。"
+            "引用时只用该条结果或答复的 id 和正文，不把同伴的判断当成你读过原件。"
         )
     if any(n["kind"] == "claim_review" for n in data.get("previous_work", {}).get("notes", [])):
         instruction += "研究者选入的独立复核可用该条 notes.id 和复核正文原句作依据，仍须自行判断。"
@@ -136,7 +136,7 @@ def parse(model, raw):
                 "string_pattern_mismatch": "格式不符",
             }.get(kind, "请检查格式")
             if field.endswith(".source"):
-                hint = "填 32 位授权材料、成功实验或已收交回消息 id"
+                hint = "填写授权材料、成功实验、已收到的任务结果或答复的 32 位 id"
             messages.append(f"{field} {hint}")
         name = "claims" if model is Claim else "hypotheses"
         raise Problem(
@@ -244,7 +244,7 @@ def prepare(db, who, args, body):
     records = []
     for claim in claims:
         if claim.statement not in body:
-            raise Problem("主张 statement 请逐字摘自正式交回 body，使用替换数字后的文字。")
+            raise Problem("主张 statement 请逐字摘自本次提交的 body，使用替换数字后的文字。")
         if claim.hypothesis and claim.hypothesis not in labels:
             raise Problem("主张中的 hypothesis 请引用本次提交的假设 label。")
         records.append(bind(db, who, claim, delivered))

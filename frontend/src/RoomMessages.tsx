@@ -6,7 +6,7 @@ import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } fr
 import { Avatar } from "./Avatar"
 import { LoginNotice } from "./Connections"
 import { directoryLabel } from "./RoomDirectory"
-import { isReturn } from "./taskProgress"
+import { expectedReply, isReturn } from "./taskProgress"
 import { excerpt } from "./excerpt"
 import { ChooseMemory } from "./Memory"
 import { documentFile } from "./Files"
@@ -228,9 +228,9 @@ function ReturnPicker({ room, reports, choose, close }: {
     return [title || excerpt(parent?.body || post.body).slice(0, 45),
       historical(room, post, post.sender_id)?.name, showTime(post.created_at, true), "#" + post.seq].join(" · ")
   }
-  return <Dialog title="引用课题交回" close={close}>
+  return <Dialog title="引用结果" close={close}>
     <div className="dialog-body form-body">
-      {reports.length > 1 ? <label>选择交回版本
+      {reports.length > 1 ? <label>选择要引用的结果
         <select data-focus value={id} onChange={e => select(e.target.value)}>
           {reports.map(p => <option key={p.id} value={p.id}>{version(p)}</option>)}
         </select>
@@ -552,9 +552,9 @@ export function GroupComposer({
                 }}>带入上轮建议</button>
             )}
             {message && !panel && !!reports.length && !draft.unsure && <button type="button"
-              className="quiet cite-return" disabled={locked} aria-label="引用课题交回" title="引用课题交回"
+              className="quiet cite-return" disabled={locked} aria-label="引用结果" title="引用结果"
               onClick={() => cite(true)}>
-              <FileCheck2 size={16}/><span>引用交回</span>
+              <FileCheck2 size={16}/><span>引用结果</span>
             </button>}
             {study && message && !panel && !draft.quote && !draft.unsure && (
               <button type="button" className="quiet study-start" disabled={locked} onClick={() =>
@@ -687,7 +687,8 @@ export function AssignmentForm({
   const question = plan.question
   const prompt = question?.prompt
   const [memories, chooseNotes] = useState<MemoryNote[]>([])
-  const [detailed, editDetails] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" :
+  const [detailed, editDetails] = useState(plan.ref?.can_close ?
+    "请按原要求提交" + expectedReply(plan.ref) + "。若无法完成，请说明已有依据和限制。" :
     plan.fromDraft || prompt || question?.title || "")
   const [study, changeStudy] = useState(plan.fromDraft || question?.title || initial.goal)
   const [body, write] = autonomous ? [study, changeStudy] as const : [detailed, editDetails] as const
@@ -941,7 +942,7 @@ export function AssignmentForm({
               value={body}
               {...mentions.field}
               onKeyDown={mentions.handleKey}
-              placeholder={autonomous ? "写下你想解决的研究问题…" : plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "说明要做什么、需要交回什么和应遵守的限制…" : "告诉成员接下来怎么做…"}
+              placeholder={autonomous ? "写下你想解决的研究问题…" : plan.report ? "补充了哪些材料，想请成员重新判断什么？" : newWork ? "说明要做什么、要提交哪些内容、有哪些限制…" : "告诉成员接下来怎么做…"}
             />
           </div>
           {autonomous && <div className="study-scope">
@@ -1012,7 +1013,7 @@ export function AssignmentForm({
                     <p className="hint" id="follow-budget">
                       {previous > 0 && <>同一目标已用 {previous} 轮。</>}
                       {allowance > 0 ? <>
-                        缺交回时最多提醒 {allowance} 轮，计入本次 {room.max_deliveries} 轮投递。同一目标累计最多 {limits.goal} 轮。
+                        未收到结果时最多提醒 {allowance} 轮，计入本次 {room.max_deliveries} 轮投递。同一目标累计最多 {limits.goal} 轮。
                       </> : "自动跟进额度已用完，仍可手动催交。"}
                     </p>
                   </div>
@@ -1031,12 +1032,12 @@ export function AssignmentForm({
             )}
             <details className="expected">
               <summary>
-                {inline ? "交回文件" : "约定交回文件"}{brief && "与复核"}
+                {brief ? "所需文件与复核" : inline ? "所需文件" : "需要提交的文件"}
                 {expected.length ? " · " + expected.length + " 份" : !inline && "（可选）"}
                 {brief && review && (isolated ? " · 独立会话复核" : " · 需复核")}
               </summary>
               <label>
-                交回文件名
+                要提交的文件名
                 <textarea
                   placeholder={"run.py\ndetail.csv\nsummary.csv"}
                   rows={3}

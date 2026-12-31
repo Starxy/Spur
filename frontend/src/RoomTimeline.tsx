@@ -48,7 +48,7 @@ import {
 } from "./api"
 import { Confirm, Copy, Dialog, Icon, StatusLabel, type Desk } from "./shared"
 import { GroupComposer, Proposal, publicPost, ReviseDialog, source, type Assignment, type GroupDrafts } from "./RoomMessages"
-import { answered, current, finished, isReturn, isTask, latestQuestion, needsDecision, openProgress, taskSections, type TaskProgress } from "./taskProgress"
+import { answered, current, expectedReply, finished, isReturn, isTask, latestQuestion, needsDecision, openProgress, taskSections, type TaskProgress } from "./taskProgress"
 import { GoalHistory } from "./Goals"
 import { memoryChanged, MemoryButton, SelectedMemory } from "./Memory"
 import { DraftButton, Sources } from "./MemoryDrafts"
@@ -63,12 +63,12 @@ const kinds = {
   assign_task: "指派任务",
   send_message: "咨询同伴",
   reply_message: "答复问题",
-  submit_result: "交回结果",
+  submit_result: "提交结果",
   submit_report: "正式报告",
   request_decision: "请你决定",
   decision: "研究决定",
   follow_up: "补充要求",
-  delivery_failure: "未交回通知",
+  delivery_failure: "未收到正式答复",
   task_closed: "结束等待",
   supervision: "自动提醒",
   reminder: "成员催交",
@@ -300,12 +300,12 @@ export function Status({ room, task }: { room: Room; task: TaskProgress }) {
   if (task.group === "judgment") return <span className="warn-text">待确认</span>
   if (result?.delivery_check?.incomplete) return <span className="warn-text">待核对</span>
   if (result?.delivery_check && !result.delivery_check.submitted)
-    return <span className="hint">{root.kind === "brief" ? "已汇报" : "已交回"} · 仅文字</span>
+    return <span className="hint">{root.kind === "brief" ? "已汇报" : "已提交"} · 仅文字</span>
   if (result)
     return (
       <span className="success line">
         <CheckCircle2 size={14} />
-        {root.kind === "brief" ? "已汇报" : "已交回"}
+        {root.kind === "brief" ? "已汇报" : "已提交"}
       </span>
     )
   if (root.stopped_at || root.epoch !== room.epoch) return <span className="hint">已停止</span>
@@ -313,7 +313,7 @@ export function Status({ room, task }: { room: Room; task: TaskProgress }) {
   if (request) return <span className="warn-text">等你决定</span>
   if (issue) return <span className="warn-text">核对投递</span>
   if (working) return <StatusLabel value={working.status} />
-  if (waiting) return <span className="warn-text">待交回</span>
+  if (waiting) return <span className="warn-text">等待{expectedReply(waiting)}</span>
   return <span className="warn-text">{turns.some((t) => t.status === "failed") ? "执行失败" : "待处理"}</span>
 }
 
@@ -374,7 +374,7 @@ function stepTitle(post: RoomPost, room: Room) {
   if (post.stance) return "复核意见 · " + stances[post.stance]
   if (post.discussion_id && room.posts.some(p => p.id === post.discussion_id && p.plan_review)) return "方案复核"
   if (post.discussion_id) return post.kind === "send_message" ? "专题会商" : "会商答复"
-  if (post.kind === "supervision") return post.reason === "no_report" ? "自动提醒 · 尚缺报告" : "自动提醒 · 尚未交回"
+  if (post.kind === "supervision") return post.reason === "no_report" ? "自动提醒 · 尚缺报告" : "自动提醒 · 尚未收到结果"
   if (post.goal_revision && post.kind === "follow_up") return "目标修订 · 第 " + post.goal_revision + " 版"
   if (post.review) return "复核意见"
   if (post.kind === "assign_task" && post.files.length) return "请同伴复核"
@@ -464,7 +464,7 @@ function DeliverySummary({ post, room, summary }: { post: RoomPost; room: Room; 
     if (!post.expected_files?.length && !post.require_review) return null
     return (
       <div className="delivery-check">
-        {!!post.expected_files?.length && <p>约定交回　{post.expected_files.join("、")}</p>}
+        {!!post.expected_files?.length && <p>约定的文件　{post.expected_files.join("、")}</p>}
         {post.require_review && <p>需要独立文件复核{post.isolated_review && " · 每次送审新开独立会话"}</p>}
       </div>
     )
@@ -495,12 +495,12 @@ function DeliverySummary({ post, room, summary }: { post: RoomPost; room: Room; 
   return (
     <div className={"delivery-check" + (check.incomplete ? " incomplete" : "")}>
       {!textOnly && !post.review && (
-        <strong>{check.submitted ? "正式交回 " + check.submitted + " 份文件" : "仅收到文字，未收到正式文件"}</strong>
+        <strong>{check.submitted ? "已提交 " + check.submitted + " 份文件" : "仅收到文字，未收到正式文件"}</strong>
       )}
       {!textOnly && post.kind === "submit_report" && (!check.require_review || !!check.review_count) && (
         <span> · {check.review_count ? check.review_count + " 份复核意见" : "没有文件复核记录"}</span>
       )}
-      {check.expected_files.length > check.missing_files.length && <p>约定交回　{check.expected_files.join("、")}</p>}
+      {check.expected_files.length > check.missing_files.length && <p>约定的文件　{check.expected_files.join("、")}</p>}
       {Array.from(gaps, ([task, names]) => (
         <p key={task}>缺少文件　{names.join("、")} {taskLink(task)}</p>
       ))}
@@ -510,7 +510,7 @@ function DeliverySummary({ post, room, summary }: { post: RoomPost; room: Room; 
       {!!check.changes_requested.length && <p>建议修改　{check.changes_requested.join("、")}</p>}
       {check.limited_posts?.filter(id => id !== post.id).map(id => {
         const source = room.posts.find(p => p.id === id)
-        return source && <p key={id}>交回仍有限制　
+        return source && <p key={id}>结果仍有局限　
           <button className="link small" onClick={() => summary ? goRoom(room.id, "tasks", post.root_id, id) : jump(id)}>
             <CornerUpLeft size={13} />查看{historical(room, source, source.sender_id)?.name}的说明
           </button>
@@ -558,7 +558,7 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
   return (
     <div className="file-evidence">
       <strong>
-        {post.kind === "submit_report" ? "本次委托的交回件" : "正式交回"}　{files.length} 份
+        {post.kind === "submit_report" ? "本次委托中提交的文件" : "已提交的文件"}　{files.length} 份
       </strong>
       {files.map(({ file, task, author, submitted }) => {
         const checks = thread.filter((p) => p.kind === "assign_task" && p.files.some((a) => a.id === file.id))
@@ -670,7 +670,7 @@ function Receipt({ t, desk, room }: { t: Delivery; desk: Desk; room: Room }) {
       <RunHistory turn={t} />
       {drafts.length > 0 && (
         <details className="workspace-drafts">
-          <summary>工作区留存 {drafts.length} 份，未正式交回</summary>
+          <summary>工作区还有 {drafts.length} 份文件未提交</summary>
           {drafts.map((f) => (
             <ResultFile file={f} key={f.id} />
           ))}
@@ -719,7 +719,7 @@ export function Record({
     (root.research_goal?.versions.length ?? 0) <= 1 && excerpt(root.body) === root.body
   const subject = question?.title || (showRequestTitle ? root.body : undefined)
   const independent = root.research_goal?.selection.claim_review
-  const reportKind = independent ? "独立科学复核" : post.kind === "submit_result" ? "直接交回" : "正式报告"
+  const reportKind = independent ? "独立科学复核" : post.kind === "submit_result" ? "任务结果" : "正式报告"
   const [deciding, decide] = useState<ProjectQuestion>()
   const resolved = root.project_question && room.questions.some(q => q.id === root.project_question?.id && q.resolution)
   const canContinue = isReport && !independent && !continued && !resolved &&
@@ -847,10 +847,10 @@ export function Record({
         {post.id === root.id && <FollowUp root={root} room={room} />}
         {post.failure && !notice && !closedByMember && (
           <p className="hint warn-text">
-            {post.failure.status === "done" ? "已结束等待" : post.deliveries[0]?.sent_at ? labels[post.failure.status] : "投递前已取消"}，未正式交回。
+            {post.failure.status === "done" ? "已结束等待" : post.deliveries[0]?.sent_at ? labels[post.failure.status] : "投递前已取消"}，未收到{expectedReply(post)}。
             {noticeId && (
               <button className="link small" onClick={() => jump(noticeId)}>
-                查看未交回通知
+                查看通知
               </button>
             )}
             {post.files.length > 0 && "重新复核需由负责人再次指定文件。"}
@@ -876,7 +876,7 @@ export function Record({
         ))}
         {post.can_close && (
           <p className="hint warn-text">
-            未正式交回。{root.can_follow_up === false && "剩余投递次数已预留给答复。"}结束等待后可请{sender?.name}重新安排。
+            尚未收到{expectedReply(post)}。{root.can_follow_up === false && "剩余投递次数已预留给答复。"}结束等待后可请{sender?.name}重新安排。
           </p>
         )}
         <div className="line record-actions">
@@ -969,20 +969,20 @@ export function Record({
         </footer>}
         {closing && (
           <Confirm
-            title={"结束等待" + target?.name + "的交回？"}
+            title={"不再等" + target?.name + "的" + expectedReply(post) + "？"}
             label="结束等待并通知"
             close={() => close(undefined)}
             onConfirm={async () => {
               await api("/rooms/" + room.id + "/posts/" + post.id + "/stop", "POST", closing)
             }}
           >
-            <p>只结束这项请求，保留未交回记录。后台会唤起{sender?.name}继续处理本次委托。</p>
+            <p>只结束这项请求，记录中会注明未收到{expectedReply(post)}。后台会唤起{sender?.name}继续处理本次委托。</p>
             <label>
               给{sender?.name}的要求（可选）
               <textarea
                 rows={3}
                 maxLength={1000}
-                placeholder="可指定改派给谁，或要求说明限制后交回。"
+                placeholder="可指定改派给谁，也可要求在报告中说明局限。"
                 value={closing.instruction}
                 onChange={(e) => close({ ...closing, instruction: e.target.value })}
               />
@@ -1080,7 +1080,7 @@ export function TaskDetail({ task, anchor, ...view }: View & { task: TaskProgres
           {awaitingInput && (
             turns.length >= room.max_deliveries ? <p className="warning note">已到投递上限。请核对已有结果后结束委托。</p> :
               !turns.some(t => t.error) && !root.supervision?.reason &&
-                <p className="warning note">还没有正式交回。可以补充要求，请成员继续。</p>
+                <p className="warning note">尚未收到结果。可以补充要求，请成员继续。</p>
           )}
         </div>
       </div>

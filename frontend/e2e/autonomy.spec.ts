@@ -266,7 +266,7 @@ test("从一个研究问题到负责人答复，重试保持同一委托，复�
   await record.locator("summary").press("Enter")
   await expect(record).toContainText("方案复核 · 1 轮 · 2 份意见")
   await expect(record).toContainText("合并多方结果")
-  await expect(record).toContainText("交回含限制")
+  await expect(record).toContainText("结果有局限")
   await expect(record).toContainText("改用独立样本")
   await expect(record.locator(".study-response")).toHaveCount(2)
   await expect(current).toContainText("尚无验证样本")

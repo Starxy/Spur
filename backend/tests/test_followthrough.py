@@ -220,7 +220,7 @@ def test_close_only_stalled_child(paths, lab, manual):
                 id=new_id(),
                 kind="follow_up",
                 revision=1,
-                body="未交回可先结束等待",
+                body="未收到结果时可先结束等待",
                 recipients=[lead],
                 reply_to=root.id,
             ),
@@ -251,10 +251,10 @@ def test_restart_preserves_commission_policy_and_rechecks_reports(paths, lab):
     key, _, lead, writer, *_ = lab
     db = paths.database
     _, job = brief(paths, lab, require_review=True, expected_files=["result.csv"])
-    submit(job, "submit_report", "未交回文件")
+    submit(job, "submit_report", "未提交文件")
     job.finish("done")
     root, job = brief(paths, lab, require_review=True)
-    submit(job, "assign_task", "等待交回", member_id=writer)
+    submit(job, "assign_task", "等待结果", member_id=writer)
     job.finish("done")
     start(paths, writer).finish("done")
     init(db)

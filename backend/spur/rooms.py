@@ -613,10 +613,10 @@ def close_stalled(db, group, post, *, actor=None, request=None, reason=""):
     root = post["root_id"]
     task = stalled(db, root).get(post["id"])
     if not task or terminal(db, root) or (actor and task["sender_id"] != actor.member_id):
-        raise Problem("请核对请求状态。只有同伴已停止执行、没有待办且未正式交回时，才能结束等待。")
+        raise Problem("同伴已停止工作、没有待办且未提交结果或答复时，才能结束等待。")
     message = reason
     if not actor:
-        message = "研究者已结束等待。同伴本轮已结束，未正式交回。"
+        message = "研究者已结束等待。同伴本轮工作已结束，未提交结果或答复。"
         message += ("\n研究者补充要求：" + reason) if reason else "请考虑改派或说明限制。"
     return enqueue(
         db,
@@ -718,7 +718,7 @@ def delivery_ended(db, turn_id):
             failure=turn_id,
             body=body,
         )
-        event(db, turn_id, "warning", f"{label}未交回，已将通知排入请求人的队列", task["id"])
+        event(db, turn_id, "warning", f"未收到{label}的正式答复，已将通知排入请求人的队列", task["id"])
 
 
 def available(db, root, waiting):
@@ -757,7 +757,7 @@ def follow_up(db, group, form):
         and not answered(db, original["id"])
     ):
         if db.execute("SELECT 1 FROM task_failures WHERE task_id=?", (original["id"],)).fetchone():
-            raise Problem("原请求已中止，请由请求人重新安排。文件复核需重新指定交回件。")
+            raise Problem("原请求已中止，请由请求人重新安排。再次复核时需重新指定提交的文件。")
         if (
             original["sender_id"]
             and db.execute(
@@ -769,7 +769,7 @@ def follow_up(db, group, form):
         ):
             raise Problem("接收方尚未确认收到原请求。请先核对投递，必要时重新安排。")
         if available(db, root["id"], pending(db, root["id"])) < 1:
-            raise Problem("剩余额度已为未交回的答复保留，无法再补充要求。")
+            raise Problem("剩余额度须保留给待处理请求的答复，无法再补充要求。")
         targets = json.loads(original["recipients_json"])
     else:
         raise Problem("这条消息已经处理或不支持跟进。")

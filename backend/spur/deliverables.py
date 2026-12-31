@@ -20,11 +20,11 @@ def review_issue(people, lead, files=(), author=None, *, native=False):
     if author:
         writers.intersection_update({author})
     if not reviewers:
-        return "请先在课题中给复核人授权读取交回件。"
+        return "请先在课题中为复核人勾选“读取已提交的文件”。"
     if not writers:
         return "请在课题中给实验成员授权保存文件或使用可写终端。"
     if not any(reviewers - {writer} for writer in writers):
-        return "作者和复核人必须是不同的同伴，请给另一位成员授权读取交回件。"
+        return "作者和复核人必须是不同的同伴，请为另一位成员勾选“读取已提交的文件”。"
     if any(Path(name).suffix.lower() not in INPUT_FORMATS for name in files):
         return "独立复核支持 UTF-8 文件、PDF、DOCX、XLSX 和 PPTX 的文字。"
     return ""

@@ -3,6 +3,8 @@ import { active, goRoom, type Room, type RoomPost } from "./api"
 export const isTask = (p: RoomPost) => p.root_id === p.id && ["brief", "assign_task"].includes(p.kind)
 export const isReturn = (p: RoomPost) =>
   p.kind === "submit_report" || (p.kind === "submit_result" && p.reply_to === p.root_id)
+export const expectedReply = (request: RoomPost) =>
+  request.kind === "send_message" ? "答复" : request.files.length ? "复核意见" : "结果"
 export const current = (r: Room, p: RoomPost) => p.epoch === r.epoch && r.stage === "active"
 export const answered = (room: Room, p: RoomPost) =>
   room.posts.some(x => x.reply_to === p.id && ["decision", "submit_result", "reply_message"].includes(x.kind))

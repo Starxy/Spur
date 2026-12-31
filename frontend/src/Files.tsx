@@ -139,7 +139,7 @@ function OutputPreview({ file, image, close }: { file: StoredFile; image: boolea
     queryFn: async () => {
       if (documentFile.test(file.name)) {
         const preview = await api<{ text: string; sha256: string }>("/artifacts/" + file.id + "/preview")
-        if (preview.sha256 !== file.sha256) throw Error("交回件版本与记录不符，未显示内容。")
+        if (preview.sha256 !== file.sha256) throw Error("文件版本与提交记录不符，未显示内容。")
         return preview.text
       }
       const blob = await fileBlob(file.id, "artifacts")
@@ -187,7 +187,7 @@ function OutputPreview({ file, image, close }: { file: StoredFile; image: boolea
       </div>
       <div className="actions">
         <span className="hint grow">
-          交回版本 {file.sha256.slice(0, 10)}　{size(file.size)}
+          提交版本 {file.sha256.slice(0, 10)}　{size(file.size)}
         </span>
         <DownloadFile file={file}>下载文件</DownloadFile>
       </div>

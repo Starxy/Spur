@@ -112,7 +112,7 @@ def verify_attempt(directory, spec, plan, prompt, key):
                 {"name": name, "sha256": digest(data), "size": len(data)}
                 for name, data in outputs.items()
             ],
-            "交回件与记录不符",
+            "已提交的文件与记录不符",
         )
         runs = [
             json.loads(r[0] or "{}").get("exit_code")

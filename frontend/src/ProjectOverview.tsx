@@ -43,7 +43,7 @@ export function QuestionWork({ room, desk, questionId, edit }: View & { question
     <div className="work-width question-state">
       <h2>{question?.title || "未找到这项任务"}</h2>
       {question?.resolution ? <p className="pre">{question.resolution}</p> :
-        report ? <button className="primary" onClick={() => goRoom(room.id, "reports", report.id)}>查看交回</button> :
+        report ? <button className="primary" onClick={() => goRoom(room.id, "reports", report.id)}>查看结果</button> :
         work && !finished(room, work) ? <button className="primary"
           onClick={() => goRoom(room.id, "tasks", work.id)}>查看进展</button> :
         question && !owner && room.stage === "active" ? <>
@@ -81,11 +81,11 @@ function QuestionRow({ item, room, assign, edit }: Pick<View, "room" | "assign">
           ? <span className="summary-line">{q.resolution}</span>
           : <span className="line question-meta">
             {task ? <Status room={room} task={task} /> : q.blocker ? <span className="task-tag attention">受阻</span> : report ? (
-              report.epoch !== room.epoch ? <span>已有交回</span> :
+              report.epoch !== room.epoch ? <span>已有结果</span> :
                 <span className="task-tag attention">{report.delivery_check?.incomplete ? "待核对" : "待确认"}</span>
             ) : latest ? <span>上次委托已停止</span> : <span>{discussion ? "讨论中" : owner ? "待开始" : "待分派"}</span>}
             {discussion && topics.size > 1 && <span>{topics.size} 段讨论</span>}
-            {returned > 1 && <span>{returned} 次交回</span>}
+            {returned > 1 && <span>{returned} 次提交</span>}
           </span>}
       </span>
     </button>

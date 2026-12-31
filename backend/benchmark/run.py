@@ -84,7 +84,7 @@ class Trial:
     def branch(self, name):
         """Fork a finished synthetic first stage, without copying any runtime profile."""
         if not self.report or not self.room or self.mode not in ("assign", "mixed"):
-            raise ValueError("配对复测需要第一轮正式交回。")
+            raise ValueError("配对复测前需先提交第一轮结果。")
         other = copy.deepcopy(self)
         other.paths = Paths(directory(self.paths.root, name), self.paths.codex)
         other.db = other.paths.database

@@ -68,7 +68,7 @@ def check(paths, port, state):
             chat = service.create_chat(path, Chat(member_id=member["id"]))["id"]
         prompt = (
             "请本轮实际分别调用一次你能用的两个 MCP 工具 trial_code 和 trial_rule，均无参数。"
-            "只返回两个工具交回的编号以及"
+            "只列出两个工具返回的编号以及"
             + ("这条消息的测试码 " + prior if not i else "上一个问题里的测试码")
             + "。禁止读文件、用终端或其他工具，不能仅沿用此前的工具结果。"
         )

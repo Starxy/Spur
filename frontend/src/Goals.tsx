@@ -114,7 +114,7 @@ export function HandoffPreview({ selection, locked, desk }: {
     ...check.uncertain_files.map(n => "未核实 " + n),
     ...check.replay_issues.map(n => "复跑待核对 " + n.name),
     ...(check.require_review && !check.review_count && !check.unreviewed_files.length ? ["未收到复核意见"] : []),
-    ...(limits ? ["有 " + limits + " 份同伴交回仍有限制"] : []),
+    ...(limits ? [limits + " 份结果仍有局限"] : []),
   ] : []
   function toggle(type: "notes" | "files" | "material_refs", id: string) {
     if (!draft) return
@@ -189,7 +189,7 @@ export function HandoffPreview({ selection, locked, desk }: {
           <input type="checkbox" checked={carry.files.includes(f.id)}
             disabled={locked || (carry.files.length >= 12 && !carry.files.includes(f.id))}
             onChange={() => toggle("files", f.id)} />
-          <span className="grow">只读交回件　{f.name} · {f.sha256.slice(0, 8)}</span>
+          <span className="grow">已提交的文件（只读）　{f.name} · {f.sha256.slice(0, 8)}</span>
         </label>
       ))}
       <p className="hint">目标和选中的来源只随接收人的委托发送。材料仍按当前授权提供，独立复核不带入这份交接。</p>
@@ -235,7 +235,7 @@ export function GoalHistory({ room, root, desk }: { room: Room; root: RoomPost; 
       <details>
         <summary>研究目标 · 第 {current.revision} 版</summary>
         {source && <p className="hint">
-          {goal.selection.report ? "已选上次结论" : "未选上次结论"} · {goal.selection.notes?.length || 0} 条记录 · {goal.selection.files?.length || 0} 份交回件
+          {goal.selection.report ? "已选上次结论" : "未选上次结论"} · {goal.selection.notes?.length || 0} 条记录 · {goal.selection.files?.length || 0} 份文件
           {!!goal.selection.material_refs?.length && " · 标注 " + goal.selection.material_refs.length + " 份原件"}
         </p>}
         {selectedNotes.map((p) => (
@@ -252,7 +252,7 @@ export function GoalHistory({ room, root, desk }: { room: Room; root: RoomPost; 
         ))}
         {selectedFiles.map(({ p, f }) => (
           <button className="link small" key={f.id} onClick={() => goRoom(room.id, "tasks", p.root_id, p.id)}>
-            上次交回件　{f.name} · {f.sha256.slice(0, 8)}
+            上次提交的文件　{f.name} · {f.sha256.slice(0, 8)}
           </button>
         ))}
         {materials.map((m) => (

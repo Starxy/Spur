@@ -32,7 +32,7 @@ function citations(room: Room, report: RoomPost) {
       (t.id === author.id || (t.seq < author.seq && t.status === "done")))) continue
     const work = turns.find((t) => t.id === p.source_turn && t.member_id === p.sender_id)
     if (!work) continue
-    const kind = p.kind === "reply_message" ? "答复" : "交回"
+    const kind = p.kind === "reply_message" ? "答复" : "任务结果"
     result.set(p.id, { reply: p, work, label: work.session.member.name + " · " + kind + " #" + p.seq })
     runs(work, p)
   }

@@ -307,5 +307,5 @@ def earlier_file(db, who, key):
         return None
     record = one(db, "SELECT * FROM artifacts WHERE id=?", (key,))
     if item["sha256"] != digest(record["data"]):
-        raise Problem("交回件校验失败，不能使用。")
+        raise Problem("已提交的文件校验失败，不能使用。")
     return {**record, "post_id": item["post_id"]}

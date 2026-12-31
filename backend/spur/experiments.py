@@ -100,7 +100,7 @@ def run(path, ticket, args, *, tool="run_python"):
         if replay:
             source, expected = handoffs.replay_source(db, who, task, artifact)
             name, data = source["name"], source["data"]
-            origin = "交回件 " + artifact
+            origin = "送审脚本 " + artifact
         else:
             name = args["name"]
             member = json.loads(identity["member_json"])
@@ -128,7 +128,7 @@ def run(path, ticket, args, *, tool="run_python"):
         if old:
             return old
         if db.execute("SELECT count(*) FROM experiments WHERE turn_id=?", (tid,)).fetchone()[0] >= 12:
-            raise Problem("本轮 Python 工具已执行 12 次，请交回现有结果。")
+            raise Problem("本轮 Python 工具已执行 12 次，请提交现有结果。")
         if replay:
             # Never mount the author's folder, the expected answers or previous
             # attempts. Stage only this reviewer's own, still authorized inputs.
@@ -168,7 +168,7 @@ def run(path, ticket, args, *, tool="run_python"):
             db,
             tid,
             "command",
-            "运行" + origin if skill_id else ("复跑交回程序 · " if replay else "运行 Python · ") + name,
+            "运行" + origin if skill_id else ("复跑送审脚本 · " if replay else "运行 Python · ") + name,
             f"{invocation}\n来源 {origin} · SHA-256 {checksum}\nWindows 沙箱 · 30 秒",
         )
 

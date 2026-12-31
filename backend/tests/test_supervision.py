@@ -99,7 +99,7 @@ def test_distinct_work_can_acknowledge_only_the_active_assignment_to_that_peer(p
     more.finish("done")
     start(paths, lead).finish("done")
     last = start(paths, lead)
-    assert submit(last, "submit_report", "三项已交回")["id"]
+    assert submit(last, "submit_report", "已收到三项结果")["id"]
     last.finish("done")
     assert not claim(paths)
 
@@ -137,9 +137,9 @@ def test_requester_can_remind_once_without_closing_the_original(paths, team):
     follow = start(paths, lead)
     assert follow.team["data"]["pending"][0]["can_remind"]
     assert "remind_task" in follow.tools
-    notice = submit(follow, "remind_task", "请交回已核实的列", "n1", task_id=task)
+    notice = submit(follow, "remind_task", "请提交已核实的列", "n1", task_id=task)
     assert notice["state"] == "queued"
-    assert submit(follow, "remind_task", "请交回已核实的列", "n1", task_id=task)["duplicate"]
+    assert submit(follow, "remind_task", "请提交已核实的列", "n1", task_id=task)["duplicate"]
     assert submit(follow, "remind_task", "不要重复", task_id=task).get("error")
     assert submit(follow, "close_task", task_id=task).get("error")
     follow.finish("done")
@@ -381,7 +381,7 @@ def test_reminder_for_isolated_review_keeps_its_files_and_separate_session(paths
     initial.finish("done", answer="复核人草稿")
     follow = begin(paths, lead)
     assert "复核人草稿" not in str(follow.team)
-    assert submit(follow, "remind_task", "请交回原请求", task_id=ref)["id"]
+    assert submit(follow, "remind_task", "请按原要求提交结果", task_id=ref)["id"]
     follow.finish("done")
     again = begin(paths, reviewer)
     assert initial.session == again.session and "作者私有说明" not in str(again.team)

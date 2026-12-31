@@ -137,7 +137,7 @@ function Details({
       <section>
         <h3>
           <FolderOpen size={16} />
-          交回文件 <span>{files.length}</span>
+          收到的文件 <span>{files.length}</span>
         </h3>
         {files.length ? (
           files.map(({ file, turn }) => (
@@ -149,7 +149,7 @@ function Details({
             </div>
           ))
         ) : (
-          <p className="hint">这段单聊还没有交回文件。</p>
+          <p className="hint">这段单聊里还没收到文件。</p>
         )}
       </section>
       <section className="options">
@@ -507,7 +507,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
                     <ShieldCheck size={17} />
                     <div>
                       <strong>{session.reason}</strong>
-                      <p>下一条消息会开启新会话。旧消息和交回文件仅供你回看。</p>
+                      <p>下一条消息会开启新会话。只有你能回看旧消息和之前收到的文件。</p>
                     </div>
                   </div>
                 ) : (
@@ -561,7 +561,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
               setPanel(wide)
             }}
           >
-            将取消排队并请求中断本轮工作。新会话沿用当前材料授权，旧消息和交回文件只供你回看。未发送的草稿会清空。
+            将取消排队并请求中断本轮工作。新会话沿用当前材料授权，只有你能回看旧消息和之前收到的文件。未发送的草稿会清空。
           </Confirm>
         )}
       </div>

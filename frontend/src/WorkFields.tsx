@@ -39,7 +39,7 @@ export function accessText(...plans: WorkPlan[]) {
   return [
     "可保存文件",
     tools.includes("run_python") && "可运行 Python",
-    tools.includes("replay_python") && "可复跑交回程序",
+    tools.includes("replay_python") && "可复跑送审脚本",
     tools.includes("record_finding") && "可记研究发现",
     tools.some(t => t.startsWith("export_")) && "可写出到目录",
   ].filter(Boolean).join(" · ")
@@ -52,9 +52,9 @@ export function scopeText(work: WorkPlan) {
     work.tools.includes("convene") && "can_ask" in work && work.can_ask ? "可发起会商" : "",
     work.tools.includes("request_review") ? "可安排复核" : "",
     work.tools.includes("replay_python")
-      ? "可复跑交回程序"
+      ? "可复跑送审脚本"
       : work.tools.includes("read_artifact")
-        ? "可读交回件"
+        ? "可读取已提交的文件"
         : "",
     work.terminal !== "off" && "复核" + modes[work.terminal],
   ]
@@ -267,7 +267,7 @@ export function WorkFields({
         <p className="hint">
           切换会重选工具并关闭复核终端，保留技能和 MCP 服务。
           {!canCalculate && (supportsPython && allowedRunner ? "计算需先通过沙箱自检。" : "成员尚未开放受控计算。")}
-          {!canReview && (lead ? "复核需交给其他成员。" : "成员尚未开放读取交回件。")}
+          {!canReview && (lead ? "复核需交给其他成员。" : "成员尚无权读取已提交的文件。")}
         </p>
         {(has("search_literature") || has("inspect_tables") || has("record_finding")) && (
           <p className="hint">
@@ -276,7 +276,7 @@ export function WorkFields({
           </p>
         )}
         {has("read_artifact") && !has("replay_python") && (
-          <p className="hint">可读取获准的交回件。独立会话在发起自主委托时选择，复跑另行授权。</p>
+          <p className="hint">只能读取发给本人的结果附件和送审文件。独立会话在发起自主委托时选择，复跑另行授权。</p>
         )}
       </div>
       <div className="form-grid work-fields">
@@ -466,7 +466,7 @@ export function WorkFields({
                     {t.label}
                     <span className="hint">
                       {t.id === "replay_python" && !has("read_artifact")
-                        ? "先勾选读取交回件。执行前须读完指定文件。"
+                        ? "先勾选“读取已提交的文件”。执行前须读完指定文件。"
                         : t.id === "replay_python" && value.terminal === "read"
                           ? "只读终端不允许复跑。"
                           : t.id === "replay_python" && !check.python

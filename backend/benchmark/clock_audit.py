@@ -211,7 +211,7 @@ def check_stage(db, paths, record, target, mode, allowed, models, do_replay):
                (p.kind='submit_result' AND p.reply_to=p.root_id))""",
             (root,),
         ).fetchone()
-        require((result[0] if result else "") == body, "正式交回正文无法复核。")
+        require((result[0] if result else "") == body, "无法核实正式提交的正文。")
         if result:
             info = json.loads(result[1] or "{}").get("science", {})
     require(clock_case.grade(body, target) == record["grade"], "原始评分不符。")

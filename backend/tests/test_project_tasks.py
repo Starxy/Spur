@@ -46,7 +46,7 @@ def test_routine_task_can_be_assigned_without_creating_a_research_goal(paths, te
     job = start(paths, lead)
     assert job.team["data"]["project_task"] == task["title"]
     assert "research_goal" not in job.team["data"] and "草稿" not in str(job.team["data"])
-    submit(job, "submit_result", "已交回", task_id=direct.id)
+    submit(job, "submit_result", "已提交结果", task_id=direct.id)
     job.finish("done")
     assert rooms.detail(path, key)["posts"][0]["project_question"]["id"] == task["id"]
     form.members[1].materials.clear()
@@ -54,7 +54,7 @@ def test_routine_task_can_be_assigned_without_creating_a_research_goal(paths, te
     view = inbox.snapshot(path)
     item = next(i for i in view["questions"] if i["id"] == task["id"])
     assert item["has_work"] and not item["report_id"]
-    assert not view["reports"] and "已交回" not in str(view)
+    assert not view["reports"] and "已提交结果" not in str(view)
 
 
 def test_queued_discussion_keeps_the_task_title_at_send_time(paths, team):
@@ -145,7 +145,7 @@ def test_task_and_topic_guards_apply_to_quotes_retries_and_completion(team):
         agenda.add_topic(
             path, elsewhere, task["id"], agenda.Topic(revision=1, id=new_id(), title="跨课题")
         )
-    closed = add(team, id=other["id"], version=1, title=other["title"], resolution="交回件已核实")
+    closed = add(team, id=other["id"], version=1, title=other["title"], resolution="已核实提交的文件")
     with pytest.raises(Problem):
         post(team, "message", topic_id=closed["id"])
     with pytest.raises(Problem):

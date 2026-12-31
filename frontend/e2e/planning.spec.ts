@@ -140,7 +140,7 @@ test("列表和后台工作保留完整课题和成员信息，窄屏导航可�
   await expect(p.locator(".plan-item")).toHaveCount(room.questions.length)
 })
 
-test("选用记忆、版本核对和交回后记入任务，对应到原始回执", async ({ page: p }) => {
+test("选用记忆、核对版本并在提交结果后记入任务，对应到原始回执", async ({ page: p }) => {
   const id = await project(p)
   await p.goto("/#members")
   await b(p, "团队约定").click()
@@ -174,11 +174,11 @@ test("选用记忆、版本核对和交回后记入任务，对应到原始回�
   await b(p, "记下要点").click()
   await expect(p.getByRole("combobox", { name: /哪些委托/ })).toHaveValue("task")
   await expect(p.getByLabel("记忆内容")).toHaveValue("")
-  await p.getByLabel("记忆内容").fill("已交回，仍需补件")
+  await p.getByLabel("记忆内容").fill("已提交结果，仍需补件")
   await b(p, "保存记忆").click()
   await b(p, "委托记忆").click()
   await expect(p.locator(".memory-row")).toHaveCount(1)
-  await expect(p.locator(".memory-row")).toContainText("已交回")
+  await expect(p.locator(".memory-row")).toContainText("已提交结果")
   await b(p, "查看出处").click()
   await expect(p.locator(".official")).toBeFocused()
   await b(p, "委托记忆").click()
@@ -197,7 +197,7 @@ test("选用记忆、版本核对和交回后记入任务，对应到原始回�
   await b(d, "选择记忆").click()
   await expect(choose).toContainText("合并方案前复查先例")
   await expect(choose).not.toContainText("只在原问题补件")
-  await expect(choose).not.toContainText("已交回，仍需补件")
+  await expect(choose).not.toContainText("已提交结果，仍需补件")
   await p.keyboard.press("Escape")
   await p.keyboard.press("Escape")
   await expect(p.locator("dialog")).toHaveCount(0)
@@ -271,7 +271,7 @@ test("任务输入区在窄屏可按人调整模型，只有一个可用值时�
   await expect(p.getByLabel("工作模式")).toHaveCount(0)
 })
 
-test("同一课题里的任意任务可分开讨论、发起委托、引用交回并独立完成", async ({ page: p }) => {
+test("同一课题里的任意任务可分开讨论、发起委托、引用结果并独立完成", async ({ page: p }) => {
   const sample: Room = await api(p, "rooms/" + await project(p))
   const create = async (path: string, data: unknown) => {
     const response = await p.request.post("/api/" + path, { headers, data })
@@ -292,7 +292,7 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
     const edit = dialog(p, "新建任务")
     await edit.getByLabel("任务名称").fill(title)
     await edit.getByLabel("接手人").selectOption({ index: 1 })
-    await edit.getByLabel("任务说明").fill("核对原始清单后再交回。")
+    await edit.getByLabel("任务说明").fill("核对原始清单后再提交结果。")
     if (title === other) await edit.getByLabel("受阻原因").fill("待补授权范围")
     await b(edit, "保存任务").click()
     await expect(edit).toHaveCount(0)
@@ -348,9 +348,9 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
   await blocker.press("Escape")
   await expect(blocker).toHaveAttribute("aria-expanded", "false")
   await expect(blocker).toBeFocused()
-  await b(p, "引用课题交回").click()
-  await expect(dialog(p, "引用课题交回")).toContainText("缺少 Q48")
-  await expect(dialog(p, "引用课题交回").getByRole("combobox")).toHaveCount(0)
+  await b(p, "引用结果").click()
+  await expect(dialog(p, "引用结果")).toContainText("缺少 Q48")
+  await expect(dialog(p, "引用结果").getByRole("combobox")).toHaveCount(0)
   await b(p, "加入草稿").click()
   expect((await read()).posts).toHaveLength(3)
   await input.fill("核对上述信息")
@@ -436,7 +436,7 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
   expect((await read()).posts).toHaveLength(finished.posts.length)
 })
 
-test("任务跨分工保留已交回的成果，回看不重发或恢复旧权限", async ({ page: p }) => {
+test("任务跨分工保留已提交的成果，回看不重发或恢复旧权限", async ({ page: p }) => {
   const sample: Room = await api(p, "rooms/" + await project(p))
   const members = sample.members.slice(0, 2).map(({ member_id, revision }) => ({ member_id, revision }))
   const projectData = {
@@ -463,7 +463,7 @@ test("任务跨分工保留已交回的成果，回看不重发或恢复旧权�
   expect(change.ok()).toBeTruthy()
   await p.reload()
   await b(p, "概览").click()
-  await expect(row).toContainText("已有交回")
+  await expect(row).toContainText("已有结果")
   await expect(row).not.toContainText("待开始")
   await fit(p)
   await p.goto("/#home")
@@ -471,10 +471,10 @@ test("任务跨分工保留已交回的成果，回看不重发或恢复旧权�
   const link = p.locator(".todo-row").filter({ hasText: title })
   await expect(link).toContainText("待跟进")
   await link.click()
-  const last = p.getByRole("region", { name: "最近交回" })
+  const last = p.getByRole("region", { name: "最新结果" })
   await expect(last).toContainText("上次分工")
   await expect(last).toContainText("Q48")
-  await expect(b(p, "引用课题交回")).toHaveCount(0)
+  await expect(b(p, "引用结果")).toHaveCount(0)
   await expect(p.locator(".project-task")).not.toContainText(/委托与交付|查看原文|再次委托/)
   await b(p, "查看结果").click()
   await expect(p.locator(".official")).toContainText("Q48")

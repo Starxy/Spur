@@ -67,7 +67,7 @@ export function ScientificRecord({ room, post, desk }: Props) {
                     sha256: source.sha256, start: source.start, excerpt: b.quote,
                   })}>{source.name} · 第 {source.line} 行 · {source.sha256.slice(0, 10)}</button>
                 : parent && <button className="link small" onClick={() => goRoom(room.id, "tasks", parent.root_id, parent.id)}>
-                    {source.kind === "experiment" ? "实验回执 · " + source.name : "查看同伴交回"} · {source.id.slice(0, 10)}
+                    {source.kind === "experiment" ? "实验回执 · " + source.name : "查看成员的结果"} · {source.id.slice(0, 10)}
                   </button>}
             </details>
           })}

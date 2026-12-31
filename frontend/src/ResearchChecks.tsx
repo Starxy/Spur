@@ -7,10 +7,10 @@ const statusText = {
   receipt: "有投递待核对，不自动重发。",
   decision: "等你决定，暂不提醒。",
   paused: "课题已暂停。",
-  budget: "没有可用的跟进轮次，已为待交回的工作预留投递。",
+  budget: "跟进次数已用完或剩余投递次数已预留给答复。",
   no_progress: "提醒后没有新进展。可手动催交、补充要求或结束委托。",
   working: "有工作待完成。",
-  ready: "仍缺正式交回，等待提醒。",
+  ready: "尚未收到结果，等待提醒。",
   manual: "请核对工作记录并手动处理。",
   ended: "委托已结束。",
 }
@@ -21,7 +21,7 @@ export function FollowUp({ room, root }: { room: Room; root: RoomPost }) {
   if (!state) return null
   const { status, used, limit, enabled, version } = state
   const owner = room.members.find(m => m.member_id === state.recipient)
-  const stalled = state.reason === "missing_return" ? "同伴尚未交回" : "尚缺正式报告"
+  const stalled = state.reason === "missing_return" ? "尚未收到同伴的结果" : "尚缺正式报告"
   if (!version) return state.reason
     ? <p className="hint supervision">{stalled}。这项委托未开启自动跟进，可手动处理。</p>
     : null
@@ -47,7 +47,7 @@ export function FollowUp({ room, root }: { room: Room; root: RoomPost }) {
             await api("/rooms/" + room.id + "/posts/" + root.id + "/supervision", "POST", change)
           }}>
           {change.enabled
-            ? <p>如果仍缺交回或正式报告，可能立即唤起原请求人或负责人。剩余最多 {state.remaining} 轮提醒和催交，计入委托投递上限。</p>
+            ? <p>如果还没收到任务结果或正式报告，可能立即唤起原请求人或负责人。剩余最多 {state.remaining} 轮提醒和催交，计入委托投递上限。</p>
             : <p>停止新增自动提醒和成员催交。已排队和运行中的工作继续，仍可手动催交或结束委托。</p>}
         </Confirm>
       )}
@@ -61,7 +61,7 @@ function Source({ source, desk }: { source: EvidenceSource; desk: Desk }) {
   const text = source.name + " · " + source.sha256.slice(0, 10)
   return source.kind === "material"
     ? <button className="link small" onClick={() => desk.preview(source.id)}>查看原件　{text}</button>
-    : <span>交回件　{text}</span>
+    : <span>已提交的文件　{text}</span>
 }
 
 export function NumericCheck({ room, post, desk, jump }: {
@@ -113,10 +113,10 @@ export function NumericCheck({ room, post, desk, jump }: {
               <div><Source source={f.source} desk={desk} /></div>
               {f.dependencies.map(dep => <div key={dep.id}>依赖　<Source source={dep} desk={desk} /></div>)}
               {f.version_note && <div>版本说明　{f.version_note}</div>}
-              {f.via && link(f.via, "查看同伴交回")}
+              {f.via && link(f.via, "查看成员的结果")}
               {f.choice && <div>选用理由　{f.choice}</div>}
               {f.other_returns?.map(r => (
-                <div key={r.via}>同名交回　{r.value} {r.unit} {link(r.via, "核对原文")}</div>
+                <div key={r.via}>其他同名数值　{r.value} {r.unit} {link(r.via, "核对原文")}</div>
               ))}
               {f.inherited_from && link(f.inherited_from, "查看上次报告")}
             </div>

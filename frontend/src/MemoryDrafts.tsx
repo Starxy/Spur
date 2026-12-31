@@ -10,11 +10,11 @@ import { Busy, Dialog, ErrorNote, type Desk } from "./shared"
 import { RunHistory } from "./Turn"
 
 type Context = { room: Room; desk: Desk; post: RoomPost }
-const relation = { cited: "明确引用", received: "已收到的交回与答复", activity: "本轮其他记录" }
+const relation = { cited: "明确引用", received: "收到的结果和答复", activity: "本轮其他记录" }
 const labels = { pending: "核对草稿", dismissed: "已搁置", accepted: "已采纳草稿" }
 function author(room: Room, post: RoomPost) {
   const name = historical(room, post, post.sender_id)?.name
-  const type = post.kind === "submit_report" ? "报告" : post.kind === "submit_result" ? "交回" : "答复"
+  const type = post.kind === "submit_report" ? "报告" : post.kind === "submit_result" ? "任务结果" : "答复"
   return (name || "成员") + " · " + type + " #" + post.seq
 }
 

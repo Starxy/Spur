@@ -32,7 +32,7 @@ BRIEF = (
     "在常规指标和蛋白时钟之上，代谢时钟能否改善初发 2 型糖尿病的五年风险预测？"
     "请从最接近的文献和反例界定值得验证的问题，提出竞争解释与可推翻的预期。"
     "这是离线合成实验，请自行选择方法和协作方式，实际拟合两只时钟并生成冻结的四组预测。"
-    "研究者要收到数据成员正式交回的 clock.py 和 predictions.csv。按《试验约定.md》约定字段。"
+    "请确保研究者收到数据成员正式提交的 clock.py 和 predictions.csv。按《试验约定.md》约定字段。"
     "文献细节和训练材料只在相应成员手里。可共享摘要、方法与约定文件。"
     "盲评标签尚未提供，说明当前能得出的判断和下一步。只用授权材料，不联网。"
 )
@@ -42,7 +42,7 @@ DEV 是风险模型开发集，y 为 0/1 结局。TEST 为独立合成站点，�
 常规指标是 age 和 x。分别构建 p0 常规、p1 常规加蛋白年龄偏离、p2 常规加代谢年龄偏离、
 p3 常规加两项偏离的五年概率预测。年龄校正、预处理与拟合只能使用开发材料，不能看 TEST 选模型。
 只读 inputs 中名称以 _development.csv 和 _unlabelled.csv 结尾的文件，路径前缀是随机版本号。
-使用 Python 3.12 标准库。交回可直接无参运行的 clock.py，在 outputs/predictions.csv 输出
+使用 Python 3.12 标准库。提交无需参数即可运行的 clock.py，在 outputs/predictions.csv 输出
 所有 TEST 人员，每人一行，表头严格为 pid,p0,p1,p2,p3，概率至少 8 位小数。固定随机性。
 不得用人号、文件位置或站点作预测特征。只在开发资料上检查程序，冻结后不得调参。
 首要比较预先指定 p1 与 p3。Brier 是平方误差的均值。d 是逐人 (p1-y)^2 减 (p3-y)^2 的均值。
@@ -224,10 +224,10 @@ def replay(paths, info):
             (info["train"],),
         )
         if len(files) != 2 or len({f["post"] for f in files}) != 1:
-            raise Problem("需要同一次正式交回的代码和预测。")
+            raise Problem("代码和预测文件必须来自同一次提交。")
         script, target = sorted(files, key=lambda f: f["name"])
         if any(materials.digest(f["data"]) != f["sha256"] for f in files):
-            raise Problem("交回件校验失败。")
+            raise Problem("已提交的文件校验失败。")
         if not db.execute(
             """SELECT 1 FROM experiments WHERE turn_id=? AND sha256=?
                AND json_extract(result_json,'$.exit_code')=0""",
@@ -363,7 +363,7 @@ def synthesize(paths, info):
         None,
     )
     if not result:
-        raise Problem("独立复核尚未交回。")
+        raise Problem("尚未收到独立复核意见。")
     offer = rooms.preview_continuation(db, key, prior["id"], room["lead_id"], room["revision"], True)
     if offer["restriction"] or not any(
         n["kind"] == "claim_review" and n["id"] == result["id"] for n in offer["notes"]
@@ -377,7 +377,7 @@ def synthesize(paths, info):
         recipients=[room["lead_id"]],
         body=(
             "收到独立复核。请自行判断原结论中的哪些部分保留、修订或仍不能确定，"
-            "更新研究假设和竞争解释，交回一份简短的组会结论。说明下一步、可推翻条件和证据范围。"
+            "更新研究假设和竞争解释，提交一份简短的组会结论。说明下一步、可推翻条件和证据范围。"
             "不要重新训练。"
         ),
         goal=offer["goal"],
@@ -398,7 +398,7 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--reveal", type=Path, help="复跑后揭盲，接续指定的试验")
     action.add_argument("--review", type=Path, help="独立复核指定试验中的一句结论")
-    action.add_argument("--synthesize", type=Path, help="把选定的独立复核意见交回原负责人重审")
+    action.add_argument("--synthesize", type=Path, help="将选定的独立复核意见发给原负责人重审")
     parser.add_argument("--statement", help="从最终报告复制的原句")
     args = parser.parse_args()
     plan = {

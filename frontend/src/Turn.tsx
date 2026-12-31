@@ -226,7 +226,7 @@ export function RunHistory({ turn }: { turn: Turn }) {
           {x.comparisons.map((c) => (
             <div className={c.actual === c.expected ? "success" : "warn-text"} key={c.id}>
               {c.name} ·{" "}
-              {c.actual === c.expected ? "与交回版本字节一致" : c.actual ? "内容有差异" : "未生成或未收录"}
+              {c.actual === c.expected ? "与提交版本逐字节一致" : c.actual ? "内容有差异" : "未生成或未收录"}
               <span className="hint">
                 原件 {c.expected.slice(0, 10)}
                 {c.actual && c.actual !== c.expected ? " · 复跑 " + c.actual.slice(0, 10) : ""}

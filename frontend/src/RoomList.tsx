@@ -25,7 +25,7 @@ export function RoomList({ desk, rooms, work = false }: { desk: Desk; rooms: Roo
                   : r.active
                     ? r.active + " 轮进行中"
                     : r.pending
-                      ? r.pending + " 项待交回"
+                      ? r.pending + " 项等待结果"
                       : r.results
                         ? r.reports + r.results + " 份提交"
                         : r.reports

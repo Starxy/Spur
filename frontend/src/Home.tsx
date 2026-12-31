@@ -33,7 +33,7 @@ const problemText = {
   unknown: "尚未确认消息是否送达",
   blocked: "消息未能发出，请检查连接",
   failed: "成员执行失败，查看工作记录",
-  missing: "成员已停止工作，尚未正式交回",
+  missing: "成员已停止工作，尚未提交结果",
 }
 
 function reportLink(p: Submission) {
@@ -221,7 +221,7 @@ export function Home({ desk }: { desk: Desk }) {
                   <span className="grow">
                     <span className="report-byline">
                       <strong>{p.author}</strong>
-                      <span>{p.kind === "submit_report" ? "正式报告" : "直接交回"}</span>
+                      <span>{p.kind === "submit_report" ? "正式报告" : "任务结果"}</span>
                       {p.incomplete && <span className="warn-text">待核对</span>}
                       <time dateTime={p.created_at}>{showTime(p.created_at)}</time>
                     </span>
@@ -230,7 +230,7 @@ export function Home({ desk }: { desk: Desk }) {
                   </span>
                 </a>
               ))}
-              {!reports.length && <p className="home-clear">收到正式报告或直接交回的结果后，会在这里显示。</p>}
+              {!reports.length && <p className="home-clear">收到的正式报告和任务结果会显示在这里。</p>}
               {waitingForMore && inbox.isError ? (
                 <ErrorNote message="暂时无法读取更早的报告。">
                   <button className="link" onClick={() => void inbox.refetch()}>重试</button>

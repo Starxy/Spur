@@ -97,7 +97,7 @@ def save_files(db, who, folder, names):
         data = file_bytes(folder, name)
         size += len(data)
         if not data or size > 32 * 1024 * 1024:
-            raise Problem("交回件不能为空，合计最多 32 MiB。")
+            raise Problem("提交的文件不能为空，合计最多 32 MiB。")
         files.append(snapshot(db, who.turn, name, digest(data), data))
     return files
 
@@ -119,7 +119,7 @@ def received(db, who, key, *, for_review=False, task=None):
     if not item or (for_review and item["kind"] != "submit_result"):
         raise Problem("只能使用本次委托中实际交给你的文件。")
     if item["sha256"] != digest(item["data"]):
-        raise Problem("交回件校验失败，不能使用。")
+        raise Problem("已提交的文件校验失败，不能使用。")
     return item
 
 
@@ -143,7 +143,7 @@ def as_text(item):
 
 def forward(db, who, target, ids):
     if target == who.member_id or "read_artifact" not in who.people[target]["tools"]:
-        raise Problem("请另选已获课题交回件读取权限的复核成员。")
+        raise Problem("请另选一位在本课题中有权读取已提交文件的成员复核。")
     for key in validate_list(ids):
         file = received(db, who, key, for_review=True)
         if file["sender_id"] == target:
@@ -182,7 +182,7 @@ def read_file(db, who, args):
         db,
         who.turn,
         "artifact",
-        ("读取上次交回件 " if prior else "读取交回件 ")
+        ("读取上次提交的文件 " if prior else "读取已提交的文件 ")
         + item["name"]
         + ("（仅提取文字）" if is_document(item) else ""),
         f"第 {offset + 1}–{end} 个字符，共 {len(text)} 个字符 · SHA-256 {item['sha256']}",
@@ -227,7 +227,7 @@ def replay_source(db, who, task, key):
     item = received(db, who, key, task=task)
     files = attached(db, task)
     if item["kind"] != "assign_task" or not item["name"].lower().endswith(".py"):
-        raise Problem("只能复跑本次收到的指定 Python 交回件。")
+        raise Problem("只能复跑本次送审的指定 Python 脚本。")
     if not read_all(db, who, task, [f["id"] for f in files]):
         raise Problem("复跑前请用 read_artifact 读完并核查本次指定的所有文件。")
     as_text(item)

@@ -424,7 +424,7 @@ function ResearchIndex({ desk, scope, close }: { desk: Desk; scope: Scope; close
         </div>
       </div>
       <div className="dialog-body">
-        <p className="hint">供你回看。成员只能查阅本人当前会话的笔记。记录不代表正式交回或研究决定。</p>
+        <p className="hint">供你回看。成员只能查阅本人当前会话的笔记。记下发现不会自动提交结果或作出研究决定。</p>
         {!groups.length && <p>没有符合条件的记录。</p>}
         {groups.map(({ turn, notes, runs, member, historical, reveal }) => (
           <section className="notebook-group" key={turn.id}>

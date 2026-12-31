@@ -588,7 +588,7 @@ def test_text_only_report_shows_missing_promised_files_and_review(paths, lab):
         id=new_id(),
         revision=1,
         kind="brief",
-        body="交回并复核",
+        body="提交文件并复核",
         recipients=[lead],
         expected_files=names,
         require_review=True,
@@ -607,7 +607,7 @@ def test_text_only_report_shows_missing_promised_files_and_review(paths, lab):
     work = start(paths, writer)
     assert work.team["data"]["delivery_check"]["expected_files"] == names
     invoke(work, "write_output", name="run.py", text="print(1)")
-    result = submit(work, "submit_result", "三个文件都交回了", task_id=task, files=[])
+    result = submit(work, "submit_result", "三个文件都提交了", task_id=task, files=[])
     assert result["delivery_check"]["missing_files"] == names
     work.finish("done")
     back = start(paths, lead)

@@ -60,7 +60,7 @@ function TaskHistory({ room, work, close }: { room: Room; work: TaskProgress[]; 
           <div className="line">
             <button className="link" onClick={() => goRoom(room.id, "tasks", root.id)}>查看委托</button>
             {result && <button className="link" onClick={() => goRoom(room.id, "reports", result.id)}>
-              {result.kind === "submit_report" ? "查看报告" : "查看交回"}<ChevronRight size={15}/>
+              {result.kind === "submit_report" ? "查看报告" : "查看结果"}<ChevronRight size={15}/>
             </button>}
           </div>
         </section>

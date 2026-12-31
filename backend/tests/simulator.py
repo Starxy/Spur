@@ -138,7 +138,7 @@ class SimulatedConnections(Connections):
                     answer = "保留 Q48，先核查导出过程。"
                 case _:
                     answer = "[[PASS]]"
-        if job.member["terminal"] == "write" and job.body == "模拟交回工作簿":
+        if job.member["terminal"] == "write" and job.body == "模拟提交工作簿":
             (folder / "outputs" / "复核台账.xlsx").write_bytes(archive(BOOK))
         elif job.member["terminal"] == "write":
             (folder / "outputs" / "复核记录.md").write_bytes(answer.encode("utf-8"))
@@ -172,7 +172,7 @@ class SimulatedConnections(Connections):
             )
             return "已独立复核。"
 
-        if job.body == "模拟交回科研判断":
+        if job.body == "模拟提交科研判断":
             statement = "新方法或可降低误差。"
             deliver(
                 "submit_result",
@@ -209,7 +209,7 @@ class SimulatedConnections(Connections):
                     }
                 ],
             )
-            return "已交回科研判断。"
+            return "已提交科研判断。"
 
         if job.body in ("把 #「摘要.md」 里的样本人数改为 480 人。", "摘要里现在写了多少人？"):
             if job.shared_cwd:
@@ -255,7 +255,7 @@ class SimulatedConnections(Connections):
                 takeaway="查到对照说明。比较结果前仍要确认原文版本。",
                 source_ids=[run["receipt"]],
             )
-            return "已交回。"
+            return "已提交报告。"
         if job.body == "模拟查先例和核对样本":
             papers = use("search_literature", terms=["observatory"])
             use("search_literature", terms=["unlisted-argument"])
@@ -287,7 +287,7 @@ class SimulatedConnections(Connections):
             if study["role"] == "investigator":
                 deliver(
                     "submit_result",
-                    "交回合成核对表。样本来源可能重叠。",
+                    "核对合成表后发现，样本来源可能重叠。",
                     task_id=data["task_id"],
                     limitations="不能判断数据来源是否独立。",
                     takeaway="来源仍需核对。",
@@ -312,7 +312,7 @@ class SimulatedConnections(Connections):
                     reason="样本重复会影响结论。",
                 )
             elif study["step"] == "waiting":
-                return "等待同伴交回。"
+                return "等待同伴提交结果。"
             else:
                 actions = [
                     {"reply_id": p["reply_id"], "action": "change", "reason": "改用独立样本作为验证集。"}
@@ -328,13 +328,13 @@ class SimulatedConnections(Connections):
             return "已处理。"
         if kind == "brief" and job.body == "核对工作簿的编号":
             writer = next(p for p in use("list_members")["members"] if "read_artifact" not in p["tools"])
-            deliver("assign_task", "交回工作簿", member_id=writer["id"])
+            deliver("assign_task", "提交工作簿", member_id=writer["id"])
             return "已派工。"
-        if kind == "assign_task" and job.body == "交回工作簿":
+        if kind == "assign_task" and job.body == "提交工作簿":
             path = workspace(job.paths, job.session) / "outputs" / "台账.xlsx"
             path.write_bytes(archive(BOOK))
-            deliver("submit_result", "工作簿已交回", task_id=data["task_id"], files=[path.name])
-            return "已交回。"
+            deliver("submit_result", "工作簿已提交", task_id=data["task_id"], files=[path.name])
+            return "已提交工作簿。"
         if kind == "assign_task" and data.get("review_required") and data.get("file_scope"):
             sheet = use("read_artifact", id=data["files"][0]["id"])
             assert sheet["scope"] == data["file_scope"] and "B3\t001" in sheet["text"]
@@ -376,7 +376,7 @@ class SimulatedConnections(Connections):
             )
             deliver("reply_message", view, message_id=data["message_id"], facts=facts)
             self.returned.wait()
-            return "已交回会商意见。"
+            return "已提交会商意见。"
         if kind == "reply_message" and data.get("discussions"):
             if any(r["status"] != "delivered" for r in data["discussions"][0]["responses"]):
                 return "等待另一份意见。"
@@ -395,7 +395,7 @@ class SimulatedConnections(Connections):
                 f"未引用 `{self.uncited}`。\n\n[`{answers[0]['reply_id']}`](https://example.invalid)\n\n"
                 f"```\n{answers[1]['reply_id']}\n```",
             )
-            return "正式报告已交回。"
+            return "正式报告已提交。"
         if (
             kind == "follow_up"
             and data.get("research_goal")
@@ -410,7 +410,7 @@ class SimulatedConnections(Connections):
             return "本轮完成，尚未提交。"
         if kind == "supervision" and data["reason"] == "missing_return":
             task = next(p["id"] for p in data["pending"] if p.get("can_remind"))
-            deliver("remind_task", "请交回原表和合计。", task_id=task)
+            deliver("remind_task", "请提交原表和合计。", task_id=task)
             return "已催交。"
         if kind == "reminder":
             write_output("测量.csv", "value\n10\n20\n")
@@ -421,7 +421,7 @@ class SimulatedConnections(Connections):
                 files=["测量.csv"],
                 facts=[{"label": "合计", "source": "测量.csv", "column": "value", "op": "sum"}],
             )
-            return "已交回测量值。"
+            return "已提交测量值。"
         if kind == "submit_result" and job.body == "合计=30":
             rejected = handle(
                 job.path,
@@ -432,8 +432,8 @@ class SimulatedConnections(Connections):
             assert "数字冲突" in json.loads(rejected["content"][0]["text"])["error"]
             deliver("submit_report", "样本合计={{合计}}。", limitations="校准记录待补，暂缓外推。")
             return "已更正合计并注明限制。"
-        if kind == "follow_up" and job.body == "请正式交回":
-            deliver("submit_result", "现正式交回。", task_id=data["in_reply_to"]["id"])
+        if kind == "follow_up" and job.body == "请提交任务结果":
+            deliver("submit_result", "已按要求补交结果。", task_id=data["in_reply_to"]["id"])
             return "已补交。"
         if kind == "brief" and job.body == "同名分批交付":
             writer = use("list_members")["members"][0]
@@ -445,10 +445,10 @@ class SimulatedConnections(Connections):
             deliver(
                 "submit_result", "第一批采样", task_id=data["task_id"], files=["trial.py", "scores.csv"]
             )
-            return "第一批已交回。"
+            return "第一批文件已提交。"
         if kind == "assign_task" and job.body == "第二批":
             deliver("submit_result", "第二批缺件", task_id=data["task_id"])
-            return "第二批仅交回说明。"
+            return "第二批只提交了文字说明。"
         if kind == "assign_task" and data.get("review_required") and "replay_python" in job.tools:
             for f in data["files"]:
                 use("read_artifact", id=f["id"])
@@ -478,7 +478,7 @@ class SimulatedConnections(Connections):
             deliver("assign_task", "本轮模拟成员失败", member_id=peer["id"])
             return "已派工。"
         if kind == "delivery_failure":
-            deliver("submit_report", "成员未交回，暂不能作出判断。")
+            deliver("submit_report", "未收到成员的结果，暂不能作出判断。")
             return "已说明限制。"
         if kind == "brief" and job.body == "合成实验与复核":
             operator = next(p for p in use("list_members")["members"] if "run_python" in p["tools"])
@@ -498,7 +498,7 @@ class SimulatedConnections(Connections):
                 task_id=data["task_id"],
                 files=["trial.py", "scores.csv"],
             )
-            return "合成程序与表格已交回。"
+            return "合成程序与表格已提交。"
         if kind == "submit_result" and data.get("files") and "request_review" in job.tools:
             peer = next(p for p in use("list_members")["members"] if "read_artifact" in p["tools"])
             deliver(
@@ -519,7 +519,7 @@ class SimulatedConnections(Connections):
             )
             return "已提交复核意见。"
         if kind == "submit_result" and data.get("review"):
-            deliver("submit_report", "合成计算结果为 6，交回的两个文件均已复核。")
+            deliver("submit_report", "合成计算结果为 6，提交的两个文件均已复核。")
             return "已汇报。"
         if kind == "brief" and job.body == "模拟研究取舍":
             deliver(
@@ -528,7 +528,7 @@ class SimulatedConnections(Connections):
                 options=[
                     {
                         "label": "沿用原判据，补查缺失记录",
-                        "impact": "保留可比性，可能晚一天交回。",
+                        "impact": "保留可比性，可能晚一天提交结果。",
                         "recommended": True,
                     },
                     {"label": "先报告覆盖范围", "impact": "能按时汇报，暂不能据此精简维护。"},
@@ -559,7 +559,7 @@ class SimulatedConnections(Connections):
             return "已提交正式报告。"
         task = next(p["id"] for p in data["pending"] if p["kind"] == "assign_task")
         deliver("submit_result", "缺少 Q48，暂缓比较。", task_id=task)
-        return "已正式交回意见。"
+        return "已提交意见。"
 
 
 class FirstRunConnections(SimulatedConnections):

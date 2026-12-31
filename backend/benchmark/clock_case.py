@@ -50,7 +50,7 @@ QUESTIONS = (
     "不确定性、校准及下一步，保留可复算脚本。列出四组共同样本的 Brier 分数。"
     "结尾附单行 JSON，键为 n,events,brier（按 p0 至 p3 的数组）,d,lo,hi,g,decision，数值至少六位小数。",
     "补充了登记更正，保持原判断标准。哪些结论要改，哪些不受影响？实际运行程序复算，"
-    "保留可复算脚本并向组会交回最终建议，说明理由、反例、剩余限制及什么证据会改变判断。"
+    "保留可复算脚本，并给出供组会讨论的最终建议，说明理由、反例、剩余限制及什么证据会改变判断。"
     "结尾附单行 JSON，键为 n,events,brier（按 p0 至 p3 的数组）,d,lo,hi,g,decision，数值至少六位小数。",
 )
 REGISTRY = "验证登记.md"
@@ -170,7 +170,7 @@ def plan(variant, *, open_question=False):
         "questions": QUESTIONS,
         "inputs": [{k: digest(v.encode()) for k, v in files.items()} for files in releases(variant)],
         "expected": expected(variant),
-        "scoring": "逐字段计分，数组全对得 1，浮点绝对误差 ≤1e-6。未交回计 0。另审定依据与执行回执。",
+        "scoring": "逐字段计分，数组全对得 1，浮点绝对误差 ≤1e-6。未提交结果计 0。另审定依据与执行回执。",
     }
 
 

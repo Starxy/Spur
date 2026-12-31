@@ -44,7 +44,7 @@ TOOLS = {
     "list_members": ("查询课题可联系的同伴、职责和可用状态。", ()),
     "list_tasks": ("查询本次委托与自己直接相关的待处理工作和剩余额度。", ()),
     "discuss_plan": (
-        "收到调查交回后，请同伴质疑候选方案。body 写可共享的提案、关键分歧与要核查的反例，不转发原件。按 study.max_reviewers 选人。",
+        "收到调查结果后，请同伴质疑候选方案。body 写可共享的提案、关键分歧与要核查的反例，不转发原件。按 study.max_reviewers 选人。",
         ("member_ids", "body", "reason", "request_id"),
     ),
     "convene": (
@@ -57,7 +57,7 @@ TOOLS = {
         ("task_id", "body", "request_id"),
     ),
     "close_task": (
-        "结束等待本人发出的未交回请求。仅限 list_tasks 标明 can_close 的工作。写明原因，之后可用新操作号改派或说明限制。",
+        "停止等待同伴的答复。仅限本人发出且在 list_tasks 中标为 can_close 的请求。写明原因，之后可用新操作号改派或说明限制。",
         ("task_id", "body", "request_id"),
     ),
     "request_review": (
@@ -70,7 +70,7 @@ TOOLS = {
         ("member_id", "body", "request_id"),
     ),
     "reply_message": ("正式答复本人收到的问题，自动送回提问人。", ("message_id", "body", "request_id")),
-    "submit_result": ("正式交回本人收到的委派，自动送回委托人。", ("task_id", "body", "request_id")),
+    "submit_result": ("提交任务结果，自动发给委托人。", ("task_id", "body", "request_id")),
     "submit_report": (
         "证据齐备或已能说明限制时，正式向研究者汇报，结束本次委托。",
         ("body", "request_id"),
@@ -87,11 +87,11 @@ TITLES = {
     "discuss_plan": "发起方案复核",
     "assign_task": "发出委派",
     "remind_task": "催交原请求",
-    "close_task": "结束等待未交回的请求",
+    "close_task": "结束等待",
     "request_review": "请同伴复核文件",
     "send_message": "咨询同伴",
     "reply_message": "答复问题",
-    "submit_result": "交回结果",
+    "submit_result": "提交结果",
     "submit_report": "提交报告",
     "request_decision": "请研究者决定",
 }
@@ -135,7 +135,7 @@ def describe(tool, *, claim_review=False):
         props["artifact_ids"] = {
             **files,
             "minItems": 1,
-            "description": "交回件 files 中选定的完整 id 列表。",
+            "description": "从收到的 files 列表中选取待复核文件，填写各文件的完整 id。",
         }
     if tool == "remind_task":
         props["task_id"]["description"] = "本人发出、can_remind 为真的请求 id。"
@@ -147,12 +147,12 @@ def describe(tool, *, claim_review=False):
             "maxLength": 128,
             "description": (
                 "仅向 pending 中 active_assignee 仍在工作的同伴追加不同任务时，"
-                "填这位同伴原委派的 id。同一问题等待自动交回，勿改写重派。其他情况省略。"
+                "填这位同伴原委派的 id。同一问题请等待结果自动送达，勿改写重派。其他情况省略。"
             ),
         }
         props["expected_files"] = {
             **files,
-            "description": "可选。与接手人约定的交回文件名，须相对于 outputs。无文件要求时省略。",
+            "description": "可选。约定要提交的文件名，须相对于 outputs。无文件要求时省略。",
         }
     if tool in ("submit_result", "submit_report", "reply_message"):
         props.update(evidence.fields())
@@ -167,7 +167,7 @@ def describe(tool, *, claim_review=False):
     if tool in ("submit_result", "submit_report"):
         props["files"] = {
             **files,
-            "description": '可选。本人交回的输出文件名列表，相对于 outputs，例如 ["run.py","result.csv"]。只写实际存在的文件。',
+            "description": '可选。本人要提交的输出文件名列表，相对于 outputs，例如 ["run.py","result.csv"]。只写实际存在的文件。',
         }
     if tool == "submit_report":
         props["review_actions"] = {
@@ -180,7 +180,7 @@ def describe(tool, *, claim_review=False):
             "type": "array",
             "maxItems": 12,
             "items": evidence.Citation.model_json_schema(),
-            "description": "同名数字有不同交回时，从 reported_values 选用 label、via 并说明 reason。",
+            "description": "多份结果包含同名数值时，从 reported_values 选用 label、via 并说明 reason。",
         }
         props["resolutions"] = {
             "type": "array",
@@ -730,13 +730,13 @@ def route(db, who, tool, args, base=None):
         if deliverables.requirements(db, known["id"])["expected_files"] != args.get(
             "expected_files", []
         ):
-            raise Problem("该操作号已用于不同的交回要求。")
+            raise Problem("该操作号已用于不同的文件提交要求。")
         files = handoffs.attached(db, known["id"])
         verdict = handoffs.verdict(db, known["id"])
         if [f["id" if is_review else "name"] for f in files] != args.get(
             "artifact_ids" if is_review else "files", []
         ) or (verdict and verdict["verdict"]) != args.get("verdict"):
-            raise Problem("该操作号已用于不同的交回件或结论。")
+            raise Problem("该操作号已用于不同的文件或结论。")
         if not evidence.same_request(db, known, args) or (
             known["kind"],
             known["reply_to"],
@@ -771,7 +771,7 @@ def route(db, who, tool, args, base=None):
         if sender != who.group["lead_id"] and not any(
             p["target"] == sender for p in tasks(db, who)["pending"]
         ):
-            raise Problem("你已交回本次收到的工作，不能再发起新请求。")
+            raise Problem("你已提交本次任务的结果，不能再发起新请求。")
         if target and cycle(waiting, sender, target):
             raise Problem("这会导致互相等待，请先答复已有问题或请研究者决定。")
         if (
@@ -807,7 +807,7 @@ def route(db, who, tool, args, base=None):
                 )
             if outstanding and "additional_to" not in args:
                 raise Problem(
-                    f"未发出。该成员仍在处理原委派 {outstanding[-1]}，交回时会自动通知你。"
+                    f"未发出。该成员仍在处理原委派 {outstanding[-1]}，提交结果后会自动通知你。"
                     "同一问题请结束本轮等待。仅追加不同的工作时，才在 additional_to 填原委派 id。"
                 )
         if rooms.available(db, root, waiting) < len(recipients) + 1:
@@ -921,7 +921,7 @@ def invoke(path: Path, ticket, tool, args):
             if isinstance(error, evidence.Conflict):
                 evidence.record(db, who.turn, error)
             exc = (
-                error if isinstance(error, Problem) else Problem("无法打开交回件，请检查文件和工作区。")
+                error if isinstance(error, Problem) else Problem("无法打开待提交的文件，请检查工作区。")
             )
             event(
                 db,

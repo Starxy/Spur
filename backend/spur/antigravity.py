@@ -442,4 +442,4 @@ def run(job: Job, folder: Path, records: list):
         }
     if final.get("stopReason") == "end_turn" and answer:
         return {"status": "done", "answer": answer}
-    return {"status": "failed", "error": "Antigravity 未交回完整答复，请展开工作记录核对。"}
+    return {"status": "failed", "error": "Antigravity 未返回完整答复，请展开工作记录核对。"}

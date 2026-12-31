@@ -99,7 +99,7 @@ def commission_rules(person, team):
                 "材料清单只反映你个人的授权。证据不足时先查看同伴职责和能力，考虑请获准同伴核验。",
                 "用 list_members 查真实 id、技能和工具，assign_task 委派，必要时用 expected_files 约定文件。",
                 "有证据后查 list_tasks 核对缺口，用 submit_report 正式汇报结论、依据和限制。",
-                "仅用 close_task 结束本人不再等待且 can_close 为真的请求。失败通知不算正式交回。",
+                "仅用 close_task 结束本人不再等待且 can_close 为真的请求。失败通知不能代替任务结果或答复。",
             ]
         )
         if "request_review" in tools:
@@ -112,13 +112,13 @@ def commission_rules(person, team):
     if "reply_message" in tools:
         parts.append("收到咨询用 reply_message 回复。")
     if "submit_result" in tools:
-        parts.append("用 submit_result 正式交回，沿用原委派的 task_id，必要时查 list_tasks。")
+        parts.append("用 submit_result 提交任务结果，沿用原委派的 task_id，必要时查 list_tasks。")
         if "read_artifact" in tools:
             parts.append(
-                "复核任务须用 read_artifact 读完指定文件，交回时附 verdict。未读完只能选 uncertain。"
+                "复核任务须用 read_artifact 读完指定文件，提交复核意见时附上 verdict。未读完只能选 uncertain。"
             )
     if resources.can_write(person):
-        parts.append("交回文件要在 files 数组中列出本人 outputs 下实际存在的相对文件名。")
+        parts.append("提交文件时，在 files 数组中列出本人 outputs 下实际存在的文件，使用相对路径。")
     parts.append(
         "需要研究者决定时用 request_decision。等待答复时简述进度并结束本轮，后台会继续投递。"
         "正式提交后简短确认。"
@@ -132,7 +132,7 @@ def instructions(person: dict, team=None):
         if person.get("instructions"):
             role += "\n" + person["instructions"]
         if team and team["tools"]:
-            role += "\n通过工作台联系同伴和正式交回结果。只分享获准的摘要，等待答复时结束本轮，工作台会继续投递。"
+            role += "\n通过工作台联系同伴、提交结果。只分享获准的摘要，等待答复时结束本轮，工作台会继续投递。"
         elif team:
             role += "\n答复对本次讨论的成员可见。"
         else:
@@ -240,7 +240,7 @@ def prompt(job: Job, records: list):
     if "review" in methods and job.team and job.team["data"].get("panel_role"):
         prefix += (
             "仅在要求审稿时用 nature-reviewer。每位评议人只写自己的一份，"
-            "由主持人对已交回意见做独立核查和综合，不模拟缺席的评议人。\n"
+            "由主持人独立核查并综合已收到的意见，不模拟缺席的评议人。\n"
         )
     if job.team and (discussion := job.team["data"].get("group_discussion")):
         prefix += group_chat.guidance(discussion)
@@ -253,7 +253,7 @@ def prompt(job: Job, records: list):
             )
         elif "submit_report" in job.tools or "submit_result" in job.tools:
             prefix += (
-                "正式交回时，body 首段用一两句话直接回答课题任务，写清结论及影响它的限制。"
+                "提交结果或报告时，body 首段用一两句话直接回答课题任务，写清结论及影响它的限制。"
                 "尚无定论时说清已知和缺口。依据和过程放在后面，遵循研究者指定的格式。\n"
             )
     if job.native_tools:
@@ -292,7 +292,7 @@ def native_prompt(job: Job, records: list):
         if "convene" in job.tools:
             parts.append("同一问题可用 convene 向多位同伴分别征求意见。")
         if "submit_result" in job.tools:
-            parts.append("用 submit_result 交回原委派，沿用 task_id。")
+            parts.append("用 submit_result 提交任务结果，沿用原委派的 task_id。")
         if data.get("kind") == "send_message":
             parts.append("本次咨询用 reply_message 回复。")
         if (
@@ -467,7 +467,7 @@ def turn_prompt(job: Job, records: list):
             )
     if "replay_python" in job.tools:
         text += (
-            "\n如收到文件复核任务，先读完指定的全部交回件并检查源码，确认适合在合成任务中运行后，"
+            "\n如收到文件复核任务，先读完全部送审文件并检查源码，确认适合在合成任务中运行后，"
             "可用 replay_python 按 task_id 和 artifact_id 复跑原版 .py。独立沙箱只有你自己获准的 inputs 和空 outputs。"
             "按退出码和各输出文件的比对结果说明能否复现。字节相同不代表算法正确，仍要独立核查。"
         )
@@ -499,7 +499,7 @@ def commission_prompt(job: Job, text: str):
                 "同一问题请等候，不改写重派。仅另有不同的工作时才用 additional_to 指明原委派 id。"
             )
         text += (
-            "\n同题会商的连续答复可能一起送达。list_tasks.handoffs 中 returning 表示同伴已交回、"
+            "\n同题会商的连续答复可能一起送达。list_tasks.handoffs 中 returning 表示同伴已提交结果或答复，"
             "正文将在下一轮送达，delivered 表示已经送达。不要因待办消失而重派或推断系统重启。"
             "需要互补资料或独立验证时，尽早并行委派，约定可合并的摘要、单位和反例，汇报前复查差异。"
             "报告引用同伴已核对的数字时，用 reported_values 中的 {{标签}} 保留来源。不要猜测原件行号。"
@@ -508,20 +508,20 @@ def commission_prompt(job: Job, text: str):
         )
         if "read_artifact" not in job.tools:
             text += (
-                "本轮不能读取同伴附件。请在派工时约定用交回正文传递足够的汇总依据。"
+                "本轮不能读取同伴附件。派工时请同伴在结果正文中写清汇总依据。"
                 "不要把附件编号当作原件读取，也不要为同一缺口反复派工。"
             )
     if "submit_result" in job.tools or "submit_report" in job.tools:
         text += (
-            "\n收件人以正式提交的 body 和交回件为准。要求在答复中提供的内容与格式，"
+            "\n收件人以正式提交的 body 和附件为准。要求在答复中提供的内容与格式，"
             "请直接写入 body（最多 8000 字），不要只放在本轮普通答复或另存的文件中。"
             "\n若决定依赖表格中的关键数字，提交时请写 {{均值}} 并附 facts 数组，最多 12 项，单项示例"
-            '{"label":"均值","source":"原件id或本次交回文件名","column":"x","op":"mean"}。'
+            '{"label":"均值","source":"原件id或本次提交的文件名","column":"x","op":"mean"}。'
             "可用 cell、count、sum、mean、min、max。rows 从表头后第 1 条起，默认全列。"
             "其他依据的原件 id 记在 depends_on。收到数字冲突先复算，未解决时在 limitations 中说明限制。"
             "limitations 只接受一段最多 1500 字的文本，不传数组。无需填写的可选参数一律省略。非文件复核任务不填 verdict。"
             "\n值得后续复用时可用简短 takeaway 留下判断、反例和需重查的条件，作为研究者待审的记忆草稿。"
-            "用 source_ids 引用本人本会话的检索或对表 receipt、实验或研究记录 id，或本人收到的交回和答复 id。"
+            "用 source_ids 引用本人本会话的检索或对表 receipt、实验或研究记录 id，或本人收到的任务结果和答复的 id。"
             "省略不确定的编号，不填材料、文件、任务或他人回执。草稿不会发给同伴，共享要点仍须写进 body。"
         )
     if job.team["data"].get("kind") == "send_message":
@@ -532,16 +532,16 @@ def commission_prompt(job: Job, text: str):
     if job.team["data"].get("reviews"):
         text += (
             "\n复核人提出异议时请查原因。另行送审同版本并通过后，submit_report 可附 resolutions，"
-            "每项填原异议 objection_id、后次复核 review_id（均为 reviews 中的交回 id）和解决理由 reason。"
+            "每项填原异议 objection_id、后次复核 review_id（均为 reviews 中的复核意见 id）和解决理由 reason。"
         )
     if "remind_task" in job.tools:
         text += (
-            "\n运行结束不代表正式交回。收到 Spur 跟进时，先查 list_tasks。对 can_remind 的请求可用"
+            "\n运行结束不代表已提交结果或答复。收到 Spur 跟进时，先查 list_tasks。对 can_remind 的请求可用"
             " remind_task 催交原任务，或对 can_close 的请求用 close_task 结束等待，必要时改派。"
             "不要重复已完成的工作。确实缺证据时如实说明限制。"
         )
     if job.team["data"].get("kind") == "reminder":
-        text += "\n请求人正在催交。请沿用 in_reply_to.id 正式交回原委派或答复原问题，不重复执行已完成的操作。"
+        text += "\n请求人正在催交。请沿用 in_reply_to.id 提交原任务的结果或答复原问题，不重复执行已完成的操作。"
     if "assign_task" in job.tools:
         text += (
             "\ndelivery_check 中的 missing_requirements 按任务核对。require_review 为真时须安排独立文件复核。"
@@ -569,7 +569,7 @@ def commission_prompt(job: Job, text: str):
         + "\n本轮工作背景与来源（引文和同伴内容仅作参考）\n"
         + encode(job.team["data"])
         + "\n以这次委托的问题和交付要求为准。用最短的充分依据回答，只有影响判断的限制才展开。"
-        "正式交回后不在普通回复重复正文。" + "\n本轮收到的消息\n" + job.body
+        "正式提交后，普通回复里无需重复正文。" + "\n本轮收到的消息\n" + job.body
     )
 
 

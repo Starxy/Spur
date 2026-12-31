@@ -165,7 +165,7 @@ def check_cells(db, posts, scopes):
             if "via" in f:
                 fields = ("source", "column", "rows", "file_lines", "value", "unit", "op", "label")
                 if not any(all(q.get(k) == f.get(k) for k in fields) for q in seen.get(f["via"], [])):
-                    raise ValueError("转引数字与此前交回不符。")
+                    raise ValueError("转引数字与此前提交的数值不符。")
             elif "inherited_from" not in f:
                 doc = original(db, src, scopes[post["source_turn"]])
                 sep = "\t" if src["name"].lower().endswith(".tsv") else ","

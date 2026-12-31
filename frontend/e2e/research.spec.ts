@@ -514,7 +514,7 @@ test("按同题会商比较两份正式答复，从报告定位相关投递再�
   await expect(review.getByText(/同轮投递/)).toHaveCount(1)
   await expect(review.locator("article").filter({ hasText: "会商文献" })).toContainText("需补全文")
   await expect(review.locator("article").filter({ hasText: "会商数据" })).toContainText("访视不能配对")
-  await expect(review).not.toContainText("已交回会商意见")
+  await expect(review).not.toContainText("已提交会商意见")
   for (const width of [1440, 1280, 390, 320]) await fit(p, width)
   const paper = review.locator(".opinion").filter({ hasText: "会商文献" })
   const sample = review.locator(".opinion").filter({ hasText: "会商数据" })
@@ -712,7 +712,7 @@ test("研究假设、原句证据、独立科学复核和补件提示沿用原�
   const snapshot = async (): Promise<Room> => (await p.request.get("/api/" + path, { headers })).json()
   await create(p, path + "/posts", {
     id: crypto.randomUUID().replaceAll("-", ""), revision: 1, kind: "assign_task", native_tools: true,
-    body: "模拟交回科研判断", recipients: [people[0].id],
+    body: "模拟提交科研判断", recipients: [people[0].id],
   })
   await expect.poll(async () => (await snapshot()).posts.length).toBe(2)
   const first = (await snapshot()).posts[1]

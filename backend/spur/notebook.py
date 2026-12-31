@@ -75,7 +75,7 @@ class Recall(Input):
 TOOLS = {
     "record_finding": (
         "在本人研究记录中保存发现、反例、未奏效的路线或缺口。除 gap 外选择一种来源：检索或对表 receipt、"
-        "experiment_id，或 material_id 加 quote。不发消息，不能代替正式交回。",
+        "experiment_id，或 material_id 加 quote。不发消息，不能代替正式提交结果。",
         Finding,
     ),
     "recall_findings": ("查本人在本次会话内记录的发现和缺口，不会带入其他人的记录。", Recall),

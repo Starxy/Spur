@@ -433,11 +433,11 @@ def test_follow_up_preserves_the_proposal_and_does_not_count_a_private_answer(pa
     q = challenge(lead, [team[4]])["id"]
     lead.finish("done")
     peer = start(paths, team[4])
-    peer.finish("done", answer="只写了未交回的草稿")
+    peer.finish("done", answer="只写了草稿，还未提交")
     follow = start(paths, team[3])
     data = follow.team["data"]
     assert data["study"]["step"] == "waiting" and not data["study"]["opinions"]
-    assert data["reason"] == "missing_return" and "只写了未交回的草稿" not in str(data)
+    assert data["reason"] == "missing_return" and "只写了草稿，还未提交" not in str(data)
     assert submit(follow, "remind_task", "请正式答复", task_id=q)["id"]
     follow.finish("done")
     again = start(paths, team[4])

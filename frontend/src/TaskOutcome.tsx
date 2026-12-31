@@ -17,8 +17,8 @@ function Submitted({ room, result }: { room: Room; result: RoomPost }) {
   const lead = answerLead(result.body)
   const files = result.delivery_check?.submitted ?? result.files.length
   const author = historical(room, result, result.sender_id)
-  return <section aria-label="最近交回">
-    <h3>{result.kind === "submit_report" && lead.text ? lead.explicit ? "报告结论" : "报告摘要" : "交回结果"}</h3>
+  return <section aria-label="最新结果">
+    <h3>{result.kind === "submit_report" && lead.text ? lead.explicit ? "报告结论" : "报告摘要" : "任务结果"}</h3>
     {lead.text && <Finding lead={lead}/>}
     <div className="line task-source">
       {result.epoch !== room.epoch && <span>上次分工</span>}

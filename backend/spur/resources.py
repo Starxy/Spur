@@ -31,9 +31,9 @@ BUILTINS = {
     "write_output": ("保存文件", "在自己的 outputs 保存 UTF-8 文本、程序或数据。"),
     "read_output": ("回读输出", "核对本人本会话内的文本、Office、PDF 文字与文件版本。"),
     "run_python": ("运行 Python", "使用 Spur 专用 Codex 的 Windows 沙箱执行脚本，单次最多 30 秒。"),
-    "read_artifact": ("读取交回件", "仅可读取本人收到的交回件或复核文件。"),
+    "read_artifact": ("读取已提交的文件", "仅限已发送给本人的结果附件和送审文件。"),
     "replay_python": (
-        "复跑交回程序",
+        "复跑送审脚本",
         "读完指定文件后，在空白的专用沙箱复跑原版 Python 脚本，限 30 秒。仅带入复核人获准的材料。",
     ),
     "request_review": ("安排文件复核", "仅负责人可将收到的指定版本交给其他获准成员。"),

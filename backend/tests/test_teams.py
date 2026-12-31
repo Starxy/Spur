@@ -191,7 +191,7 @@ def test_full_delivery_dedup_restart_and_visibility(paths, team):
     assert review2.session == review.session and review2.native == review.native
     result = submit(review2, "submit_result", "A / Q47", "signed", task_id=task)
     assert submit(review2, "submit_result", "A / Q47", "signed", task_id=task)["duplicate"]
-    review2.finish("done", answer="已交回")
+    review2.finish("done", answer="已提交复核意见")
     recover(paths)
     recover(paths)
     again = start(paths, lead)
@@ -202,7 +202,7 @@ def test_full_delivery_dedup_restart_and_visibility(paths, team):
     assert submit(again, "submit_report", "报告", "report")["duplicate"]
     assert submit(again, "submit_report").get("error")
     assert submit(again, "assign_task", member_id=keeper).get("error")
-    again.finish("done", answer="已交回报告")
+    again.finish("done", answer="已提交报告")
     assert not claim(paths)
     assert rooms.send(path, key, goal)["id"] == goal.id and claim(paths) is None
     feed = rooms.detail(path, key)
@@ -709,7 +709,7 @@ def test_pause_after_claim_preserves_exact_unsent_return(paths, team, restart, r
     task = submit(first, "assign_task", member_id=peer)["id"]
     first.finish("done")
     work = start(paths, peer)
-    result = submit(work, "submit_result", "原始交回", task_id=task)["id"]
+    result = submit(work, "submit_result", "原始结果", task_id=task)["id"]
     work.finish("done")
     taken = claim(paths)
     assert taken.team["data"]["id"] == result
@@ -728,7 +728,7 @@ def test_pause_after_claim_preserves_exact_unsent_return(paths, team, restart, r
         rooms.change_stage(path, key, Stage(stage="active", revision=2))
     back = start(paths, lead)
     assert back.id == taken.id and back.native == first.native and back.ticket != taken.ticket
-    assert back.body == "原始交回" and back.team["data"]["id"] == result
+    assert back.body == "原始结果" and back.team["data"]["id"] == result
     with pytest.raises((InterruptedError, Problem)):
         taken.sending()
     assert submit(back, "submit_report")["state"] == "submitted"
