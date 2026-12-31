@@ -208,52 +208,68 @@
 .last-discussion:hover,.last-discussion:hover .grow { color:var(--accent) }
 .plan-item .question-meta { flex-wrap:nowrap; font-weight:400 }
 .plan-item .question-meta>span:first-child { flex:none }
-.plan-item .question-meta>.ellipsis { white-space:nowrap }
 .project-task { container-type:inline-size }
 .project-task-head {
-  width:min(100%,966px); margin-inline:auto; padding:18px clamp(20px,2vw,36px) 0;
-  border-bottom:1px solid var(--border); display:grid; gap:4px 14px;
-  grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  width:min(100%,966px); margin-inline:auto; padding:17px clamp(20px,2vw,36px) 14px;
+  border-bottom:1px solid var(--border); display:grid; align-items:center;
+  grid-template-columns:auto minmax(0,1fr) auto auto;
+  grid-template-areas:"back title next more" ". summary switch switch"; gap:4px 9px;
 }
-.task-title,.task-summary,.topic-switch { display:flex; align-items:center; gap:9px; min-width:0 }
-.project-task .task-title { grid-column:1/-1 }
-.task-title h2 { font-size:18px; text-wrap:pretty; overflow-wrap:anywhere; display:-webkit-box;
-  -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
-.task-title>.icon:first-child { margin-left:-8px }
-.task-title .task-commission { flex:none; padding:6px 12px; min-height:34px; font-size:13px }
-.task-summary { font-size:13px; color:var(--quiet); min-height:40px; flex-wrap:wrap; gap:2px 11px }
-.task-summary>span:first-child { font-weight:600; color:var(--muted); max-width:100%; overflow-wrap:anywhere }
-.task-summary>.ellipsis { min-width:0; flex:1 0 96px }
-.task-summary button { padding-inline:4px }
-.topic-switch { justify-content:flex-end; padding-block:5px 9px }
-.topic-switch select { font-size:13px; max-width:225px; min-width:0; margin:0; min-height:34px; padding:4px 8px }
-.topic-switch button { flex:none; font-size:13px }
-.topic-start { margin-block:4px; display:grid; gap:10px; color:var(--muted); font-size:15px; line-height:1.8 }
-.topic-start .hint { font-size:13px }
+.task-back { grid-area:back; margin-left:-8px }
+.task-title { grid-area:title; min-width:0; font-size:18px; text-wrap:pretty; overflow-wrap:anywhere;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.task-summary { grid-area:summary; display:flex; align-items:center; gap:6px; min-width:0;
+  color:var(--muted); font-size:13px; font-weight:560; min-height:25px }
+.task-tag { display:inline-flex; align-items:center; gap:4px; flex:none; padding:2px 8px;
+  font-size:12px; font-weight:550; line-height:1.65; border-radius:6px; background:var(--wash); color:var(--quiet) }
+.task-summary .task-tag { margin-left:5px }
+.task-tag.attention,.task-tag:has(.warn-text) { background:#fff4dc; color:var(--amber) }
+.task-tag.done { background:var(--accent-soft); color:var(--accent) }
+button.task-tag:not(:disabled):hover,button.task-tag[aria-expanded=true] { background:#ffe9b9 }
+.task-reason { grid-column:2/-1; color:var(--muted); font-size:14px; margin-top:6px; max-height:15dvh; overflow:auto }
+.task-next { grid-area:next; justify-self:end }
+.task-next button { padding:6px 11px; min-height:34px; font-size:13px }
+.task-actions { grid-area:more; position:relative; justify-self:end; margin-right:-6px }
+.task-options {
+  position:absolute; z-index:5; right:0; top:calc(100% + 4px); width:max-content; min-width:168px;
+  padding:5px; border:1px solid var(--border); border-radius:11px; background:var(--surface);
+  box-shadow:0 5px 20px #1f23281a; max-height:45dvh; overflow:auto;
+}
+.task-options button { width:100%; display:flex; justify-content:flex-start; gap:10px; padding:9px 11px;
+  border:0; min-height:36px; font-size:13px; font-weight:500; outline-offset:-2px }
+.task-options svg { color:var(--quiet) }
+.topic-switch { grid-area:switch; justify-self:end; font-size:13px; color:var(--muted); padding:3px 7px;
+  width:auto; max-width:min(235px,40cqw); min-width:0; margin:0; min-height:32px }
+.topic-start { color:var(--muted); font-size:15px; line-height:1.8; max-width:48em; overflow-wrap:anywhere }
+.task-source { margin-top:10px; gap:12px; font-size:12px; color:var(--quiet) }
+.task-source span { display:inline-flex; align-items:center; gap:4px }
 .task-delivery { display:grid; min-width:0; gap:8px; padding-block:16px }
 .task-delivery+.task-delivery { border-top:1px solid var(--border) }
 .task-delivery .summary-line { margin:0; -webkit-line-clamp:3 }
 .task-delivery>.line>strong { overflow-wrap:anywhere }
-.task-delivery>.line { flex-wrap:wrap }
-.topic-start .task-delivery { border-top:1px solid var(--border); margin-top:8px; font-size:14px }
-.topic-start .task-delivery strong { color:var(--ink) }
-.topic-start .task-delivery .summary-line { font-size:14px; color:var(--muted) }
-.topic-start .task-delivery time { color:var(--quiet); font-size:13px }
+.project-task .group-compose { flex-flow:row wrap; align-items:center; gap:7px }
+.project-task .group-compose textarea,.project-task .group-compose>.quote { width:100%; flex-basis:100% }
+.project-task .compose-bar { flex:1 0 auto; padding-top:0; border:0 }
+.project-task .turn-picker { max-width:100% }
+.task-recipients { min-width:0 }
+.task-recipients>button,.task-recipients>span { display:flex; align-items:center; gap:5px; min-height:32px;
+  font-size:13px; font-weight:560; padding:4px 6px; color:var(--muted); overflow-wrap:anywhere }
+.task-recipients .ellipsis { max-width:9em }
 @container (max-width:680px) {
-  .project-task-head { padding:10px 15px 0; grid-template-columns:minmax(0,1fr); gap:3px }
-  .project-task .task-title { gap:3px }
-  .task-title h2 { font-size:16px }
-  .task-title .task-commission { padding-inline:8px }
-  .task-title .task-commission svg { display:none }
-  .task-summary { min-height:27px; gap:2px 7px }
-  .topic-switch { justify-content:space-between; padding-block:3px 7px }
-  .topic-switch select { flex:1 }
+  .project-task-head { padding:10px 15px 11px; gap:6px;
+    grid-template-areas:"back title title more" "summary summary next next" "switch switch switch switch" }
+  .project-task-head:not(:has(.topic-switch)) { grid-template-areas:"back title title more" "summary summary next next" }
+  .task-title { font-size:16px; -webkit-line-clamp:3 }
+  .task-next button { padding-inline:8px }
+  .task-reason { grid-column:1/-1 }
+  .topic-switch { justify-self:start; max-width:100%; width:100% }
+  .project-task .group-compose { gap:5px }
   .group-compose .cite-return { padding-inline:4px }
   .group-compose .cite-return span { display:none }
 }
 @media(max-height:550px) {
-  .project-task-head { padding-top:4px }
-  .task-title h2 { -webkit-line-clamp:1 }
+  .project-task-head { padding-block:4px }
+  .task-title { -webkit-line-clamp:1 }
 }
 @media(max-width:600px) {
   .project-compose { margin-bottom:19px }

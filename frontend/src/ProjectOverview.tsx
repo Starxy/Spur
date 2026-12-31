@@ -80,12 +80,12 @@ function QuestionRow({ item, room, assign, edit }: Pick<View, "room" | "assign">
         {q.resolution
           ? <span className="summary-line">{q.resolution}</span>
           : <span className="line question-meta">
-            {task ? <Status room={room} task={task} /> : q.blocker ? <span className="warn-text">受阻</span> : report ? (
+            {task ? <Status room={room} task={task} /> : q.blocker ? <span className="task-tag attention">受阻</span> : report ? (
               report.epoch !== room.epoch ? <span>已有交回</span> :
-                <span className="warn-text">{report.delivery_check?.incomplete ? "提交待核对" : "待确认"}</span>
+                <span className="task-tag attention">{report.delivery_check?.incomplete ? "待核对" : "待确认"}</span>
             ) : latest ? <span>上次委托已停止</span> : <span>{discussion ? "讨论中" : owner ? "待开始" : "待分派"}</span>}
-            {q.blocker ? <span className="grow ellipsis" title={q.blocker}>{q.blocker}</span> :
-              <>{discussion && <span>{topics.size} 段讨论</span>}{!!returned && <span>{returned} 次交回</span>}</>}
+            {discussion && topics.size > 1 && <span>{topics.size} 段讨论</span>}
+            {returned > 1 && <span>{returned} 次交回</span>}
           </span>}
       </span>
     </button>

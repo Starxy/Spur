@@ -260,6 +260,8 @@ async function run() {
     await dataTask.locator(".question-name").click()
     const topicDraft = page.getByLabel("任务讨论内容")
     await topicDraft.fill("先确认两张表里的共同样本能否一一对应。")
+    await expect(page.getByLabel("切换讨论")).toHaveCount(0)
+    await button("更多任务操作").click()
     await button("另开讨论").click()
     await page.getByLabel("讨论名称").fill("呼吸系统记录超出总数")
     await button("创建讨论").press("Enter")

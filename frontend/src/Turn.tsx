@@ -319,7 +319,7 @@ export function Controls({
 }
 
 // Keep the last message in view through a resize, but leave readers of older turns where they are.
-export function useTranscript() {
+export function useTranscript(follow = true) {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const [below, setBelow] = useState(false)
@@ -327,13 +327,13 @@ export function useTranscript() {
   function onScroll() {
     const el = scroller.current
     // A reflow can dispatch scroll before the observer sees the new viewport.
-    if (!el || el.clientWidth !== viewport.current.width || el.clientHeight !== viewport.current.height) return
+    if (!follow || !el || el.clientWidth !== viewport.current.width || el.clientHeight !== viewport.current.height) return
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
     setBelow(!stick.current)
   }
   function latest() {
     const el = scroller.current
-    if (!el) return
+    if (!el || !follow) return
     el.scrollTop = el.scrollHeight
     stick.current = true
     setBelow(false)
@@ -344,12 +344,12 @@ export function useTranscript() {
     measure()
     const observer = new ResizeObserver(() => {
       measure()
-      if (stick.current) el.scrollTop = el.scrollHeight
+      if (follow && stick.current) el.scrollTop = el.scrollHeight
       else onScroll()
     })
     observer.observe(el)
     return () => observer.disconnect()
-  }, [])
+  }, [follow])
   return { scroller, onScroll, stick, below, latest }
 }
 

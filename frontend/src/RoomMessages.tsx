@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUp, AtSign, FileCheck2, Network, RotateCcw, Send, X } from "lucide-react"
+import { ArrowUp, AtSign, ChevronDown, FileCheck2, Network, RotateCcw, Send, X } from "lucide-react"
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { ExecutionPicker, RoomPicker } from "./EnginePicker"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
@@ -209,19 +209,19 @@ function ReturnPicker({ room, reports, choose, close }: {
 }) {
   const [id, select] = useState(reports[0]?.id)
   const selected = reports.find(p => p.id === id)
+  function version(post: RoomPost) {
+    const parent = room.posts.find(r => r.id === post.root_id)
+    const title = room.questions.find(q => q.id === parent?.project_question?.id)?.title
+    return [title || excerpt(parent?.body || post.body).slice(0, 45),
+      historical(room, post, post.sender_id)?.name, showTime(post.created_at, true), "#" + post.seq].join(" · ")
+  }
   return <Dialog title="引用课题交回" close={close}>
     <div className="dialog-body form-body">
-      <label>选择交回版本
+      {reports.length > 1 ? <label>选择交回版本
         <select data-focus value={id} onChange={e => select(e.target.value)}>
-          {reports.map(p => {
-            const parent = room.posts.find(r => r.id === p.root_id)
-            const task = room.questions.find(q => q.id === parent?.project_question?.id)
-            return <option key={p.id} value={p.id}>{task?.title || excerpt(parent?.body || p.body).slice(0, 45)}
-              {" · "}{historical(room, p, p.sender_id)?.name} · {showTime(p.created_at, true)} · #{p.seq}
-            </option>
-          })}
+          {reports.map(p => <option key={p.id} value={p.id}>{version(p)}</option>)}
         </select>
-      </label>
+      </label> : selected && <strong className="pre">{version(selected)}</strong>}
       <p className="hint">只引用下方正文。附件和成员之间的消息不会一并发送。</p>
       {selected && <p className="pre source-text">{selected.body}</p>}
     </div>
@@ -370,7 +370,7 @@ export function GroupComposer({
             disabled={locked}
             placeholder={
               message
-                ? !people.length ? "邀请成员后就能讨论" : topic ? "围绕这项任务讨论，@ 点名成员" :
+                ? !people.length ? "邀请成员后就能讨论" : topic ? "讨论这项任务…" :
                   study ? "想讨论什么，或需要改哪份文件？" : "输入问题，@ 点名成员"
                 : draft.kind === "note"
                   ? "写一条群公告…"
@@ -396,7 +396,20 @@ export function GroupComposer({
               }
             }}
           />
-          {message && people.length > 0 && (
+          {message && topic && people.length > 0 && (
+            <div className="task-recipients" role="group" aria-label="接收成员">
+              {people.length > 1 ? (
+                <button type="button" aria-label="点名成员" aria-haspopup="dialog" disabled={locked}
+                  title={"回复人　" + selected.map(p => p.name).join("、")} onClick={() => pick(true)}>
+                  {selected[0] && <Avatar color={selected[0].color} size={20}/>}
+                  <span className="ellipsis">{selected[0]?.name || "点名成员"}</span>
+                  {selected.length > 1 && <span>+{selected.length - 1}</span>}
+                  <ChevronDown size={13}/>
+                </button>
+              ) : <span><Avatar color={people[0].color} size={20}/>{people[0].name}</span>}
+            </div>
+          )}
+          {message && !topic && people.length > 0 && (
             <div className="mentions" role="group" aria-label="接收成员">
               <span className="hint">回复人</span>
               {visible.map(p => (

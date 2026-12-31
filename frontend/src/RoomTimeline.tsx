@@ -12,6 +12,7 @@ import {
   List,
   ListChecks,
   MessageSquareText,
+  Paperclip,
   Send,
 } from "lucide-react"
 import { documentFile, ResultFile } from "./Files"
@@ -123,7 +124,7 @@ export function GroupFeed({
   const project = room.kind === "project"
   const live = room.stage === "active" && !task?.resolution
   const [quote, setQuote] = useState<RoomDraft["quote"]>()
-  const { scroller, stick, onScroll, below, latest } = useTranscript()
+  const { scroller, stick, onScroll, below, latest } = useTranscript(posts.length > 0)
   const tail = posts.at(-1)
   const lastChange = posts
     .flatMap((p) => p.deliveries.map((t) => t.updated_at))
@@ -206,23 +207,17 @@ export function GroupFeed({
           )}
           {!posts.length && task && (
             <div className="topic-start">
-                {task.resolution ? <p className="pre">已完成　{task.resolution}</p> :
-                  task.prompt && <p className="pre">{task.prompt}</p>}
-                {task.blocker && <p className="pre warn-text">受阻　{task.blocker}</p>}
-                {lastResult && <section className="task-delivery" aria-label="最近交回">
-                  <div className="line">
-                    <strong>{lastResult.epoch === room.epoch ? "最近交回" : "此前分工下的交回"}</strong>
+              {task.resolution ? <p className="pre">{task.resolution}</p> : lastResult ? (
+                <section aria-label="最近交回">
+                  <p>{excerpt(lastResult.body.slice(0, 240))}</p>
+                  <div className="line task-source">
+                    {lastResult.epoch !== room.epoch && <span>上次分工</span>}
                     <span>{historical(room, lastResult, lastResult.sender_id)?.name}</span>
-                    <time>{showTime(lastResult.created_at, true)}</time>
-                    <button type="button" className="link small" onClick={() => goRoom(room.id, "reports", lastResult.id)}>
-                      查看原文<ChevronRight size={14}/>
-                    </button>
+                    <time dateTime={lastResult.created_at}>{showTime(lastResult.created_at, true)}</time>
+                    {!!lastResult.files.length && <span><Paperclip size={13}/>{lastResult.files.length} 个附件</span>}
                   </div>
-                  <p className="summary-line">{excerpt(lastResult.body.slice(0, 350))}</p>
-                  {lastResult.files.map(file => <ResultFile key={file.id} file={file}/>)}
-                </section>}
-                {!task.resolution && !lastResult && !task.blocker && !task.prompt &&
-                  <p className="hint">尚无讨论。{live && "点名成员后，可以一起查看或修改课题工作目录中的资料。"}</p>}
+                </section>
+              ) : task.prompt && <p className="pre">{task.prompt}</p>}
             </div>
           )}
           {!posts.length && !task && (

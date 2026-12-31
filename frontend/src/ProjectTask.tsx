@@ -1,9 +1,11 @@
-import { useState } from "react"
-import { ArrowLeft, ChevronRight, FileStack, MessageSquarePlus, Pencil, Plus } from "lucide-react"
+import { useRef, useState, type ReactNode } from "react"
+import {
+  ArrowLeft, Check, ChevronRight, CircleHelp, Ellipsis, FileStack, FileText, MessageSquarePlus, Pencil, Plus,
+} from "lucide-react"
 import { api, goProjectTask, goRoom, historical, recordId, showTime, useAction,
   type ProjectQuestion, type Room, type TaskTopic } from "./api"
 import { Busy, Dialog, ErrorNote, Icon } from "./shared"
-import { ResultFile } from "./Files"
+import { Avatar } from "./Avatar"
 import { QuestionEditor } from "./QuestionEditor"
 import { questionPlan } from "./ProjectOverview"
 import { GroupFeed, Status, type View } from "./RoomTimeline"
@@ -54,7 +56,6 @@ function TaskHistory({ room, work, close }: { room: Room; work: TaskProgress[]; 
           </div>
           <p className="pre">{excerpt(root.body.slice(0, 180))}</p>
           {result && <p className="summary-line">{excerpt(result.body.slice(0, 220))}</p>}
-          {result?.files.map(f => <ResultFile key={f.id} file={f}/>)}
           <div className="line">
             <button className="link" onClick={() => goRoom(room.id, "tasks", root.id)}>查看委托</button>
             {result && <button className="link" onClick={() => goRoom(room.id, "reports", result.id)}>
@@ -67,6 +68,29 @@ function TaskHistory({ room, work, close }: { room: Room; work: TaskProgress[]; 
   </Dialog>
 }
 
+function TaskActions({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  function dismiss() {
+    setOpen(false)
+    trigger.current?.focus()
+  }
+  return <div className="task-actions"
+    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }}
+    onKeyDown={e => {
+      if (open && e.key === "Escape") {
+        e.stopPropagation()
+        dismiss()
+      }
+    }}>
+    <button type="button" className="icon" ref={trigger} aria-label="更多任务操作" title="更多任务操作"
+      aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Ellipsis size={19}/>
+    </button>
+    {open && <div className="task-options" onClick={dismiss}>{children}</div>}
+  </div>
+}
+
 export function ProjectTask({ room, desk, assign, drafts, taskId, topicId, anchor, tasks, edit }: View & {
   drafts: GroupDrafts
   taskId: string
@@ -76,6 +100,7 @@ export function ProjectTask({ room, desk, assign, drafts, taskId, topicId, ancho
   edit: () => void
 }) {
   const [dialog, show] = useState<"new" | "edit" | "history">()
+  const [reason, explain] = useState(false)
   const task = room.questions.find(item => item.id === taskId)
   const topics = room.topics.filter(t => t.task_id === taskId)
   // Open the most recent discussion when returning from a report or the inbox.
@@ -89,11 +114,17 @@ export function ProjectTask({ room, desk, assign, drafts, taskId, topicId, ancho
   </div>
   const work = tasks.filter(t => t.root.project_question?.id === taskId).sort((a, b) => b.root.seq - a.root.seq)
   const last = work[0]
-  const result = work.find(t => t.result)?.result
+  const result = last?.result
   const ongoing = last && !last.closed
   const owner = room.members.find(m => m.member_id === task.owner_id && !m.disabled)
   const active = room.stage === "active" && !task.resolution
   const ready = active && !ongoing && (owner || (!task.owner_id && room.members.some(p => !p.disabled)))
+  const readOnly = room.stage === "archived" || ongoing
+  const offer = ready && (
+    <button type="button" className="secondary task-commission" onClick={() => assign(questionPlan(room, task))}>
+      <Plus size={15}/>{last ? "再次委托" : "发起委托"}
+    </button>
+  )
   const close = () => show(undefined)
   function commission(plan: Assignment) {
     if (!task || !ready) return
@@ -102,34 +133,48 @@ export function ProjectTask({ room, desk, assign, drafts, taskId, topicId, ancho
   }
   return <div className="chat project-task">
     <div className="project-task-head">
-      <div className="task-title">
-        <Icon label="返回课题概览" onClick={back}><ArrowLeft size={18}/></Icon>
-        <h2 className="grow" title={task.title}>{task.title}</h2>
-        <Icon label={room.stage === "archived" || ongoing ? "查看任务详情" : "编辑任务"}
-          onClick={() => show("edit")}><Pencil size={16}/></Icon>
-        {ready && <button className="secondary task-commission" onClick={() => assign(questionPlan(room, task))}>
-          <Plus size={15}/>{last ? "再次委托" : "发起委托"}
-        </button>}
-      </div>
+      <Icon label="返回课题概览" className="task-back" onClick={back}><ArrowLeft size={18}/></Icon>
+      <h2 className="task-title" title={task.title}>{task.title}</h2>
       <div className="task-summary">
-        <span>{owner?.name || "待分派"}</span>
-        {task.resolution ? <span className="success">已完成</span> :
-          task.blocker ? <span className="warn-text ellipsis" title={task.blocker}>受阻 · {task.blocker}</span> :
-          last ? <button className="link small" onClick={() => openProgress(room, last)}>
-            <Status room={room} task={last}/><ChevronRight size={14}/>
-          </button> : null}
-        {work.length > 0 && <button className="link small" onClick={() => show("history")}>
-          <FileStack size={15}/>委托与交付 ({work.length})
-        </button>}
+        {owner && <Avatar color={owner.color} size={20}/>}
+        <span className="ellipsis">{owner?.name || "待分派"}</span>
+        {task.resolution ? <span className="task-tag done"><Check size={13}/>已完成</span> :
+          task.blocker ? <button className="task-tag attention" type="button" aria-label="受阻原因"
+            aria-expanded={reason} onClick={() => explain(!reason)}
+            onKeyDown={e => { if (e.key === "Escape") explain(false) }}>
+            受阻<CircleHelp size={13}/>
+          </button> :
+          result?.delivery_check?.incomplete ? <span className="task-tag attention">待核对</span> :
+          last && <span className="task-tag"><Status room={room} task={last}/></span>}
       </div>
-      <div className="topic-switch">
-        <select aria-label="切换讨论" value={activeTopic.id} onChange={event => goProjectTask(room.id, taskId, event.target.value)}>
+      <div className="task-next">
+        {result ? <button type="button" className="link" onClick={() => openProgress(room, last)}>
+          <FileText size={16}/>{result.kind === "submit_report" ? "查看报告" : "查看结果"}
+        </button> : ongoing ? <button className="link" onClick={() => openProgress(room, last)}>
+          {last.request && active ? "答复请示" : "查看进展"}<ChevronRight size={15}/>
+        </button> : !task.blocker && offer}
+      </div>
+      <TaskActions>
+        <button type="button" onClick={() => show("edit")}>
+          <Pencil size={15}/>{readOnly ? "查看任务详情" : "编辑任务"}
+        </button>
+        {active && <button type="button" onClick={() => show("new")}>
+          <MessageSquarePlus size={15}/>另开讨论
+        </button>}
+        {(task.blocker || result) && offer}
+        {work.length > 1 ? <button type="button" onClick={() => show("history")}>
+          <FileStack size={15}/>委托与交付 ({work.length})
+        </button> : last?.closed && <button type="button" onClick={() => goRoom(room.id, "tasks", last.root.id)}>
+          <FileStack size={15}/>查看原委托
+        </button>}
+      </TaskActions>
+      {topics.length > 1 && (
+        <select className="topic-switch" aria-label="切换讨论" title={activeTopic.title} value={activeTopic.id}
+          onChange={event => goProjectTask(room.id, taskId, event.target.value)}>
           {topics.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}
         </select>
-        {active && <button type="button" className="quiet" onClick={() => show("new")}>
-          <MessageSquarePlus size={16}/>另开讨论
-        </button>}
-      </div>
+      )}
+      {reason && task.blocker && <p className="task-reason pre">{task.blocker}</p>}
     </div>
     <GroupFeed key={activeTopic.id} room={room} desk={desk} assign={commission}
       edit={edit} drafts={drafts} anchor={anchor} topic={activeTopic} canAssign={!!ready} lastResult={result}/>
