@@ -347,7 +347,7 @@ test("群引用只显示所有成员共同获准的版本，公告不启动成�
   }
   const room = await create<Room>(p, "rooms", { kind: "group", title: "可引用版本", members })
   await p.goto("/#room/" + room.id)
-  await p.getByRole("button", { name: "点名方法审查" }).click()
+  await p.getByLabel("点名成员").selectOption({ label: "方法审查" })
   const field = p.getByLabel("群消息内容")
   await field.fill("请看 #")
   const list = p.getByRole("listbox", { name: "工作目录文件与共享材料" })

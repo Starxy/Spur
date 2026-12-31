@@ -641,7 +641,7 @@ export type NewPost = {
   memories?: VersionRef[]
 }
 export type RoomDraft = {
-  panel?: boolean
+  panelRecipients?: string[]
   mode?: ReplyMode
   opener?: string
   engines?: EngineChoices

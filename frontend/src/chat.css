@@ -131,7 +131,7 @@
 .source-mention { display:inline; color:var(--accent); overflow-wrap:anywhere; text-align:left; padding:1px 3px; background:var(--accent-soft); border-radius:4px }
 .source-mention:hover { text-decoration:underline }
 .turn-picker { display:flex; align-items:center; gap:4px; flex-wrap:wrap; min-width:0 }
-.turn-picker select, .group-compose .turn-picker select {
+.turn-picker select {
   min-width:0; max-width:100%; width:auto; field-sizing:content; min-height:30px;
   margin:0; padding:3px 5px; font:inherit; font-size:12px; font-weight:540;
   color:var(--muted); background-color:var(--wash); border:1px solid transparent; border-radius:8px; cursor:pointer;
@@ -144,7 +144,7 @@
 @media(max-width:500px) {
   .turn-picker { gap:3px }
   .turn-picker select.turn-engine { flex:1 1 124px; min-width:min(100%,124px) }
-  .turn-picker select, .group-compose .turn-picker select { padding-inline:2px; min-height:32px; max-width:100% }
+  .turn-picker select { padding-inline:2px; min-height:32px; max-width:100% }
   .answer-head>span { max-width:100% }
 }
 @media(max-width:365px) {

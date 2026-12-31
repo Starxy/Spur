@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUp, AtSign, ChevronDown, CircleStop, FileCheck2, Network, RotateCcw, Send, X } from "lucide-react"
+import { ArrowUp, ChevronDown, CircleStop, FileCheck2, Network, RotateCcw, Send, SlidersHorizontal, X } from "lucide-react"
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
-import { RoomPicker, TurnPicker } from "./EnginePicker"
+import { RoomModels, TurnPicker } from "./EnginePicker"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
 import { LoginNotice } from "./Connections"
@@ -280,11 +280,12 @@ export function GroupComposer({
     () => drafts.get(key) || { kind: "message", body: "", recipients: fallback }
   )
   const [picking, pick] = useState(false)
+  const [models, showModels] = useState(false)
   const [citing, cite] = useState(false)
   const reports = topic ? room.posts.filter(p => p.epoch === room.epoch && isReturn(p)).reverse() : []
   const refocus = useRef(false)
   const message = draft.kind === "message"
-  const panel = message && !!draft.panel
+  const panel = !!draft.panelRecipients
   const mode = (topic || room).discussion_mode
   const automatic = message && !panel && mode === "auto"
   const change = useAction()
@@ -293,10 +294,11 @@ export function GroupComposer({
   const modeChanged = message && !panel && !draft.unsure && draft.mode && draft.mode !== mode
   const lead = people.find(p => p.member_id === room.lead_id)
   const opener = people.find(p => p.member_id === (draft.opener || draft.recipients[0])) || first
+  const addressed = draft.panelRecipients ?? draft.recipients
   const selected = automatic && opener
     ? [opener, ...people.filter(p => p !== opener)]
-    : people.filter(p => draft.recipients.includes(p.member_id))
-  const recipients = automatic ? selected.map(p => p.member_id) : draft.recipients
+    : people.filter(p => addressed.includes(p.member_id))
+  const recipients = automatic ? selected.map(p => p.member_id) : addressed
   const peers = selected.filter(p => p !== lead)
   const lastPanel = panel ? room.posts.findLast(p => p.epoch === room.epoch && p.panel_lead &&
     (p.topic_id ?? undefined) === topic?.id) : undefined
@@ -306,13 +308,14 @@ export function GroupComposer({
   // question, never as a hidden attachment or a resumed conversation.
   const opening = previousAdvice ? "上轮综合建议\n" + previousAdvice.replace(/^/gm, "> ") + "\n\n" : ""
   function changeKind(value: string) {
-    if (value === "panel" && lead) {
+    if (value === "message" || value === "auto") {
+      setMode(value === "auto" ? "auto" : "named")
+    } else if (value === "panel" && lead) {
       const reviewers = peers.length >= 2 ? peers : people.filter(p => p !== lead)
-      update({ ...draft, kind: "message", panel: true, quote: undefined,
-        recipients: [...reviewers.slice(0, 4), lead].map(p => p.member_id) })
-    } else {
-      update({ ...draft, kind: value as RoomDraft["kind"], panel: false, quote: undefined,
-        recipients: panel ? fallback : draft.recipients })
+      update({ ...draft, kind: "message", quote: undefined,
+        panelRecipients: [...reviewers.slice(0, 4), lead].map(p => p.member_id) })
+    } else if (value === "note" || value === "decision") {
+      update({ ...draft, kind: value, panelRecipients: undefined, quote: undefined })
     }
   }
   const saved = topic ? topic.engines : room.engines
@@ -327,9 +330,9 @@ export function GroupComposer({
   const action = usePost<NewPost>(
     room,
     (post) => {
-      const recipients = post.kind === "message" && post.recipients.length === 1 ? post.recipients : fallback
+      const resetGroup = post.kind === "message" && !post.panel && post.discussion_mode === "named" && post.recipients.length > 1
       refocus.current = true
-      update({ kind: "message", body: "", recipients: automatic ? draft.recipients : recipients,
+      update({ kind: "message", body: "", recipients: resetGroup ? fallback : draft.recipients,
         opener: draft.opener, engines })
       latest()
     },
@@ -340,10 +343,11 @@ export function GroupComposer({
     const apply = () => {
       action.setError("")
       change.setError("")
-      update({ ...draft, mode: next })
+      refocus.current = true
+      update({ ...draft, kind: "message", panelRecipients: undefined, mode: next })
     }
     if (next === mode) {
-      if (modeChanged) apply()
+      apply()
       return
     }
     void change.run(() => api("/rooms/" + room.id + "/discussion-mode", "PUT", {
@@ -372,9 +376,9 @@ export function GroupComposer({
     const newDraft: RoomDraft = {
       ...draft,
       quote,
-      panel: false,
+      panelRecipients: undefined,
       kind: "message",
-      recipients: turn && mode === "named" ? [turn.member_id] : panel ? fallback : draft.recipients,
+      recipients: turn && mode === "named" ? [turn.member_id] : draft.recipients,
       opener: turn && mode === "auto" ? turn.member_id : draft.opener,
     }
     update(newDraft)
@@ -384,8 +388,9 @@ export function GroupComposer({
   const canSend = !action.busy && !change.busy && !modeChanged &&
     (draft.unsure || (draft.body.trim() && (!message || !!recipients.length)))
   function address(recipients: string[]) {
-    update(automatic ? { ...draft, opener: recipients[0] } :
-      { ...draft, recipients: recipients.length ? recipients : fallback })
+    if (panel) update({ ...draft, panelRecipients: recipients })
+    else if (automatic) update({ ...draft, opener: recipients[0] })
+    else update({ ...draft, recipients })
     input.current?.focus()
   }
   function send() {
@@ -407,8 +412,14 @@ export function GroupComposer({
       }
     )
   }
-  const picker = people.length > 4 || people.some((p) => p.name.length > 5)
-  const visible = picker ? selected.slice(0, 2) : people
+  const speaker = selected[0]
+  const multiple = !panel && !automatic && selected.length > 1
+  const kind = panel ? "panel" : automatic ? "auto" : draft.kind
+  const audience = (panel ? peers : selected).map(p => p.name).join("、")
+  const modelsTitle = selected.map(p => {
+    const choice = engines[p.member_id] || p
+    return p.name + "　" + names[choice.runtime] + " · " + modelLabel(choice, desk.data)
+  }).join("\n")
   return (
     <div className="compose-zone group-zone">
       <div className="compose-width">
@@ -465,62 +476,6 @@ export function GroupComposer({
               }
             }}
           />
-          {panel && lead && <div className="task-recipients">
-            <button type="button" aria-label="选择评议人" aria-haspopup="dialog" disabled={locked} onClick={() => pick(true)}>
-              <span className="ellipsis">{peers.map(p => p.name).join("、")} 评议 · {lead.name} 综合</span>
-              <ChevronDown size={13}/>
-            </button>
-          </div>}
-          {message && !panel && people.length > (topic ? 1 : 0) && (
-            <div className="reply-options">
-              {people.length > 1 && <div className="reply-mode" role="group" aria-label="回复模式">
-                <button type="button" aria-pressed={!automatic} disabled={locked}
-                  onClick={() => setMode("named")}>点名回复</button>
-                <button type="button" aria-pressed={automatic} disabled={locked}
-                  onClick={() => setMode("auto")}>自主讨论</button>
-              </div>}
-              {automatic && opener && <>
-                <button type="button" aria-label={"选择先发言的成员，当前为" + opener.name} className="opener"
-                  title={opener.name + " 先发言"}
-                  aria-haspopup="dialog" disabled={locked} onClick={() => pick(true)}>
-                  <Avatar color={opener.color} size={20} /><span className="ellipsis">{opener.name}</span>
-                  <span className="first-label">先说</span><ChevronDown size={13}/>
-                </button>
-                <span className="hint">全组 {people.length} 人，最多调用 {Math.min(people.length * 2, room.max_deliveries)} 次</span>
-              </>}
-              {!automatic && !topic && (
-                <div className="mentions" role="group" aria-label="接收成员">
-                  <span className="hint">回复人</span>
-                  {visible.map(p => (
-                    <button className="chip" type="button" key={p.member_id} aria-label={"点名" + p.name}
-                      aria-pressed={draft.recipients.includes(p.member_id)}
-                      title={p.name + " · " + (p.duty || p.role) + " · " + names[(engines[p.member_id] || p).runtime]}
-                      onClick={() => address([p.member_id])} disabled={locked}>
-                      <Avatar color={p.color} size={20} /><span className="ellipsis">{p.name}</span>
-                    </button>
-                  ))}
-                  {people.length > 1 && <button type="button" className="chip choose-people" aria-label="点名成员"
-                    title="选择一位或多位成员" disabled={locked} onClick={() => pick(true)}>
-                    <AtSign size={15} />
-                    {picker && selected.length > visible.length ? "另 " + (selected.length - visible.length) + " 位" : picker ? "选择成员" : "多人"}
-                  </button>}
-                </div>
-              )}
-            </div>
-          )}
-          {message && !panel && !automatic && topic && people.length > 0 && (
-            <div className="task-recipients" role="group" aria-label="接收成员">
-              {people.length > 1 ? (
-                <button type="button" aria-label="点名成员" aria-haspopup="dialog" disabled={locked}
-                  title={"回复人　" + selected.map(p => p.name).join("、")} onClick={() => pick(true)}>
-                  {selected[0] && <Avatar color={selected[0].color} size={20}/>}
-                  <span className="ellipsis">{selected[0]?.name || "点名成员"}</span>
-                  {selected.length > 1 && <span>+{selected.length - 1}</span>}
-                  <ChevronDown size={13}/>
-                </button>
-              ) : <span><Avatar color={people[0].color} size={20}/>{people[0].name}</span>}
-            </div>
-          )}
           {running && (
             <div className="discussion-running">
               <span className="hint">{panel ? "发起独立评议将停止本轮自主讨论" : "发新问题或切回点名将停止本轮"}</span>
@@ -531,23 +486,43 @@ export function GroupComposer({
               </button>
             </div>
           )}
-          {message && !!selected.length && <div className="turn-picker">
-            <RoomPicker key={automatic ? opener?.member_id : "named"}
-              desk={desk} people={selected} choices={engines} saved={saved}
-              locked={locked} update={engines => update({...draft,engines})} />
-          </div>}
           <div className="compose-bar">
-            <select
-              aria-label="消息类型"
-              value={panel ? "panel" : draft.kind}
-              disabled={locked}
-              onChange={(e) => changeKind(e.target.value)}
-            >
-              <option value="message">{topic ? "讨论" : "群消息"}</option>
-              {lead && people.length >= 3 && <option value="panel">独立评议</option>}
-              <option value="note">{topic ? "留记录" : "群公告"}</option>
-              {room.kind === "project" && <option value="decision">记录决定</option>}
-            </select>
+            <div className="compose-target">
+              <label className="compose-kind">
+                <select aria-label="消息类型" value={modeChanged ? "" : kind} disabled={locked}
+                  onChange={e => changeKind(e.target.value)}>
+                  {modeChanged && <option disabled value="">选择回复方式</option>}
+                  <option value="message">{people.length > 1 ? "点名回复" : topic ? "讨论" : "群消息"}</option>
+                  {people.length > 1 && <option value="auto">自主讨论</option>}
+                  {lead && people.length >= 3 && <option value="panel">独立评议</option>}
+                  <option value="note">{topic ? "留记录" : "群公告"}</option>
+                  {room.kind === "project" && <option value="decision">记录决定</option>}
+                </select>
+                <ChevronDown size={14} />
+              </label>
+              {message && (multiple || panel) && <button type="button" className="compose-person"
+                aria-label={panel ? "选择评议人" : "点名成员"} aria-haspopup="dialog"
+                title={panel ? audience + " 评议 · " + lead?.name + " 综合" : audience}
+                disabled={locked} onClick={() => pick(true)}>
+                {panel ? <span className="ellipsis">{peers.length} 人评议 · {lead?.name} 综合</span>
+                  : selected.length === people.length ? <span>全组 {selected.length} 人</span>
+                  : <><span className="ellipsis">{audience}</span><span>（{selected.length}）</span></>}
+                <ChevronDown size={14} />
+              </button>}
+              {message && !panel && !multiple && speaker && <label className="compose-person"
+                title={speaker.name + (automatic ? " 先发言" : " 回复")}>
+                <Avatar color={speaker.color} size={21} />
+                {people.length === 1 ? <span className="ellipsis">{speaker.name}</span> : <>
+                  <select aria-label={automatic ? "选择先发言的成员" : "点名成员"}
+                    value={speaker.member_id} disabled={locked}
+                    onChange={e => e.target.value === "multiple" ? pick(true) : address([e.target.value])}>
+                    {people.map(p => <option value={p.member_id} key={p.member_id}>{p.name}{automatic && " 先说"}</option>)}
+                    {!automatic && <option value="multiple">点名多人…</option>}
+                  </select>
+                  <ChevronDown size={14} />
+                </>}
+              </label>}
+            </div>
             {!draft.unsure && !people.length && (
               <button className="attach" disabled={locked} onClick={edit}>邀请成员</button>
             )}
@@ -577,6 +552,12 @@ export function GroupComposer({
               </button>
             )}
             <span className="spacer" />
+            {message && speaker && <button className="quiet compose-models" type="button"
+              title={modelsTitle} aria-label="模型与推理强度" aria-haspopup="dialog"
+              disabled={locked} onClick={() => showModels(true)}>
+              <SlidersHorizontal size={16} />
+              <span>模型</span>
+            </button>}
             {draft.unsure && (
               <button
                 className="quiet small"
@@ -598,13 +579,26 @@ export function GroupComposer({
           </div>
         </div>
         {panel && <span className="hint native-hint">
-          各自用新会话评议，随后由负责人综合。仅附共同材料（{shared.length} 份），不读聊天记录或工作目录。
+          {audience} 各自用新会话评议。仅附共同材料（{shared.length} 份），不读聊天记录或工作目录。
         </span>}
-        {message && !panel && !!selected.length && <span className="hint native-hint">
-          联网搜索 · 终端执行 · {room.directory && !room.directory.desktop_only
+        {message && !panel && speaker && <div className="hint native-hint">
+          {automatic && <span>全组 {people.length} 人，最多调用 {Math.min(people.length * 2, room.max_deliveries)} 次</span>}
+          <span>联网搜索 · 终端执行 · {room.directory && !room.directory.desktop_only
             ? room.directory.access === "write" ? "可直接修改目录原件" : "共享目录只读"
-            : "读写独立工作区"}
-        </span>}
+            : "读写独立工作区"}</span>
+        </div>}
+        {message && providers.map(name => {
+          const changed = selected.filter(p =>
+            (engines[p.member_id] || p).runtime === name && (saved?.[p.member_id] || p).runtime !== name)
+          return changed.length > 0 && <span className="hint provider-switch" key={name}>
+            {changed.map(p => p.name).join("、")} 将向 {names[name]} 发送{panel ? "问题和共同材料" : "近期对话和获准内容"}
+          </span>
+        })}
+        {models && <RoomModels desk={desk} people={selected} choices={engines} saved={saved} panel={panel}
+          close={() => showModels(false)} apply={changes => {
+            update({ ...draft, engines: { ...draft.engines, ...changes } })
+            showModels(false)
+          }} />}
         {citing && <ReturnPicker room={room} reports={reports} close={() => cite(false)}
           choose={post => {
             update({ ...draft, quote: { post } })
@@ -616,7 +610,7 @@ export function GroupComposer({
             key={mode}
             room={room}
             panel={panel}
-            ids={automatic && opener ? [opener.member_id] : draft.recipients}
+            ids={automatic && opener ? [opener.member_id] : addressed}
             opening={automatic}
             close={() => pick(false)}
             save={(recipients) => {

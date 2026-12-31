@@ -99,29 +99,47 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
 .welcome-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin-top:20px }
 .chat-welcome .welcome-actions button { margin-top:0; font-size:13px }
 .group-post .answer+.answer { margin-top:20px }
-.reply-options,.discussion-running { display:flex; align-items:center; flex-wrap:wrap; min-width:0; gap:4px 10px }
-.reply-mode { display:inline-flex; gap:2px; padding:3px; border-radius:9px; background:var(--wash) }
-.reply-mode button { padding:4px 10px; min-height:29px; font-size:13px; color:var(--quiet); border-radius:6px }
-.reply-mode button:hover,.opener:hover { background:var(--hover); color:var(--ink) }
-.reply-mode button[aria-pressed=true] { background:var(--surface); color:var(--accent); font-weight:620;
-  box-shadow:0 1px 3px #142b451f,0 0 0 1px #142b4512 }
-.opener { display:inline-flex; align-items:center; gap:5px; max-width:100%; border-radius:6px;
-  font-size:13px; min-height:32px; padding:3px 6px }
-.opener .first-label { color:var(--quiet); white-space:nowrap }
-.opener .ellipsis { max-width:9em }
-.discussion-running { justify-content:space-between; flex-basis:100% }
+.discussion-running { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; justify-content:space-between }
 .discussion-running .quiet { color:var(--danger) }
-.mentions { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0 }
-.mentions>.hint { padding-inline:3px 4px; white-space:nowrap }
-.group-compose .compose-bar { padding-top:6px; border-top:1px solid var(--border) }
-.group-compose .study-start { white-space:nowrap; flex:none; color:var(--muted); font-weight:520; padding-inline:7px; border-radius:8px }
-.group-compose .study-start:hover { background:var(--wash); color:var(--accent) }
-.group-compose .choose-people { color:var(--muted); background:transparent; border-color:var(--border) }
-.chip { font-size:12px; display:inline-flex; gap:5px; padding:4px 8px; min-height:30px; border-radius:18px; background:var(--wash); color:var(--muted); border:1px solid transparent }
-.chip .ellipsis { max-width:7em }
-.chip[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); border-color:var(--accent-border); font-weight:600 }
-.chip[aria-pressed=true]:hover { background:var(--accent-soft) }
-.group-compose select { font-size:13px; width:auto; padding:3px 7px; margin:0; min-height:33px; border:1px solid var(--border); border-radius:17px }
+.group-compose { container:composer / inline-size }
+.group-compose .compose-bar { gap:4px }
+.compose-target { min-width:0; display:flex; align-items:center; gap:3px }
+.compose-target label { display:flex; align-items:center; gap:5px; position:relative; line-height:1.4 }
+.compose-kind { flex:none }
+.compose-person { min-width:0; max-width:16em; font-size:13px; color:var(--muted) }
+.compose-target select { field-sizing:content; appearance:none; width:auto; min-width:0; max-width:100%;
+  margin:0; min-height:34px; padding:5px 27px 5px 10px; background:var(--wash); border:0;
+  font:inherit; color:inherit; cursor:pointer }
+.compose-target label>svg { position:absolute; right:8px; pointer-events:none; color:var(--quiet) }
+.compose-person:has(select) .rs-avatar { position:absolute; left:7px; pointer-events:none }
+.compose-person select { padding-left:34px; background:transparent }
+button.compose-person { gap:5px; padding:5px 7px; min-height:34px; white-space:nowrap }
+button.compose-person>svg { flex:none }
+.compose-target select:enabled:hover { color:var(--accent); background:var(--accent-soft) }
+.compose-target select:disabled { cursor:default; opacity:.72 }
+.group-compose .compose-bar .quiet { flex:none; white-space:nowrap; gap:6px; font-weight:520; min-height:34px }
+.group-compose .compose-bar .quiet:hover { color:var(--accent); background:var(--wash) }
+.compose-models { margin-right:5px }
+.room-models section+section { border-top:1px solid var(--border); padding-top:12px; margin-top:12px }
+.room-models .line { flex-wrap:wrap; gap:4px 8px }
+.room-models .turn-picker { margin-top:7px; gap:6px }
+.room-models .turn-picker select { min-height:35px }
+.room-models .turn-picker select.turn-engine { max-width:100%; flex:1 1 145px }
+.group-zone .native-hint { display:flex; flex-wrap:wrap; column-gap:14px; text-wrap:balance }
+.group-zone .native-hint>span:first-child:not(:last-child) { color:var(--muted); font-weight:520 }
+.group-zone .provider-switch { display:block; padding:3px 4px 0 }
+@container composer (max-width:530px) {
+  .compose-bar .cite-return span,.compose-models span { display:none }
+  .compose-bar .compose-models { margin:0 }
+}
+@container composer (max-width:425px) {
+  .group-compose .compose-bar { flex-wrap:wrap; gap:3px }
+  .compose-target { flex-basis:100% }
+  .compose-bar .compose-models span { display:inline }
+  .compose-person { max-width:none }
+  .compose-target select { min-height:36px }
+  .compose-bar:has(.small) .compose-models span { display:none }
+}
 .group-zone { max-height:51dvh; overflow-y:auto }
 .group-zone:has(.mention-menu) { overflow:visible; max-height:none }
 .group-compose textarea { min-height:37px }
@@ -264,22 +282,9 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
   .room-tabs { gap:clamp(9px,4vw,25px); min-height:43px }
   .room-tabs button { font-size:13px; padding-inline:1px; gap:3px }
   .group-feed { gap:17px }
-  .mentions { gap:4px; flex-wrap:wrap; padding:2px 0 }
-  .reply-mode button { min-height:32px; padding:4px 8px }
-  .reply-options { gap:3px 6px }
-  .opener { gap:3px; padding-inline:2px; flex:0 1 auto }
-  .reply-options .opener { max-width:calc(100% - 150px); min-width:100px }
-  .opener .first-label { font-size:12px }
-  .opener svg { flex:none }
   .discussion-running { gap:3px }
   .discussion-running .quiet { padding-inline:3px }
-  .mentions>.hint { display:none!important }
-  .chip { min-height:34px; padding-inline:7px; flex:none }
-  .chip .ellipsis { max-width:5em }
   .group-post .answer+.answer { margin-top:20px }
-  .group-compose select { max-width:95px; min-height:37px }
-  .group-compose .compose-bar { gap:7px }
-  .group-compose .compose-bar .attach { padding-inline:9px }
   .group-zone { max-height:49dvh }
   .state-line,.activity-strip { padding-inline:15px; gap:9px }
   .work-width { padding:19px 15px 35px }
@@ -303,12 +308,6 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
   .room .chat-head .start-task { font-size:12px; padding-inline:8px }
   .room-tabs { gap:11px; padding-inline:12px }
   .room-tabs button { font-size:12px }
-  .group-compose .compose-bar .attach { font-size:12px; padding-inline:6px }
-  .chip .rs-avatar { display:none }
-  .group-compose .chip { padding-inline:6px }
-  .opener .rs-avatar { display:none }
-  .group-compose .study-start { font-size:12px; padding-inline:4px; gap:4px }
-  .group-compose .study-start svg { display:none }
 }
 
 @media(min-width:700px) {

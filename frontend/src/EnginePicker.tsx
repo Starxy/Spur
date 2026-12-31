@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { names, providers, type Engine, type EngineChoices, type Participant, type Runtime, type TurnEngine } from "./api"
-import type { Desk } from "./shared"
+import { Avatar } from "./Avatar"
+import { Dialog, type Desk } from "./shared"
 
 function key(engine: Engine) {
   return engine.runtime + "/" + engine.model
@@ -8,9 +9,9 @@ function key(engine: Engine) {
 
 type Speaker = Engine & { name: string }
 
-export function TurnPicker({ desk, person, value, onChange, locked, previous }: {
+export function TurnPicker({ desk, person, value, onChange, locked, previous, panel }: {
   desk: Desk; person: Speaker; value?: TurnEngine | null; locked: boolean
-  onChange: (choice: TurnEngine | null) => void; previous?: Runtime
+  onChange: (choice: TurnEngine | null) => void; previous?: Runtime; panel?: boolean
 }) {
   const { runtimes } = desk.data
   const current = value || person
@@ -37,32 +38,46 @@ export function TurnPicker({ desk, person, value, onChange, locked, previous }: 
         {!runtimes[runtime].models.length && <option disabled>暂无可用模型</option>}
       </optgroup>)}
     </select> : <span className="hint">{label}</span>}
-    {levels.some(level => level !== effort) && <select aria-label={person.name + " 的推理强度"} title="推理强度" disabled={locked}
+    {levels.some(level => level !== effort) ? <select aria-label={person.name + " 的推理强度"} title="推理强度" disabled={locked}
       value={effort} onChange={e => onChange({runtime:current.runtime,model:current.model,effort:e.target.value})}>
       {!levels.includes(effort) && <option disabled value={effort}>{effort || "自动"}</option>}
       {levels.map(level => <option key={level}>{level}</option>)}
-    </select>}
+    </select> : effort && <span className="hint">{effort}</span>}
     {(previous || person.runtime) !== current.runtime &&
-      <span className="hint provider-switch">将向 {names[current.runtime]} 发送近期对话和获准内容</span>}
+      <span className="hint provider-switch">将向 {names[current.runtime]} 发送{panel ? "问题和共同材料" : "近期对话和获准内容"}</span>}
   </>
 }
 
-export function RoomPicker({ desk, people, choices, locked, update, saved }: {
-  desk: Desk; people: Participant[]; choices: EngineChoices; locked: boolean
-  update: (choices: EngineChoices) => void; saved?: EngineChoices
+export function RoomModels({ desk, people, choices, saved, panel, close, apply }: {
+  desk: Desk; people: Participant[]; choices: EngineChoices; saved?: EngineChoices; panel: boolean
+  close: () => void; apply: (changes: EngineChoices) => void
 }) {
-  const [id, set] = useState("")
-  const person = people.find(p => p.member_id === id) || people[0]
-  if (!person) return null
-  return <>
-    {people.length > 1 && <select aria-label="选择要换模型的成员" value={person.member_id}
-      disabled={locked} onChange={e => set(e.target.value)}>
-      {people.map(p => <option key={p.member_id} value={p.member_id}>{p.name}</option>)}
-    </select>}
-    <TurnPicker desk={desk} person={person} locked={locked} value={choices[person.member_id]}
-      previous={saved?.[person.member_id]?.runtime}
-      onChange={choice => update({...choices,[person.member_id]:choice})} />
-  </>
+  const [changes, set] = useState<EngineChoices>({})
+  return <Dialog title="模型与推理强度" close={close} className="room-models">
+    <div className="dialog-body">
+      {people.map(person => {
+        const id = person.member_id
+        const value = id in changes ? changes[id] : choices[id]
+        return <section key={id}>
+          <div className="line">
+            <Avatar color={person.color} size={24} />
+            <strong className="grow">{person.name}</strong>
+            {value && <span className="hint">{names[value.runtime]}</span>}
+            {value && <button type="button" className="link small"
+              aria-label={person.name + " 跟随默认"} onClick={() => set({ ...changes, [id]: null })}>跟随默认</button>}
+          </div>
+          <div className="turn-picker">
+            <TurnPicker desk={desk} person={person} value={value} locked={false} panel={panel}
+              previous={saved?.[id]?.runtime} onChange={choice => set({ ...changes, [id]: choice })} />
+          </div>
+        </section>
+      })}
+    </div>
+    <div className="actions">
+      <button type="button" className="secondary" onClick={close}>取消</button>
+      <button type="button" className="primary" onClick={() => apply(changes)}>确定</button>
+    </div>
+  </Dialog>
 }
 
 export function EnginePicker({ desk, name, defaultEngine, value, onChange, terminal = false, locked = false }: {

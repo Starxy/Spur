@@ -240,18 +240,20 @@ test("结论保留完整判断、限制和对照定义，不引用表格、引�
     .toEqual({ text: "导出文件已收到。", explicit: false })
 })
 
-test("任务输入区在窄屏并排显示回复人和模型，只有一个可用值时不提供空选择", async ({ page: p }) => {
+test("任务输入区在窄屏可按人调整模型，只有一个可用值时不提供空选择", async ({ page: p }) => {
   const room: Room = await api(p, "rooms/" + await project(p))
   const task = room.questions.find(q => q.owner_id && !q.resolution)!
   const person = room.members.find(m => m.member_id === task.owner_id)!
   await p.setViewportSize({ width: 320, height: 720 })
   await p.goto("/#room/" + room.id + "/plan/" + task.id)
   const model = p.getByLabel(person.name + " 的对话模型")
-  const recipient = p.getByRole("group", { name: "接收成员" })
+  const settings = b(p, "模型与推理强度")
+  await expect(p.getByLabel("点名成员")).toHaveValue(person.member_id)
+  await expect(model).toHaveCount(0)
+  await settings.press("Enter")
   await expect(model).toBeVisible()
-  await expect(recipient).toContainText(person.name)
-  const box = (await recipient.boundingBox())!
-  expect((await model.boundingBox())!.y).toBeLessThan(box.y + box.height)
+  await p.keyboard.press("Escape")
+  await expect(settings).toBeFocused()
   await p.route("**/api/state", async route => {
     const response = await route.fetch()
     const state: Workbench = await response.json()
@@ -262,6 +264,7 @@ test("任务输入区在窄屏并排显示回复人和模型，只有一个可�
     await route.fulfill({ response, json: state })
   })
   await p.reload()
+  await settings.click()
   await expect(p.locator(".turn-picker")).toContainText(person.model)
   await expect(model).toHaveCount(0)
   await expect(p.getByLabel(person.name + " 的推理强度")).toHaveCount(0)
@@ -314,7 +317,7 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
   await expect(input).toHaveValue("")
   expect((await read()).posts).toHaveLength(0)
   await input.fill("先确认第一批。")
-  await b(p, "点名成员").click()
+  await p.getByLabel("点名成员").selectOption("multiple")
   await b(p, "点名全员").click()
   await b(p, "确定（2）").click()
   await b(p, "发送任务讨论").click()

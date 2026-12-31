@@ -98,7 +98,7 @@ test("只登录 agy，按实际模型建立一次团队，重启后原成员和�
   }
   await expect(page.getByLabel("消息类型").locator("option[value=panel]")).toHaveText("独立评议")
   await expect(welcome(page)).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "点名沈言" })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByLabel("点名成员")).toHaveValue(saved.members[0].id)
   const input = page.getByLabel("群消息内容")
   await input.fill("能一起核对吗？")
   await input.press("Enter")

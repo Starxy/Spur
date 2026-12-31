@@ -135,7 +135,7 @@ async function verify(restart) {
     assert.equal(await page.locator(".plan-item").count(), 0)
     assert.doesNotMatch(await page.locator(".room").innerText(), /研究进度|研究阶段|组会|SciKG/)
     await page.getByLabel("群消息内容").waitFor()
-    assert.equal(await page.getByRole("button", { name: "点名沈言", exact: true }).getAttribute("aria-pressed"), "true")
+    assert.equal(await page.getByLabel("点名成员").locator("option:checked").textContent(), "沈言")
     const choose = page.getByRole("button", { name: "工作目录", exact: true })
     await choose.press("Enter")
     const directory = page.getByRole("dialog", { name: "工作目录" })

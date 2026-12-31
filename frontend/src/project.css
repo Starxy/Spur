@@ -269,15 +269,6 @@ button.task-tag:not(:disabled):hover,button.task-tag[aria-expanded=true] { backg
 .task-delivery+.task-delivery { border-top:1px solid var(--border) }
 .task-delivery .summary-line { margin:0; -webkit-line-clamp:3 }
 .task-delivery>.line>strong { overflow-wrap:anywhere }
-.project-task .group-compose { flex-flow:row wrap; align-items:center; gap:7px }
-.project-task .group-compose textarea,.project-task .group-compose>.quote { width:100%; flex-basis:100% }
-.project-task .reply-options { flex-basis:100% }
-.project-task .compose-bar { flex:1 0 auto; padding-top:0; border:0 }
-.project-task .turn-picker { max-width:100% }
-.task-recipients { min-width:0 }
-.task-recipients>button,.task-recipients>span { display:flex; align-items:center; gap:5px; min-height:32px;
-  font-size:13px; font-weight:560; padding:4px 6px; color:var(--muted); overflow-wrap:anywhere }
-.task-recipients .ellipsis { max-width:9em }
 @container (max-width:680px) {
   .project-task-head { padding:10px 15px 11px; gap:6px;
     grid-template-areas:"back title title more" "summary summary next next" "switch switch switch switch" }
@@ -287,17 +278,6 @@ button.task-tag:not(:disabled):hover,button.task-tag[aria-expanded=true] { backg
   .task-reason { grid-column:1/-1 }
   .topic-switch { justify-self:start; max-width:100%; width:100% }
   .topic-start { font-size:15px }
-  .project-task .group-compose { gap:4px 3px }
-  .task-recipients>button,.task-recipients>span { padding-inline:2px; gap:4px }
-  .project-task .turn-picker { display:contents }
-  .project-task .turn-picker select.turn-engine { flex:1 1 auto; max-width:calc(100% - 7em); text-overflow:ellipsis }
-  .project-task .turn-picker select.turn-engine~select { flex-grow:0 }
-  .project-task .provider-switch { order:0 }
-  .project-task .compose-bar { gap:3px }
-  .project-task .compose-bar select { field-sizing:content; padding-inline:3px; min-height:32px }
-  .project-task .compose-bar .mention-trigger { width:34px }
-  .group-compose .cite-return { padding-inline:4px }
-  .group-compose .cite-return span { display:none }
 }
 @media(max-height:550px) {
   .project-task-head { padding-block:4px }
