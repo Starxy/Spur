@@ -126,6 +126,55 @@ class SimulatedConnections(Connections):
         def deliver(tool, body, **args):
             return use(tool, request_id=new_id(), body=body, **args)
 
+        if job.team and job.team["data"].get("claim_review"):
+            assert len(job.materials) == 1 and not job.native_tools and not job.directory
+            deliver(
+                "submit_result",
+                "设备同时变化，无法识别方法增量。",
+                assessment="partial",
+                task_id=job.team["data"]["task_id"],
+            )
+            return "已独立复核。"
+
+        if job.body == "模拟交回科研判断":
+            statement = "新方法或可降低误差。"
+            deliver(
+                "submit_result",
+                statement + " 先做跨设备复验。",
+                task_id=job.team["data"]["task_id"],
+                hypotheses=[
+                    {
+                        "label": "迁移",
+                        "statement": statement,
+                        "alternative": "新设备更稳定。",
+                        "test": "保持设备不变再比较。",
+                    }
+                ],
+                claims=[
+                    {
+                        "label": "误差",
+                        "hypothesis": "迁移",
+                        "statement": statement,
+                        "population": "新站点",
+                        "comparison": "只改方法",
+                        "basis": [
+                            {
+                                "source": job.materials[0],
+                                "quote": "相同样本更换了设备和方法。",
+                                "study": "台站研究",
+                                "version": "预印本表 1",
+                                "doi": "10.1234/sensors",
+                                "population": "开发站点",
+                                "comparison": "同时改设备和方法",
+                                "relation": "partial",
+                                "reason": "设备变化可解释结果。",
+                            }
+                        ],
+                    }
+                ],
+            )
+            return "已交回科研判断。"
+
         if job.body in ("把 #「摘要.md」 里的样本人数改为 480 人。", "摘要里现在写了多少人？"):
             if job.shared_cwd:
                 assert not any(t.endswith("room_file") for t in job.tools)

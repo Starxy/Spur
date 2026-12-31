@@ -53,6 +53,7 @@ import { GoalHistory } from "./Goals"
 import { memoryChanged, MemoryButton, SelectedMemory } from "./Memory"
 import { DraftButton, Sources } from "./MemoryDrafts"
 import { FollowUp, NumericCheck } from "./ResearchChecks"
+import { ReviewAction, ScientificRecord } from "./ScientificRecord"
 
 export type View = { room: Room; desk: Desk; assign: (p: Assignment) => void }
 const kinds = {
@@ -711,10 +712,11 @@ export function Record({
   const showRequestTitle = summary && isReport && !question && root.body.length <= 48 &&
     (root.research_goal?.versions.length ?? 0) <= 1 && excerpt(root.body) === root.body
   const subject = question?.title || (showRequestTitle ? root.body : undefined)
-  const reportKind = post.kind === "submit_result" ? "直接交回" : "正式报告"
+  const independent = root.research_goal?.selection.claim_review
+  const reportKind = independent ? "独立科学复核" : post.kind === "submit_result" ? "直接交回" : "正式报告"
   const [deciding, decide] = useState<ProjectQuestion>()
   const resolved = root.project_question && room.questions.some(q => q.id === root.project_question?.id && q.resolution)
-  const canContinue = isReport && !continued && !resolved &&
+  const canContinue = isReport && !independent && !continued && !resolved &&
     room.stage === "active" && room.members.some((p) => !p.disabled)
   const [editing, edit] = useState(false)
   const notice = post.kind === "delivery_failure"
@@ -729,7 +731,7 @@ export function Record({
   const shared = post.kind === "reply_message" ? room.posts.filter((p) => p.delivered_with === post.id) : []
   const canAct = current(room, root) && !finished(room, root)
   const canFollow =
-    canAct && target && !post.failure && root.can_follow_up !== false && ["brief", "assign_task", "send_message"].includes(post.kind) &&
+    canAct && !independent && target && !post.failure && root.can_follow_up !== false && ["brief", "assign_task", "send_message"].includes(post.kind) &&
     !answered(room, post) && (!sender || post.deliveries.some((t) =>
       t.current && t.sent_at && !["unknown", "stopping"].includes(t.status)
     ))
@@ -808,6 +810,7 @@ export function Record({
         )}
         <DeliverySummary post={post} room={room} summary={summary} />
         <NumericCheck post={post} room={room} desk={desk} jump={jump} />
+        <ScientificRecord post={post} room={room} desk={desk} />
         {(post.autonomous || post.plan_review || post.plan_report) &&
           <StudyReview room={room} post={post} summary={summary} />}
         {!summary && (post.id === root.id || isReport) && <GoalHistory room={room} root={root} desk={desk} />}
@@ -890,7 +893,8 @@ export function Record({
               查看后续委托
             </button>
           )}
-          {post.id === root.id && canAct && (
+          {isReport && !independent && <ReviewAction post={post} room={room} desk={desk} />}
+          {post.id === root.id && canAct && !independent && (
             <button className="link small" onClick={() => edit(true)}>修订目标</button>
           )}
           {editing && <ReviseDialog room={room} root={root} close={() => edit(false)} />}

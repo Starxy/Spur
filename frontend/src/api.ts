@@ -359,12 +359,60 @@ export type Supervision = {
   reason?: "missing_return" | "no_report"
 }
 export type EvidenceSource = { kind: "artifact" | "material"; id: string; name: string; sha256: string }
+export type Assessment = "supports" | "partial" | "contradicts" | "insufficient"
+type Hypothesis = {
+  label: string
+  statement: string
+  alternative: string
+  test: string
+  status: "open" | "strengthened" | "weakened" | "revised" | "rejected"
+  reason: string
+}
+type ClaimText = { label: string; statement: string }
+type Conditions = { population: string; comparison: string }
+type Basis = Conditions & {
+  source: {
+    kind: "material" | "experiment" | "post"
+    id: string
+    name?: string
+    sha256: string
+    start: number
+    line: number
+    turn_id?: string
+    script_sha256?: string
+  }
+  study: string
+  version: string
+  doi?: string
+  relation: Exclude<Assessment, "insufficient"> | "context"
+  quote: string
+  reason: string
+  differences: string[]
+}
+type Claim = ClaimText & Conditions & {
+  hypothesis: string
+  basis: Basis[]
+  depends_on: EvidenceSource[]
+  limits: string
+  change: string
+  previous_report?: string
+  needs_review: boolean
+}
+type PendingClaim = ClaimText & { report?: string; changes: { id?: string; via?: string; reason: string }[] }
+export type SciencePreview = {
+  hypotheses: Hypothesis[]
+  claims: (PendingClaim & Conditions & { limits: string; needs_review: boolean })[]
+  pending?: PendingClaim[]
+}
+type ClaimReview = { source_report_id: string; source_sha256: string; statement: string; materials: string[]; python: boolean }
 type Measurement = { label: string; value: string; unit: string }
 export type ReportEvidence = {
+  science?: { hypotheses?: Hypothesis[]; claims?: Claim[]; pending?: PendingClaim[]; assessment?: Assessment }
   status: "limited" | "partial" | "unchecked"
   facts: (Measurement & {
     source: EvidenceSource
     dependencies: EvidenceSource[]
+    version_note?: string
     column: string
     rows: number[]
     file_lines?: [number, number]
@@ -427,6 +475,7 @@ export type Preview = {
     limitations?: string
     needs_recheck?: string[]
     values?: (Measurement & { needs_recheck: boolean })[]
+    science?: SciencePreview
   } | null
   notes: { id: string; body: string; kind: string; verdict: string | null; created_at: string }[]
   files: StoredFile[]
@@ -530,6 +579,7 @@ export type RoomPost = {
   delivery_check?: DeliveryCheck
   supervision?: Supervision
   evidence?: ReportEvidence
+  affected_claims?: string[]
   reason?: "missing_return" | "no_report" | "remind"
   continued_by?: string
   goal_revision?: number
@@ -537,7 +587,7 @@ export type RoomPost = {
     id: string
     source_report_id: string | null
     versions: GoalVersion[]
-    selection: Partial<Carry>
+    selection: Partial<Carry> & { claim_review?: ClaimReview }
   }
 }
 export type RoomDirectory = { id: string; path: string; access: "read" | "write"; managed: boolean; desktop_only?: false }

@@ -112,6 +112,7 @@ export function NumericCheck({ room, post, desk, jump }: {
               {f.precise_values?.length && <div>正文中另核对了 {f.precise_values.join("、")}</div>}
               <div><Source source={f.source} desk={desk} /></div>
               {f.dependencies.map(dep => <div key={dep.id}>依赖　<Source source={dep} desk={desk} /></div>)}
+              {f.version_note && <div>版本说明　{f.version_note}</div>}
               {f.via && link(f.via, "查看同伴交回")}
               {f.choice && <div>选用理由　{f.choice}</div>}
               {f.other_returns?.map(r => (

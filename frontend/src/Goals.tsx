@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Reassessment } from "./ScientificRecord"
 import { CornerUpLeft } from "lucide-react"
 import {
   api,
@@ -75,7 +76,7 @@ export function useContinuation(room: Room, report: RoomPost | undefined, recipi
         view, key, goal: view.goal || blankGoal,
         carry: {
           report: !!view.report,
-          notes: view.notes.filter((n) => n.kind !== "finding").slice(0, 16).map((n) => n.id),
+          notes: view.notes.filter((n) => !["finding", "claim_review"].includes(n.kind)).slice(0, 16).map((n) => n.id),
           files: [],
           material_refs: [],
         },
@@ -88,13 +89,15 @@ export function useContinuation(room: Room, report: RoomPost | undefined, recipi
 
 const verdicts: Record<string, string> = { verified: "复核通过", changes: "建议修改", uncertain: "尚未核实" }
 const noteKinds: Record<string, string> = {
+  claim_review: "独立科学复核",
   finding: "本人研究记录",
   decision: "研究决定", follow_up: "补充要求", message: "原委托引用的消息", note: "原委托引用的公告",
 }
 
-export function HandoffPreview({ selection, locked }: {
+export function HandoffPreview({ selection, locked, desk }: {
   selection: ReturnType<typeof useContinuation>
   locked: boolean
+  desk: Desk
 }) {
   const { draft, set, error } = selection
   if (error) return <ErrorNote message={error}>
@@ -134,6 +137,7 @@ export function HandoffPreview({ selection, locked }: {
           </label>
           <p className="hint">{showTime(view.report.created_at, true)} · 正文 {view.report.sha256.slice(0, 8)}</p>
           <div className="source-text" tabIndex={0}><Markdown text={view.report.body} /></div>
+          {view.report.science && <Reassessment info={view.report.science} desk={desk} />}
           {view.report.limitations && <p className="warn-text">上次报告的限制　{view.report.limitations}</p>}
           {!!view.report.needs_recheck?.length && (
             <p className="warn-text">上次仍需核对新版　{view.report.needs_recheck.join("、")}</p>
@@ -150,6 +154,9 @@ export function HandoffPreview({ selection, locked }: {
       )}
       {view.notes.some(n => n.kind === "finding") && (
         <p className="hint">原接收人最近 16 条研究记录可选。只带入勾选的文字和来源说明。</p>
+      )}
+      {view.notes.some(n => n.kind === "claim_review") && (
+        <p className="hint">勾选后才把复核意见发给原接收人。复核人所用原件、附件和会话不会带入。</p>
       )}
       {carry.notes.length >= 16 && <p className="warn-text">已选 16 条记录。可取消一条再选择其他记录。</p>}
       {view.notes.map((n) => (
@@ -234,7 +241,8 @@ export function GoalHistory({ room, root, desk }: { room: Room; root: RoomPost; 
         {selectedNotes.map((p) => (
           <button className="link small" key={p.id}
             onClick={() => p.root_id === p.id ? goPost(room.id, p.id) : goRoom(room.id, "tasks", p.root_id, p.id)}>
-            {p.review ? verdicts[p.review.verdict] : noteKinds[p.kind]} · {showTime(p.created_at, true)}
+            {p.evidence?.science?.assessment ? noteKinds.claim_review :
+              p.review ? verdicts[p.review.verdict] : noteKinds[p.kind]} · {showTime(p.created_at, true)}
           </button>
         ))}
         {selectedFindings.map(({ p, f }) => (

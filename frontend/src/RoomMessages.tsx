@@ -863,7 +863,7 @@ export function AssignmentForm({
               {newWork && !plan.report && !autonomous && <p>本次委托不附带群聊历史。</p>}
             </Capabilities>
           )}
-          {plan.report && recipient && <HandoffPreview selection={selection} locked={locked} />}
+          {plan.report && recipient && <HandoffPreview selection={selection} locked={locked} desk={desk} />}
           {!autonomous && newWork && <div className="assignment-extras">
             {recipient && (!plan.report || (handoff && !handoff.view.restriction)) && (
               <ChooseMemory room={initial} chosen={memories} update={chooseNotes} recipient={recipient.name}

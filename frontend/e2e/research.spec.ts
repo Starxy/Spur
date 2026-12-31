@@ -638,3 +638,87 @@ test("文件只读时仍说明研究记录权限，会商仅在有咨询权的�
   await expect(d.locator(".capabilities summary")).toContainText("文件只读 · 可记研究发现")
   for (const width of [1440, 1280, 390, 320]) await fit(p, width)
 })
+
+test("研究假设、原句证据、独立科学复核和补件提示沿用原报告", async ({ page: p }) => {
+  const people = await Promise.all(["报告作者", "外部复核员"].map(name => create<Member>(p, "members", {
+    name, role: "测量", runtime: "codex", model: "gpt-6.2-sol", tools: ["search_material"],
+  })))
+  const original = await upload(p, "两次测量.txt", "🧪 摘录\n相同样本更换了设备和方法。")
+  const unrelated = await upload(p, "不应转发.txt", "私人笔记")
+  const setup = {
+    kind: "project", title: "研究主张回查", members: people.map((m, index) => ({
+      member_id: m.id, revision: m.revision, materials: index ? [original, unrelated] : [original],
+      tools: ["search_material"], library: [] as string[],
+    })),
+  }
+  const room = await create<Room>(p, "rooms", setup)
+  const path = "rooms/" + room.id
+  const snapshot = async (): Promise<Room> => (await p.request.get("/api/" + path, { headers })).json()
+  await create(p, path + "/posts", {
+    id: crypto.randomUUID().replaceAll("-", ""), revision: 1, kind: "assign_task", native_tools: false,
+    body: "模拟交回科研判断", recipients: [people[0].id],
+  })
+  await expect.poll(async () => (await snapshot()).posts.length).toBe(2)
+  const first = (await snapshot()).posts[1]
+  const link = "/#room/" + room.id + "/reports/" + first.id
+  await p.goto(link)
+  const entry = p.locator("#post-" + first.id)
+  const disclosure = entry.locator("summary").filter({ hasText: "研究假设与主张依据" })
+  await expect(disclosure).toContainText("有反例或缺口")
+  await expect(disclosure).not.toContainText("有补件")
+  await disclosure.click()
+  await expect(entry).toContainText("竞争解释　新设备更稳定。")
+  await entry.locator("summary").filter({ hasText: "预印本表 1" }).click()
+  await expect(entry).toContainText("10.1234/sensors")
+  await expect(entry).toContainText("研究对象、比较条件表述不同")
+  for (const width of [1440, 390, 320]) await fit(p, width)
+  await entry.getByRole("button", { name: /两次测量.txt · 第 2 行/ }).click()
+  await expect(p.locator("dialog.preview mark")).toHaveText("相同样本更换了设备和方法。")
+  await p.keyboard.press("Escape")
+  await entry.getByRole("button", { name: "独立科学复核" }).click()
+  const d = p.getByRole("dialog", { name: "独立科学复核" })
+  const statement = d.getByLabel("待核查的原句")
+  await expect(statement).toHaveValue("新方法或可降低误差。")
+  await d.getByLabel("复核人").selectOption(people[1].id)
+  await d.getByLabel(/两次测量/).check()
+  await statement.fill("原文未给出的另一条假设")
+  const send = d.getByRole("button", { name: "确认发送复核" })
+  await expect(send).toBeDisabled()
+  await statement.fill("新方法或可降低误差。")
+  await fit(p, 320)
+  expect((await snapshot()).posts).toHaveLength(2)
+  await send.click()
+  await expect.poll(async () => (await snapshot()).posts.length).toBe(4)
+  const after = await snapshot()
+  expect(after.posts[2].deliveries[0].materials).toEqual([original])
+  await p.goto(link)
+  await entry.getByRole("button", { name: "外部复核员 的独立复核 · 部分支持" }).click()
+  await expect(p.locator(".official")).toContainText("设备同时变化，无法识别方法增量。")
+  await p.locator(".official summary").filter({ hasText: "独立科学复核" }).click()
+  await expect(p.locator(".official")).not.toContainText("不应转发")
+  await p.getByRole("button", { name: "查看原判断" }).click()
+  await expect(entry).toBeVisible()
+  const extra = await upload(p, "两次测量.txt", "新版更正了设备描述。")
+  setup.members[0].materials.push(extra)
+  setup.members[0].library.push(await upload(p, "增补材料.md", "DOI 10.1234/sensors 补充设备读数。"))
+  const put = await p.request.put("/api/" + path, { headers, data: { ...setup, revision: 1 } })
+  expect(put.ok()).toBeTruthy()
+  await p.reload()
+  await expect(disclosure).toContainText("有补件，1 项需重查")
+  await disclosure.click()
+  await expect(entry).toContainText("相关依据有补件，请重新评价这条判断。")
+  await fit(p, 320)
+  await entry.getByRole("button", { name: "继续这个问题" }).click()
+  const preview = p.locator(".handoff-preview")
+  await expect(preview).toContainText("需重新评价　新方法或可降低误差。")
+  await expect(preview).toContainText("同名新版本")
+  await expect(preview.locator("p.warn-text").filter({ hasText: "需重新评价" })).toContainText("两次测量.txt")
+  await expect(preview).toContainText("提及同一 DOI")
+  await preview.getByRole("button", { name: /增补材料.md/ }).click()
+  await expect(p.locator("dialog.preview")).toContainText("补充设备读数。")
+  await p.keyboard.press("Escape")
+  await expect(preview.getByLabel(/独立科学复核/)).not.toBeChecked()
+  await fit(p, 320)
+  await p.keyboard.press("Escape")
+  expect((await snapshot()).posts).toHaveLength(4)
+})
