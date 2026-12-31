@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { answerLead } from "../src/answerLead"
-import type { Room } from "../src/api"
+import type { Room, Workbench } from "../src/api"
 
 const headers = { "X-Spur-Client": "v2" }
 const b = (p: Page | Locator, name: string) => p.getByRole("button", { name, exact: true })
@@ -237,6 +237,34 @@ test("结论保留完整判断、限制和对照定义，不引用表格、引�
   expect(answerLead("仅有 **3 例**，不足以下结论。").text).toBe("仅有 3 例，不足以下结论。")
   expect(answerLead("**结论：** 暂不采用。需独立验证。").text).toBe("暂不采用。需独立验证。")
   expect(answerLead("## 讨论结论\n\n- 暂缓合并。\n- 补齐三行后重查。").text).toBe("暂缓合并。\n补齐三行后重查。")
+})
+
+test("任务输入区在窄屏并排显示回复人和模型，只有一个可用值时不提供空选择", async ({ page: p }) => {
+  const room: Room = await api(p, "rooms/" + await project(p))
+  const task = room.questions.find(q => q.owner_id && !q.resolution)!
+  const person = room.members.find(m => m.member_id === task.owner_id)!
+  await p.setViewportSize({ width: 320, height: 720 })
+  await p.goto("/#room/" + room.id + "/plan/" + task.id)
+  const model = p.getByLabel(person.name + " 的对话模型")
+  const recipient = p.getByRole("group", { name: "接收成员" })
+  await expect(model).toBeVisible()
+  await expect(recipient).toContainText(person.name)
+  const box = (await recipient.boundingBox())!
+  expect((await model.boundingBox())!.y).toBeLessThan(box.y + box.height)
+  await p.route("**/api/state", async route => {
+    const response = await route.fetch()
+    const state: Workbench = await response.json()
+    for (const runtime of Object.values(state.runtimes)) runtime.models = []
+    state.runtimes[person.runtime].models = [{
+      id: person.model, name: person.model, default: true, effort: "high", efforts: ["high"],
+    }]
+    await route.fulfill({ response, json: state })
+  })
+  await p.reload()
+  await expect(p.locator(".turn-picker")).toContainText(person.model)
+  await expect(model).toHaveCount(0)
+  await expect(p.getByLabel(person.name + " 的推理强度")).toHaveCount(0)
+  await expect(p.getByLabel("工作模式")).toBeVisible()
 })
 
 test("同一课题里的任意任务可分开讨论、发起委托、引用交回并独立完成", async ({ page: p }) => {

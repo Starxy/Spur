@@ -18,8 +18,11 @@ export function TurnPicker({ desk, person, value, onChange, locked, previous }: 
   const levels = option?.efforts || []
   const effort = value?.effort || option?.effort || ""
   const label = current.model + " · " + names[current.runtime]
+  // A saved override can still be reset to the member's default.
+  const canSwitch = !!value || providers.some(runtime =>
+    runtimes[runtime].models.some(m => runtime !== current.runtime || m.id !== current.model))
   return <>
-    <select className="turn-engine" aria-label={person.name + " 的对话模型"} disabled={locked}
+    {canSwitch ? <select className="turn-engine" aria-label={person.name + " 的对话模型"} disabled={locked}
       title={label} value={value ? key(value) : ""} onChange={e => {
         const choice = e.target.value
         if (!choice) return onChange(null)
@@ -33,8 +36,8 @@ export function TurnPicker({ desk, person, value, onChange, locked, previous }: 
           <option key={m.id} value={key({runtime,model:m.id})}>{m.id}</option>)}
         {!runtimes[runtime].models.length && <option disabled>暂无可用模型</option>}
       </optgroup>)}
-    </select>
-    {!!levels.length && <select aria-label={person.name + " 的推理强度"} title="推理强度" disabled={locked}
+    </select> : <span className="hint">{label}</span>}
+    {levels.some(level => level !== effort) && <select aria-label={person.name + " 的推理强度"} title="推理强度" disabled={locked}
       value={effort} onChange={e => onChange({runtime:current.runtime,model:current.model,effort:e.target.value})}>
       {!levels.includes(effort) && <option disabled value={effort}>{effort || "自动"}</option>}
       {levels.map(level => <option key={level}>{level}</option>)}

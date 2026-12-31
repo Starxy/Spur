@@ -274,7 +274,15 @@ button.task-tag:not(:disabled):hover,button.task-tag[aria-expanded=true] { backg
   .task-reason { grid-column:1/-1 }
   .topic-switch { justify-self:start; max-width:100%; width:100% }
   .topic-start { font-size:15px }
-  .project-task .group-compose { gap:5px }
+  .project-task .group-compose { gap:4px 3px }
+  .task-recipients>button,.task-recipients>span { padding-inline:2px; gap:4px }
+  .project-task .turn-picker { display:contents }
+  .project-task .turn-picker select.turn-engine { flex:1 1 auto; max-width:calc(100% - 7em); text-overflow:ellipsis }
+  .project-task .turn-picker select.turn-engine~select { flex-grow:0 }
+  .project-task .provider-switch { order:0 }
+  .project-task .compose-bar { gap:3px }
+  .project-task .compose-bar select { field-sizing:content; padding-inline:3px; min-height:32px }
+  .project-task .compose-bar .mention-trigger { width:34px }
   .group-compose .cite-return { padding-inline:4px }
   .group-compose .cite-return span { display:none }
 }
