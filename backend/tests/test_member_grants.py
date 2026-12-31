@@ -269,3 +269,33 @@ def test_new_group_attachment_only_reaches_later_messages(paths, lab):
     original.finish("done")
     fresh = start(paths, lead)
     assert fresh.materials == form.members[0].materials and fresh.session == original.session
+
+
+def test_direct_revocation_checks_the_list_seen_by_the_researcher(paths, lab):
+    _, form, lead, *_ = lab
+    path = paths.database
+    chat = service.create_chat(path, Chat(member_id=lead))["id"]
+    files = form.members[1].materials
+    old = service.set_access(path, chat, Access(revision=1, materials=files))
+
+    def verify(reviewed):
+        return service.set_access(path, chat, Access(revision=2, materials=[], reviewed_turns=reviewed))
+
+    first, later = new_id(), new_id()
+    service.send(path, chat, Message(id=first, revision=2, body="等候处理"))
+    with pytest.raises(Problem, match="受影响的消息已变化"):
+        verify({})
+    job = claim(paths)
+    with pytest.raises(Problem, match="受影响的消息已变化"):
+        verify({first: "queued"})
+    service.send(path, chat, Message(id=later, revision=2, body="新消息"))
+    with pytest.raises(Problem, match="受影响的消息已变化"):
+        verify({first: "preparing"})
+    before = service.conversation(path, chat)
+    assert before["materials"] == files and before["session_id"] == old["session_id"]
+    assert not job.stopping()
+    changed = verify({first: "preparing", later: "queued"})
+    assert job.stopping() and changed["session_id"] != old["session_id"]
+    after = service.conversation(path, chat)
+    assert not after["materials"]
+    assert [t["status"] for t in after["turns"]] == ["stopping", "cancelled"]

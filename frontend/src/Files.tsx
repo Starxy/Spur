@@ -17,8 +17,10 @@ import {
   Table2,
 } from "lucide-react"
 import {
+  active,
   api,
   fileBlob,
+  labels,
   modelLabel,
   names,
   refresh,
@@ -441,6 +443,9 @@ export function AccessEditor({
   const added = selected.filter((id) => !initial.materials.includes(id))
   const removed = initial.materials.filter((id) => !selected.includes(id))
   const stale = pending || initial.revision !== chat.revision || initial.session_id !== chat.session_id
+  const affected = chat.turns.filter(t => t.session_id === initial.session_id && (
+    (active(t.status) && t.status !== "stopping") || t.status === "blocked" || t.status === "unknown"
+  ))
   const files = desk.data.materials.filter((m) => m.name.toLowerCase().includes(keyword.trim().toLowerCase()))
   function toggle(id: string) {
     setSelected((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]))
@@ -503,9 +508,18 @@ export function AccessEditor({
         </div>
         <p className="hint footnote">{limit}</p>
         {removed.length > 0 && (
-          <div className="warning note">
-            将收回 {removed.length} 份材料，并取消排队、请求中断本轮工作。
-            新会话不带入历史内容。你仍可回看旧记录，无法撤回此前已交给模型的副本。
+          <div className="change-impact" aria-live="polite">
+            <div className="warning note">
+              将收回 {removed.length} 份材料。新会话不带入历史内容。你仍可回看旧记录，无法撤回此前已交给模型的副本。
+            </div>
+            {affected.length ? <section>
+              <h3>受影响的消息 · {affected.length}</h3>
+              {affected.map(t => <div className="impact-work" key={t.id}>
+                <span className="grow">{t.body.length > 160 ? t.body.slice(0, 160) + "…" : t.body}</span>
+                <span>{labels[t.status]}</span>
+              </div>)}
+              <p className="hint">排队消息会取消，正在执行的工作会请求中断。旧会话无法重试，送达情况不明的消息请核对原记录。</p>
+            </section> : <p className="hint">没有需要停止的工作。</p>}
           </div>
         )}
         {!removed.length && added.length > 0 && (
@@ -539,7 +553,11 @@ export function AccessEditor({
           onClick={() =>
             save.run(
               () =>
-                api("/chats/" + chat.id + "/access", "PUT", { revision: initial.revision, materials: selected }),
+                api("/chats/" + chat.id + "/access", "PUT", {
+                  revision: initial.revision,
+                  materials: selected,
+                  reviewed_turns: removed.length ? Object.fromEntries(affected.map(t => [t.id, t.status])) : undefined,
+                }),
               close
             )
           }

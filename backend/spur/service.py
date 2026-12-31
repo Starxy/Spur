@@ -288,12 +288,23 @@ def set_access(path: Path, key: str, form: Access):
             raise Problem("同一份材料只能选择一次。", 422)
         if before == after:
             return item
+        revoked = bool(before - after)
+        if revoked and form.reviewed_turns is not None:
+            # A message can arrive or start running without changing the chat revision.
+            outstanding = dict(
+                db.execute(
+                    """SELECT id,status FROM turns WHERE session_id=?
+                       AND status IN ('queued','preparing','sending','running','blocked','unknown')""",
+                    (item["session_id"],),
+                )
+            )
+            if outstanding != form.reviewed_turns:
+                raise Problem("受影响的消息已变化。请重新核对列表，再确认收回材料。")
         for value in after - before:
             one(db, "SELECT id FROM materials WHERE id=?", (value,))
             db.execute("INSERT INTO grants VALUES (?,?)", (key, value))
         for value in before - after:
             db.execute("DELETE FROM grants WHERE chat_id=? AND material_id=?", (key, value))
-        revoked = bool(before - after)
         advance(db, item, "已收回材料授权" if revoked else "已增加材料授权", isolate=revoked)
         return item
 

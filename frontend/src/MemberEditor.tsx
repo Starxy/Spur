@@ -32,8 +32,8 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
   const { data } = desk
   const action = useAction()
   const [confirm, setConfirm] = useState<Change>()
-  const profile = editor.section !== "capabilities"
-  const capabilities = editor.section !== "profile"
+  const profile = !current || editor.section === "profile"
+  const capabilities = !current || editor.section !== "profile"
   const check = data.runtimes[draft.runtime]
   const defaultModel = suggestedModel(check)
   const model = draft.model || defaultModel
@@ -78,7 +78,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
     close()
   }
   return (
-    <Dialog title={!current ? "创建成员" : !profile ? current.name + "的能力配置" : !capabilities ? "编辑个人资料" : "编辑成员"} close={close} className="member-editor" busy={action.busy}>
+    <Dialog title={!current ? "创建成员" : profile ? "编辑个人资料" : current.name + "的能力配置"} close={close} className="member-editor" busy={action.busy}>
       <form
         onSubmit={(e) => {
           e.preventDefault()

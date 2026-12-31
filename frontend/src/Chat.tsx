@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Settings2,
   ShieldCheck,
+  UserRoundPen,
   X,
 } from "lucide-react"
 import { WorkSummary } from "./WorkFields"
@@ -160,9 +161,13 @@ function Details({
         </button>
         {!member.disabled && (
           <>
-            <button onClick={() => desk.edit({ member: chat.member })}>
+            <button onClick={() => desk.edit({ member: chat.member, section: "profile" })}>
+              <UserRoundPen size={15} />
+              编辑资料
+            </button>
+            <button onClick={() => desk.edit({ member: chat.member, section: "capabilities" })}>
               <Settings2 size={15} />
-              编辑成员
+              能力配置
             </button>
             <button onClick={reset}>
               <RotateCcw size={15} />

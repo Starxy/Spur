@@ -102,6 +102,7 @@ class VersionRef(Input):
 
 class Access(Revision):
     materials: list[Id] = Field(max_length=12)
+    reviewed_turns: dict[Id, str] | None = None
 
 
 class Message(Revision):
