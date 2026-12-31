@@ -78,6 +78,35 @@ def test_local_only(client):
     assert client.get("/api/state").json()["members"] == []
 
 
+def test_workbench_cannot_switch_execution_mode(client):
+    chat = create_chat(client)
+    member = client.get(chat).json()["member"]
+    room = client.post(
+        "/api/rooms",
+        json={
+            "kind": "project",
+            "title": "核对",
+            "lead_id": member["id"],
+            "members": [{"member_id": member["id"], "revision": member["revision"]}],
+        },
+    ).json()
+    url = "/api/rooms/" + room["id"]
+    request = {"body": "核对", "revision": 1, "id": new_id(), "native_tools": False}
+    assert client.post(chat + "/messages", json=request).status_code == 422
+    for kind in ("message", "brief", "assign_task"):
+        post = {**request, "kind": kind, "recipients": [member["id"]]}
+        assert client.post(url + "/posts", json=post).status_code == 422
+    assert not client.get(chat).json()["turns"] and not client.get(url).json()["posts"]
+    request.pop("native_tools")
+    assert client.post(chat + "/messages", json=request).status_code == 202
+    assert wait_for(client, chat, "done")["native_tools"]
+    assert (
+        client.post(url + "/posts", json={**post, "native_tools": True, "id": new_id()}).status_code
+        == 202
+    )
+    assert client.get(url).json()["posts"][0]["deliveries"][0]["native_tools"]
+
+
 def test_api_restart_and_receipt(paths):
     with make_client(paths) as api:
         url = create_chat(api)

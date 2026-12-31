@@ -111,7 +111,7 @@ function ServerRow({ desk, server }: { desk: Desk; server: MCPServer }) {
 export function MCPServers({ desk }: { desk: Desk }) {
   const { servers } = desk.data
   return <>
-    <p className="hint">原生模式按成员连接外部服务。启停和工具清单更新从下一轮生效，已经开始的调用会继续执行。</p>
+    <p className="hint">按成员连接外部服务。启停和工具清单更新从下一轮生效，已经开始的调用会继续执行。</p>
     {servers.length ? servers.map(server => <ServerRow key={server.id} desk={desk} server={server} />) :
       <p className="hint line"><Unplug size={16} /> 尚未接入 MCP 服务。</p>}
   </>

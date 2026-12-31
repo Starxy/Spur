@@ -184,23 +184,26 @@ def test_task_can_reuse_only_the_selected_public_return_in_a_discussion(paths, t
         assert not db.execute("PRAGMA foreign_key_check").fetchall()
 
 
-def test_topic_mode_and_engine_do_not_escape_to_siblings_or_commissions(paths, team):
+def test_topic_preserves_model_but_not_retired_mode_across_messages(paths, team):
     path, key, original, lead, *_ = team
     first = add(team)
     other = add(team, title="下一项")
     choice = {"runtime": "agy", "model": "topic-model"}
     post(team, "message", topic_id=first["id"], engines={lead: choice})
+    with transaction(path) as db:
+        db.execute("UPDATE task_topics SET native_tools=0 WHERE id=?", (first["id"],))
     post(team, "message", topic_id=first["id"], native_tools=None)
     post(team, "message", topic_id=other["id"], native_tools=None)
     post(team, "message", native_tools=None)
     rooms.send(path, key, request(first, lead))
     info = rooms.detail(path, key)
-    assert info["engines"] == {} and info["native_tools"]
+    assert info["engines"] == {}
     a, b = info["topics"]
-    assert not a["native_tools"] and a["engines"] == {lead: choice}
-    assert b["native_tools"] and not b["engines"]
+    assert all("native_tools" not in topic for topic in (a, b))
+    assert a["engines"] == {lead: choice}
+    assert not b["engines"]
     turns = [p["deliveries"][0] for p in info["posts"]]
-    assert [t["native_tools"] for t in turns] == [False, False, True, True, True]
+    assert [t["native_tools"] for t in turns] == [False, True, True, True, True]
     assert [t["engine"]["runtime"] for t in turns] == ["agy", "agy", "codex", "codex", "codex"]
     assert len({t["session_id"] for t in turns}) == 4
     original.members[1].materials.clear()

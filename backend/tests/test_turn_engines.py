@@ -3,7 +3,7 @@
 import pytest
 
 from spur import materials, native, rooms, service
-from spur.db import Problem, new_id
+from spur.db import Problem, new_id, transaction
 from spur.jobs import claim
 from spur.models import Access, Chat, EditMember, Member, Message
 
@@ -22,31 +22,30 @@ def finish(job, answer="A"):
     return job.native
 
 
-def test_direct_preference_is_independent_of_audited_history(paths, chat_id):
-    from spur.db import transaction
-
+def test_direct_chat_ignores_retired_preference_without_rewriting_history(paths, chat_id):
     path = paths.database
-    assert service.conversation(path, chat_id)["native_tools"] is True
     service.send(path, chat_id, Message(id=new_id(), body="first", revision=1, native_tools=False))
     finish(claim(paths), "previous reply")
-    assert service.conversation(path, chat_id)["native_tools"] is False
     with transaction(path) as db:
-        db.execute("UPDATE chats SET native_tools=1 WHERE id=?", (chat_id,))
-    view = service.conversation(path, chat_id)
-    assert view["native_tools"] is True and view["turns"][0]["native_tools"] is False
+        db.execute("UPDATE chats SET native_tools=0 WHERE id=?", (chat_id,))
     service.send(path, chat_id, Message(id=new_id(), body="next", revision=1))
     job = claim(paths)
     assert job.native_tools and job.handoff == [{"body": "first", "answer": "previous reply"}]
+    view = service.conversation(path, chat_id)
+    assert "native_tools" not in view
+    assert [turn["native_tools"] for turn in view["turns"]] == [False, True]
 
 
-def test_group_preference_is_independent_of_private_commissions(paths, team):
+def test_group_and_new_commissions_ignore_retired_preference(paths, team):
     path, room, _, lead, *_ = team
-    assert rooms.detail(path, room)["native_tools"] is True
-    post(team, "message", [lead], native_tools=False)
-    post(team, "brief", native_tools=True)
-    assert rooms.detail(path, room)["native_tools"] is False
-    post(team, "message", [lead], native_tools=True)
-    assert rooms.detail(path, room)["native_tools"] is True
+    with transaction(path) as db:
+        db.execute("UPDATE rooms SET native_tools=0 WHERE id=?", (room,))
+    for kind in ("message", "brief", "assign_task"):
+        post(team, kind, [lead], native_tools=None)
+        job = claim(paths)
+        assert job.native_tools
+        finish(job)
+    assert "native_tools" not in rooms.detail(path, room)
 
 
 def test_researcher_can_switch_a_followup_without_changing_the_commission(paths, team):
@@ -130,19 +129,16 @@ def test_each_recipient_can_switch_without_interrupting_work_or_changing_the_tea
     assert detail["members"][0]["model"] == "synthetic"
 
 
-def test_renewed_session_keeps_restricted_mode_without_handing_off_old_material(paths, chat_id):
+def test_renewed_native_session_does_not_hand_off_old_material(paths, chat_id):
     path = paths.database
     key = materials.upload(path, "private.txt", b"private")["id"]
     service.set_access(path, chat_id, Access(revision=1, materials=[key]))
     service.send(path, chat_id, Message(id=new_id(), body="restricted", revision=2, native_tools=False))
     finish(claim(paths))
     service.set_access(path, chat_id, Access(revision=2, materials=[]))
-    detail = service.conversation(path, chat_id)
-    assert not detail["native_tools"]
-    service.send(path, chat_id, Message(id=new_id(), body="new", revision=3, native_tools=True))
+    service.send(path, chat_id, Message(id=new_id(), body="new", revision=3))
     job = claim(paths)
-    assert not job.handoff and not job.materials and not job.native
-    assert service.conversation(path, chat_id)["native_tools"]
+    assert job.native_tools and not job.handoff and not job.materials and not job.native
 
 
 def test_changing_default_does_not_cancel_or_revoke_prior_queues(paths, team):

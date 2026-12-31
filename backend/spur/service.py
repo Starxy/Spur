@@ -345,20 +345,16 @@ def send(path: Path, key: str, form: Message):
             "VALUES (?,?,?,?,?,?,'queued',?,?)",
             (form.id, key, item["session_id"], form.revision, form.body, form.quote_id, at, at),
         )
-        native_tools = bool(item["native_tools"]) if form.native_tools is None else form.native_tools
         engines.freeze(
             db,
             form.id,
             item["session_id"],
             form.engine,
             "engine" in form.model_fields_set,
-            native_tools,
+            form.native_tools is not False,
         )
         title = item["title"] or " ".join(form.body.split())[:42]
-        db.execute(
-            "UPDATE chats SET updated_at=?,title=?,native_tools=? WHERE id=?",
-            (at, title, native_tools, key),
-        )
+        db.execute("UPDATE chats SET updated_at=?,title=? WHERE id=?", (at, title, key))
         return {"id": form.id, "status": "queued"}
 
 
@@ -482,7 +478,7 @@ def conversation(path: Path, key: str):
         ):
             by_id[artifact["turn_id"]]["artifacts"].append(artifact)
         attach_runs(db, by_id)
-        result["native_tools"] = bool(result["native_tools"])
+        result.pop("native_tools")
         return {**result, "turns": turns}
 
 

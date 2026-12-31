@@ -119,8 +119,10 @@ class Connections:
         name = job.member["runtime"]
         mode = "off" if job.member.get("native_tools") else job.member["terminal"]
         python = (
-            job.member.get("environment") == "python" and not job.member.get("native_tools")
-        ) or "replay_python" in job.tools
+            (job.member.get("environment") == "python" and not job.member.get("native_tools"))
+            or "replay_python" in job.tools
+            or "run_python" in job.tools
+        )
         check = self.wait_for_check(name, job, tools=mode != "off" or (name == "codex" and python))
         job.version = check.get("version")
         if check.get("error"):

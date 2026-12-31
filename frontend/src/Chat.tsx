@@ -17,8 +17,8 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react"
-import { Capabilities, WorkSummary } from "./WorkFields"
-import { ExecutionPicker, TurnPicker } from "./EnginePicker"
+import { WorkSummary } from "./WorkFields"
+import { TurnPicker } from "./EnginePicker"
 import { Avatar } from "./Avatar"
 import { LoginNotice } from "./Connections"
 import {
@@ -31,7 +31,6 @@ import {
   navigate,
   refresh,
   showTime,
-  unavailable,
   useAction,
   type Conversation,
   type Draft,
@@ -77,7 +76,7 @@ function Details({
           <dd>{modelLabel(chat.engine || member, desk.data)}</dd>
           <dt>工作环境</dt>
           <dd>
-            <WorkSummary data={desk.data} work={member} native={chat.native_tools} />
+            <WorkSummary data={desk.data} work={member} native />
           </dd>
         </dl>
         {member.instructions && <details className="role-guidance">
@@ -200,24 +199,22 @@ function Composer({
   const waiting = chat.turns.some((t) => t.session_id === session && ["blocked", "unknown"].includes(t.status))
   const canSend = draft.body.trim() && !action.busy && !stale
   const engine = draft.engine === undefined ? chat.engine : draft.engine
-  const native = draft.native_tools ?? chat.native_tools
   const activeMember = forTurn(member, engine)
   const previous = chat.turns.findLast(t => t.session_id === session && t.sent_at)
   const check = desk.data.runtimes[activeMember.runtime]
-  const issue = native ? check.error || !check.models.some(m => m.id === activeMember.model)
-    : unavailable(activeMember, check, desk.data.runtimes.codex)
-  const cleared = { body: "", engine, native_tools: native }
+  const issue = check.error || !check.models.some(m => m.id === activeMember.model)
+  const cleared = { body: "", engine }
 
   function update(value: Draft) {
     drafts.set(session, value)
     setDraft(value)
-    if (value.engine !== draft.engine || value.native_tools !== draft.native_tools) onChoiceChanged()
+    if (value.engine !== draft.engine) onChoiceChanged()
   }
   const mentions = useMentions({
     input: editor,
     files: desk.data.materials.filter((file) => chat.materials.includes(file.id)),
     skills: desk.data.skills.filter(s => member.skills.includes(s.id)),
-    canRun: native || member.tools.includes("run_python"),
+    canRun: true,
     body: draft.body,
     update: (body) => update({ ...draft, body }),
     locked: stale || action.busy || !!draft.unsure,
@@ -251,7 +248,7 @@ function Composer({
       body: draft.body.trim(),
       quote_id: draft.quote,
       engine: engine ?? null,
-      native_tools: native,
+      native_tools: true,
     }
     void action.run(
       async () => {
@@ -332,8 +329,6 @@ function Composer({
                   previous={previous?.engine?.runtime || (previous && chat.sessions.find(s => s.id === session)?.member.runtime)}
                   locked={stale || action.busy || !!draft.unsure}
                   onChange={engine => update({...draft,engine})} />
-                <ExecutionPicker native={native} locked={stale || action.busy || !!draft.unsure}
-                  set={native_tools => update({...draft,native_tools})} />
               </div>
               <div className="compose-bar">
                 <button type="button" className="attach" disabled={action.busy || stale} onClick={access}>
@@ -366,8 +361,7 @@ function Composer({
                 </button>
               </div>
             </div>
-            {native ? <span className="hint native-hint">联网搜索 · 读写本会话工作区 · 终端执行</span>
-              : <Capabilities desk={desk} person={activeMember} count={chat.materials.length} route="chat" />}
+            <span className="hint native-hint">联网搜索 · 读写本会话工作区 · 终端执行</span>
             {(waiting || ahead) && <p className="caption" role="status">
               {waiting ? "前一轮待处理，新消息将排队。" : "工作进行中，新消息将按顺序排队。"}
             </p>}
@@ -423,7 +417,6 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
   const [, onChoiceChanged] = useReducer(version => version + 1, 0)
   const draft = drafts.get(session.id)
   const engine = draft?.engine === undefined ? chat.engine : draft.engine
-  const native = draft?.native_tools ?? chat.native_tools
   const activeMember = forTurn(member, engine)
   const sessionTurns = chat.turns.filter((t) => t.session_id === session.id)
   const access = () => !stale && setPop("access")
@@ -441,7 +434,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
     <Details
       {...shared}
       member={activeMember}
-      chat={{ ...chat, engine, native_tools: native }}
+      chat={{ ...chat, engine }}
       rename={() => setPop("rename")}
       reset={() => setPop({ reset: chat.revision })}
       reveal={reveal}
@@ -555,7 +548,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
           </Dialog>
         )}
         {pop === "access" && <AccessEditor desk={desk} member={activeMember} chat={chat}
-          native={native} stale={stale} close={close} />}
+          stale={stale} close={close} />}
         {pop === "rename" && <Rename chat={chat} close={close} />}
         {typeof pop === "object" && (
           <Confirm

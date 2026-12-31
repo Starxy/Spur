@@ -47,7 +47,7 @@ async function direct(page: Page, name: string, note = false) {
   expect(access.ok()).toBeTruthy()
   await page.goto("/#chat/" + chat.id)
   const box = page.getByLabel("消息内容", { exact: true })
-  await page.getByLabel("工作模式", { exact: true }).selectOption("controlled")
+  await expect(page.getByLabel("工作模式", { exact: true })).toHaveCount(0)
   await box.fill("模拟查先例和核对样本")
   await box.press("Enter")
   await expect(page.locator(".answer .markdown")).toContainText("数值齐全的记录有 2 组。")
@@ -442,7 +442,7 @@ test("按同题会商比较两份正式答复，从报告定位相关投递再�
   await p.goto("/#room/" + room.id)
   await p.getByRole("button", { name: "发起委托" }).click()
   const form = p.getByRole("dialog")
-  await form.getByLabel("工作模式", { exact: true }).selectOption("controlled")
+  await expect(form.getByLabel("工作模式", { exact: true })).toHaveCount(0)
   await form.getByLabel("委托内容").fill("模拟专题会商")
   await form.getByRole("button", { name: "交给负责人" }).click()
   await expect(p.locator(".official .markdown").first()).toContainText("暂不共用", { timeout: 18000 })
@@ -654,7 +654,7 @@ test("另一窗口已经答复请示时保留未发送的手写决定", async ({
   await expect(p.locator(".official .markdown")).toContainText("改查失访原因")
 })
 
-test("文件只读时仍说明研究记录权限，会商仅在有咨询权的自主委托中显示", async ({ page: p }) => {
+test("单聊资料说明已授权的研究工具，会商仅在有咨询权的自主委托中显示", async ({ page: p }) => {
   const members = []
   const tools = ["record_finding", "convene"]
   for (const name of ["组织讨论", "独自核查", "查看题录"]) {
@@ -666,11 +666,10 @@ test("文件只读时仍说明研究记录权限，会商仅在有咨询权的�
   const lead = members[0].member_id
   const chat = await create<Conversation>(p, "chats", { member_id: lead })
   await p.goto("/#chat/" + chat.id)
-  await p.getByLabel("工作模式", { exact: true }).selectOption("controlled")
-  const access = p.locator(".capabilities")
-  await expect(access.locator("summary")).toContainText("文件只读 · 可记研究发现")
-  await access.locator("summary").click()
-  await expect(access).toContainText("可记录研究发现")
+  await expect(p.getByLabel("工作模式", { exact: true })).toHaveCount(0)
+  await p.getByRole("button", { name: "单聊资料" }).click()
+  const access = p.locator(".context .facts")
+  await expect(access).toContainText("研究记录")
   await expect(access).not.toContainText("发起专题会商")
   const project = await create<Room>(p, "rooms", {
     kind: "project", title: "咨询权限", goal: "比较证据", lead_id: lead, members,
@@ -678,13 +677,13 @@ test("文件只读时仍说明研究记录权限，会商仅在有咨询权的�
   await p.goto("/#room/" + project.id)
   await p.getByRole("button", { name: "发起委托" }).click()
   const d = p.getByRole("dialog")
-  await d.getByLabel("工作模式", { exact: true }).selectOption("controlled")
+  await expect(d.getByLabel("工作模式", { exact: true })).toHaveCount(0)
   const grants = d.locator(".capabilities")
   await grants.locator("summary").click()
   await expect(grants.getByText(/可发起专题会商/)).toBeVisible()
   await expect(d.locator(".scope-person").first()).toBeVisible()
-  await expect(d.locator(".scope-person").filter({ hasText: "组织讨论" })).toContainText("可发起会商")
-  await expect(d.locator(".scope-person").filter({ hasText: "独自核查" })).not.toContainText("可发起会商")
+  await expect(d.locator(".scope-person").filter({ hasText: "组织讨论" })).toContainText("发起专题会商")
+  await expect(d.locator(".scope-person").filter({ hasText: "独自核查" })).not.toContainText("发起专题会商")
   await d.getByRole("button", { name: "直接指派" }).click()
   await d.getByLabel("接手人").selectOption(lead)
   if (!await grants.evaluate(el => el.hasAttribute("open"))) await grants.locator("summary").click()
@@ -692,7 +691,7 @@ test("文件只读时仍说明研究记录权限，会商仅在有咨询权的�
   await expect(grants).not.toContainText("发起专题会商")
   await expect(d.locator(".scope-person")).toHaveCount(1)
   await expect(d.locator(".scope-person")).not.toContainText("独自核查")
-  await expect(d.locator(".capabilities summary")).toContainText("文件只读 · 可记研究发现")
+  await expect(d.locator(".capabilities summary")).toContainText("可保存文件 · 可记研究发现")
   for (const width of [1440, 1280, 390, 320]) await fit(p, width)
 })
 
@@ -712,7 +711,7 @@ test("研究假设、原句证据、独立科学复核和补件提示沿用原�
   const path = "rooms/" + room.id
   const snapshot = async (): Promise<Room> => (await p.request.get("/api/" + path, { headers })).json()
   await create(p, path + "/posts", {
-    id: crypto.randomUUID().replaceAll("-", ""), revision: 1, kind: "assign_task", native_tools: false,
+    id: crypto.randomUUID().replaceAll("-", ""), revision: 1, kind: "assign_task", native_tools: true,
     body: "模拟交回科研判断", recipients: [people[0].id],
   })
   await expect.poll(async () => (await snapshot()).posts.length).toBe(2)

@@ -161,7 +161,7 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
         <div className="event-config">
           <strong>{names[member.runtime]}</strong> 本轮模型 {member.model}
           {"　"}
-          {turn.native_tools ? <span className="hint">原生模式 · 联网与终端</span> : <WorkSummary data={desk.data} work={member} />}
+          {turn.native_tools ? <span className="hint">联网搜索 · 终端执行</span> : <WorkSummary data={desk.data} work={member} />}
           <span className="hint">
             {member.role}　设置版本 {member.revision}
           </span>

@@ -210,7 +210,7 @@ def save(path: WriteTarget, form: Room, key=None):
             service.check_enabled(person)
             service.check_revision(person, p.revision)
             if p.engine and p.engine.runtime == "agy" and p.terminal != "off":
-                raise Problem("Antigravity 不开放原生终端。")
+                raise Problem("Antigravity 不支持复核终端。")
             resources.validate(db, p, person)
             if "request_review" in p.tools and p.member_id != form.lead_id:
                 raise Problem("只有当前负责人可以获得安排文件复核的权限。")
@@ -884,13 +884,11 @@ def send(path: Path, key: str, form: Post):
         topic = agenda.topic(db, key, form.topic_id) if form.topic_id else None
         if topic and topic["resolution"]:
             raise Problem("请先重新打开已完成的任务。")
-        native_tools = False if form.panel else form.native_tools
-        if native_tools is None:
-            native_tools = (
-                bool((topic or group)["native_tools"])
-                if form.kind == "message"
-                else form.kind in ("brief", "assign_task")
-            )
+        native_tools = (
+            form.kind in ("message", "brief", "assign_task")
+            and not form.panel
+            and form.native_tools is not False
+        )
         root = None
         if form.reply_to:
             root = follow_up(db, group, form)
@@ -922,10 +920,6 @@ def send(path: Path, key: str, form: Post):
             raise Problem("请从原工作跟进。")
         check_quote(db, group, form)
         offer = continuation.validate(db, group, form) if form.continuation else None
-        if form.kind == "message" and topic and not form.panel:
-            db.execute("UPDATE task_topics SET native_tools=? WHERE id=?", (native_tools, form.topic_id))
-        elif form.kind == "message" and not form.panel:
-            db.execute("UPDATE rooms SET native_tools=? WHERE id=?", (native_tools, key))
         result = enqueue(
             db,
             group,
@@ -1196,7 +1190,7 @@ def detail(path, key):
             by_turn[a["turn_id"]]["artifacts"].append(a)
         topics = rows(
             db,
-            """SELECT t.* FROM task_topics t JOIN project_questions q ON t.task_id=q.id
+            """SELECT t.id,t.task_id,t.title,t.created_at FROM task_topics t JOIN project_questions q ON t.task_id=q.id
                WHERE q.room_id=? ORDER BY t.rowid""",
             (key,),
         )
@@ -1212,11 +1206,11 @@ def detail(path, key):
         automatic = auto_chats(db, group)
         for topic in topics:
             topic["discussion_mode"] = "auto" if topic["id"] in automatic else "named"
-            topic.update(native_tools=bool(topic["native_tools"]), engines=by_topic[topic["id"]])
+            topic["engines"] = by_topic[topic["id"]]
+        group.pop("native_tools")
         return {
             **group,
             "discussion_mode": "auto" if None in automatic else "named",
-            "native_tools": bool(group["native_tools"]),
             "members": members,
             "engines": by_topic[None],
             "topics": topics,
@@ -1229,7 +1223,6 @@ def detail(path, key):
                 "commission": supervision.PER_COMMISSION,
                 "goal": supervision.PER_GOAL,
             },
-            "review_issue": deliverables.review_issue(members, group["lead_id"]),
-            "native_review_issue": deliverables.review_issue(members, group["lead_id"], native=True),
+            "review_issue": deliverables.review_issue(members, group["lead_id"], native=True),
             "review_formats": sorted(INPUT_FORMATS),
         }

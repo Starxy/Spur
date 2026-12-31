@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { ArrowUp, AtSign, ChevronDown, CircleStop, FileCheck2, Network, RotateCcw, Send, X } from "lucide-react"
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
-import { ExecutionPicker, RoomPicker } from "./EnginePicker"
+import { RoomPicker, TurnPicker } from "./EnginePicker"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
 import { LoginNotice } from "./Connections"
@@ -317,7 +317,6 @@ export function GroupComposer({
   }
   const saved = topic ? topic.engines : room.engines
   const engines = { ...saved, ...draft.engines }
-  const native = draft.native_tools ?? topic?.native_tools ?? room.native_tools
   function update(d: RoomDraft) {
     // Keep the intended audience while another window changes the shared mode.
     const composing = d.kind === "message" && (d.body.trim() || d.quote)
@@ -331,7 +330,7 @@ export function GroupComposer({
       const recipients = post.kind === "message" && post.recipients.length === 1 ? post.recipients : fallback
       refocus.current = true
       update({ kind: "message", body: "", recipients: automatic ? draft.recipients : recipients,
-        opener: draft.opener, engines, native_tools: native })
+        opener: draft.opener, engines })
       latest()
     },
     (unsure) => update({ ...draft, unsure })
@@ -402,7 +401,7 @@ export function GroupComposer({
         discussion_mode: message && !panel ? mode : undefined,
         recipients: message ? recipients : [],
         engines: message ? Object.fromEntries(recipients.map(id => [id, engines[id] ?? null])) : undefined,
-        native_tools: message && !panel && native,
+        native_tools: message && !panel ? true : undefined,
         quote_post: draft.quote?.turn ? undefined : draft.quote?.post,
         quote_turn: draft.quote?.turn,
       }
@@ -536,7 +535,6 @@ export function GroupComposer({
             <RoomPicker key={automatic ? opener?.member_id : "named"}
               desk={desk} people={selected} choices={engines} saved={saved}
               locked={locked} update={engines => update({...draft,engines})} />
-            {!panel && <ExecutionPicker native={native} set={native_tools => update({...draft,native_tools})} locked={locked}/>}
           </div>}
           <div className="compose-bar">
             <select
@@ -602,7 +600,7 @@ export function GroupComposer({
         {panel && <span className="hint native-hint">
           各自用新会话评议，随后由负责人综合。仅附共同材料（{shared.length} 份），不读聊天记录或工作目录。
         </span>}
-        {message && !panel && native && !!selected.length && <span className="hint native-hint">
+        {message && !panel && !!selected.length && <span className="hint native-hint">
           联网搜索 · 终端执行 · {room.directory && !room.directory.desktop_only
             ? room.directory.access === "write" ? "可直接修改目录原件" : "共享目录只读"
             : "读写独立工作区"}
@@ -706,8 +704,7 @@ export function AssignmentForm({
   const direct = kind === "assign_task"
   const newWork = brief || direct
   const [choices, setChoices] = useState<EngineChoices>({})
-  const [native, setNative] = useState(true)
-  const reviewPermission = native ? initial.native_review_issue : initial.review_issue
+  const reviewPermission = initial.review_issue
   const unsupported = expected.filter((name) =>
     !initial.review_formats.some((ext) => name.toLowerCase().endsWith(ext))
   )
@@ -731,7 +728,7 @@ export function AssignmentForm({
   }
   const recipient = target && forRequest(target)
   const latest = prior && initial.posts.flatMap(p => p.deliveries).findLast(t => t.session_id === prior.session_id)
-  const activeNative = newWork ? native : !!latest?.native_tools
+  const activeNative = newWork || !!latest?.native_tools
   const savedEngine = latest?.engine
   const activeChoices = recipient ? { [recipient.member_id]: savedEngine ?? null, ...choices } : choices
   const activeRecipient = recipient && forTurn(recipient, activeChoices[recipient.member_id])
@@ -800,9 +797,9 @@ export function AssignmentForm({
         onSubmit={(e) => {
           e.preventDefault()
           if (blocked || !recipient) return
-          const routing = newWork ? {
+          const routing: Pick<NewPost, "engines" | "native_tools"> = newWork ? {
             engines: { [recipient.member_id]: choices[recipient.member_id] ?? null },
-            native_tools: native,
+            native_tools: true,
           } : recipient.member_id in choices ? { engines: { [recipient.member_id]: choices[recipient.member_id] } } : {}
           if (autonomous) {
             void action.send(unsure || {
@@ -883,10 +880,10 @@ export function AssignmentForm({
             </div>
           )}
           {recipient && <div className="turn-picker">
-            <RoomPicker desk={desk} people={[recipient]} choices={activeChoices} locked={locked} update={setChoices}
-              saved={savedEngine ? { [recipient.member_id]: savedEngine } : undefined}/>
-            {newWork && <ExecutionPicker native={native} set={setNative} locked={locked}/>}
-            {activeNative && <span className="hint">参与者可联网搜索、读写独立工作区和使用终端。独立复核沿用受限权限。</span>}
+            <TurnPicker desk={desk} person={recipient} value={activeChoices[recipient.member_id]}
+              locked={locked} previous={savedEngine?.runtime}
+              onChange={choice => setChoices({ ...choices, [recipient.member_id]: choice })} />
+            {activeNative && <span className="hint">参与者可联网搜索、读写独立工作区和使用终端。</span>}
           </div>}
           {plan.ref && <p className="pre source-text">{plan.ref.body}</p>}
           {kind === "decision" && plan.ref?.options && (
@@ -946,7 +943,7 @@ export function AssignmentForm({
               本次不带入旧会话和记忆，不自动确认研究结论。</p>
           </div>}
           {recipient && (
-            <Capabilities desk={desk} person={activeRecipient || recipient} native={activeNative} count={recipient.materials.length + (recipient.library?.length ?? 0)}
+            <Capabilities desk={desk} person={activeRecipient || recipient} native={activeNative}
               scope={scope} route={solo ? "direct" : "team"}>
               {scope.map((p) => (
                 <div key={p.member_id} className="scope-person">

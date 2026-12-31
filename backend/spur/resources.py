@@ -380,6 +380,21 @@ def shared_workspace(team, directory):
     return bool(directory and directory["access"] == "write" and team and not team["tools"])
 
 
+def native_tool(name, has_materials):
+    # Native file writes and skill discovery don't need a second tool. Keep
+    # explicitly granted research tools that record evidence against a version.
+    if name in (*research_tools.TOOLS, "search_material", "record_finding", "recall_findings"):
+        return has_materials
+    return name.startswith(desktop_folders.PREFIX) or name in (
+        "read_output",
+        "run_python",
+        "read_artifact",
+        "request_review",
+        "replay_python",
+        "convene",
+    )
+
+
 def turn_tools(person, team, directory, has_materials):
     from . import room_files
 
@@ -387,13 +402,8 @@ def turn_tools(person, team, directory, has_materials):
     cooperation = team["tools"] if team else []
     shared = person.get("native_tools") and shared_workspace(team, directory)
     if person.get("native_tools"):
-        optional = [
-            t
-            for t in optional
-            if t.startswith(desktop_folders.PREFIX)
-            or t in ("read_artifact", "request_review", "replay_python", "convene")
-            or (t == "search_library" and person.get("library"))
-        ]
+        sources = has_materials or bool(person.get("library"))
+        optional = [t for t in optional if native_tool(t, sources)]
         if person.get("manual_skill"):
             optional.append("read_skill")
     reader = not person.get("native_tools") or (shared and has_materials) or "search_library" in optional

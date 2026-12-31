@@ -222,7 +222,7 @@ async function run() {
     await ui.locator(".member-permissions > summary").press("Enter")
     await ui.locator("summary").filter({ hasText: "交付目录" }).click()
     await expect(ui.getByLabel("写出至 统计报告")).toBeDisabled()
-    await ui.locator("summary").filter({ hasText: "受限模式与复核" }).click()
+    await ui.locator("summary").filter({ hasText: "研究工具与复核" }).click()
     await ui.getByLabel("保存文件", { exact: true }).check()
     await ui.getByLabel("写出至 统计报告").check()
     await ui.getByRole("dialog").getByRole("button", { name: "创建成员" }).click()

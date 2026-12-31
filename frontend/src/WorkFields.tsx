@@ -3,9 +3,7 @@ import { BookOpen, Eye, FolderUp, Plug, Plus, Wrench } from "lucide-react"
 import { desktop } from "./desktop"
 import {
   emptyPlan,
-  modelLabel,
   modes,
-  names,
   plan,
   skillLimit,
   skillTitle,
@@ -37,14 +35,11 @@ export function environmentTitle(work: WorkPlan) {
 }
 export function accessText(...plans: WorkPlan[]) {
   const tools = plans.flatMap(p => p.tools)
-  const terminal = plans.some(p => p.terminal === "write")
-  const runs = plans.some(p => p.environment === "python")
   return [
-    terminal || tools.includes("write_output") ? "可保存文件" : "文件只读",
-    runs && "可运行 Python",
+    "可保存文件",
+    tools.includes("run_python") && "可运行 Python",
     tools.includes("replay_python") && "可复跑交回程序",
     tools.includes("record_finding") && "可记研究发现",
-    terminal ? "可执行命令" : plans.some(p => p.terminal === "read") && "只读终端",
     tools.some(t => t.startsWith("export_")) && "可写出到目录",
   ].filter(Boolean).join(" · ")
 }
@@ -60,62 +55,56 @@ export function scopeText(work: WorkPlan) {
       : work.tools.includes("read_artifact")
         ? "可读交回件"
         : "",
-    modes[work.terminal],
+    work.terminal !== "off" && "复核" + modes[work.terminal],
   ]
   return capabilities.filter(Boolean).join(" · ")
 }
 export function WorkSummary({ work, data, native = false }: { work: WorkPlan; data: Workbench; native?: boolean }) {
-  const visible = native ? work.tools.filter(t => /^(srv_|export_)/.test(t) ||
-    ["convene","request_review","read_artifact","replay_python"].includes(t)) : work.tools.filter(t => !t.startsWith("srv_"))
+  const visible = work.tools.filter(t => native ? t !== "write_output" : !t.startsWith("srv_"))
   return (
     <>
       <span className="hint">
-        {native ? "原生模式 · 联网、工作区读写与终端" : "受限模式 · " + environmentTitle(work) + " · " + modes[work.terminal]}
+        {native ? "联网搜索 · 工作区读写 · 终端执行" : environmentTitle(work) + " · " + modes[work.terminal]}
       </span>
       {!!work.skills.length && <span className="hint">技能　{skillLabels(work, data).join("、")}</span>}
-      {!!visible.length && <span className="hint">工具　{toolLabels({...work,tools:visible}, data).join("、")}</span>}
+      {!!visible.length && <span className="hint">已授权工具　{toolLabels({ ...work, tools: visible }, data).join("、")}</span>}
     </>
   )
 }
 
 export function Capabilities({
-  desk, person, count, route, scope, children, native = false,
+  desk, person, route, scope, children, native,
 }: {
   desk: Desk
-  person: Member | Participant
-  count: number
-  route: "chat" | "direct" | "team"
-  scope?: Participant[]
-  native?: boolean
-  children?: ReactNode
+  person: Participant
+  route: "direct" | "team"
+  scope: Participant[]
+  native: boolean
+  children: ReactNode
 }) {
   const { data } = desk
-  const single = route === "chat"
-  const configured = "member_id" in person
-    ? data.members.find((p) => p.id === person.member_id && p.revision === person.revision)
-    : person
+  const configured = data.members.find((p) => p.id === person.member_id && p.revision === person.revision)
   const check = data.runtimes[person.runtime]
   const issue = native ? check.error : unavailable(person, check, data.runtimes.codex)
-  const team = scope && scope.length > 1
+  const team = scope.length > 1
   const notes: string[] = []
   const runs = person.environment === "python"
   const writes = person.terminal === "write" || person.tools.includes("write_output")
   const replay = person.tools.includes("replay_python")
   const notebook = person.tools.includes("record_finding")
   const missing = configured?.skills.filter((s) => !person.skills.includes(s)) || []
-  if (!count && single) notes.push("需要引用已有材料时，可在发送栏选择版本。")
   if (missing.length)
     notes.push("课题未启用成员技能 " + skillLabels({ ...person, skills: missing }, data).join("、") + "。")
   else if (!person.skills.length)
     notes.push(configured?.skills.length === 0 ? "成员设置中未分配技能。" : "本轮未分配技能。")
   if (!native && !runs && !replay) {
-    const where = !single && configured?.environment === "python" ? "课题未开放" : "成员未配置"
+    const where = configured?.environment === "python" ? "课题未开放" : "成员未配置"
     notes.push((writes ? "可保存文件，" : "") + where + "受控 Python。")
   }
   if (replay) notes.push("复跑仅限本次送审的程序，须先读完指定文件。")
-  if (!native && notebook) notes.push("可记录研究发现。你能查看，成员只能回看自己在本会话中的记录。")
+  if (notebook) notes.push("有获准材料时可记录研究发现。成员只能回看自己在本会话中的记录。")
   if (person.tools.includes("convene")) {
-    notes.push(route === "team" && "can_ask" in person && person.can_ask
+    notes.push(route === "team" && person.can_ask
       ? "可发起专题会商。每位同伴预留一问一答，连续收到的同题答复可以一起投递。"
       : "专题会商仅限自主委托，还需允许发起人咨询同伴。")
   }
@@ -126,17 +115,13 @@ export function Capabilities({
   if (route === "direct") notes.push("直接指派关闭派工、文件复核和同伴咨询。")
   if (route === "team") notes.push("负责人可以委派核验。单独附加的材料按人分享。")
   return (
-    <details className={single ? "capabilities" : "capabilities scope-list"}>
+    <details className="capabilities scope-list">
       <summary>
         {team ? "可派工给 " + (scope.length - 1) + " 位同伴 · 查看各自授权" : "本轮权限"}
-        {native ? " · 原生模式" : team ? <span className="hint">独立工作区 · {accessText(...scope)}</span> : (single ? " · " : " · 独立工作区 · ") + accessText(person)}
+        {native && <span className="hint">独立工作区 · {accessText(...scope)}</span>}
         {!!issue && " · 连接待核对"}
       </summary>
-      {children || <>
-        <p>{names[person.runtime]} · {modelLabel(person, data)}</p>
-        <p>{count} 份材料 · {person.skills.length} 项技能</p>
-        <WorkSummary work={person} data={data} native={native} />
-      </>}
+      {children}
       {notes.map((line) => <p key={line}>{line}</p>)}
       {issue && <button className="link" type="button" onClick={desk.connections}>{issue}　检查连接</button>}
     </details>
@@ -241,7 +226,7 @@ export function WorkFields({
     const rest = value.skills.filter((key) => !skills.some((s) => s.id === key && s.family === family))
     set({ skills: id ? [...rest, id] : rest })
   }
-  const restrictions = (
+  const toolSettings = (
     <>
       <div className="work-presets">
         <div className="line" role="group" aria-label="工作权限预设">
@@ -270,7 +255,7 @@ export function WorkFields({
           </button>
         </div>
         <p className="hint">
-          切换会关闭受限终端并重选工具，保留技能和 MCP 服务。可继续逐项调整。
+          切换会重选工具并关闭复核终端，保留技能和 MCP 服务。
           {!canCalculate && (supportsPython && allowedRunner ? "计算需先通过沙箱自检。" : "成员尚未开放受控计算。")}
           {!canReview && (lead ? "复核需交给其他成员。" : "成员尚未开放读取交回件。")}
         </p>
@@ -309,14 +294,14 @@ export function WorkFields({
           </select>
         </label>
         <label>
-          本机终端
+          复核终端
           <select
-            aria-label="本机终端"
+            aria-label="复核终端"
             value={value.terminal}
             onChange={(e) => shell(e.target.value as Mode)}
             disabled={!capable}
           >
-            <option value="off">关闭原生终端</option>
+            <option value="off">关闭</option>
             {capable && (
               <option value="read" disabled={!check.terminal.includes("read")}>
                 只读工作区
@@ -331,29 +316,13 @@ export function WorkFields({
         </label>
       </div>
       <div className="hint work-effects">
-        {python ? (
-          <p>
-            使用专用 Codex 沙箱和 Python 标准库。
-            {has("run_python") ? "已启用保存文件和运行 Python 工具，单次最多 30 秒。" : "可通过终端运行 Python。"}仅
-            outputs 可写，禁止联网。
-          </p>
-        ) : (
-          <p>
-            {value.terminal === "write"
-              ? "可执行命令。inputs 只读，只有 outputs 可写，终端禁网。"
-              : value.terminal === "read"
-                ? "可运行只读命令，不能写文件或联网。"
-                : has("write_output")
-                  ? "仅可用工具保存输出，不开放命令行。"
-                  : has("replay_python")
-                    ? "仅复核任务可在独立沙箱复跑收到的原版 Python 文件。"
-                    : "工作区文件只读，不能运行命令或保存输出。"}
-          </p>
-        )}
+        <p>复核终端仅用于独立复核会话。常规对话和委托始终可以联网、使用终端和读写工作区。</p>
+        {value.terminal !== "off" && <p>复核终端禁网，{value.terminal === "write" ? "仅 outputs 可写。" : "只能读取文件。"}</p>}
+        {python && has("run_python") && <p>运行 Python 工具使用专用 Codex 沙箱和 Python 标准库，单次最多 30 秒。</p>}
         {has("record_finding") && <p>可在工作台保存研究发现，原件和输出文件的权限不变。</p>}
         {needTerminal && <p>该成员未启用运行工具。使用 Python 环境前需明确允许写入 outputs。</p>}
         {supportsPython && value.terminal === "read" && !needTerminal && (
-          <p>只读终端不允许实验。可先关闭原生终端，再选 Python 环境。</p>
+          <p>只读终端不允许实验。可先关闭复核终端，再选 Python 环境。</p>
         )}
         {((allowedRunner && tooMany(pythonTools) && supportsPython) || value.tools.length === 16) && (
           <p>最多选择 16 项工具。启用 Python 实验需为保存和运行保留两项。</p>
@@ -439,7 +408,7 @@ export function WorkFields({
             <Plug size={16} /> MCP 服务 <span className="grow" />
             <span>{serverCount ? "已选 " + serverCount : "未分配"}</span>
           </summary>
-          <p className="hint">原生模式下，可向选中的服务发送参数并使用其全部工具，包括写入操作。</p>
+          <p className="hint">成员可向选中的服务发送参数并使用其全部工具，包括写入操作。</p>
           {servers.map(s => (
             <label className="permission-row" key={s.id}>
               <input type="checkbox" aria-label={"分配服务 " + s.label} checked={has(s.id)}
@@ -457,11 +426,11 @@ export function WorkFields({
         <details>
           <summary>
             <Wrench size={16} />
-            受限模式与复核 <span className="grow" />
+            研究工具与复核 <span className="grow" />
             <span>{regularCount ? "已选 " + regularCount : "未追加"}</span>
           </summary>
-          {restrictions}
-          <p className="hint">材料读取和团队协作随任务开放。受限模式可另行授权文件操作、检索与计算。</p>
+          {toolSettings}
+          <p className="hint">检索、数据表核对和研究记录仅在有获准材料时开放。</p>
           {tools.filter(t => !t.destination).map((t) => {
             const disabled =
               (!has(t.id) && value.tools.length >= 16) ||
@@ -510,7 +479,7 @@ export function WorkFields({
               <FolderUp size={16} />交付目录<span className="grow" />
               <span>{deliveryCount ? "已选 " + deliveryCount : "未授权"}</span>
             </summary>
-            <p className="hint">只允许新建文件。需先在受限模式设置中勾选保存文件或启用可写终端。</p>
+            <p className="hint">只允许新建文件。需先在「研究工具与复核」中勾选保存文件或启用可写的复核终端。</p>
             {destinations.map(t => (
               <label className="permission-row folder-permission" key={t.id}>
                 <input type="checkbox" aria-label={t.label} checked={has(t.id)}
@@ -570,7 +539,7 @@ export function ProjectAccess({
         <div className="recipient">
           <div>
             <strong>保存课题后生效</strong>
-            <WorkSummary work={work} data={desk.data} />
+            <WorkSummary work={work} data={desk.data} native />
           </div>
         </div>
       </div>

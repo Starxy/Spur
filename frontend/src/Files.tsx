@@ -20,7 +20,6 @@ import {
   api,
   fileBlob,
   modelLabel,
-  modes,
   names,
   refresh,
   showTime,
@@ -425,19 +424,17 @@ export function AccessEditor({
   desk,
   chat,
   member,
-  native,
   stale: pending,
   close,
 }: {
   desk: Desk
   chat: Conversation
   member: Member
-  native: boolean
   stale: boolean
   close: () => void
 }) {
   const [initial] = useState(chat)
-  const [recipient] = useState({...member,native})
+  const [recipient] = useState(member)
   const [selected, setSelected] = useState<string[]>(initial.materials)
   const [keyword, setKeyword] = useState("")
   const save = useAction()
@@ -458,8 +455,7 @@ export function AccessEditor({
               {recipient.name}　{names[recipient.runtime]} · {modelLabel(recipient, desk.data)}
             </strong>
             <p>
-              {recipient.native ? "原生模式可联网、使用终端和读写工作区内的副本，原件不变。" :
-                modes[recipient.terminal] + "。" + ((recipient.terminal !== "off" || recipient.environment === "python") ? "工作区会收到只读副本。" : "")}
+              成员可联网、使用终端和读写工作区内的副本，原件不变。
               仅限这段单聊。发送时，所选模型服务可读取这些材料。
             </p>
           </div>

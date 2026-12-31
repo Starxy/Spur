@@ -265,7 +265,7 @@ test("任务输入区在窄屏并排显示回复人和模型，只有一个可�
   await expect(p.locator(".turn-picker")).toContainText(person.model)
   await expect(model).toHaveCount(0)
   await expect(p.getByLabel(person.name + " 的推理强度")).toHaveCount(0)
-  await expect(p.getByLabel("工作模式")).toBeVisible()
+  await expect(p.getByLabel("工作模式")).toHaveCount(0)
 })
 
 test("同一课题里的任意任务可分开讨论、发起委托、引用交回并独立完成", async ({ page: p }) => {

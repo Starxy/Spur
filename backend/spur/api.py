@@ -60,6 +60,16 @@ from .signin import BrowserLogin
 from .worker import Worker, reconcile
 
 
+# Interactive clients can only start native work. Reject a stale client's opt-out
+# rather than silently giving a request more access than its preview promised.
+class ChatMessage(Message):
+    native_tools: Literal[True] | None = None
+
+
+class RoomPost(Post):
+    native_tools: Literal[True] | None = None
+
+
 def error(message: str, code: int):
     return JSONResponse({"message": message}, status_code=code)
 
@@ -339,7 +349,7 @@ def create_app(
             return agenda.history(conn, key, question)
 
     @app.post("/api/rooms/{key}/posts", status_code=202)
-    def post_room(key: Id, form: Post):
+    def post_room(key: Id, form: RoomPost):
         result = rooms.send(db, key, form)
         runner.wake.set()
         return result
@@ -393,7 +403,7 @@ def create_app(
         return service.reset_session(db, key, form.revision)
 
     @app.post("/api/chats/{key}/messages", status_code=202)
-    def post(key: Id, form: Message):
+    def post(key: Id, form: ChatMessage):
         reply = service.send(db, key, form)
         runner.wake.set()
         return reply

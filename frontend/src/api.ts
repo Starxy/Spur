@@ -281,16 +281,14 @@ export type Turn = {
 }
 export type Conversation = Chat & {
   engine?: TurnEngine | null
-  native_tools: boolean
   member: Member
   sessions: Session[]
   turns: Turn[]
   access: Access[]
   materials: string[]
 }
-type TurnOptions = { engine?: TurnEngine | null; native_tools?: boolean }
-export type Post = TurnOptions & { id: string; revision: number; body: string; quote_id?: string }
-export type Draft = TurnOptions & { body: string; quote?: string; unsure?: Post }
+export type Post = { id: string; revision: number; body: string; quote_id?: string; engine?: TurnEngine | null; native_tools: true }
+export type Draft = { body: string; quote?: string; unsure?: Post; engine?: TurnEngine | null }
 export type Kind = "project" | "group"
 export type Stage = "active" | "paused" | "archived"
 export type Participant = WorkPlan &
@@ -502,7 +500,6 @@ export type TaskTopic = {
   id: string
   task_id: string
   title: string
-  native_tools: boolean
   engines: EngineChoices
 }
 export type MemoryScope = "team" | "project" | "question"
@@ -600,7 +597,6 @@ export type RoomPost = {
 export type RoomDirectory = { id: string; path: string; access: "read" | "write"; managed: boolean; desktop_only?: false }
 export type Room = RoomInfo & {
   discussion_mode: ReplyMode
-  native_tools: boolean
   engines?: EngineChoices
   directory?: RoomDirectory | { desktop_only: true } | null
   questions: ProjectQuestion[]
@@ -610,7 +606,6 @@ export type Room = RoomInfo & {
   max_deliveries: number
   supervision_limits: { commission: number; goal: number }
   review_issue: string
-  native_review_issue: string
   review_formats: string[]
   versions: {
     revision: number
@@ -625,7 +620,7 @@ export type NewPost = {
   discussion_mode?: ReplyMode
   topic_id?: string
   engines?: EngineChoices
-  native_tools?: boolean
+  native_tools?: true
   id: string
   kind: PostKind
   revision: number
@@ -650,7 +645,6 @@ export type RoomDraft = {
   mode?: ReplyMode
   opener?: string
   engines?: EngineChoices
-  native_tools?: boolean
   kind: "note" | "message" | "decision"
   body: string
   recipients: string[]

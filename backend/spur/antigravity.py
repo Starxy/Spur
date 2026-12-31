@@ -328,7 +328,7 @@ def quota_failure(answer):
 
 
 def run(job: Job, folder: Path, records: list):
-    require(job.native_tools or job.member["terminal"] == "off", "受限模式不开放 Antigravity 终端。")
+    require(job.native_tools or job.member["terminal"] == "off", "独立沙箱不开放 Antigravity 终端。")
     role = instructions(job.member, job.team) if job.native_tools else prepare_role(job, folder)
     profile = directory(
         job.paths.root, "work", job.session, "agy-native" if job.native_tools else "agy-profile"

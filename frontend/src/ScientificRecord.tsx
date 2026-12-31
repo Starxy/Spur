@@ -148,7 +148,7 @@ function ReviewDialog({ room, post, desk, close }: Props & { close: () => void }
   }
   return <Dialog title="独立科学复核" close={close} busy={busy} className="discovery">
     <div className="dialog-body">
-      <p className="hint">新建受限会话，只发下方判断和勾选的版本。其他段落、成员意见和共享目录不会带入。</p>
+      <p className="hint">新建独立会话，只发下方判断和勾选的版本。其他段落、成员意见和共享目录不会带入。</p>
       <details className="numeric-check">
         <summary>从原报告摘取一句判断</summary>
         <p className="pre">{post.body}</p>

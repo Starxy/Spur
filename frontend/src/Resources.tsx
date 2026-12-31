@@ -105,8 +105,7 @@ function AssignSkill({ desk, skill }: { desk: Desk; skill: Skill }) {
         {previous ? "已使用 v" + previous.version + "。请到成员设置中核对版本后切换。"
           : full ? "已选满 " + skillLimit + " 项，请先调整成员设置。"
           : "将在成员设置中勾选 v" + skill.version + "，保存后生效。"}
-        {!!skill.script_count && !selected.tools.includes("run_python") && selected.terminal !== "write" &&
-          " 受限模式下没有运行脚本的权限。"}
+        {!!skill.script_count && " 成员可以通过终端运行技能脚本。"}
       </p>}
     </div>
   )

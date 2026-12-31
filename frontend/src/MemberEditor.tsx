@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { Avatar } from "./Avatar"
 import { Reconnect } from "./Connections"
-import { WorkFields, accessText } from "./WorkFields"
+import { WorkFields } from "./WorkFields"
 import {
   api, colors, defaultRuntime, emptyPlan, navigate, settings, suggestedModel, unavailable, useAction,
   type Member, type Runtime, type Setup,
@@ -176,21 +176,19 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
             </div>
           )}
           {editor.addServer && draft.tools.includes(editor.addServer) && (
-            <p className="note" role="status">已选中外部服务「{data.servers.find(s => s.id === editor.addServer)?.label}」。保存后，此成员在原生模式下可调用该服务的所有工具。</p>
+            <p className="note" role="status">已选中外部服务「{data.servers.find(s => s.id === editor.addServer)?.label}」。保存后，此成员可调用该服务的所有工具。</p>
           )}
           <details className="member-option member-permissions" open={editor.addServer ? true : undefined}>
             <summary>技能与权限
               <span className="hint">
-                受限模式 · {accessText(draft)}
-                {!!draft.skills.length && " · " + draft.skills.length + " 项技能"}
-                {!!draft.tools.length && " · " + draft.tools.length + " 项工具"}
+                {draft.skills.length} 项技能 · {draft.tools.length} 项工具
               </span>
             </summary>
             <div className="form-body">
               <WorkFields desk={desk} value={draft} update={update} runtime={draft.runtime} />
             </div>
           </details>
-          <span className="hint">原生模式可联网、使用终端和读写工作目录。课题委托需单独分配技能与服务，群聊不继承。</span>
+          <span className="hint">成员可联网、使用终端和读写工作目录。课题委托需单独分配技能与服务，群聊不继承。</span>
         </div>
         <ErrorNote message={action.error} />
         <div className="actions">

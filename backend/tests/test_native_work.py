@@ -206,11 +206,39 @@ def test_empty_native_chat_omits_bridge_and_method_manuals(paths):
     assert native.prompt(job, []) == "你好"
     assert "不访问其他目录和网络" not in native.instructions(job.member)
     finish(job)
-    assert service.conversation(path, chat)["native_tools"] is True
+    assert service.conversation(path, chat)["turns"][0]["native_tools"] is True
     service.send(path, chat, Message(id=new_id(), revision=1, body="限制", native_tools=False))
     limited = claim(paths)
     assert limited.native is None and "inspect_tables" in limited.tools
     assert "不访问其他目录和网络" in native.instructions(limited.member)
+
+
+def test_native_research_tools_require_grants_and_current_sources(paths):
+    from spur import materials
+    from spur.models import Access
+
+    path = paths.database
+    source = materials.upload(path, "sample.csv", b"id,value\n1,42\n")["id"]
+    for grants in ([], ["record_finding", "inspect_tables"]):
+        person = service.save_member(
+            path,
+            Member(
+                name="Alex" + str(len(grants)), role="统计", runtime="codex", model="test", tools=grants
+            ),
+        )
+        chat = service.create_chat(path, Chat(member_id=person["id"]))["id"]
+        for revision, files in ((1, [source]), (2, [])):
+            service.set_access(path, chat, Access(revision=revision, materials=files))
+            service.send(path, chat, Message(id=new_id(), revision=revision + 1, body="核查样本"))
+            job = claim(paths)
+            assert job.native_tools
+            expected = (
+                {"record_finding", "recall_findings", "inspect_tables"} if grants and files else set()
+            )
+            assert set(job.tools) == expected
+            listing = bridge.handle(path, job.ticket, "tools/list", {})
+            assert {tool["name"] for tool in listing["tools"]} == expected
+            finish(job)
 
 
 def test_reconciling_a_shared_turn_checks_recorded_cwd_not_private_staging(paths, team, monkeypatch):

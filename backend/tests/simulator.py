@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import uvicorn
 
-from spur import room_files
+from spur import resources, room_files
 from spur.api import create_app
 from spur.bridge import handle
 from spur.config import Paths, model_option
@@ -70,7 +70,10 @@ class SimulatedConnections(Connections):
             self.failed = True
             raise Problem("运行时连接已断开，请重新检查连接。")
         folder, files = prepare_files(
-            job.paths, job.session, job.materials, job.member["terminal"] != "off"
+            job.paths,
+            job.session,
+            job.materials,
+            not job.shared_cwd and (job.native_tools or job.member["terminal"] != "off"),
         )
         job.connected(
             job.native or new_id(),
@@ -154,6 +157,10 @@ class SimulatedConnections(Connections):
 
         def deliver(tool, body, **args):
             return use(tool, request_id=new_id(), body=body, **args)
+
+        def write_output(name, text):
+            assert job.native_tools and not job.shared_cwd
+            (workspace(job.paths, job.session) / "outputs" / name).write_text(text, encoding="utf-8")
 
         if job.team and job.team["data"].get("claim_review"):
             assert len(job.materials) == 1 and not job.native_tools and not job.directory
@@ -320,7 +327,7 @@ class SimulatedConnections(Connections):
                 )
             return "已处理。"
         if kind == "brief" and job.body == "核对工作簿的编号":
-            writer = next(p for p in use("list_members")["members"] if "write_output" in p["tools"])
+            writer = next(p for p in use("list_members")["members"] if "read_artifact" not in p["tools"])
             deliver("assign_task", "交回工作簿", member_id=writer["id"])
             return "已派工。"
         if kind == "assign_task" and job.body == "交回工作簿":
@@ -406,7 +413,7 @@ class SimulatedConnections(Connections):
             deliver("remind_task", "请交回原表和合计。", task_id=task)
             return "已催交。"
         if kind == "reminder":
-            use("write_output", name="测量.csv", text="value\n10\n20\n")
+            write_output("测量.csv", "value\n10\n20\n")
             deliver(
                 "submit_result",
                 "合计={{合计}}",
@@ -433,8 +440,8 @@ class SimulatedConnections(Connections):
             deliver("assign_task", "第一批", member_id=writer["id"], expected_files=["scores.csv"])
             return "已分派第一批。"
         if kind == "assign_task" and job.body == "第一批":
-            use("write_output", name="trial.py", text="print(7)")
-            use("write_output", name="scores.csv", text="total\n6\n")
+            write_output("trial.py", "print(7)")
+            write_output("scores.csv", "total\n6\n")
             deliver(
                 "submit_result", "第一批采样", task_id=data["task_id"], files=["trial.py", "scores.csv"]
             )
@@ -474,13 +481,17 @@ class SimulatedConnections(Connections):
             deliver("submit_report", "成员未交回，暂不能作出判断。")
             return "已说明限制。"
         if kind == "brief" and job.body == "合成实验与复核":
-            operator = next(p for p in use("list_members")["members"] if p["environment"] == "python")
+            operator = next(p for p in use("list_members")["members"] if "run_python" in p["tools"])
             deliver("assign_task", "核对合成计算", member_id=operator["id"])
             return "请已授权成员计算。"
         if kind == "assign_task" and job.body == "核对合成计算":
-            method = use("read_skill", id=job.member["skills"][0])
-            use("write_output", name="trial.py", text="print(sum([1,2,3]))")
-            use("write_output", name="scores.csv", text="total\\n6\\n")
+            folder = workspace(job.paths, job.session)
+            resources.prepare_skills(job, folder)
+            method = job.skills[0]
+            entry = folder / ".agents" / "skills" / method["skill"] / "SKILL.md"
+            assert "按编号核对" in entry.read_text("utf-8")
+            write_output("trial.py", "print(sum([1,2,3]))")
+            write_output("scores.csv", "total\n6\n")
             deliver(
                 "submit_result",
                 method["name"] + " v" + str(method["version"]),

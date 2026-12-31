@@ -65,17 +65,6 @@ export function RoomPicker({ desk, people, choices, locked, update, saved }: {
   </>
 }
 
-export function ExecutionPicker({ native, set, locked }: {
-  native: boolean; set: (v:boolean) => void; locked: boolean
-}) {
-  return <select value={native ? "native":"controlled"} disabled={locked} aria-label="工作模式"
-    title="原生模式允许联网、读写工作区并使用终端。受限模式遵循单独授予的权限。"
-    onChange={e => set(e.target.value === "native")}>
-    <option value="native">原生模式</option>
-    <option value="controlled">受限模式</option>
-  </select>
-}
-
 export function EnginePicker({ desk, name, defaultEngine, value, onChange, terminal = false, locked = false }: {
   desk: Desk
   name: string
@@ -113,7 +102,7 @@ export function EnginePicker({ desk, name, defaultEngine, value, onChange, termi
         })}
       </select>
     </label>
-    {terminal && <p className="hint">切换到 agy 前请先关闭这位成员的课题终端。</p>}
+    {terminal && <p className="hint">切换到 agy 前请先关闭这位成员的复核终端。</p>}
     {!verified && <p className="hint warn-text">
       {check.checking ? "正在核对模型…" : "未确认此模型可用。"}
       {!check.checking && <button type="button" className="link" onClick={desk.connections}>检查运行连接</button>}

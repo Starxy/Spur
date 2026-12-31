@@ -41,8 +41,8 @@ async function fit(p: Page, width: number) {
     )
   expect(overflow).toEqual([])
 }
-async function createProject(p: Page, tag: string, grants?: string[][]) {
-  const members = await setup(p, tag, grants)
+async function createProject(p: Page, tag: string, grants?: string[][], count = 3) {
+  const members = (await setup(p, tag, grants)).slice(0, count)
   const response = await p.request.post("/api/rooms", {
     headers,
     data: {
@@ -89,6 +89,7 @@ test("自主讨论由成员接话，停止和切回点名都保留草稿及记�
   await expect(p.getByText("保留 Q48，先核查导出过程。", { exact: true })).toBeVisible()
   await expect(p.locator(".answer-head").getByText("没有补充", { exact: true })).toBeVisible()
   const first = (await detail(p, room.id)).posts[0]
+  expect(first.deliveries.every(t => t.native_tools)).toBe(true)
   expect(first.deliveries.map(t => t.member_id)).toEqual([0, 2, 0, 1].map(i => members[i].id))
   await p.reload()
   await expect(button(p, "自主讨论")).toHaveAttribute("aria-pressed", "true")
@@ -449,7 +450,7 @@ test("工作簿复核只覆盖提取的文字，保留版本与回查路径", as
   await createProject(p, "表格", [["request_review"], ["write_output"], ["read_artifact"]])
   await click(p, "发起委托")
   const d = dialog(p)
-  await d.getByLabel("工作模式").selectOption("controlled")
+  await expect(d.getByLabel("工作模式")).toHaveCount(0)
   await d.getByLabel("委托内容").fill("核对工作簿的编号")
   await d.locator(".expected summary").press("Enter")
   await d.getByLabel("交回文件名").fill("台账.xlsx")
@@ -470,10 +471,11 @@ test("工作簿复核只覆盖提取的文字，保留版本与回查路径", as
 })
 
 test("只有作者能读取时，独立复核在发送前拦截", async ({ page: p }) => {
-  const { room } = await createProject(p, "自审", [["request_review"], ["write_output", "read_artifact"]])
+  // All regular members can write in their own workspace. One peer cannot act as both author and reviewer.
+  const { room } = await createProject(p, "自审", [["request_review"], ["read_artifact"]], 2)
   await click(p, "发起委托")
   const d = dialog(p)
-  await d.getByLabel("工作模式").selectOption("controlled")
+  await expect(d.getByLabel("工作模式")).toHaveCount(0)
   await d.getByLabel("委托内容").fill("验证独立性")
   await d.locator(".expected summary").press("Enter")
   const check = d.getByLabel("需要独立文件复核")
@@ -495,7 +497,7 @@ test("同名文件按任务核对，复核通过仍提示复跑差异并定位�
   const { room } = await createProject(p, "分批", [["request_review"], ["write_output"], ["read_artifact", "replay_python"]])
   await click(p, "发起委托")
   const d = dialog(p)
-  await d.getByLabel("工作模式", { exact: true }).selectOption("controlled")
+  await expect(d.getByLabel("工作模式", { exact: true })).toHaveCount(0)
   await d.getByLabel("委托内容").fill("同名分批交付")
   await d.locator(".expected summary").click()
   await d.getByLabel("需要独立文件复核").check()
@@ -890,7 +892,7 @@ test("从自动催交到核对数字，受限报告可返回证据并按原目�
   const { room } = await createProject(p, "测量", [[], ["write_output"]])
   await click(p, "发起委托")
   const d = dialog(p)
-  await d.getByLabel("工作模式", { exact: true }).selectOption("controlled")
+  await expect(d.getByLabel("工作模式", { exact: true })).toHaveCount(0)
   await d.getByLabel("委托内容").fill("模拟口头答复")
   await d.locator(".assignment-options > summary").click()
   await d.getByLabel("允许自动跟进").check()
@@ -968,7 +970,7 @@ test("概览直接提问和改稿，独立选择回复人，保留讨论草稿�
   expect(state.posts.map(post => [post.kind, post.recipients])).toEqual([
     ["message", [members[0].id]], ["message", [members[1].id]],
   ])
-  expect(state.posts.every(post => post.deliveries.length === 1)).toBe(true)
+  expect(state.posts.every(post => post.deliveries.length === 1 && post.deliveries[0].native_tools)).toBe(true)
   await click(p, "工作目录")
   await expect(dialog(p)).toContainText("当前目录")
   await expect(dialog(p)).toContainText("可修改目录文件")

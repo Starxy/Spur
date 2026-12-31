@@ -313,12 +313,12 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
             <dd>
               {names[m.runtime]}　{modelLabel(m, data)}
             </dd>
-            <dt>原生模式</dt>
+            <dt>工作环境</dt>
             <dd>联网搜索、工作目录读写与终端执行</dd>
-            <dt>受限模式</dt>
-            <dd>
-              {environmentTitle(m)}　{modes[m.terminal]}
-            </dd>
+            {(m.environment === "python" || m.terminal !== "off") && <>
+              <dt>复核沙箱</dt>
+              <dd>{environmentTitle(m)}　{modes[m.terminal]}</dd>
+            </>}
             <dt>技能</dt>
             <dd>{skillLabels(m, data).join("、") || "未分配"}</dd>
             <dt>MCP 服务</dt>

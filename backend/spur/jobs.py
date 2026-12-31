@@ -296,7 +296,7 @@ def claim(paths: Paths) -> Job | None:
                 db,
                 row["id"],
                 "session",
-                "切换服务或工作模式，建立新会话",
+                "运行配置已变化，建立新会话",
                 "仅接续当前授权范围内的最近对话。",
             )
         job.attempt = receipts.begin(db, job, row)

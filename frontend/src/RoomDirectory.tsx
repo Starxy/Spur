@@ -143,7 +143,7 @@ function DirectoryDialog({ room, close }: { room: Room; close: () => void }) {
         <details className="directory-formats">
           <summary>文件格式与范围</summary>
           <p>原生群聊直接使用可修改的目录，文件类型和命令权限取决于运行时。改动记录按执行前后版本比较，不包含删除记录或超限文件。</p>
-          <p>只读目录、受限模式和正式委托通过工作台访问。支持 UTF-8 文本、Markdown、CSV、代码等。Word 和 PowerPoint 可替换段内文字，Excel 和 PDF 仅读取文字。单个文件最多 8 MiB，跳过隐藏文件和链接。</p>
+          <p>只读目录和正式委托通过工作台访问。支持 UTF-8 文本、Markdown、CSV、代码等。Word 和 PowerPoint 可替换段内文字，Excel 和 PDF 仅读取文字。单个文件最多 8 MiB，跳过隐藏文件和链接。</p>
           <p>单聊和独立复核不使用这个目录。</p>
         </details>
         {changed ? <p className="note">保存后，成员从新会话开始。{live && "正在进行的工作将停止。"}

@@ -21,6 +21,7 @@ from . import (
     goals,
     group_chat,
     handoffs,
+    resources,
     rooms,
     science,
     supervision,
@@ -530,8 +531,8 @@ def contacts(db, who):
                     and (name != "convene" or p["can_ask"])
                     and (
                         not p.get("native_tools")
-                        or name in ("convene", "read_artifact", "request_review", "replay_python")
-                        or name.startswith(("srv_", "export_"))
+                        or name.startswith("srv_")
+                        or resources.native_tool(name, bool(p["materials"] or p["library"]))
                     )
                 ],
                 "skills": [

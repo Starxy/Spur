@@ -72,7 +72,7 @@ class Member(Work):
     @model_validator(mode="after")
     def supported(self) -> Self:
         if self.runtime == "agy" and self.terminal != "off":
-            raise ValueError("Antigravity 不开放原生终端。")
+            raise ValueError("Antigravity 不支持复核终端。")
         return self
 
 
@@ -268,7 +268,7 @@ class Post(Revision):
         if self.topic_id and (self.kind not in ("message", "note", "decision") or self.reply_to):
             raise ValueError("只有讨论消息、公告和决定能指定任务讨论。")
         if self.native_tools and (self.kind not in ("message", "brief", "assign_task") or self.reply_to):
-            raise ValueError("工作模式由首次提问或新委托指定。")
+            raise ValueError("跟进已有工作时沿用原委托的权限。")
         if self.engines and (self.kind == "note" or self.engines.keys() - set(self.recipients)):
             raise ValueError("只能为本次接收人选择模型。")
         if self.autonomous:
