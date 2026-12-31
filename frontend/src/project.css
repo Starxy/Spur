@@ -240,7 +240,17 @@ button.task-tag:not(:disabled):hover,button.task-tag[aria-expanded=true] { backg
 .task-options svg { color:var(--quiet) }
 .topic-switch { grid-area:switch; justify-self:end; font-size:13px; color:var(--muted); padding:3px 7px;
   width:auto; max-width:min(235px,40cqw); min-width:0; margin:0; min-height:32px }
-.topic-start { color:var(--muted); font-size:15px; line-height:1.8; max-width:48em; overflow-wrap:anywhere }
+.topic-start { max-width:46em; font-size:16px; line-height:1.85; overflow-wrap:anywhere }
+.task-outcome h3 { margin:0 0 7px; color:var(--quiet); font-size:13px; font-weight:540; text-wrap:pretty }
+.task-outcome p { text-wrap:pretty }
+.task-outcome .finding-context { color:var(--muted); font-size:15px; margin-bottom:3px }
+.task-outcome .task-prompt { color:var(--muted); font-size:15px }
+.task-opinion { margin-top:17px }
+.task-opinion .line { font-size:13px; gap:6px; margin-bottom:3px }
+.task-outcome .read-result,.project-task .task-fold { font-size:13px; margin:7px 0 0 -7px; gap:4px }
+.project-task .task-fold { gap:6px }
+.topic-start:has(.read-result) .task-fold { margin-top:0 }
+.task-outcome .read-result svg { stroke-width:2 }
 .task-source { margin-top:10px; gap:12px; font-size:12px; color:var(--quiet) }
 .task-source span { display:inline-flex; align-items:center; gap:4px }
 .task-delivery { display:grid; min-width:0; gap:8px; padding-block:16px }
@@ -263,6 +273,7 @@ button.task-tag:not(:disabled):hover,button.task-tag[aria-expanded=true] { backg
   .task-next button { padding-inline:8px }
   .task-reason { grid-column:1/-1 }
   .topic-switch { justify-self:start; max-width:100%; width:100% }
+  .topic-start { font-size:15px }
   .project-task .group-compose { gap:5px }
   .group-compose .cite-return { padding-inline:4px }
   .group-compose .cite-return span { display:none }

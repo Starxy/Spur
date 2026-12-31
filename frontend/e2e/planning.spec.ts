@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
+import { answerLead } from "../src/answerLead"
 import type { Room } from "../src/api"
 
 const headers = { "X-Spur-Client": "v2" }
@@ -226,6 +227,18 @@ test("选用记忆、版本核对和交回后记入任务，对应到原始回�
   expect((await api(p, "rooms/" + id)).posts.length).toBe(room.posts.length)
 })
 
+test("结论保留完整判断、限制和对照定义，不引用表格、引文或代码中的判断", () => {
+  const legacy = "# 哪个方案更好？\n\n先比较两个方案。甲只取最新值，乙再看变化。**目前无法判断乙更好。仍需等额比较。**\n\n## 依据\n\n数据不足。"
+  expect(answerLead(legacy)).toEqual({ text: "目前无法判断乙更好。仍需等额比较。", context: "甲只取最新值，乙再看变化。", explicit: true })
+  const evidence = "> 结论：引文\n\n~~~\n结论：代码\n~~~\n\n| 结论 | 人数 |\n| --- | --- |\n| 错误 | 3 |"
+  expect(answerLead(evidence).text).toBe("")
+  expect(answerLead("背景\n\n" + evidence + "\n\n## 结论\n\n不宜合并。仍有缺失。\n\n## 方法\n\n核对原件。").text)
+    .toBe("不宜合并。仍有缺失。")
+  expect(answerLead("仅有 **3 例**，不足以下结论。").text).toBe("仅有 3 例，不足以下结论。")
+  expect(answerLead("**结论：** 暂不采用。需独立验证。").text).toBe("暂不采用。需独立验证。")
+  expect(answerLead("## 讨论结论\n\n- 暂缓合并。\n- 补齐三行后重查。").text).toBe("暂缓合并。\n补齐三行后重查。")
+})
+
 test("同一课题里的任意任务可分开讨论、发起委托、引用交回并独立完成", async ({ page: p }) => {
   const sample: Room = await api(p, "rooms/" + await project(p))
   const create = async (path: string, data: unknown) => {
@@ -278,6 +291,11 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
   await b(p, "发送任务讨论").click()
   await expect(p.locator(".group-post")).toHaveCount(1)
   await expect.poll(async () => (await read()).posts[0].deliveries.map(t => t.status)).toEqual(["done", "done"])
+  await b(p, "收起讨论").click()
+  await expect(p.locator(".task-opinion")).toHaveCount(2)
+  await expect(p.locator(".task-outcome")).toContainText("先确认第一批。")
+  await b(p, "查看讨论记录").press("Enter")
+  await expect(p.locator(".group-post .answer")).toHaveCount(2)
   await p.getByLabel("切换讨论").selectOption({ label: "任务讨论" })
   await expect(input).toHaveValue("留在原讨论的草稿")
   await expect(p.locator(".group-post")).toHaveCount(0)
@@ -321,6 +339,8 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
   await row(first).click()
   await expect(p.getByLabel("切换讨论")).toHaveValue(saved.posts[0].topic_id!)
   await expect(p.locator(".project-task-head")).toContainText("待确认")
+  await expect(p.locator(".task-outcome")).toContainText("缺少 Q48")
+  await expect(p.locator(".task-outcome")).not.toContainText("先确认第一批")
   await expect(b(p, "再次委托")).toHaveCount(0)
   await b(p, "查看结果").click()
   await b(p, "确认任务完成").click()
@@ -332,8 +352,46 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
   await row(first).click()
   await expect(input).toHaveCount(0)
   await expect(p.locator(".project-task-head")).toContainText("已完成")
+  await expect(p.locator(".task-outcome")).toContainText("找到了漏导的一行")
+  await b(p, "查看讨论记录").click()
   await expect(p.locator(".group-post")).toHaveCount(1)
-  expect((await read()).stage).toBe("active")
+  const finished = await read()
+  expect(finished.stage).toBe("active")
+
+  // Replay the first exchange before the commission, with deliberately different judgments.
+  const question = saved.posts[0]
+  const [one, two] = question.deliveries
+  one.answer = "可以合并，前提是先核对编号。\n\n## 依据\n\n清单从第一行开始。"
+  two.answer = "先核过导出范围。\n\n## 结论\n\n不宜合并。两批取样时间不同。"
+  saved.posts = [question]
+  await p.route("**/api/rooms/" + id, route => route.fulfill({ json: saved }))
+  await p.reload()
+  const opinions = p.locator(".task-opinion")
+  await expect(opinions).toHaveCount(2)
+  await expect(opinions.first()).toContainText(one.session.member.name)
+  await expect(opinions.first()).toContainText("可以合并，前提是先核对编号。")
+  await expect(opinions.last()).toContainText(two.session.member.name)
+  await expect(opinions.last()).toContainText("不宜合并。两批取样时间不同。")
+  await expect(p.locator(".task-outcome")).not.toContainText(/清单从第一行|先核过导出范围|任务结论/)
+  await input.fill("尚未发出的追问")
+  await b(p, "查看讨论记录").click()
+  await expect(p.locator(".group-post")).toContainText("清单从第一行")
+  await b(p, "收起讨论").click()
+  await expect(input).toHaveValue("尚未发出的追问")
+  await p.getByLabel("切换讨论").selectOption({ label: "任务讨论" })
+  await expect(opinions).toHaveCount(0)
+  await expect(input).toHaveValue("")
+  await p.getByLabel("切换讨论").selectOption({ label: "第一批文件的导出时间" })
+  await expect(input).toHaveValue("尚未发出的追问")
+  await p.goto("/#room/" + id + "/post/" + two.id)
+  await expect(p.locator("#answer-" + two.id)).toBeFocused()
+  two.status = "failed"
+  two.error = "连接中断，请核对原答复"
+  await p.goto("/#room/" + id + "/plan/" + saved.questions[0].id)
+  await p.reload()
+  await expect(opinions).toHaveCount(0)
+  await expect(p.locator(".group-post")).toContainText("以下是中断前收到的部分内容")
+  expect((await read()).posts).toHaveLength(finished.posts.length)
 })
 
 test("任务跨分工保留已交回的成果，回看不重发或恢复旧权限", async ({ page: p }) => {
@@ -380,6 +438,31 @@ test("任务跨分工保留已交回的成果，回看不重发或恢复旧权�
   await expect(p.locator(".official")).toContainText("Q48")
   await b(p, "返回课题任务").click()
   await expect(last).toBeVisible()
+  expect((await api(p, "rooms/" + id)).posts).toHaveLength(2)
+
+  // Older reports may begin with a question and put the judgment after the background.
+  const snapshot: Room = await api(p, "rooms/" + id)
+  const result = snapshot.posts[1]
+  result.kind = "submit_report"
+  result.body = "# 比较哪两组？\n\n背景说明。对照组甲使用旧设备，乙使用新设备。**暂时不能确定乙更准。还缺同场测量结果。**\n\n## 复验\n\n先校准两台设备。"
+  result.files = ["研究报告.md", "check.py"].map((name, i) => ({ id: "f" + i, name, size: 123, sha256: "0".repeat(64) }))
+  if (result.delivery_check) Object.assign(result.delivery_check, { submitted: 2, incomplete: true })
+  await p.route("**/api/rooms/" + id, route => route.fulfill({ json: snapshot }))
+  await p.reload()
+  await expect(last).toContainText("对照组甲使用旧设备，乙使用新设备。")
+  await expect(last).toContainText("暂时不能确定乙更准。还缺同场测量结果。")
+  await expect(last).toContainText("2 个附件")
+  await expect(p.locator(".project-task")).not.toContainText(/比较哪两组|背景说明|先校准|check.py|预览|查看原文/)
+  await expect(p.locator(".project-task .read-result")).toHaveCount(1)
+  for (const width of [1440, 1280, 390, 320]) {
+    await p.setViewportSize({ width, height: 750 })
+    await expect(last).toBeInViewport({ ratio: 1 })
+    await expect(b(p, "查看报告")).toBeInViewport({ ratio: 1 })
+    await expect(p.getByLabel("任务讨论内容")).toBeInViewport()
+  }
+  await b(p, "查看报告").click()
+  await expect(p.locator(".official")).toContainText("先校准两台设备")
+  await expect(p.locator(".official .file-record")).toHaveCount(2)
   expect((await api(p, "rooms/" + id)).posts).toHaveLength(2)
 })
 

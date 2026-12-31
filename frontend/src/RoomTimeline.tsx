@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState } from "react"
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowDown,
   ArrowRight,
@@ -12,7 +12,6 @@ import {
   List,
   ListChecks,
   MessageSquareText,
-  Paperclip,
   Send,
 } from "lucide-react"
 import { documentFile, ResultFile } from "./Files"
@@ -24,6 +23,7 @@ import { Notebook, ResearchRecords } from "./ResearchLog"
 import { commonGrants, ReferencedText } from "./MaterialMentions"
 import { Discussions } from "./Discussions"
 import { ReportBody } from "./ReportBody"
+import { taskOutcome } from "./TaskOutcome"
 import { ChangedFiles } from "./RoomDirectory"
 import { StudyReview, stances } from "./StudyReview"
 import {
@@ -112,30 +112,50 @@ export function GroupFeed({
   drafts,
   anchor,
   topic,
-  lastResult,
+  work,
   canAssign = true,
 }: View & {
   edit: () => void; drafts: GroupDrafts; anchor?: string; topic?: TaskTopic
-  canAssign?: boolean; lastResult?: RoomPost
+  canAssign?: boolean; work?: TaskProgress
 }) {
-  const posts = room.posts.filter(p => publicPost(p) && (p.topic_id ?? undefined) === topic?.id)
+  const posts = useMemo(() => room.posts.filter(p => publicPost(p) && (p.topic_id ?? undefined) === topic?.id),
+    [room.posts, topic?.id])
   const task = topic && room.questions.find(q => q.id === topic.task_id)
   const people = room.members.filter((p) => !p.disabled)
   const project = room.kind === "project"
   const live = room.stage === "active" && !task?.resolution
   const [quote, setQuote] = useState<RoomDraft["quote"]>()
-  const { scroller, stick, onScroll, below, latest } = useTranscript(posts.length > 0)
   const tail = posts.at(-1)
+  const [expanded, expand] = useState(false)
+  const outcome = useMemo(() => task && !anchor ? taskOutcome(room, task, posts, work) : null,
+    [room, task, posts, work, anchor])
+  const reading = !!outcome && (!expanded || !tail)
+  const { scroller, stick, onScroll, below, latest } = useTranscript(!reading && !!tail)
   const lastChange = posts
     .flatMap((p) => p.deliveries.map((t) => t.updated_at))
     .sort()
     .at(-1)
   useLayoutEffect(() => {
+    if (reading && scroller.current) scroller.current.scrollTop = 0
+    else if (tail) latest()
+  }, [reading])
+  useLayoutEffect(() => {
     if (stick.current) latest()
   }, [tail?.id, lastChange, room.epoch])
   usePostAnchor(anchor)
+  function toggleDiscussion() {
+    expand(reading)
+    scroller.current?.focus({ preventScroll: true })
+  }
   return (
     <div className="chat">
+      {outcome && tail && !reading && (
+        <div className="compose-width">
+          <button type="button" className="quiet task-fold" onClick={toggleDiscussion}>
+            <ArrowRight size={14} />收起讨论
+          </button>
+        </div>
+      )}
       <div
         className="transcript"
         ref={scroller}
@@ -144,7 +164,13 @@ export function GroupFeed({
         onScroll={onScroll}
       >
         <div className="transcript-width group-feed">
-          {posts.map((p, i) => (
+          {reading && <div className="topic-start">
+            {outcome}
+            {tail && <button type="button" className="quiet task-fold" onClick={toggleDiscussion}>
+              <MessageSquareText size={15}/>查看讨论记录
+            </button>}
+          </div>}
+          {!reading && posts.map((p, i) => (
             <Fragment key={p.id}>
               {(i === 0 || posts[i - 1].epoch !== p.epoch) && p.epoch !== room.epoch && (
                 <div className="separator">历史讨论，仅供回看</div>
@@ -202,23 +228,8 @@ export function GroupFeed({
               </article>
             </Fragment>
           ))}
-          {tail && tail.epoch !== room.epoch && (
+          {!reading && tail && tail.epoch !== room.epoch && (
             <div className="restart-note">安排已更新，成员将从新会话开始。旧讨论仅供你回看。</div>
-          )}
-          {!posts.length && task && (
-            <div className="topic-start">
-              {task.resolution ? <p className="pre">{task.resolution}</p> : lastResult ? (
-                <section aria-label="最近交回">
-                  <p>{excerpt(lastResult.body.slice(0, 240))}</p>
-                  <div className="line task-source">
-                    {lastResult.epoch !== room.epoch && <span>上次分工</span>}
-                    <span>{historical(room, lastResult, lastResult.sender_id)?.name}</span>
-                    <time dateTime={lastResult.created_at}>{showTime(lastResult.created_at, true)}</time>
-                    {!!lastResult.files.length && <span><Paperclip size={13}/>{lastResult.files.length} 个附件</span>}
-                  </div>
-                </section>
-              ) : task.prompt && <p className="pre">{task.prompt}</p>}
-            </div>
           )}
           {!posts.length && !task && (
             <div className="chat-welcome">
@@ -250,7 +261,7 @@ export function GroupFeed({
           )}
         </div>
       </div>
-      {below && (
+      {below && !reading && (
         <Icon label="回到最新消息" className="to-bottom" onClick={latest}>
           <ArrowDown size={17} />
         </Icon>
@@ -265,7 +276,10 @@ export function GroupFeed({
           quote={quote}
           clear={() => setQuote(undefined)}
           edit={edit}
-          latest={latest}
+          latest={() => {
+            if (topic) expand(true)
+            latest()
+          }}
           study={project && room.lead_id && canAssign && (!task?.owner_id || task.owner_id === room.lead_id)
             ? assign : undefined}
         />

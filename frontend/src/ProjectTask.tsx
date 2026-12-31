@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react"
 import {
-  ArrowLeft, Check, ChevronRight, CircleHelp, Ellipsis, FileStack, FileText, MessageSquarePlus, Pencil, Plus,
+  ArrowLeft, Check, ChevronRight, CircleHelp, Ellipsis, FileStack, MessageSquarePlus, Pencil, Plus,
 } from "lucide-react"
 import { api, goProjectTask, goRoom, historical, recordId, showTime, useAction,
   type ProjectQuestion, type Room, type TaskTopic } from "./api"
@@ -12,6 +12,7 @@ import { GroupFeed, Status, type View } from "./RoomTimeline"
 import { openProgress, type TaskProgress } from "./taskProgress"
 import { type Assignment, type GroupDrafts } from "./RoomMessages"
 import { excerpt } from "./excerpt"
+import { answerLead } from "./answerLead"
 
 function NewTopic({ room, task, close }: { room: Room; task: ProjectQuestion; close: () => void }) {
   const [id] = useState(recordId)
@@ -55,7 +56,7 @@ function TaskHistory({ room, work, close }: { room: Room; work: TaskProgress[]; 
             <Status room={room} task={t}/>
           </div>
           <p className="pre">{excerpt(root.body.slice(0, 180))}</p>
-          {result && <p className="summary-line">{excerpt(result.body.slice(0, 220))}</p>}
+          {result && <p className="summary-line">{answerLead(result.body).text}</p>}
           <div className="line">
             <button className="link" onClick={() => goRoom(room.id, "tasks", root.id)}>查看委托</button>
             {result && <button className="link" onClick={() => goRoom(room.id, "reports", result.id)}>
@@ -148,11 +149,9 @@ export function ProjectTask({ room, desk, assign, drafts, taskId, topicId, ancho
           last && <span className="task-tag"><Status room={room} task={last}/></span>}
       </div>
       <div className="task-next">
-        {result ? <button type="button" className="link" onClick={() => openProgress(room, last)}>
-          <FileText size={16}/>{result.kind === "submit_report" ? "查看报告" : "查看结果"}
-        </button> : ongoing ? <button className="link" onClick={() => openProgress(room, last)}>
+        {ongoing ? <button className="link" onClick={() => openProgress(room, last)}>
           {last.request && active ? "答复请示" : "查看进展"}<ChevronRight size={15}/>
-        </button> : !task.blocker && offer}
+        </button> : !task.blocker && !result && offer}
       </div>
       <TaskActions>
         <button type="button" onClick={() => show("edit")}>
@@ -177,7 +176,7 @@ export function ProjectTask({ room, desk, assign, drafts, taskId, topicId, ancho
       {reason && task.blocker && <p className="task-reason pre">{task.blocker}</p>}
     </div>
     <GroupFeed key={activeTopic.id} room={room} desk={desk} assign={commission}
-      edit={edit} drafts={drafts} anchor={anchor} topic={activeTopic} canAssign={!!ready} lastResult={result}/>
+      edit={edit} drafts={drafts} anchor={anchor} topic={activeTopic} canAssign={!!ready} work={last}/>
     {dialog === "new" && <NewTopic room={room} task={task} close={close}/>}
     {dialog === "edit" && <QuestionEditor room={room} desk={desk} item={task}
       tasks={work.map(t => t.root)} close={close}/>}
