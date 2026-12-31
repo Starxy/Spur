@@ -2,6 +2,7 @@ import { useState } from "react"
 import { BookOpen, Search } from "lucide-react"
 import { api, showTime, upload, useAction } from "./api"
 import { Busy, Dialog, ErrorNote } from "./shared"
+import { ZoteroLookup } from "./ZoteroLookup"
 import "./discovery.css"
 
 type Source = "Europe PMC" | "Crossref"
@@ -21,7 +22,7 @@ type Preview = {
 }
 
 function Lookup({ close, added }: { close: () => void; added: (name: string) => void }) {
-  const [source, choose] = useState<Source>("Europe PMC")
+  const [source, choose] = useState<Source | "Zotero">("Europe PMC")
   const [query, type] = useState("")
   const [preview, show] = useState<Preview>()
   const [picked, pick] = useState<number[]>([])
@@ -50,13 +51,14 @@ function Lookup({ close, added }: { close: () => void; added: (name: string) => 
     const file = new File([JSON.stringify({ search, items }, null, 2)], name, { type: "application/json" })
     void save.run(() => upload(file), material => { close(); added(material.name) })
   }
+  if (source === "Zotero") return <ZoteroLookup close={close} added={added} switchTo={choose} />
   return (
     <Dialog title="检索公开题录" className="discovery" close={close} busy={save.busy}>
       <div className="dialog-body">
         <form className="lookup-fields" onSubmit={e => { e.preventDefault(); void search() }}>
           <label>题录库
-            <select value={source} onChange={e => { clear(); choose(e.target.value as Source) }} disabled={busy}>
-              <option>Europe PMC</option><option>Crossref</option>
+            <select value={source} onChange={e => { clear(); choose(e.target.value as Source | "Zotero") }} disabled={busy}>
+              <option>Europe PMC</option><option>Crossref</option><option>Zotero</option>
             </select>
           </label>
           <label className="grow">检索式

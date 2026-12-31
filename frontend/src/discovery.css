@@ -1,4 +1,6 @@
 dialog.discovery { width:min(720px,calc(100% - 24px)) }
+.discovery .dialog-body { overflow-wrap:anywhere }
+.discovery .lookup-summary strong { min-width:0 }
 .lookup-fields { display:flex; align-items:flex-end; gap:12px; margin-bottom:8px }
 .lookup-fields button { min-height:40px }
 .lookup-summary { font-size:13px; display:flex; justify-content:space-between; gap:6px 12px; flex-wrap:wrap;
@@ -6,6 +8,7 @@ dialog.discovery { width:min(720px,calc(100% - 24px)) }
 .lookup-item { cursor:pointer; display:flex; gap:14px; align-items:flex-start; padding:15px 4px; font-size:13px;
   line-height:1.65; font-weight:415; color:var(--quiet); border-bottom:1px solid var(--border) }
 .lookup-item:hover { background:var(--wash) }
+button.lookup-item { width:100%; text-align:left; white-space:normal; border-radius:0; overflow-wrap:anywhere }
 .lookup-item input { margin-top:3px }
 .lookup-item strong { color:var(--ink); font-size:15px; font-weight:620 }
 .lookup-item .grow span { display:block }

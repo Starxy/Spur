@@ -544,3 +544,65 @@ test("题录检索无自动联网，切换来源、零命中、断线重试与�
   expect(records.items.map((i: { title: string }) => i.title)).toEqual(["Two"])
   expect(records.search.query).toEqual("Synthetic review")
 })
+
+test("Zotero 只按选择预览和存入，切换附件清除批注，内容变化后重新确认", async ({ page: p }) => {
+  const requests: string[] = []
+  const paper = { key: "A2345678", version: 2 }
+  const first = { key: "PDF23456", version: 7 }
+  const second = { key: "PDF23457", version: 3 }
+  const sha = "1".repeat(64)
+  await p.route("**/api/zotero/*", route => {
+    const op = route.request().url().split("/").at(-1)!
+    const form = route.request().postDataJSON()
+    requests.push(op)
+    if (op === "search") return route.fulfill({ json: {
+      library: "users/14", next_start: null,
+      items: [{ ...paper, title: "A".repeat(210), author: "First", date: "2025", doi: "10.1234/demo" }],
+    } })
+    expect(form.paper).toEqual(paper)
+    if (op === "attachments") return route.fulfill({ json: [
+      { ...first, title: "刊发版" + "Long".repeat(75), type: "application/pdf", date: "2026" },
+      { ...second, title: "译本", type: "application/pdf", date: "2026" },
+    ] })
+    expect(form.attachment).toEqual(second)
+    expect(form.parts).toEqual(["fulltext"])
+    if (op === "preview") return route.fulfill({ json: [
+      { name: "译本.txt", part: "fulltext", sha256: sha, summary: "索引 8/12 页，仅部分内容", excerpt: "测试原文" },
+    ] })
+    expect(op).toBe("import")
+    expect(form.checksums).toEqual({ fulltext: sha })
+    if (requests.filter(v => v === "import").length === 1)
+      return route.fulfill({ status: 409, json: { detail: "内容已更新" } })
+    return route.fulfill({ json: [{ name: "译本.txt", sha256: sha }] })
+  })
+  await p.goto("/#materials")
+  await b(p, "检索题录").click()
+  await dialog(p, "检索公开题录").getByLabel("题录库").selectOption("Zotero")
+  const d = dialog(p, "从 Zotero 选择材料")
+  await d.getByLabel("标题、作者或年份").fill("Test")
+  expect(requests).toHaveLength(0)
+  await b(d, "检索").click()
+  await expect(d).toContainText("A2345678 · v2")
+  await fit(p)
+  await d.getByRole("button", { name: /A2345678 · v2/ }).click()
+  await expect(d.getByLabel("文字批注")).toBeDisabled()
+  const attachment = d.getByLabel("附件版本")
+  await attachment.selectOption(first.key)
+  await d.getByLabel("文字批注").check()
+  await attachment.selectOption(second.key)
+  await expect(d.getByLabel("文字批注")).not.toBeChecked()
+  await d.getByRole("checkbox", { name: "题录", exact: true }).uncheck()
+  await expect(b(d, "预览所选内容")).toBeDisabled()
+  await d.getByLabel("同步全文").check()
+  await b(d, "预览所选内容").click()
+  await d.locator("summary").filter({ hasText: "索引 8/12 页" }).click()
+  await expect(d).toContainText("测试原文")
+  await fit(p)
+  expect(requests).toEqual(["search", "attachments", "preview"])
+  await b(d, "存入材料库").click()
+  await expect(b(d, "预览所选内容")).toBeEnabled()
+  await b(d, "预览所选内容").click()
+  await b(d, "存入材料库").click()
+  await expect(p.locator(".page > [role=status]")).toContainText("译本.txt")
+  expect(requests).toEqual(["search", "attachments", "preview", "import", "preview", "import"])
+})

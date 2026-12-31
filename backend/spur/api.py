@@ -32,6 +32,7 @@ from . import (
     skill_import,
     supervision,
     welcome,
+    zotero,
 )
 from .config import FRONTEND, PORT, Paths
 from .db import Problem, init, one, transaction
@@ -193,6 +194,22 @@ def create_app(
     @app.post("/api/discovery")
     def lookup_literature(form: discovery.Lookup):
         return discovery.preview(form)
+
+    @app.post("/api/zotero/search")
+    def search_zotero(form: zotero.Search):
+        return zotero.search(form)
+
+    @app.post("/api/zotero/attachments")
+    def zotero_attachments(form: zotero.Paper):
+        return zotero.attachments(form)
+
+    @app.post("/api/zotero/preview")
+    def preview_zotero(form: zotero.Selection):
+        return zotero.preview(form)
+
+    @app.post("/api/zotero/import")
+    def import_zotero(form: zotero.Import):
+        return zotero.save(db, form)
 
     @app.get("/api/example")
     def preview_example():
