@@ -196,17 +196,18 @@ def test_selected_decisions_are_owner_only_and_read_only(paths, team):
     j.finish("done")
     decision = post(team, kind="decision", body="采纳 N45", reply_to=ask["id"])
     j = start(paths, lead)
-    ref = submit(j, "submit_report", "待验证 903")["id"]
+    # Use a marker that cannot occur in a random hexadecimal task id.
+    ref = submit(j, "submit_report", "待验证 R903")["id"]
     j.finish("done")
     view = offer(team, ref)
     assert [n["id"] for n in view["notes"]] == [decision.id]
     rooms.send(path, key, continue_form(view, report=True, notes=[decision.id]))
     j = start(paths, lead)
-    assert "N45" in prompt(j, [])
+    assert "N45" in prompt(j, []) and "R903" in prompt(j, [])
     task = submit(j, "assign_task", "独立核算", member_id=peer)
     j.finish("done")
     p = start(paths, peer)
-    assert not any(x in prompt(p, []) for x in ("N45", "903", ref, "previous_work", "research_goal"))
+    assert not any(x in prompt(p, []) for x in ("N45", "R903", ref, "previous_work", "research_goal"))
     assert "N45" not in str(invoke(p, "list_tasks"))
     submit(p, "submit_result", task_id=task["id"])
     p.finish("done")
