@@ -291,7 +291,7 @@ export function GroupFeed({
 export function Status({ room, task }: { room: Room; task: TaskProgress }) {
   const { root, turns, result, working, issue, request, waiting } = task
   if (task.group === "judgment") return <span className="warn-text">待确认</span>
-  if (result?.delivery_check?.incomplete) return <span className="warn-text">提交有待核对</span>
+  if (result?.delivery_check?.incomplete) return <span className="warn-text">待核对</span>
   if (result?.delivery_check && !result.delivery_check.submitted)
     return <span className="hint">{root.kind === "brief" ? "已汇报" : "已交回"} · 仅文字</span>
   if (result)
@@ -314,7 +314,7 @@ export function TaskRow({ room, task, overview = false }: { room: Room; task: Ta
   const { root, request, issue, waiting, last } = task
   const focus = request || issue || waiting
   const person = historical(room, focus || root, request?.sender_id || focus?.recipients[0] || root.recipients[0])
-  const open = () => overview ? openProgress(room, task) : goRoom(room.id, "tasks", root.id, focus?.id)
+  const open = () => overview ? openProgress(room, task) : goRoom(room.id, "tasks", root.id, (task.result || focus)?.id)
   return <button className={"task-row " + (overview ? "recent-task" : "list-row")} onClick={open}>
     <Avatar size={overview ? 30 : 36} color={person?.color} />
     <span className="grow">
@@ -747,9 +747,11 @@ export function Record({
           {sender ? <Avatar size={30} color={sender.color} /> : <span className="researcher">我</span>}
           {sender && <strong>{sender.name}</strong>}
           {subject && <span className="hint">{reportKind}</span>}
+          {isReport && post.epoch !== room.epoch && <span className="hint">上次分工</span>}
           {!sender && target && <span>回复 {target.name}</span>}
           <time dateTime={post.created_at}>{showTime(post.created_at, true)}</time>
           {decision && <span className="hint">已答复</span>}
+          {isReport && check?.incomplete && <span className="task-tag attention">待核对</span>}
         </div>
       </header> : <div className="handoff-head">
         {sender ? <Avatar size={31} color={sender.color} /> : <span className="researcher">{system ? "!" : "我"}</span>}
@@ -772,6 +774,10 @@ export function Record({
         </div>
       </div>}
       <div className="handoff-content">
+        {question?.resolution && <section className="my-conclusion">
+          <strong>任务结论</strong><p className="pre">{question.resolution}</p>
+        </section>}
+        {isReport && <ReportBody desk={desk} room={room} post={post} />}
         <Quotation room={room} post={post} />
         {summary && reference?.kind === "request_decision" && (
           <button className="quote" onClick={() => goRoom(room.id, "reports", reference.id)}>
@@ -812,8 +818,7 @@ export function Record({
             <Notebook room={room} root={root.id} desk={desk} />
           </div>
         )}
-        {sender && isReport ? <ReportBody desk={desk} room={room} post={post} /> :
-          sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>}
+        {!isReport && (sender ? <Markdown text={post.body} /> : <p className="pre">{post.body}</p>)}
         {post.options && (
           <div className="proposals" role="group" aria-label="成员提出的方案">
             {post.options.map((item) => canAct && need ? (
@@ -937,9 +942,6 @@ export function Record({
           {isReport && room.stage !== "archived" && <MemoryButton room={room} root={root} source={post} label="记下要点" />}
         </div>}
         {deciding && <Conclusion room={room} question={deciding} close={() => decide(undefined)} />}
-        {question?.resolution && <section className="my-conclusion">
-          <strong>完成情况</strong><p className="pre">{question.resolution}</p>
-        </section>}
         {summary && root.id !== post.id && <footer className="report-context">
           <button className="original-request" aria-label="查看原委托" onClick={() => goRoom(room.id, "tasks", root.id)}>
             <CornerUpLeft size={16} />查看原委托
@@ -991,7 +993,7 @@ export function TaskDetail({ task, anchor, ...view }: View & { task: TaskProgres
   const stick = useRef(!closed)
   const [below, setBelow] = useState(false)
   // When someone follows work live, keep the steps they were reading in place.
-  // A completed task opens with the original request followed by the result.
+  // Links to the original request still start at the top. The task list anchors the result.
   const [revisiting] = useState(closed)
   const steps = posts.slice(1, -1)
   const compact = revisiting && result === last && steps.length > 0 &&

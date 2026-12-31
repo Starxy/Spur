@@ -261,7 +261,7 @@ test("派工失败通知和未交付的报告均能回查，不误报文件已�
   const notice = p.locator(".handoff").filter({ has: p.getByText("未交回通知", { exact: true }) })
   await expect(notice).toHaveCount(1)
   await expect(notice.locator(".handoff-head")).toContainText("Spur")
-  await expect(p.locator(".task-head")).toContainText("提交有待核对")
+  await expect(p.locator(".task-head")).toContainText("待核对")
   await expect(p.locator(".task-head .success")).toHaveCount(0)
   expect((await detail(p, room.id)).posts.map((post) => post.kind)).toEqual([
     "brief", "assign_task", "delivery_failure", "submit_report",
@@ -272,6 +272,9 @@ test("派工失败通知和未交付的报告均能回查，不误报文件已�
   await expect(notice).toBeFocused()
   await p.getByRole("button", { name: /报告与决定/ }).click()
   const check = p.locator(".official .delivery-check.incomplete")
+  await expect(p.locator(".reading-head .task-tag")).toHaveText("待核对")
+  await expect(p.locator(".official .handoff-content > .markdown:first-child")).toContainText("暂不能作出判断")
+  await expect(p.locator(".official .markdown ~ .delivery-check ~ .record-actions")).toHaveCount(1)
   await expect(check).toContainText("仅收到文字")
   await expect(check).toContainText("缺少文件　run.py、detail.csv、summary.csv")
   await expect(check).toContainText("缺少约定的独立复核意见")

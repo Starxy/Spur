@@ -170,6 +170,7 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
 .handoff-content .pre,.handoff-content .markdown { line-height:1.8; font-size:14px }
 .handoff-content>.quote { max-width:100%; margin:0 0 10px; padding:6px 10px }
 .handoff-content>.markdown { color:var(--ink) }
+.official .handoff-content>.markdown { margin-bottom:17px }
 .task-scroll .official .handoff-content>.markdown { padding:15px 19px; border-left:3px solid var(--accent); background:var(--accent-soft); border-radius:0 8px 8px 0; font-size:15px }
 .task-scroll .official:is(.text-only,.incomplete) .handoff-content>.markdown { border-color:var(--control-border); background:var(--wash) }
 .official.text-only .handoff-kind { color:var(--muted) }
@@ -211,7 +212,7 @@ dialog.assign .assignment-options+details.expected { margin-top:-7px }
 .runtime-answer .markdown { border-left:2px solid var(--border); padding:8px 15px; margin-top:3px }
 .record-actions { gap:5px; margin:-2px 0 0 -6px; padding-top:3px }
 .record-actions>.primary { margin:10px 6px }
-.my-conclusion { border-left:3px solid var(--accent); padding-left:14px; margin-top:16px }
+.my-conclusion { border-left:3px solid var(--accent); padding-left:14px; margin-bottom:16px }
 .my-conclusion p { margin-top:5px }
 @media(max-width:760px) {
   .rooms .heading { flex-wrap:wrap; gap:16px }

@@ -133,7 +133,7 @@ export function Home({ desk }: { desk: Desk }) {
     ...data.questions.filter(actionable).map(q => ({
       item: q, icon: Circle, status: q.blocker ? "受阻" : q.report_id ? "待确认" :
         q.discussed || q.has_work ? "待跟进" : q.owner ? "待委托" : "待分派",
-      text: q.blocker ? q.text + " · " + q.blocker : q.text, who: q.owner || "",
+      text: q.text, who: q.owner || "",
       href: "#room/" + q.room_id + (q.blocker ? "/plan/" + q.id :
         q.report_id ? "/reports/" + q.report_id : (q.discussed || q.has_work ? "/plan/" : "/question/") + q.id),
     })),

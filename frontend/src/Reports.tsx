@@ -3,6 +3,7 @@ import { ChevronRight, CornerUpLeft, FileCheck2, List } from "lucide-react"
 import { Avatar } from "./Avatar"
 import { canRestoreFocus, goRoom, historical, showTime, type Room, type RoomPost } from "./api"
 import { excerpt } from "./excerpt"
+import { answerLead } from "./answerLead"
 import { Record, type View } from "./RoomTimeline"
 import { current, isReturn, latestQuestion, needsDecision } from "./taskProgress"
 import "./reports.css"
@@ -13,6 +14,7 @@ function ReportRow({ room, post, root, judgment }: { room: Room; post: RoomPost;
   const pending = current(room, post) && needsDecision(room, post)
   const label = question ? pending ? "待决定" : "成员请示"
     : post.kind === "decision" ? "我的决定" : post.kind === "submit_report" ? "正式报告" : "直接交回"
+  const answer = isReturn(post) ? answerLead(post.body).text : undefined
   return (
     <a className="report-row" id={"report-" + post.id} href={"#room/" + room.id + "/reports/" + post.id}
       onClick={() => history.replaceState({ ...history.state, reportRow: post.id }, "")}>
@@ -25,7 +27,7 @@ function ReportRow({ room, post, root, judgment }: { room: Room; post: RoomPost;
             judgment && <span className="warn-text">待确认</span>}
           <time dateTime={post.created_at}>{showTime(post.created_at)}</time>
         </span>
-        <span className="line-clamp">{excerpt(post.body.slice(0, 180))}</span>
+        <span className="line-clamp">{answer || excerpt(post.body.slice(0, 180))}</span>
         {root && (post.kind === "submit_report" || post.kind === "submit_result") && (
           <span className="request-preview"><CornerUpLeft size={13} />
             <span className="ellipsis">{judgment || excerpt(root.body.slice(0, 180))}</span>
