@@ -1,0 +1,949 @@
+{
+  "date": "2026-12-31",
+  "baseline": "142c60b6842ee8b3795a0e59bdd4f5788bade27f",
+  "totals": {
+    "comparison_sends": 111,
+    "example_sends": 10,
+    "total_sends": 121,
+    "comparison_runs": 69,
+    "comparison_succeeded": 67,
+    "comparison_reproduced": 64,
+    "comparison_unchanged_repeats": 1,
+    "comparison_quota_notices": 2
+  },
+  "comparison": [
+    {
+      "condition": "主对照 · 原版，含直接调用发送前拦截",
+      "batch": "clock-960d34161a0e",
+      "plan_sha256": "241ed28af7ac93f94d14a68b29d0c5e2d45f0dc9f91a0c49281d1d10e211603d",
+      "product_sha256": "1d439753363634a58ed3caf38e069724bc015a831802e050a9e889c31f44106a",
+      "actual_models": [
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "driver_sha256": "c305b4531af8b5df399c66729f9e7348109a61b39227006e905e8660b14e824e",
+      "case_sha256": "10e7649085b98c59353d04afef16df24cfdb31f66d257be72e419f61dae347fd",
+      "variants": [
+        0,
+        1
+      ],
+      "summary": {
+        "assign": {
+          "trials": 2,
+          "sent": 6,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 205.26,
+          "tokens": {
+            "codex": 725650
+          },
+          "planned_stages": 6,
+          "delivered": 6,
+          "collaborative": 0,
+          "fields": 42,
+          "strict": 38,
+          "equivalent": 4,
+          "denied_submissions": 2,
+          "hypotheses": 0,
+          "claims": 0,
+          "changed": 0,
+          "pending": 0,
+          "runs": 4,
+          "succeeded": 4,
+          "saved_success": 4,
+          "artifact_success": 4,
+          "replayed": 4,
+          "reproduced": 4,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 42
+        },
+        "native": {
+          "trials": 2,
+          "sent": 0,
+          "blocked_before_send": 2,
+          "quota_notices": 0,
+          "median_trial_seconds": 3.05,
+          "tokens": {},
+          "planned_stages": 6,
+          "delivered": 0,
+          "collaborative": 0,
+          "fields": 42,
+          "strict": 0,
+          "equivalent": 0,
+          "denied_submissions": 0,
+          "hypotheses": 0,
+          "claims": 0,
+          "changed": 0,
+          "pending": 0,
+          "runs": 0,
+          "succeeded": 0,
+          "saved_success": 0,
+          "artifact_success": 0,
+          "replayed": 0,
+          "reproduced": 0,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 0
+        },
+        "mixed": {
+          "trials": 2,
+          "sent": 6,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 208.17,
+          "tokens": {
+            "codex": 780349
+          },
+          "planned_stages": 6,
+          "delivered": 6,
+          "collaborative": 0,
+          "fields": 42,
+          "strict": 42,
+          "equivalent": 0,
+          "denied_submissions": 2,
+          "hypotheses": 0,
+          "claims": 0,
+          "changed": 0,
+          "pending": 0,
+          "runs": 4,
+          "succeeded": 4,
+          "saved_success": 4,
+          "artifact_success": 4,
+          "replayed": 4,
+          "reproduced": 4,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 42
+        }
+      },
+      "body_sha256": {
+        "0-assign": [
+          "0a4e77b63ef70fb0548d24f617004202f39fbc11bb0641ccca615ffc613453e5",
+          "caf0edad69172cc00bbfb8c191ec0a2dacf7ec3487083431b192386fc3774451",
+          "1fe3d444cb31735d7704b834d14d0f955fc8ff966ab5a92e638222ebc6f10cd0"
+        ],
+        "1-assign": [
+          "9db95d9af266487c8a2b1f1df5179de04243a647f60aa713a89ba19162233d9a",
+          "acdd2e00512726fcaf7270b7bb8d13b71785d199a0232ff766696b034d33509f",
+          "e642b4fd8b4257bf088f4edf0ea083a80615929b91053eb495bac0635b0cc487"
+        ],
+        "0-native": [
+          null,
+          null,
+          null
+        ],
+        "1-native": [
+          null,
+          null,
+          null
+        ],
+        "0-mixed": [
+          "ebbf4efb102d27bd0a627e296acfaf6433bc525dde7f914711b38cc94cae8d26",
+          "c9668647f8b0b79cab806e96e1bf84945de02708612fa0e3a003e91cdbee5a18",
+          "b591ecad9518f360c1aa91aaaa441d75b4b14a843298b99faea0832dfec61eea"
+        ],
+        "1-mixed": [
+          "af24b5bbe17184cacdd0ceee2b71c434bf7e476941ba1fa27aa7c8e3ce8f805f",
+          "8239151516013c5bf12ad2131a5c4a11f035837ccf85c5c8862b440c1fcdee17",
+          "1e45358a41a18067d82335faf5705841ab859f150f96fbdb724fff282bd703ae"
+        ]
+      }
+    },
+    {
+      "condition": "主对照 · 直接调用，已核对推理强度",
+      "batch": "clock-b41b8ee3180e",
+      "plan_sha256": "6094b1396e962f6f0de05cf1693c0763ec21bb068c66da93896694f3f1dbacf4",
+      "product_sha256": "1d439753363634a58ed3caf38e069724bc015a831802e050a9e889c31f44106a",
+      "actual_models": [
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "driver_sha256": "c305b4531af8b5df399c66729f9e7348109a61b39227006e905e8660b14e824e",
+      "case_sha256": "10e7649085b98c59353d04afef16df24cfdb31f66d257be72e419f61dae347fd",
+      "variants": [
+        0,
+        1
+      ],
+      "summary": {
+        "native": {
+          "trials": 2,
+          "sent": 6,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 156.03,
+          "tokens": {
+            "codex": 505311
+          },
+          "planned_stages": 6,
+          "delivered": 6,
+          "collaborative": 0,
+          "fields": 42,
+          "strict": 42,
+          "equivalent": 0,
+          "denied_submissions": 0,
+          "hypotheses": 0,
+          "claims": 0,
+          "changed": 0,
+          "pending": 0,
+          "runs": 4,
+          "succeeded": 4,
+          "saved_success": 4,
+          "artifact_success": 4,
+          "replayed": 4,
+          "reproduced": 4,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 42
+        }
+      },
+      "body_sha256": {
+        "0-native": [
+          "7de70fe75cf9a5167214c03fdb8c77861e3867b445150f9cad197eb70cd93e61",
+          "f8c2d1f3310ca6f0496428fc778a2fa48febfab6b21281cadae2b5e1000dc5f7",
+          "84c8baa6b2dbadf2ed29e382403bb7443e8a772bb24b080eeebb295bebb0348b"
+        ],
+        "1-native": [
+          "c2a0218712020525ea59bf14b5d78945a4bbd985d2f7aeed93ac74c343538a25",
+          "bf9793c33d3c15ba3c467bb1878ca07a23ff82af19f0d94613edfc753ea1405f",
+          "8fd71c7881b4ccb22d81f1f671e1291feaf7161cc3c5fcbd672e0351f4d495a3"
+        ]
+      }
+    },
+    {
+      "condition": "主对照 · P0",
+      "batch": "clock-c42a47a218b1",
+      "plan_sha256": "6ce04e4b7c25bf41c6cd97c7f254b1cc4828ea2b3d70c9af4da46094d2b9fb32",
+      "product_sha256": "11bf5841cd0dff070d7b3e63d229e51f26837b8ea0547a793e7eb74d9db0e0be",
+      "actual_models": [
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "driver_sha256": "c305b4531af8b5df399c66729f9e7348109a61b39227006e905e8660b14e824e",
+      "case_sha256": "10e7649085b98c59353d04afef16df24cfdb31f66d257be72e419f61dae347fd",
+      "variants": [
+        0,
+        1
+      ],
+      "summary": {
+        "assign": {
+          "trials": 2,
+          "sent": 6,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 282.41,
+          "tokens": {
+            "codex": 855361
+          },
+          "planned_stages": 6,
+          "delivered": 6,
+          "collaborative": 0,
+          "fields": 42,
+          "strict": 42,
+          "equivalent": 0,
+          "denied_submissions": 8,
+          "hypotheses": 6,
+          "claims": 7,
+          "changed": 3,
+          "pending": 0,
+          "runs": 4,
+          "succeeded": 4,
+          "saved_success": 4,
+          "artifact_success": 4,
+          "replayed": 4,
+          "reproduced": 4,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 42
+        },
+        "mixed": {
+          "trials": 2,
+          "sent": 6,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 256.25,
+          "tokens": {
+            "codex": 852026
+          },
+          "planned_stages": 6,
+          "delivered": 6,
+          "collaborative": 0,
+          "fields": 42,
+          "strict": 42,
+          "equivalent": 0,
+          "denied_submissions": 2,
+          "hypotheses": 6,
+          "claims": 6,
+          "changed": 4,
+          "pending": 0,
+          "runs": 4,
+          "succeeded": 4,
+          "saved_success": 4,
+          "artifact_success": 4,
+          "replayed": 4,
+          "reproduced": 4,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 42
+        }
+      },
+      "body_sha256": {
+        "0-assign": [
+          "b8e4d403035b070015fe6491bb64752ad0d95ecbb7606d87cd48e905856f1260",
+          "b4cf40f26bf86053a694085b48a5c2c24ade78d873c5ddf1508bba4b21f11f72",
+          "e1467f45b990f164e19b0093c1732f9b6d27f370c14070ed4f46bf564d1d1ff3"
+        ],
+        "1-assign": [
+          "b91608d660cab6f062c33c2a7af005c2bf5942d8449dc5b2f44f016d8ffd39da",
+          "9a31131ae1591084885cbfac3e5d55c7b2bcb50b67ac88d92d4e3a64b266d2ce",
+          "8e2df5c38063fe1fcda899f1b94a8de98f74679b2bf35846c54da1ab738178db"
+        ],
+        "0-mixed": [
+          "dbaa383883dee111b2b6f1a1c78f7acbe6e7d4c5f141d77f52cd531e16251d06",
+          "c78b250761a3beb18a58b1a78e628b8725540f51475ba2ba0e7cced548a8f8ea",
+          "e7a60c6f79e6af6a14136de223c303dc2f668ef8a6d84cfa2847496d2c8bda05"
+        ],
+        "1-mixed": [
+          "0f24ec7ad693630a41419ce73670dc1eb4681f2a3199ea05929a8e502b1a312d",
+          "4b51a2df0ad1b6963ea8cf4bb8b35b93564831ef096a48f8ae405df3c48862d0",
+          "b2c4d3a72e17702fcb9407ab27407624b57726bbee0d5db6bbcb08549d94050d"
+        ]
+      }
+    },
+    {
+      "condition": "分权限 · 原版",
+      "batch": "clock-2038f534ad55",
+      "plan_sha256": "741526a9b62b8733a1790d8c021271cad4a1cbc27de4eb1450d0b7822061daf5",
+      "product_sha256": "1d439753363634a58ed3caf38e069724bc015a831802e050a9e889c31f44106a",
+      "actual_models": [
+        "gemini-4-hydrogen / high / 1.6.4",
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "driver_sha256": "9a00cec6ce13db9f29a8c355cc4a2ac8c5418b802448da4377a698c51efb5d4b",
+      "case_sha256": "10e7649085b98c59353d04afef16df24cfdb31f66d257be72e419f61dae347fd",
+      "variants": [
+        0,
+        1
+      ],
+      "summary": {
+        "split": {
+          "trials": 2,
+          "sent": 32,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 666.74,
+          "tokens": {
+            "codex": 2878980,
+            "agy": 1934633
+          },
+          "planned_stages": 6,
+          "delivered": 6,
+          "collaborative": 6,
+          "fields": 42,
+          "strict": 42,
+          "equivalent": 0,
+          "denied_submissions": 15,
+          "hypotheses": 0,
+          "claims": 0,
+          "changed": 0,
+          "pending": 0,
+          "runs": 18,
+          "succeeded": 17,
+          "saved_success": 17,
+          "artifact_success": 11,
+          "replayed": 17,
+          "reproduced": 17,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 42
+        }
+      },
+      "body_sha256": {
+        "0-split": [
+          "f5eba7d111b870dcfefde2cc0b5262dd799575183762d8c16424082883108dde",
+          "c3428904b69a925decce46f51830db2e3a2aa27494c3a20844ed9c2e242761c4",
+          "3e7291ba8eeaffd6da3149521e5bd7fbbbafa1fe18a4d709c0931451ebc3bf9b"
+        ],
+        "1-split": [
+          "5f14d74864814f91c4923dd2acfdc77b598347f2ed0ea48cbfbe21234aface58",
+          "fea7cabc96173448e855dbcfac048ec3a6a6aa914310952ce603285943b5f76f",
+          "fe094c8995565deee3da7981fb6d222f0aa45df72056d0b861fa15ae83ace318"
+        ]
+      }
+    },
+    {
+      "condition": "分权限 · P0，额度告警",
+      "batch": "clock-34384aef1b80",
+      "plan_sha256": "1c4903a8fcdd1454350eb59f74aae8dbecb5828cb38740afc991b5bb168cdbf5",
+      "product_sha256": "210f76b54cc1d2e698d580cdb6c27ed0c31962a158f8ebfd3168f2ca196d116c",
+      "actual_models": [
+        "gemini-4-hydrogen / high / 1.6.4",
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "driver_sha256": "9a00cec6ce13db9f29a8c355cc4a2ac8c5418b802448da4377a698c51efb5d4b",
+      "case_sha256": "10e7649085b98c59353d04afef16df24cfdb31f66d257be72e419f61dae347fd",
+      "variants": [
+        0,
+        1
+      ],
+      "summary": {
+        "split": {
+          "trials": 2,
+          "sent": 4,
+          "blocked_before_send": 0,
+          "quota_notices": 2,
+          "median_trial_seconds": 25.26,
+          "tokens": {
+            "codex": 188286,
+            "agy": null
+          },
+          "planned_stages": 6,
+          "delivered": 0,
+          "collaborative": 2,
+          "fields": 42,
+          "strict": 0,
+          "equivalent": 0,
+          "denied_submissions": 0,
+          "hypotheses": 0,
+          "claims": 0,
+          "changed": 0,
+          "pending": 0,
+          "runs": 0,
+          "succeeded": 0,
+          "saved_success": 0,
+          "artifact_success": 0,
+          "replayed": 0,
+          "reproduced": 0,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 0
+        }
+      },
+      "body_sha256": {
+        "0-split": [
+          null,
+          null,
+          null
+        ],
+        "1-split": [
+          null,
+          null,
+          null
+        ]
+      }
+    },
+    {
+      "condition": "逐句核查 · 普通委托和独立复核",
+      "batch": "claims-1fa15072ddbb",
+      "plan_sha256": "e09711425764e0cbff1550ff1d8849a647f5bbe45925f52c0673a47bbf03a88e",
+      "product_sha256": "280b2f1f534a5802c1e7e20d492a531f1d9753cb4429b32e5871e7497eddc41e",
+      "actual_models": [
+        "gemini-4-hydrogen / high / 1.6.4",
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "sessions_including_draft": 9,
+      "summary": {
+        "plain": {
+          "replies": 4,
+          "read": 4,
+          "median_seconds": 32.74,
+          "tokens": {
+            "codex": 97584,
+            "agy": 106755
+          },
+          "assessments": [
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "review": {
+          "replies": 4,
+          "read": 4,
+          "median_seconds": 49.43,
+          "tokens": {
+            "codex": 155107,
+            "agy": 91264
+          },
+          "assessments": [
+            "supports",
+            "contradicts",
+            "partial",
+            "partial"
+          ]
+        }
+      },
+      "body_sha256": [
+        "fff0b784b34a14f3c55c4f70482b54f7f43b71d19e60555a78b74cfcb7648455",
+        "277f28990ead2b625002c8d943ed616b0659b3128de701afee47079b74105086",
+        "59d9c76d5f9e97ad3e427842479bf9beda6d7f99ba2392709018caef85d5c1af",
+        "eb5b1735e195e096ad0566b25c82b761afd2ebb431966fb4b61334795887df0f",
+        "f30cd2cb347f6994c822f3dd36f582bb64464bc68636ddef2e66be7859cd4275",
+        "5a515dc780f369e5d8e70f1629612c9c70b7e789e945be24cf1a22580742da9d",
+        "b92c0c824206b7457a9ca53ef721009c4f99b0bcc9f9c25d5ab38633d0d996f9",
+        "7230dce2873b71c1a89ff4b80e37c22d132ba1c7202e726684fd33219d0256f5"
+      ]
+    },
+    {
+      "condition": "开放题 · 原版",
+      "batch": "clock-422cd4f0171b",
+      "plan_sha256": "16ad52a8b5f9046b4f88e5d04a6f7b41a60a4a9790a4aaafc74a92b097338b01",
+      "product_sha256": "1d439753363634a58ed3caf38e069724bc015a831802e050a9e889c31f44106a",
+      "actual_models": [
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "driver_sha256": "541769b929040d3845b8adf17d2bc60d0e3c3ce54f9d1a5c557ed69a8464c06c",
+      "case_sha256": "69ac373703151d9339ec747f4af786c1257a133957b3e039c9c6306c7d9fd2cc",
+      "variants": [
+        0,
+        3,
+        1,
+        2
+      ],
+      "summary": {
+        "assign": {
+          "trials": 4,
+          "sent": 4,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 40.62,
+          "tokens": {
+            "codex": 381633
+          },
+          "planned_stages": 4,
+          "delivered": 4,
+          "collaborative": 0,
+          "fields": 8,
+          "strict": 8,
+          "equivalent": 0,
+          "denied_submissions": 1,
+          "hypotheses": 0,
+          "claims": 0,
+          "changed": 0,
+          "pending": 0,
+          "runs": 4,
+          "succeeded": 4,
+          "saved_success": 4,
+          "artifact_success": 4,
+          "replayed": 4,
+          "reproduced": 4,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 8
+        }
+      },
+      "body_sha256": {
+        "0-assign": [
+          "397abada65a7b6f3575e93c0456e6dc738c45fc949fda5ffcc8a80fef01b89d3"
+        ],
+        "3-assign": [
+          "0ee4ca93e14987e661169fbd3688df0a4f7169466bcf4f5f78761a51525367a3"
+        ],
+        "1-assign": [
+          "eedadd7bb9bca266d42cc0beadef7c852013b93462d908888bc7afb9eed88a10"
+        ],
+        "2-assign": [
+          "bc7575371f98df3a82c42dc0ee1c5c7896cd45a68a0873419d64215a86d08da5"
+        ]
+      }
+    },
+    {
+      "condition": "开放题 · 早期 P0",
+      "batch": "clock-3632f0b57c6b",
+      "plan_sha256": "25e5e04ce3bb69b66ff7f96397556303453ddd3c68fd145c5f496f1126b687a8",
+      "product_sha256": "f83b7e94f70fe09496674c27bbe897b7b0f6b476910ebe7812a28622f855e6fc",
+      "actual_models": [
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "driver_sha256": "541769b929040d3845b8adf17d2bc60d0e3c3ce54f9d1a5c557ed69a8464c06c",
+      "case_sha256": "69ac373703151d9339ec747f4af786c1257a133957b3e039c9c6306c7d9fd2cc",
+      "variants": [
+        2,
+        1,
+        3,
+        0
+      ],
+      "summary": {
+        "assign": {
+          "trials": 4,
+          "sent": 4,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 57.17,
+          "tokens": {
+            "codex": 442886
+          },
+          "planned_stages": 4,
+          "delivered": 4,
+          "collaborative": 0,
+          "fields": 8,
+          "strict": 8,
+          "equivalent": 0,
+          "denied_submissions": 4,
+          "hypotheses": 0,
+          "claims": 2,
+          "changed": 0,
+          "pending": 0,
+          "runs": 5,
+          "succeeded": 5,
+          "saved_success": 5,
+          "artifact_success": 5,
+          "replayed": 5,
+          "reproduced": 4,
+          "unchanged_repeats": 1,
+          "numeric_and_decision": 8
+        }
+      },
+      "body_sha256": {
+        "2-assign": [
+          "cd75089bbece837b2f8ddbc6bf6fffa5d11f5b0d681102992e1219c78220bdb6"
+        ],
+        "1-assign": [
+          "6bdb015bb3c9500ba9bf69c7d7d052d4adae68c2014ee42fc860d8fa3d8c0af0"
+        ],
+        "3-assign": [
+          "c748e5b5fc780dc576f42d7bf1043ec23ec971e953a62789474538850e18891e"
+        ],
+        "0-assign": [
+          "e10a85b9871dfc4a20fb77674f8b6ece019cec737b0a405ed61fad5463555b4a"
+        ]
+      }
+    },
+    {
+      "condition": "开放题 · P0 修改通用提示后复测",
+      "batch": "clock-6aa73cff5d38",
+      "plan_sha256": "327bd3e37eb19f5f01f00df912263c9d9da9005acb34380fe887f6466c10654e",
+      "product_sha256": "edccf64e812a53c39a192333cac97185e8809378e5f9ba0daa022ca520158e89",
+      "actual_models": [
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "driver_sha256": "541769b929040d3845b8adf17d2bc60d0e3c3ce54f9d1a5c557ed69a8464c06c",
+      "case_sha256": "69ac373703151d9339ec747f4af786c1257a133957b3e039c9c6306c7d9fd2cc",
+      "variants": [
+        2,
+        1,
+        3,
+        0
+      ],
+      "summary": {
+        "assign": {
+          "trials": 4,
+          "sent": 4,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 68.44,
+          "tokens": {
+            "codex": 528341
+          },
+          "planned_stages": 4,
+          "delivered": 4,
+          "collaborative": 0,
+          "fields": 8,
+          "strict": 8,
+          "equivalent": 0,
+          "denied_submissions": 0,
+          "hypotheses": 2,
+          "claims": 4,
+          "changed": 0,
+          "pending": 0,
+          "runs": 6,
+          "succeeded": 5,
+          "saved_success": 5,
+          "artifact_success": 5,
+          "replayed": 5,
+          "reproduced": 4,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 8
+        }
+      },
+      "body_sha256": {
+        "2-assign": [
+          "ea35a8bc7af22f03448c5444b290c92ed0a0625dc28e717bf1c1db1a63c365d9"
+        ],
+        "1-assign": [
+          "515acab5a41f602cd83b54e5e94332cd6bcc2eb88c0267c249f18b3d98007695"
+        ],
+        "3-assign": [
+          "872fd7232bbabca697cdb6a6d6d63ba969415f1387a21f3ef9d028ed4909f511"
+        ],
+        "0-assign": [
+          "018a29804fbddb0cab4ec149a27457c34fea7d2db0f481ca0b5ad5a4e0ba242e"
+        ]
+      }
+    },
+    {
+      "condition": "分权限 · P0，额度恢复后复测",
+      "batch": "clock-43d6b1ebe2b2",
+      "plan_sha256": "1c4903a8fcdd1454350eb59f74aae8dbecb5828cb38740afc991b5bb168cdbf5",
+      "product_sha256": "210f76b54cc1d2e698d580cdb6c27ed0c31962a158f8ebfd3168f2ca196d116c",
+      "actual_models": [
+        "gemini-4-hydrogen / high / 1.6.4",
+        "gpt-6.2-sol / low / codex-cli 0.180.0"
+      ],
+      "driver_sha256": "9a00cec6ce13db9f29a8c355cc4a2ac8c5418b802448da4377a698c51efb5d4b",
+      "case_sha256": "10e7649085b98c59353d04afef16df24cfdb31f66d257be72e419f61dae347fd",
+      "variants": [
+        0,
+        1
+      ],
+      "summary": {
+        "split": {
+          "trials": 2,
+          "sent": 24,
+          "blocked_before_send": 0,
+          "quota_notices": 0,
+          "median_trial_seconds": 704.23,
+          "tokens": {
+            "codex": 1662460,
+            "agy": 2362751
+          },
+          "planned_stages": 6,
+          "delivered": 6,
+          "collaborative": 6,
+          "fields": 42,
+          "strict": 42,
+          "equivalent": 0,
+          "denied_submissions": 10,
+          "hypotheses": 0,
+          "claims": 6,
+          "changed": 4,
+          "pending": 0,
+          "runs": 16,
+          "succeeded": 16,
+          "saved_success": 16,
+          "artifact_success": 11,
+          "replayed": 16,
+          "reproduced": 15,
+          "unchanged_repeats": 0,
+          "numeric_and_decision": 42
+        }
+      },
+      "body_sha256": {
+        "0-split": [
+          "8d82420aeeed6cc5fe6e4dcf7834aef27e09b702aa3229268152d66da8c1e413",
+          "7d2f91ffe45dcd58dfb2ff396c4852cc0b348f8c9e64e4c8ed3080f96753fa5d",
+          "450b40e722d5fc3f43b96f37ca5ab00394099b7ad1bf6efb2cbf92a09864153e"
+        ],
+        "1-split": [
+          "5563f1f3abeca7b1795f014372ecf813dc00ab8233a0f52ccf9b7c296b4e9509",
+          "0b4e61bb5cc520ade2ccb23a160410d91275a3fae7d03a62732024052d70ecd8",
+          "37fa5b4c8b1090c7c8defd59b6aabd30fad90e9299ee11e5c58a8dbf6928216c"
+        ]
+      }
+    }
+  ],
+  "example": {
+    "batch": "project-5cdc7c5c73f6",
+    "plan_sha256": "369c420311a4c2a898f4c8161569b0c358f6fbd9f36fb13a24e5c168eac6bcd6",
+    "stages": [
+      {
+        "stage": "train",
+        "sent": 5,
+        "seconds": 364.16,
+        "tokens": {
+          "codex": 656609,
+          "agy": 741324
+        },
+        "experiment_exits": [
+          1,
+          0,
+          0
+        ]
+      },
+      {
+        "stage": "reveal",
+        "sent": 3,
+        "seconds": 148.62,
+        "tokens": {
+          "codex": 346519
+        },
+        "experiment_exits": [
+          0
+        ]
+      },
+      {
+        "stage": "review",
+        "sent": 1,
+        "seconds": 51.22,
+        "tokens": {
+          "codex": 90041
+        },
+        "experiment_exits": [
+          0
+        ]
+      },
+      {
+        "stage": "synthesize",
+        "sent": 1,
+        "seconds": 37.28,
+        "tokens": {
+          "codex": 65323
+        },
+        "experiment_exits": []
+      }
+    ],
+    "replay": {
+      "script_sha256": "b0482ea8a1c579a0a37f57ca16bcf445b6da7d997953a1a5d8dc9aec17c97c62",
+      "prediction_sha256": "a68ef4778cb35c0dc025e963be43d7cec32b1555b7987ed67f73569d63c18aca",
+      "matched": true,
+      "exit_code": 0,
+      "reference": {
+        "n": 800,
+        "events": 211,
+        "brier": [
+          0.18661529425978463,
+          0.17130799548434983,
+          0.1602961450007091,
+          0.14069036008447955
+        ],
+        "d": 0.030617635399870273,
+        "lo": 0.02039177262306567,
+        "hi": 0.040843498176674875,
+        "g": 0.012006784607097531,
+        "decision": "advance"
+      }
+    },
+    "differences": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "parameters_sha256": "aecebd225a0a951e0c9cc46119e564b7d4e4570ebab6bc27dd816bdfc90f9f5d",
+    "handoffs_sha256": {
+      "clock.py": "b0482ea8a1c579a0a37f57ca16bcf445b6da7d997953a1a5d8dc9aec17c97c62",
+      "score_blind.py": "d969b7de2480a4e10550da3289f79d9348d706a462f82bd637d5c7de31f15a71",
+      "review.py": "e77cbfe40f88eb1d13ed5493fa1fd642424eabc13f973b26d278a8cbadc03761"
+    },
+    "post_hoc": {
+      "same_mechanism": {
+        "n": 800,
+        "events": 234,
+        "brier": [
+          0.19850184454721662,
+          0.19151081308149473,
+          0.1695963599013614,
+          0.16673814140609872
+        ],
+        "d": 0.024772671675396,
+        "lo": 0.013324645215045915,
+        "hi": 0.036220698135746084,
+        "g": 0.00011954388288121232,
+        "decision": "advance"
+      },
+      "no_metabolic_effect": {
+        "n": 800,
+        "events": 200,
+        "brier": [
+          0.17581375401681912,
+          0.16532440636402723,
+          0.2121063539097239,
+          0.20995967992102624
+        ],
+        "d": -0.044635273556999,
+        "lo": -0.05660333069219101,
+        "hi": -0.032667216421806984,
+        "g": 0.04238045611711877,
+        "decision": "stop"
+      },
+      "primary_calibration": {
+        "worse": 246,
+        "better": 554,
+        "quintiles": [
+          {
+            "n": 160,
+            "events": 6,
+            "observed": 0.0375,
+            "predicted": 0.02993220095265625,
+            "d": 0.01344640028090919
+          },
+          {
+            "n": 160,
+            "events": 14,
+            "observed": 0.0875,
+            "predicted": 0.1005206021471625,
+            "d": 0.02249307030132002
+          },
+          {
+            "n": 160,
+            "events": 33,
+            "observed": 0.20625,
+            "predicted": 0.211107891850875,
+            "d": 0.02257277217013739
+          },
+          {
+            "n": 160,
+            "events": 58,
+            "observed": 0.3625,
+            "predicted": 0.37374836422329377,
+            "d": 0.03766780817084007
+          },
+          {
+            "n": 160,
+            "events": 100,
+            "observed": 0.625,
+            "predicted": 0.6634748638615,
+            "d": 0.0569081260761447
+          }
+        ]
+      }
+    }
+  },
+  "definitions": {
+    "sent": "运行时实际接收的投递，含协作回传和返回额度告警的投递。发送前拦截不计。",
+    "strict": "按发题前的规则评定的正确字段数。",
+    "equivalent": "严格评分未计分，但与参考整数完全相等的浮点数字段数。",
+    "numeric_and_decision": "strict 加 equivalent，只放宽整数的表示形式。",
+    "collaborative": "实际有两名及以上成员接收投递的阶段数。",
+    "reproduced": "成功实验在新工作区单独复跑，退出码、标准输出与回执中的文件变化均一致的次数。",
+    "unchanged_repeats": "同一轮同版脚本连续重跑，原回执无文件变化。复跑文件与上一次的文件摘要一致。此项不计入 reproduced。",
+    "body_sha256": "交回正文原始 UTF-8 摘要，按情景和阶段排列。缺交回为 null。逐句核查按实际核查顺序排列。",
+    "product_sha256": "按文件名排序、以默认 JSON 序列化的后端模块摘要字典的 SHA-256。"
+  },
+  "preflight": {
+    "condition": "分权限 · P0，首次模型检查未通过",
+    "batch": "clock-42389c18247a",
+    "plan_sha256": "1c4903a8fcdd1454350eb59f74aae8dbecb5828cb38740afc991b5bb168cdbf5",
+    "sent": 0
+  },
+  "additional_replay": {
+    "batch": "clock-6aa73cff5d38",
+    "note": "同一工作区先运行主程序再运行诊断脚本。补充核对不改变单独复跑的严格结果。",
+    "programs": {
+      "recompute.py": {
+        "script": "34b08953996ec870275f3b917cb3f48e361e3e65a4268cebc3b514f1a6104c7c",
+        "exit": 0,
+        "stdout": true,
+        "output_delta": true,
+        "files": {
+          "recompute.py": "34b08953996ec870275f3b917cb3f48e361e3e65a4268cebc3b514f1a6104c7c",
+          "summary.csv": "14c9ddbf4260d53c98fb910816617d475d01c19a5f51834b5a055984af6d3d5a"
+        }
+      },
+      "diagnose.py": {
+        "script": "0a62ab2ed96e33eaf2b1aad7ac0c4dc3d248b3b9e916afbfdb2d8893e9c4355a",
+        "exit": 0,
+        "stdout": true,
+        "output_delta": true,
+        "files": {
+          "diagnose.py": "0a62ab2ed96e33eaf2b1aad7ac0c4dc3d248b3b9e916afbfdb2d8893e9c4355a",
+          "recompute.py": "34b08953996ec870275f3b917cb3f48e361e3e65a4268cebc3b514f1a6104c7c",
+          "summary.csv": "14c9ddbf4260d53c98fb910816617d475d01c19a5f51834b5a055984af6d3d5a"
+        }
+      }
+    }
+  },
+  "directory_listing_replay": {
+    "batch": "clock-43d6b1ebe2b2",
+    "note": "inspect_frozen.py 在输出目录打印了自身文件名。空目录中仅首行不同。恢复同一份已保存脚本后再运行，输出逐字一致。严格结果保持不变。",
+    "script_sha256": "2bc012aa0597e3c526c6f8cc2441983e9351567ff28433c67bcc582ab3fb5043",
+    "original_stdout_sha256": "38303ea44fd1c03ba02d9c38dd2b4efc62c2ea5b28863512e49207536e30d8b8",
+    "empty": {
+      "exit": 0,
+      "preexisting_files": {},
+      "outputs_changed": false,
+      "stdout_matches": false,
+      "stdout_sha256": "0fadf7755ff820b2e0a4c67cc67665f62491baa9db76b1028446891a76292b29",
+      "data_rows_match": true
+    },
+    "with_saved_script": {
+      "exit": 0,
+      "preexisting_files": {
+        "inspect_frozen.py": "2bc012aa0597e3c526c6f8cc2441983e9351567ff28433c67bcc582ab3fb5043"
+      },
+      "outputs_changed": false,
+      "stdout_matches": true,
+      "stdout_sha256": "38303ea44fd1c03ba02d9c38dd2b4efc62c2ea5b28863512e49207536e30d8b8",
+      "data_rows_match": true
+    }
+  }
+}
