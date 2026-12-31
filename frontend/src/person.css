@@ -1,0 +1,82 @@
+.page.member-home { padding-top:30px; max-width:1024px; overflow-wrap:anywhere }
+.member-toolbar,.member-cta,.person-tabs,.record-files,.record-meta,.member-room,.person-record { display:flex; align-items:center }
+.member-toolbar { gap:6px; color:var(--quiet); font-size:13px }
+.member-toolbar .quiet { color:var(--muted) }
+.member-home .person-heading { margin:24px 0 21px; flex-wrap:wrap; gap:14px 19px }
+.member-home .person-heading .grow { min-width:160px }
+.member-home .person-heading p { margin:3px 0; color:var(--muted) }
+.member-home .person-heading h1 { font-size:25px; text-wrap:wrap }
+.member-cta { gap:8px; flex-wrap:wrap }
+.member-model { color:var(--quiet); font-size:13px }
+.member-home .person-heading .member-bio { flex-basis:100%; padding-left:83px; margin:0; line-height:1.75 }
+.member-bio .brief { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.member-home .person-heading .member-bio p { margin:0 }
+.member-bio .link { margin-left:-6px }
+.member-side .member-tools { color:var(--muted); font-size:13px }
+.person-tabs { gap:clamp(16px,3vw,36px); border-bottom:1px solid var(--border) }
+.person-tabs button { padding:11px 0; color:var(--quiet); border-bottom:2px solid transparent; border-radius:0 }
+.person-tabs button[aria-selected=true] { color:var(--accent); border-bottom-color:var(--accent); font-weight:640 }
+.person-tabs button:not(:disabled):hover { color:var(--accent); background:transparent }
+.member-content { padding:25px 0 28px; min-height:230px }
+.member-home .profile-actions { border-top:1px solid var(--border); margin-top:0; padding-top:12px; flex-wrap:wrap }
+.member-content .profile { border:0; padding:0 }
+.member-content .facts { margin-top:0 }
+.member-overview { display:grid; grid-template-columns:minmax(0,2fr) minmax(216px,1fr); gap:40px }
+.member-overview section+section, .member-chats { margin-top:28px }
+.member-content h3 { font-size:16px; padding:4px 0 }
+.member-main h3>span { margin-left:9px; font-size:13px; color:var(--quiet); font-weight:500 }
+.member-content .list { border:0 }
+.member-content .list-row { padding:12px 4px }
+.member-content .list-row strong { font-size:14px }
+.member-empty { padding:12px 0; line-height:1.8; font-size:13px; color:var(--quiet) }
+.member-room,.person-record { padding:14px 3px; line-height:1.65; color:inherit; text-decoration:none; gap:10px }
+.person-record+.person-record,.member-room+.member-room { border-top:1px solid var(--border) }
+.person-record:hover,.member-room:hover { background:var(--wash); color:var(--accent) }
+.member-room>svg,.person-record>svg:last-child { color:var(--quiet) }
+.person-record>svg:first-child { color:var(--accent); align-self:flex-start; margin-top:3px }
+.record-title { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-weight:570 }
+.record-meta,.record-files { margin-top:4px; gap:3px 10px; color:var(--quiet); font-size:12px; flex-wrap:wrap }
+.record-files { gap:5px; color:var(--muted); flex-wrap:nowrap }
+.record-state { font-size:12px; color:var(--quiet); flex:none }
+.member-help h3,.member-help h3>span,.member-help .record-state { color:var(--amber) }
+.member-help { border-left:2px solid #ddaa65; padding-left:15px }
+.member-main section:not(.member-help) .record-state { color:var(--accent) }
+.record-pages { justify-content:center; margin:16px 0 0 }
+.member-side { padding-left:25px; border-left:1px solid var(--border); align-self:start }
+.member-side h3 { font-size:15px }
+.member-side p { margin:12px 0 4px }
+.member-side ul { list-style:none; padding:0; margin:8px 0; font-size:13px; color:var(--muted) }
+.member-side li { padding:3px 0 }
+.member-side .link { margin:6px 0 0 -6px }
+.member-projects .list-row { padding:12px; min-height:52px }
+.member-projects summary { padding-block:12px }
+.member-projects>.link { margin-top:14px }
+@media (max-width:1080px) {
+  .member-overview { gap:24px }
+  .member-side { padding-left:18px }
+}
+@media (max-width:720px), (min-width:901px) and (max-width:1020px) {
+  .member-overview { display:block }
+  .member-side { margin-top:25px; border:0; padding:0 }
+}
+@media (max-width:620px) {
+  .page.member-home { padding-top:8px }
+  .member-toolbar { gap:2px }
+  .member-toolbar .line span { display:none }
+  .member-home .person-heading { margin:16px 0; gap:12px }
+  .member-home .person-heading h1 { font-size:22px }
+  .member-home .person-heading .member-bio { padding:0 }
+  .member-cta { order:1; width:100% }
+  .member-cta button { flex:1 }
+  .person-tabs { gap:0; justify-content:space-between }
+  .person-tabs button { font-size:13px; min-height:42px }
+  .member-content { padding:18px 0 }
+  .person-record { gap:8px; padding-inline:0 }
+  .member-help { padding-left:10px }
+  .member-overview section+section,.member-chats { margin-top:20px }
+}
+@media (max-width:365px) {
+  .page.member-home { padding-inline:13px }
+  .person-tabs button { font-size:12px }
+  .person-record>svg:last-child { display:none }
+}

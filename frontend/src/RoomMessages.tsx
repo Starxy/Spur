@@ -641,7 +641,7 @@ export function GroupComposer({
 export type Assignment = {
   autonomous?: boolean
   fromDraft?: string
-  onSent?: () => void
+  onSent?: (post: NewPost) => void
   question?: ProjectQuestion
   kind: "brief" | "assign_task" | "decision" | "follow_up"
   choice?: string
@@ -754,7 +754,7 @@ export function AssignmentForm({
   const action = usePost<NewPost>(
     initial,
     (p) => {
-      plan.onSent?.()
+      plan.onSent?.(p)
       if (!inline) close()
       if (inline && location.hash !== "#room/" + room.id + "/question/" + question?.id) return
       if (location.hash.startsWith("#room/" + room.id)) goRoom(room.id, "tasks", plan.ref?.root_id || p.id)

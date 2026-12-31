@@ -25,6 +25,7 @@ import {
   active,
   api,
   ApiError,
+  canRestoreFocus,
   forTurn,
   modelLabel,
   names,
@@ -403,7 +404,7 @@ function Rename({ chat, close }: { chat: Conversation; close: () => void }) {
   )
 }
 
-function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Desk; drafts: Map<string, Draft>; stale: boolean }) {
+function ChatView({ chat, desk, drafts, stale, anchor }: { chat: Conversation; anchor?: string; desk: Desk; drafts: Map<string, Draft>; stale: boolean }) {
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 1180px)").matches)
   const [panel, setPanel] = useState(false)
   const [pop, setPop] = useState<"rename" | "access" | { reset: number }>()
@@ -422,14 +423,25 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
   const access = () => !stale && setPop("access")
   const close = () => setPop(undefined)
   const shared = { chat, desk, member, access, stale }
+  function focusExchange(id: string) {
+    const article = document.getElementById("turn-" + id)
+    if (!article) return
+    stick.current = false
+    article.focus({ preventScroll: true })
+    article.scrollIntoView({ block: "center" })
+  }
   function reveal(id: string) {
     if (!wide) setPanel(false)
-    requestAnimationFrame(() => {
-      const article = document.getElementById("turn-" + id)
-      article?.focus({ preventScroll: true })
-      article?.scrollIntoView({ block: "center" })
-    })
+    requestAnimationFrame(() => focusExchange(id))
   }
+  const found = anchor && chat.turns.some(t => t.id === anchor)
+  useEffect(() => {
+    if (!found || !anchor) return
+    const frame = requestAnimationFrame(() => {
+      if (canRestoreFocus()) focusExchange(anchor)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [anchor, found])
   const details = (
     <Details
       {...shared}
@@ -569,7 +581,7 @@ function ChatView({ chat, desk, drafts, stale }: { chat: Conversation; desk: Des
   )
 }
 
-export function ChatPage({ id, desk, drafts }: { id: string; desk: Desk; drafts: Map<string, Draft> }) {
+export function ChatPage({ id, desk, drafts, anchor }: { id: string; anchor?: string; desk: Desk; drafts: Map<string, Draft> }) {
   const query = useQuery({
     queryKey: ["chat", id],
     queryFn: () => api<Conversation>("/chats/" + id),
@@ -603,7 +615,7 @@ export function ChatPage({ id, desk, drafts }: { id: string; desk: Desk; drafts:
           </button>
         </ErrorNote>
       )}
-      <ChatView key={id} desk={desk} chat={query.data} drafts={drafts} stale={stale} />
+      <ChatView key={id} anchor={anchor} desk={desk} chat={query.data} drafts={drafts} stale={stale} />
     </>
   )
 }

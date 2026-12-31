@@ -59,7 +59,7 @@ function loadScreen<P extends object>(load: () => Promise<React.ComponentType<P>
 const ChatPage = loadScreen(() => import("./Chat").then(m => m.ChatPage))
 const RoomPage = loadScreen(() => import("./Room").then(m => m.RoomPage))
 const Members = loadScreen(() => import("./Members").then(m => m.Members))
-const Person = loadScreen(() => import("./Members").then(m => m.Person))
+const Person = loadScreen(() => import("./Person").then(m => m.Person))
 const Work = loadScreen(() => import("./Members").then(m => m.Work))
 
 function NewChat({ desk, close }: { desk: Desk; close: () => void }) {
@@ -158,6 +158,9 @@ function App() {
     let homeSteps = history.state.homeSteps || 0
     function sync(event: HashChangeEvent) {
       const next = readRoute()
+      // A member link can arrive before this window's next directory refresh.
+      if (next.page === "person" && !client.getQueryData<Workbench>(["state"])?.members.some(m => m.id === next.id))
+        void client.invalidateQueries({ queryKey: ["state"] })
       if (next.page === "room" && !history.state) {
         const from = new URL(event.oldURL).hash
         const sameRoom = from.startsWith("#room/" + next.id)
@@ -222,7 +225,7 @@ function App() {
     resources: "技能与工具",
     materials: "材料库",
     work: "后台工作",
-    person: "成员资料",
+    person: "成员主页",
     chat: "单聊",
     rooms: "课题与群聊",
     room: "群聊",
@@ -266,7 +269,7 @@ function App() {
           {route.page === "home" ? (
             <Home desk={desk} />
           ) : route.page === "chat" && route.id ? (
-            <ChatPage key={route.id} id={route.id} desk={desk} drafts={drafts.current} />
+            <ChatPage key={route.id} id={route.id} anchor={route.post} desk={desk} drafts={drafts.current} />
           ) : route.page === "rooms" ? (
             <RoomsPage desk={desk} />
           ) : route.page === "room" && route.id ? (

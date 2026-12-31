@@ -800,7 +800,9 @@ export function readRoute(): Route {
       post: (tab === "post" || tab === "reports") && /^[a-f0-9]{32}$/.test(task) ? task
         : tab === "tasks" && /^[a-f0-9]{32}$/.test(anchor) ? anchor : undefined,
     }
-  if ((page === "person" || page === "chat") && /^[a-f0-9]{32}$/.test(id)) return { page, id }
+  if (page === "chat" && /^[a-f0-9]{32}$/.test(id))
+    return { page, id, post: tab === "turn" && /^[a-f0-9]{32}$/.test(task) ? task : undefined }
+  if (page === "person" && /^[a-f0-9]{32}$/.test(id)) return { page, id }
   if (page === "home" || page === "resources" || page === "materials" || page === "work" || page === "rooms") return { page }
   return { page: "members" }
 }

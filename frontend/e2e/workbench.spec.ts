@@ -37,7 +37,7 @@ async function openChat(page: Page, name: string, writable = false) {
   }
   await dialog(page).getByRole("button", { name: "创建成员" }).click()
   await closed(page)
-  await page.locator(".person-heading button").click()
+  await page.locator(".person-heading").getByRole("button", { name: "发消息" }).click()
   await expect(message(page)).toBeVisible()
 }
 
@@ -75,7 +75,7 @@ test("空工作台、窄屏模板、授权原件、接收文件与接续", async
   await fits(page, 320)
   await dialog(page).getByRole("button", { name: "创建成员" }).click()
   await closed(page)
-  await page.locator(".person-heading button").click()
+  await page.locator(".person-heading").getByRole("button", { name: "发消息" }).click()
   await expect(message(page)).toBeVisible()
   await expect(page.locator(".compose-zone")).not.toContainText(/合成材料|消息和获准材料/)
   await click(page, "授权材料")
@@ -244,7 +244,7 @@ test("复制不带权限，改名保留署名和会话，停用并恢复", async
   await expect(page.getByRole("button", { name: "恢复成员", exact: true })).toBeVisible()
   await click(page, "恢复成员")
   await click(page, "确认恢复")
-  await expect(page.locator(".person-heading button")).toBeEnabled()
+  await expect(page.locator(".person-heading").getByRole("button", { name: "发消息" })).toBeEnabled()
 })
 
 test("核验收到的工作簿版本，拒绝错版并可重新加载", async ({ page }) => {

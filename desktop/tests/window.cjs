@@ -86,7 +86,7 @@ async function run() {
     expect(starter).toMatchObject({ count: 0, files: 28, error: expect.stringContaining("技能列表") })
     await page.getByRole("button", { name: /林溪.*证据溯源/ }).click()
     await page.getByRole("dialog").getByRole("button", { name: "创建成员" }).click()
-    await page.locator(".person-heading button").click()
+    await page.locator(".person-heading").getByRole("button", { name: "发消息" }).click()
     const editor = page.getByLabel("消息内容")
     await editor.fill("需要哪些数据？")
     await editor.press("Enter")

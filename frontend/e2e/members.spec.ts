@@ -33,13 +33,17 @@ async function project(p: Page, suffix: string) {
   return { lead, peer, room, task }
 }
 
-async function fits(p: Page) {
+async function fits(p: Page, capture?: string) {
   for (const width of [320, 390, 1280, 1440]) {
     await p.setViewportSize({ width, height: width < 400 ? 720 : 890 })
     await expect.poll(() => p.locator("main,.page-scroll,.dialog-body,dialog[open],.page,button").evaluateAll(els =>
       els.filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 3)
         .map(el => [el.className, el.scrollWidth, el.clientWidth])
     )).toEqual([])
+    if (capture && process.env.SPUR_TEST_SHOTS) {
+      await p.evaluate(() => document.fonts.ready)
+      await p.screenshot({ path: "../tmp/spur-member-review/" + capture + "-" + width + ".png", animations: "disabled" })
+    }
   }
 }
 
@@ -134,4 +138,136 @@ test("撤销工具会列出阻塞和排队消息，取消不改变授权，过�
   expect(after.member.tools).not.toContain("search_material")
   expect(after.session_id).not.toBe(chat.session_id)
   expect(after.turns[2].status).toBe("cancelled")
+})
+
+const tab = (p: Page, name: string) => p.getByRole("tab", { name, exact: true })
+
+test("成员主页按本人汇总待办、成果和发出的记忆，浏览原文后返回当前页签", async ({ page: p }) => {
+  const { lead, peer, room } = await project(p, "丁")
+  const path = "rooms/" + room.id
+  const record = await post(p, "memories", {
+    id: id(), version: 0, body: "优先核对入组人群和研究时间。", room_id: room.id, room_revision: 1,
+  })
+  const send = (body: string, extras = {}) => post(p, path + "/posts", {
+    kind: "brief", revision: 1, id: id(), recipients: [lead.id], body, ...extras,
+  })
+  await post(p, path + "/questions", {
+    id: id(), revision: 1, version: 0, title: "核对访视日期", owner_id: lead.id, blocker: "等待补充原始记录",
+  })
+  await post(p, path + "/questions", {
+    id: id(), revision: 1, version: 0, title: "另一位成员的工作", owner_id: peer.id,
+  })
+  const first = await send("核对版本差异", {
+    memories: [{ id: record.id, version: record.version }], goal: { question: "核对版本差异" },
+  })
+  const activity = async () => (await p.request.get("/api/members/" + lead.id + "/activity", { headers })).json()
+  await expect.poll(async () => (await activity()).items.length).toBe(1)
+  await send("模拟研究取舍")
+  await expect.poll(async () => (await activity()).help.length).toBe(2)
+  const chat = await post(p, "chats", { member_id: lead.id, title: "队列筛选与样本来源" })
+  const turn = id()
+  await post(p, "chats/" + chat.id + "/messages", { id: turn, revision: 1, body: "整理访视清单" })
+  await p.reload()
+  const home = p.locator(".member-home")
+  await expect(home).toContainText("等待补充原始记录")
+  await expect(home).toContainText("先核对 Q48")
+  await expect(home).toContainText("复查两批样本的排除标准")
+  await expect(home).not.toContainText("另一位成员的工作")
+  await fits(p, "overview")
+  await tab(p, "概览").press("ArrowRight")
+  await expect(tab(p, "工作记录")).toHaveAttribute("aria-selected", "true")
+  await home.getByRole("link").filter({ hasText: "整理访视清单" }).click()
+  await expect(p.locator("#turn-" + turn)).toBeFocused()
+  await p.goBack()
+  await expect(home.getByRole("link").filter({ hasText: "整理访视清单" })).toBeFocused()
+  await tab(p, "研究成果").click()
+  const report = p.getByRole("link").filter({ hasText: "先核对 Q48" })
+  await expect(report).toContainText("正式报告")
+  await fits(p, "results")
+  await report.press("Enter")
+  await expect(p).toHaveURL(new RegExp("#room/" + room.id + "/tasks/" + first.id + "/"))
+  await expect(p.locator(".room")).toContainText("先核对 Q48")
+  await p.goBack()
+  await expect(report).toBeFocused()
+  await tab(p, "记忆").click()
+  await expect(home).toContainText("优先核对入组人群")
+  await expect(home).toContainText("第 1 版")
+  await fits(p, "memory")
+  await tab(p, "概览").click()
+  await home.getByRole("link").filter({ hasText: "复查两批" }).click()
+  await expect(p).toHaveURL(new RegExp("/plan/"))
+  await expect(p.locator(".room")).toContainText("复查两批")
+  await p.goBack()
+  await home.getByRole("link").filter({ hasText: "113" }).click()
+  await expect(p.locator(".room")).toContainText("先做哪一步")
+  await p.goBack()
+  await p.goto("/#person/" + peer.id)
+  await expect(home).toContainText("另一位成员的工作")
+  await expect(home).not.toContainText("等待补充原始记录")
+  await tab(p, "记忆").click()
+  await expect(home).toContainText("还没有随委托")
+  await expect(home).not.toContainText("优先核对入组人群")
+})
+
+test("从成员主页选课题后预选执行成员，明确指派才发送", async ({ page: p }) => {
+  const { room, peer } = await project(p, "戊")
+  await p.goto("/#person/" + peer.id)
+  await expect(p.locator(".person-heading")).toContainText(peer.name)
+  await button(p, "分派任务").press("Enter")
+  await dialog(p).getByRole("button", { name: new RegExp(room.title) }).click()
+  await expect(dialog(p).getByLabel("执行成员")).toHaveValue(peer.id)
+  const detail = async () => (await p.request.get("/api/rooms/" + room.id, { headers })).json()
+  expect((await detail()).posts).toHaveLength(0)
+  await dialog(p).locator("textarea").first().fill("复核纳入排除标准")
+  await fits(p, "assignment")
+  await button(p, "指派任务").click()
+  await expect(p).toHaveURL(new RegExp("#room/" + room.id + "/tasks/"))
+  await expect(p.locator(".room")).toContainText("缺少 Q48")
+  const data = await detail()
+  expect(data.posts[0].recipients).toEqual([peer.id])
+  await p.goBack()
+  await expect(p.locator(".member-home")).toContainText("缺少 Q48")
+  await expect(p.locator(".member-home")).toContainText("任务结果")
+})
+
+test("新成员可先核对加入课题的最小授权，取消和浏览不派发任务", async ({ page: p }) => {
+  const { room } = await project(p, "己")
+  const fresh = await post(p, "members", {
+    name: "苏楠", role: "数据质量和复现检查", bio: "记录每份材料的来源和处理时间。".repeat(20),
+    tools: ["search_material", "write_output"], model: "gpt-6.2-sol", runtime: "codex",
+  })
+  const detail = async () => (await p.request.get("/api/rooms/" + room.id, { headers })).json()
+  await p.goto("/#person/" + fresh.id)
+  await expect(p.locator(".person-heading")).toContainText(fresh.name)
+  await expect(p.locator(".member-home")).toContainText("暂无进行中的工作")
+  await fits(p, "empty")
+  await button(p, "展开简介").click()
+  await expect(button(p, "收起简介")).toHaveAttribute("aria-expanded", "true")
+  await button(p, "收起简介").press("Enter")
+  const invite = async () => {
+    await button(p, "分派任务").click()
+    await expect(dialog(p)).toContainText("先邀请加入课题")
+    await dialog(p).getByRole("button", { name: new RegExp(room.title) }).press("Enter")
+    await expect(dialog(p)).toContainText("苏楠")
+  }
+  await invite()
+  await p.keyboard.press("Escape")
+  await closed(p)
+  expect((await detail()).members).toHaveLength(2)
+  await invite()
+  await button(p, "保存设置").click()
+  await button(p, "确认更改").click()
+  await closed(p)
+  const after = await detail()
+  expect(after.members[2]).toMatchObject({
+    member_id: fresh.id, materials: [], tools: [], skills: [], can_ask: false, terminal: "off",
+  })
+  expect(after.posts).toHaveLength(0)
+  await expect(p.locator(".member-room")).toContainText(room.title)
+  await p.setViewportSize({ width: 320, height: 720 })
+  await button(p, "返回成员列表").click()
+  await p.getByPlaceholder("查找成员、职责或简介").fill("处理时间")
+  await expect(p.locator(".member-row")).toHaveCount(1)
+  await p.locator(".member-row .list-row").click()
+  await expect(p.locator(".person-heading")).toContainText("苏楠")
 })

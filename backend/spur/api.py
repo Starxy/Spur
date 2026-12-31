@@ -21,6 +21,7 @@ from . import (
     inbox,
     materials,
     mcp_servers,
+    member_activity,
     memory,
     research_tools,
     resources,
@@ -275,6 +276,14 @@ def create_app(
     @app.post("/api/members")
     def create(form: Member):
         return service.save_member(db, form)
+
+    @app.get("/api/members/{key}/activity")
+    def activity(
+        key: Id,
+        view: Literal["overview", "history", "results", "memory"] = "overview",
+        page: Positive = 1,
+    ):
+        return member_activity.snapshot(db, key, view, page)
 
     @app.post("/api/members/{key}/impact")
     def member_impact(key: Id, form: EditMember):

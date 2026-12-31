@@ -227,10 +227,12 @@ export function RoomEditor({
   desk,
   kind,
   room,
+  invite,
   close,
 }: {
   desk: Desk
   kind: Kind
+  invite?: Member
   room?: Room
   close: () => void
 }) {
@@ -241,7 +243,11 @@ export function RoomEditor({
   const [title, name] = useState(initial?.title || "")
   const [goal, describe] = useState(initial?.goal || "")
   const [lead, appoint] = useState(initial?.lead_id || "")
-  const [choices, set] = useState<Choice[]>(() => initial?.members.filter((p) => !p.disabled).map(original) || [])
+  const [choices, set] = useState<Choice[]>(() => {
+    const roster = initial?.members.filter((p) => !p.disabled).map(original) || []
+    if (invite && !roster.some(p => p.member_id === invite.id)) roster.push(choose(invite))
+    return roster
+  })
   const [picking, pick] = useState<Member>()
   const [working, permissions] = useState<Member>()
   const [confirm, ask] = useState<Change>()
