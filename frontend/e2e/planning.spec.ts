@@ -237,6 +237,13 @@ test("结论保留完整判断、限制和对照定义，不引用表格、引�
   expect(answerLead("仅有 **3 例**，不足以下结论。").text).toBe("仅有 3 例，不足以下结论。")
   expect(answerLead("**结论：** 暂不采用。需独立验证。").text).toBe("暂不采用。需独立验证。")
   expect(answerLead("## 讨论结论\n\n- 暂缓合并。\n- 补齐三行后重查。").text).toBe("暂缓合并。\n补齐三行后重查。")
+  expect(answerLead("已核对目录。\n\n## 三、结论与建议\n\n单表可用。\n\n但合并仍需核对编号。\n\n## 依据\n\n记录在附件里。"))
+    .toEqual({ text: "单表可用。\n但合并仍需核对编号。", explicit: true })
+  expect(answerLead("- **结论**：暂缓合并。\n- **限制**：两个时间窗不同。\n- 依据：见附件。").text)
+    .toBe("暂缓合并。\n限制：两个时间窗不同。")
+  expect(answerLead("## 结论\n\n|样本|结论|\n|---|---|\n|一|甲|\n\n下面逐项记录核查过程。").explicit).toBe(false)
+  expect(answerLead("导出文件已收到。\n\n## 记录\n\n正在逐条核对。"))
+    .toEqual({ text: "导出文件已收到。", explicit: false })
 })
 
 test("任务输入区在窄屏并排显示回复人和模型，只有一个可用值时不提供空选择", async ({ page: p }) => {
@@ -388,6 +395,7 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
 
   // Replay the first exchange before the commission, with deliberately different judgments.
   const question = saved.posts[0]
+  question.body = "两批记录是否能合并？\n" + "第一批清单来自早期导出，第二批还补了编号。\n".repeat(40)
   const [one, two] = question.deliveries
   one.answer = "可以合并，前提是先核对编号。\n\n## 依据\n\n清单从第一行开始。"
   two.answer = "先核过导出范围。\n\n## 结论\n\n不宜合并。两批取样时间不同。"
@@ -396,6 +404,8 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
   await p.reload()
   const opinions = p.locator(".task-opinion")
   await expect(opinions).toHaveCount(2)
+  await p.setViewportSize({ width: 320, height: 750 })
+  await expect(opinions.first()).toBeInViewport({ ratio: 1 })
   await expect(opinions.first()).toContainText(one.session.member.name)
   await expect(opinions.first()).toContainText("可以合并，前提是先核对编号。")
   await expect(opinions.last()).toContainText(two.session.member.name)
@@ -404,6 +414,7 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
   await input.fill("尚未发出的追问")
   await b(p, "查看讨论记录").click()
   await expect(p.locator(".group-post")).toContainText("清单从第一行")
+  await expect(p.locator(".group-post")).toContainText(question.body)
   await b(p, "收起讨论").click()
   await expect(input).toHaveValue("尚未发出的追问")
   await p.getByLabel("切换讨论").selectOption({ label: "任务讨论" })

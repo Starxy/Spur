@@ -7,7 +7,7 @@ import type { TaskProgress } from "./taskProgress"
 function Finding({ lead }: { lead: AnswerLead }) {
   return <>
     {lead.context && <p className="finding-context">{lead.context}</p>}
-    <p className="pre">{lead.text}</p>
+    <p className={lead.explicit ? "pre finding" : "pre"}>{lead.text}</p>
   </>
 }
 
@@ -16,7 +16,7 @@ function Submitted({ room, result }: { room: Room; result: RoomPost }) {
   const files = result.delivery_check?.submitted ?? result.files.length
   const author = historical(room, result, result.sender_id)
   return <section aria-label="最近交回">
-    <h3>{result.kind === "submit_report" ? lead.explicit ? "报告结论" : "报告摘要" : "交回结果"}</h3>
+    <h3>{result.kind === "submit_report" && lead.text ? lead.explicit ? "报告结论" : "报告摘要" : "交回结果"}</h3>
     {lead.text && <Finding lead={lead}/>}
     <div className="line task-source">
       {result.epoch !== room.epoch && <span>上次分工</span>}
@@ -32,7 +32,7 @@ function Submitted({ room, result }: { room: Room; result: RoomPost }) {
 function currentAnswer(room: Room, task: ProjectQuestion, tail?: RoomPost, work?: TaskProgress) {
   if (task.resolution) return <section>
     <h3>任务结论</h3>
-    <p className="pre">{task.resolution}</p>
+    <p className="pre finding">{task.resolution}</p>
   </section>
   const request = work?.request
   if (request) return <section>
@@ -53,7 +53,7 @@ function currentAnswer(room: Room, task: ProjectQuestion, tail?: RoomPost, work?
   const replies = tail.deliveries.map(turn => ({ turn, lead: answerLead(turn.answer) }))
   if (replies.some(reply => !reply.lead.text)) return null
   return <section>
-    <h3 className="pre">{tail.body}</h3>
+    <h3 className="line-clamp">{tail.body}</h3>
     {replies.map(({ turn, lead }) => <div className="task-opinion" key={turn.id}>
       <div className="line">
         <Avatar color={turn.session.member.color} size={20}/>
