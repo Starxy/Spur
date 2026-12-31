@@ -19,6 +19,7 @@ from . import (
     drafts,
     evidence,
     goals,
+    group_chat,
     handoffs,
     rooms,
     science,
@@ -461,7 +462,12 @@ def context(db, turn_id):
                 )
         else:
             data["recent_group_excerpts"] = packet
-            data["addressed"] = [who.people[mid]["name"] for mid in json.loads(post["recipients_json"])]
+            if discussion := group_chat.context(db, who):
+                data["group_discussion"] = discussion
+            else:
+                data["addressed"] = [
+                    who.people[mid]["name"] for mid in json.loads(post["recipients_json"])
+                ]
     else:
         data.update(tasks(db, who))
         data.update(goals.context(db, who))

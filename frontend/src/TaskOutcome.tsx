@@ -99,8 +99,11 @@ function currentAnswer(room: Room, task: ProjectQuestion, posts: RoomPost[], wor
   if (!tail.deliveries.length || tail.deliveries.some(t => t.status !== "done" || t.error)) return null
   if (tail.panel_lead) return <PanelAnswers key={tail.id}
     rounds={posts.filter(p => p.panel_lead && p.epoch === tail.epoch)}/>
-  const replies = tail.deliveries.map(turn => ({ turn, lead: answerLead(turn.answer) }))
-  if (replies.some(reply => !reply.lead.text)) return null
+  const automatic = tail.discussion_mode === "auto"
+  const replies = tail.deliveries
+    .filter(turn => !automatic || turn.answer)
+    .map(turn => ({ turn, lead: answerLead(turn.answer, { includeQuestions: automatic }) }))
+  if (!replies.length || replies.some(reply => !reply.lead.text)) return null
   return <section>
     <h3 className="line-clamp">{tail.body}</h3>
     {replies.map(({ turn, lead }) => <div className="task-opinion" key={turn.id}>

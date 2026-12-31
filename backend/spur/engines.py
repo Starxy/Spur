@@ -14,7 +14,7 @@ def selected(db, session):
     return json.loads(last["engine_json"]) if last and last["pinned"] else None
 
 
-def freeze(db, turn, session, choice, explicit, native_tools):
+def plan(db, session, choice, explicit, native_tools):
     engine = choice.model_dump(exclude_none=True) if choice else None
     if not explicit:
         engine = selected(db, session)
@@ -35,21 +35,34 @@ def freeze(db, turn, session, choice, explicit, native_tools):
         elif person["settings_json"]:
             person.update(json.loads(person["settings_json"]).get("engine") or {})
         engine = {"runtime": person["runtime"], "model": person["model"]}
+    return {"engine": engine, "native_tools": native_tools, "pinned": pinned, "explicit": explicit}
+
+
+def record(db, turn, route):
     db.execute(
         "INSERT INTO turn_engines VALUES (?,?,?,?,?)",
-        (turn, encode(engine), native_tools, pinned, explicit),
+        (turn, encode(route["engine"]), route["native_tools"], route["pinned"], route["explicit"]),
     )
+
+
+def freeze(db, turn, session, choice, explicit, native_tools):
+    record(db, turn, plan(db, session, choice, explicit, native_tools))
 
 
 def matches(db, turn, choice, explicit, native_tools=None):
     row = one(db, "SELECT * FROM turn_engines WHERE turn_id=?", (turn,))
+    row["engine"] = json.loads(row["engine_json"])
+    return matches_plan(row, choice, explicit, native_tools)
+
+
+def matches_plan(row, choice, explicit, native_tools):
     if native_tools is not None and bool(row["native_tools"]) != native_tools:
         return False
     if not explicit:
         return not row["explicit"]
     return bool(
         row["explicit"]
-        and (json.loads(row["engine_json"]) if row["pinned"] else None)
+        and (row["engine"] if row["pinned"] else None)
         == (choice.model_dump(exclude_none=True) if choice else None)
     )
 

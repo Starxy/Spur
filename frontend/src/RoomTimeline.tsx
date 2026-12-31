@@ -74,6 +74,20 @@ const kinds = {
   reminder: "成员催交",
 }
 
+function audience(room: Room, post: RoomPost) {
+  if (post.panel_lead) {
+    const chair = historical(room, post, post.panel_lead)?.name
+    return "独立评议 · " + (post.recipients.length - 1) + " 人评议，" + chair + " 综合"
+  }
+  if (post.discussion_mode === "auto") {
+    const opener = historical(room, post, post.recipients[0])?.name
+    return "自主讨论 · " + opener + " 先发言" + (post.stopped_at ? " · 已停止" : "")
+  }
+  return post.kind === "message"
+    ? post.recipients.map((mid) => "@" + historical(room, post, mid)?.name).join("　")
+    : kinds[post.kind]
+}
+
 function usePostAnchor(anchor?: string) {
   useLayoutEffect(() => {
     if (!anchor) return
@@ -182,9 +196,7 @@ export function GroupFeed({
               <article id={"post-" + p.id} tabIndex={-1} className="group-post">
                 <ResearcherMessage
                   time={p.created_at}
-                  to={p.panel_lead ? "独立评议 · " + (p.recipients.length - 1) + " 人评议，" + historical(room, p, p.panel_lead)?.name + " 综合" : p.kind === "message"
-                    ? p.recipients.map((mid) => "@" + historical(room, p, mid)?.name).join("　")
-                    : kinds[p.kind]}
+                  to={audience(room, p)}
                   actions={live && current(room, p) && (
                     <>
                       <button className="quiet small" onClick={() => setQuote({ post: p.id })}>

@@ -23,7 +23,7 @@ from . import (
 )
 from .db import Problem, WriteTarget, encode, event, new_id, now, one, rows, transaction, write_scope
 from .materials import INPUT_FORMATS
-from .models import EditRoom, Post, Room, Stage
+from .models import DiscussionMode, EditRoom, Post, Room, Stage
 
 MAX_DELIVERIES = 16
 TEAM_KINDS = {"brief", "assign_task"}
@@ -69,6 +69,53 @@ def snapshot(db, key, reason):
 def active(group):
     if group["stage"] != "active":
         raise Problem("请先恢复课题或群聊，再继续工作。")
+
+
+def auto_chats(db, group):
+    return {
+        row[0]
+        for row in db.execute(
+            "SELECT topic_id FROM auto_group_chats WHERE room_id=? AND epoch=?",
+            (group["id"], group["epoch"]),
+        )
+    }
+
+
+def set_discussion_mode(path, key, form: DiscussionMode):
+    with transaction(path) as db:
+        group = room(db, key)
+        service.check_revision(group, form.revision)
+        active(group)
+        if form.topic_id and agenda.topic(db, key, form.topic_id)["resolution"]:
+            raise Problem("请先重新打开已完成的任务。")
+        scope = (key, group["epoch"], form.topic_id)
+        if form.mode == "auto":
+            if len(roster(db, key)) < 2:
+                raise Problem("自主讨论至少需要两位成员。")
+            db.execute("INSERT OR IGNORE INTO auto_group_chats VALUES (?,?,?)", scope)
+        else:
+            stop_discussion(db, group, form.topic_id, "已切回点名回复")
+            db.execute(
+                "DELETE FROM auto_group_chats WHERE room_id=? AND epoch=? AND topic_id IS ?", scope
+            )
+        return {"discussion_mode": form.mode}
+
+
+def stop_discussion(db, group, topic_id, reason, *, ref=None):
+    # An open discussion has exactly one outstanding delivery. Leave all
+    # named replies, commissions and other conversations untouched.
+    current = db.execute(
+        """SELECT p.id FROM room_posts p JOIN group_discussions g ON g.post_id=p.id
+           JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id
+           WHERE p.room_id=? AND p.epoch=? AND p.topic_id IS ? AND p.stopped_at IS NULL
+             AND t.status IN ('queued','preparing','sending','running','stopping','blocked')""",
+        (group["id"], group["epoch"], topic_id),
+    ).fetchone()
+    if ref and (not current or current["id"] != ref):
+        raise Problem("本轮讨论已结束。")
+    if current:
+        stop_work(db, group, reason, root=current["id"])
+        db.execute("UPDATE room_posts SET stopped_at=? WHERE id=?", (now(), current["id"]))
 
 
 def check_delivery(db, turn_id):
@@ -287,6 +334,9 @@ def stop_commission(path, key, ref, revision, instruction=""):
             return close_stalled(db, group, root, reason=instruction)
         if instruction:
             raise Problem("只有结束等待同伴请求时，才可向请求人补充要求。")
+        if root["kind"] == "message":
+            stop_discussion(db, group, root["topic_id"], "研究者结束本轮讨论", ref=ref)
+            return {"id": ref}
         if root["kind"] not in TEAM_KINDS or terminal(db, ref):
             raise Problem("这项委托已经结束或无法停止。")
         stop_work(db, group, "研究者结束委托", root=ref)
@@ -359,6 +409,22 @@ def recent_context(db, group, topic_id=None):
     return items
 
 
+def queue_delivery(db, post, item, body, route, previous_turn=None):
+    tid = new_id()
+    at = now()
+    db.execute(
+        """INSERT INTO turns(id,chat_id,session_id,revision,body,status,created_at,updated_at)
+           VALUES (?,?,?,?,?,'queued',?,?)""",
+        (tid, item["id"], item["session_id"], item["revision"], body, at, at),
+    )
+    engines.record(db, tid, route)
+    db.execute(
+        "INSERT INTO room_deliveries(turn_id,post_id,member_id,previous_turn) VALUES (?,?,?,?)",
+        (tid, post, item["member_id"], previous_turn),
+    )
+    return tid
+
+
 def enqueue(
     db,
     group,
@@ -384,6 +450,7 @@ def enqueue(
     engine_choices=None,
     native_tools=False,
     topic_id=None,
+    discussion_mode="named",
 ):
     """Persist one authored post and all of its deliveries in the caller's transaction."""
     if not (failure and group["stage"] == "paused"):
@@ -440,6 +507,7 @@ def enqueue(
                 (root,),
             ).fetchone()
         )
+    routes = {}
     # Preserve the researcher's reviewer order and display the synthesis last.
     delivery_order = sorted(recipients, key=lambda mid: mid == group["lead_id"]) if panel else recipients
     for mid in delivery_order:
@@ -470,22 +538,21 @@ def enqueue(
         )
         if kind == "reply_message" and discussions.share_delivery(db, key, item):
             continue
-        tid = new_id()
-        db.execute(
-            """INSERT INTO turns(id,chat_id,session_id,revision,body,status,created_at,updated_at)
-                      VALUES (?,?,?,?,?,'queued',?,?)""",
-            (tid, item["id"], item["session_id"], item["revision"], body, at, at),
-        )
         choices = engine_choices or {}
-        engines.freeze(
+        route = engines.plan(
             db,
-            tid,
             item["session_id"],
             choices.get(mid),
             mid in choices,
             native_tools and (not scope or scope == (root or key)),
         )
-        db.execute("INSERT INTO room_deliveries VALUES (?,?,?)", (tid, key, mid))
+        if discussion_mode == "auto":
+            routes[mid] = route
+            if mid != recipients[0]:
+                continue
+        queue_delivery(db, key, item, body, route)
+    if routes:
+        db.execute("INSERT INTO group_discussions VALUES (?,?)", (key, encode(routes)))
     db.execute("UPDATE rooms SET updated_at=? WHERE id=?", (at, group["id"]))
     return {"id": key, "recipients": recipients}
 
@@ -746,6 +813,29 @@ def check_quote(db, group, form):
     raise Problem("请在原讨论中引用消息，或从该任务发起委托。")
 
 
+def same_routes(db, form):
+    saved = db.execute(
+        "SELECT routes_json FROM group_discussions WHERE post_id=?", (form.id,)
+    ).fetchone()
+    if saved:
+        return form.discussion_mode == "auto" and all(
+            engines.matches_plan(route, form.engines.get(mid), mid in form.engines, form.native_tools)
+            for mid, route in json.loads(saved["routes_json"]).items()
+        )
+    return form.discussion_mode == "named" and all(
+        engines.matches(
+            db,
+            tid,
+            form.engines.get(mid),
+            mid in form.engines,
+            form.native_tools if not form.reply_to else None,
+        )
+        for tid, mid in db.execute(
+            "SELECT turn_id,member_id FROM room_deliveries WHERE post_id=?", (form.id,)
+        )
+    )
+
+
 def send(path: Path, key: str, form: Post):
     with transaction(path) as db:
         group = room(db, key)
@@ -760,18 +850,7 @@ def send(path: Path, key: str, form: Post):
                 or autonomy.enabled(db, form.id) != form.autonomous
                 or isinstance(json.loads(known["context_json"]), dict) != form.panel
                 or json.loads(known["recipients_json"]) != form.recipients
-                or any(
-                    not engines.matches(
-                        db,
-                        tid,
-                        form.engines.get(mid),
-                        mid in form.engines,
-                        form.native_tools if not form.reply_to else None,
-                    )
-                    for tid, mid in db.execute(
-                        "SELECT turn_id,member_id FROM room_deliveries WHERE post_id=?", (form.id,)
-                    )
-                )
+                or not same_routes(db, form)
                 or decisions.selection(db, form.id) != form.choice
                 or deliverables.requirements(db, form.id)
                 != form.model_dump(include={"expected_files", "require_review", "isolated_review"})
@@ -782,6 +861,7 @@ def send(path: Path, key: str, form: Post):
                             "recipients",
                             "engines",
                             "native_tools",
+                            "discussion_mode",
                             "expected_files",
                             "require_review",
                             "isolated_review",
@@ -817,6 +897,12 @@ def send(path: Path, key: str, form: Post):
         elif form.kind == "message":
             if not form.recipients:
                 raise Problem("请点名至少一位成员。只留记录时请选择群公告。")
+            # A panel is a separate question. Keep the saved reply mode for ordinary messages.
+            automatic = form.topic_id in auto_chats(db, group)
+            if not form.panel and automatic != (form.discussion_mode == "auto"):
+                raise Problem("回复模式已改变，请核对参与成员后再发送。")
+            if automatic:
+                stop_discussion(db, group, form.topic_id, "研究者已发出新问题")
         elif form.kind == "brief":
             if not group["lead_id"] or form.recipients != [group["lead_id"]]:
                 raise Problem("只有当前负责人可以接收自主委托。")
@@ -899,7 +985,7 @@ def attention_roots(*, scoped=False):
     FROM room_posts p JOIN rooms r ON r.id=p.room_id
     JOIN room_posts root ON root.id=p.root_id JOIN room_deliveries d ON d.post_id=p.id
     JOIN turns t ON t.id=d.turn_id LEFT JOIN task_failures f ON f.notice_id=p.id
-    WHERE p.epoch=r.epoch AND root.stopped_at IS NULL AND p.root_id IN (
+    WHERE p.epoch=r.epoch AND (root.stopped_at IS NULL OR root.kind='message') AND p.root_id IN (
         -- Normal group messages never need a full delivery history. IN also
         -- deduplicates a commission with multiple uncertain deliveries.
         SELECT item.id FROM room_posts item
@@ -1001,8 +1087,10 @@ def detail(path, key):
         posts = rows(
             db,
             """SELECT id,seq,kind,body,revision,epoch,root_id,sender_id,source_turn,reply_to,
-            quote_turn,quote_post,recipients_json,stopped_at,created_at,topic_id,
-            json_extract(context_json,'$.panel_lead') AS panel_lead FROM room_posts
+            json_extract(context_json,'$.panel_lead') AS panel_lead,
+            CASE WHEN EXISTS (SELECT 1 FROM group_discussions g WHERE g.post_id=room_posts.id)
+                THEN 'auto' ELSE 'named' END AS discussion_mode,
+            quote_turn,quote_post,recipients_json,stopped_at,created_at,topic_id FROM room_posts
             WHERE room_id=? ORDER BY seq""",
             (key,),
         )
@@ -1052,11 +1140,12 @@ def detail(path, key):
         deliveries = rows(
             db,
             """
-            SELECT d.member_id,d.post_id,t.id,t.seq,t.revision,t.session_id,t.body,t.quote_id,
+            SELECT d.member_id,d.post_id,d.previous_turn,t.id,t.seq,t.revision,t.session_id,t.body,t.quote_id,
                 t.status,t.sent_at,t.answer,t.error,t.created_at,t.updated_at,a.materials_json,
                 (SELECT count(DISTINCT e.path) FROM room_edits e WHERE e.turn_id=t.id) AS changed_files,
                 s.member_json,s.actual_model,s.reason,s.created_at AS started_at,s.native_id IS NOT NULL AS connected,
-                (c.session_id=s.id AND p.epoch=r.epoch AND r.stage='active' AND root.stopped_at IS NULL) AS current
+                (c.session_id=s.id AND p.epoch=r.epoch AND r.stage='active'
+                 AND (root.stopped_at IS NULL OR p.kind='message')) AS current
             FROM room_posts p JOIN room_posts root ON root.id=p.root_id JOIN rooms r ON r.id=p.room_id
             JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id
             JOIN sessions s ON s.id=t.session_id JOIN chats c ON c.id=t.chat_id
@@ -1120,10 +1209,13 @@ def detail(path, key):
         ):
             if choice := engines.selected(db, sid):
                 by_topic[topic_id][mid] = choice
+        automatic = auto_chats(db, group)
         for topic in topics:
+            topic["discussion_mode"] = "auto" if topic["id"] in automatic else "named"
             topic.update(native_tools=bool(topic["native_tools"]), engines=by_topic[topic["id"]])
         return {
             **group,
+            "discussion_mode": "auto" if None in automatic else "named",
             "native_tools": bool(group["native_tools"]),
             "members": members,
             "engines": by_topic[None],

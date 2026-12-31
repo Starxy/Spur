@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
-from . import desktop_folders, resources, science
+from . import desktop_folders, group_chat, resources, science
 from .db import Problem, encode, transaction
 from .jobs import Job
 from .models import ModelId
@@ -224,6 +224,8 @@ def prompt(job: Job, records: list):
     prefix = ""
     if job.handoff:
         prefix = "同一对话最近的问答节选，仅作背景。\n" + encode(job.handoff) + "\n"
+    if job.team and (discussion := job.team["data"].get("group_discussion")):
+        prefix += group_chat.guidance(discussion)
     if job.team and job.team["data"].get("project_task") and not job.team["data"].get("panel_role"):
         # Give both runtimes the same opening for the task view, without a second model call.
         if not job.team["tools"]:

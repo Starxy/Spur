@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-SCHEMA_VERSION = 25
+SCHEMA_VERSION = 26
 
 
 class Problem(Exception):
@@ -34,15 +34,26 @@ def encode(value) -> str:
 def init(path: Path):
     with transaction(path, write=False) as db:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version != SCHEMA_VERSION and (
+        if version not in (25, SCHEMA_VERSION) and (
             version != 0 or db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone()
         ):
             raise RuntimeError("工作台数据库版本不匹配，已停止启动。")
         db.commit()
         db.execute("PRAGMA journal_mode = WAL")
-        if not version:
+        if version != SCHEMA_VERSION:
             schema = Path(__file__).with_name("schema.sql").read_text("utf-8")
-            db.executescript("BEGIN IMMEDIATE;\n" + schema)
+            # v25 allowed one turn per member and post. Rebuild just that leaf
+            # table, keeping every original turn and route in the same transaction.
+            upgrade = "ALTER TABLE room_deliveries RENAME TO deliveries_v25;" if version == 25 else ""
+            db.executescript("BEGIN IMMEDIATE;\n" + upgrade + "\n" + schema)
+            if version == 25:
+                db.execute(
+                    """INSERT INTO room_deliveries(turn_id,post_id,member_id)
+                       SELECT turn_id,post_id,member_id FROM deliveries_v25"""
+                )
+                db.execute("DROP TABLE deliveries_v25")
+                if db.execute("PRAGMA foreign_key_check").fetchone():
+                    raise RuntimeError("工作台投递记录不完整，未升级数据库。")
 
 
 @contextmanager

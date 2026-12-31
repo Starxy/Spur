@@ -120,6 +120,21 @@ class SimulatedConnections(Connections):
                 answer = job.member["name"] + " 单独作答。"
         elif (job.team and job.team["tools"]) or simulate_tools:
             answer = self.respond(job)
+        if (
+            job.body == "讨论缺失记录"
+            and job.team
+            and (discussion := job.team["data"].get("group_discussion"))
+        ):
+            names = {p["role"]: p["name"] for p in discussion["members"]}
+            match job.member["role"]:
+                case "统筹" if discussion["opening"]:
+                    answer = f"少了一行。@{names['保管']} 能确认编号吗？"
+                case "保管":
+                    answer = f"缺失的是 Q48。@{names['统筹']} 应该排除吗？"
+                case "统筹":
+                    answer = "保留 Q48，先核查导出过程。"
+                case _:
+                    answer = "[[PASS]]"
         if job.member["terminal"] == "write" and job.body == "模拟交回工作簿":
             (folder / "outputs" / "复核台账.xlsx").write_bytes(archive(BOOK))
         elif job.member["terminal"] == "write":

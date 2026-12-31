@@ -316,6 +316,21 @@ async function run() {
     await button("返回工作台").click()
     await expect(report).toBeFocused()
     await verifyDirectories(app, page, dir, verifyLayout)
+    // The two-member group is still open. The desktop bridge must persist
+    // the mode and deliver the next turn without a second user message.
+    await button("自主讨论").press("Enter")
+    await expect(button("自主讨论")).toHaveAttribute("aria-pressed", "true")
+    await page.reload()
+    await expect(button("自主讨论")).toHaveAttribute("aria-pressed", "true")
+    const groupInput = page.getByLabel("群消息内容")
+    await groupInput.fill("请讨论下一步要核对的记录")
+    await groupInput.press("Enter")
+    const discussion = page.locator(".group-post").last()
+    await expect(discussion.locator(".answer")).toHaveCount(2, { timeout: 10000 })
+    await expect(discussion.locator(".answer-head").last()).toContainText("已略过重复发言")
+    await button("点名回复").click()
+    await expect(button("点名宋明")).toBeVisible()
+    console.log("OK: group mode, reload, automatic reply, duplicate suppression, named replies")
     expect(errors).toEqual([])
     console.log("OK: catalog, search, keyboard, drafts, member grants, group vs assignment, home and report, 4 widths")
   } finally {

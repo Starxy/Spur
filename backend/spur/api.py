@@ -38,6 +38,7 @@ from .db import Problem, init, one, transaction
 from .models import (
     Access,
     Chat,
+    DiscussionMode,
     EditMember,
     EditRoom,
     FollowUpPolicy,
@@ -297,6 +298,10 @@ def create_app(
     @app.put("/api/rooms/{key}")
     def edit_room(key: Id, form: EditRoom):
         return rooms.save(db, form, key)
+
+    @app.put("/api/rooms/{key}/discussion-mode")
+    def change_discussion_mode(key: Id, form: DiscussionMode):
+        return rooms.set_discussion_mode(db, key, form)
 
     @app.post("/api/rooms/{key}/stage")
     def room_stage(key: Id, form: Stage):

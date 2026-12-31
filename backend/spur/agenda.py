@@ -106,6 +106,9 @@ def save(target, key, form: Question):
         values = {**fields, "key": key, "id": form.id, "now": now()}
         if before:
             check_idle(db, group, form.id)
+            if form.resolution:
+                for (topic_id,) in db.execute("SELECT id FROM task_topics WHERE task_id=?", (form.id,)):
+                    rooms.stop_discussion(db, group, topic_id, "任务已完成")
             db.execute(
                 "INSERT INTO question_revisions VALUES (?,?,?)",
                 (form.id, form.version, encode(dict(before))),

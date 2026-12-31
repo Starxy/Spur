@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from spur import agenda, materials, native, room_folders, rooms, service, skill_home, welcome
 from spur.db import Problem, new_id, transaction
 from spur.jobs import claim, recover
-from spur.models import EditRoom, Participant, Post, Room, Stage
+from spur.models import DiscussionMode, EditRoom, Participant, Post, Room, Stage
 
 from .simulator import SimulatedConnections
 from .test_teams import invoke
@@ -149,6 +149,7 @@ def test_withdrawal_does_not_forward_partial_opinions_and_recovery_never_resends
 def test_review_cannot_be_silently_replaced_or_widened(paths, panel):
     key, message, _, *_ = panel
     for changes in (
+        {"discussion_mode": "auto"},
         {"native_tools": True},
         {"quote_turn": new_id()},
         {"quote_post": new_id()},
@@ -165,6 +166,43 @@ def test_review_cannot_be_silently_replaced_or_widened(paths, panel):
     rooms.send(paths.database, key, message)
     with pytest.raises(Problem, match="操作号"):
         rooms.send(paths.database, key, message.model_copy(update={"panel": False}))
+
+
+def test_panel_stops_active_discussion_without_inheriting_or_changing_its_mode(paths, panel):
+    key, message, config, *_ = panel
+    db = paths.database
+    mode = DiscussionMode(revision=1, mode="auto", topic_id=message.topic_id)
+    rooms.set_discussion_mode(db, key, mode)
+    discussion = Post(
+        id=new_id(),
+        revision=1,
+        kind="message",
+        body="先讨论",
+        topic_id=message.topic_id,
+        recipients=message.recipients,
+        discussion_mode="auto",
+        native_tools=True,
+    )
+    rooms.send(db, key, discussion)
+    first = run(claim(paths))
+    first.finish("done", answer="仅供普通讨论参考")
+    rooms.send(db, key, message)
+    previous, review = rooms.detail(db, key)["posts"]
+    assert previous["stopped_at"] and previous["deliveries"][-1]["status"] == "cancelled"
+    assert review["panel_lead"] == config.lead_id and review["discussion_mode"] == "named"
+    for role in ["reviewer"] * 3 + ["chair"]:
+        job = run(claim(paths))
+        assert job.team["data"]["panel_role"] == role
+        assert "group_discussion" not in job.team["data"] and not job.native_tools
+        assert "仅供普通讨论参考" not in native.prompt(job, [])
+        job.finish("done", answer="独立答复")
+    assert not claim(paths)
+    rooms.send(db, key, discussion.model_copy(update={"id": new_id(), "native_tools": None}))
+    resumed = claim(paths)
+    assert resumed.team["data"]["group_discussion"]["opening"] and resumed.native_tools
+    assert resumed.session == first.session and "panel_role" not in resumed.team["data"]
+    rooms.send(db, key, message)
+    assert not rooms.detail(db, key)["posts"][-1]["stopped_at"]
 
 
 def test_scoped_panel_freezes_goal_and_abandons_stale_assignments(paths, panel):

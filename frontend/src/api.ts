@@ -496,7 +496,9 @@ export type ProjectQuestion = VersionRef & {
   resolution: string
   updated_at: string
 }
+export type ReplyMode = "named" | "auto"
 export type TaskTopic = {
+  discussion_mode: ReplyMode
   id: string
   task_id: string
   title: string
@@ -540,6 +542,7 @@ export type StudySignal = {
 }
 export type RoomPost = {
   panel_lead?: string | null
+  discussion_mode: ReplyMode
   topic_id: string | null
   autonomous?: boolean
   plan_review?: { revision: number; reason: string; basis: string[]; signals: StudySignal[] }
@@ -596,6 +599,7 @@ export type RoomPost = {
 }
 export type RoomDirectory = { id: string; path: string; access: "read" | "write"; managed: boolean; desktop_only?: false }
 export type Room = RoomInfo & {
+  discussion_mode: ReplyMode
   native_tools: boolean
   engines?: EngineChoices
   directory?: RoomDirectory | { desktop_only: true } | null
@@ -618,6 +622,7 @@ export type Room = RoomInfo & {
 }
 export type NewPost = {
   panel?: boolean
+  discussion_mode?: ReplyMode
   topic_id?: string
   engines?: EngineChoices
   native_tools?: boolean
@@ -642,6 +647,8 @@ export type NewPost = {
 }
 export type RoomDraft = {
   panel?: boolean
+  mode?: ReplyMode
+  opener?: string
   engines?: EngineChoices
   native_tools?: boolean
   kind: "note" | "message" | "decision"

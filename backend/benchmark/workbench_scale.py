@@ -56,7 +56,7 @@ def messages(db, chat, count, project=None):
     )
     if project:
         db.executemany(
-            "INSERT INTO room_deliveries VALUES (?,?,?)",
+            "INSERT INTO room_deliveries(turn_id,post_id,member_id) VALUES (?,?,?)",
             ((t, p, chat["member_id"]) for p, t, _ in items),
         )
     db.executemany(

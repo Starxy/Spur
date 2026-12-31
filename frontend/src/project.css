@@ -271,6 +271,7 @@ button.task-tag:not(:disabled):hover,button.task-tag[aria-expanded=true] { backg
 .task-delivery>.line>strong { overflow-wrap:anywhere }
 .project-task .group-compose { flex-flow:row wrap; align-items:center; gap:7px }
 .project-task .group-compose textarea,.project-task .group-compose>.quote { width:100%; flex-basis:100% }
+.project-task .reply-options { flex-basis:100% }
 .project-task .compose-bar { flex:1 0 auto; padding-top:0; border:0 }
 .project-task .turn-picker { max-width:100% }
 .task-recipients { min-width:0 }
