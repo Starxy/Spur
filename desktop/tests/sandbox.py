@@ -13,7 +13,8 @@ from spur import (
     python_env,
     resources,
     service,
-    skill_home,
+    starters,
+    welcome,
 )
 from spur.config import Paths
 from spur.db import init, new_id
@@ -21,13 +22,27 @@ from spur.models import Access, Chat, Member, Message
 from spur.wire import Connection, environment
 from spur.workspace import prepare_files
 
-METHODS = [("hypotheses", "compare", "predictions.json"), ("sources", "overlap", "lineage.json")]
-
-
-def approve(paths, key):
-    slug = skill_home.starter(paths, key)["slug"]
-    review = skill_home.review(paths, slug)
-    return skill_home.review(paths, slug, checksum=review["sha256"], save=True)["id"]
+MATRIX = "prediction_rival_matrix_template.csv"
+METHODS = [
+    ("hypotheses", "validate_prediction_matrix", ["outputs/" + MATRIX]),
+    (
+        "synthesize",
+        "session_scaffold",
+        [
+            "--session-id",
+            "test",
+            "--title",
+            "讨论",
+            "--question",
+            "有哪些解释？",
+            "--participant",
+            "P01",
+            "--output",
+            "outputs/session.json",
+        ],
+    ),
+    ("synthesize", "validate_register", ["outputs/session.json"]),
+]
 
 
 def setup(base, connected):
@@ -45,7 +60,8 @@ def setup(base, connected):
     inputs = desktop_folders.confirm(paths, files, "复验", [item["name"] for item in files["files"]])
     target = desktop_folders.inspect(paths, results, "delivery")
     destination = desktop_folders.confirm(paths, target, "统计结果", [])["id"]
-    skills = {key: approve(paths, key) for key, *_ in METHODS}
+    welcome.install(paths)
+    skills = {s["starter"]: s["id"] for s in service.overview(paths.database)["skills"]}
     member = service.save_member(
         paths.database,
         Member(
@@ -61,7 +77,11 @@ def setup(base, connected):
     )
     chat = service.create_chat(paths.database, Chat(member_id=member["id"]))
     service.set_access(paths.database, chat["id"], Access(revision=1, materials=inputs["materials"]))
-    service.send(paths.database, chat["id"], Message(native_tools=False, revision=2, id=new_id(), body="按正式版本复验。"))
+    service.send(
+        paths.database,
+        chat["id"],
+        Message(native_tools=False, revision=2, id=new_id(), body="按正式版本复验。"),
+    )
     job = jobs.claim(paths)
     folder, _ = prepare_files(paths, job.session, job.materials, True)
     resources.prepare_skills(job, folder)
@@ -74,6 +94,16 @@ def setup(base, connected):
 def use(client, tool, **args):
     response = client.call("tools/call", {"name": tool, "arguments": args})
     return json.loads(response["content"][0]["text"])
+
+
+def read_all(client, skill, path):
+    offset, chunks = 0, []
+    while offset is not None:
+        part = use(client, "read_skill", id=skill, path=path, offset=offset)
+        assert part["offset"] == offset
+        chunks.append(part["text"])
+        offset = part["nextOffset"]
+    return "".join(chunks)
 
 
 def audit(base, connected):
@@ -100,6 +130,15 @@ def audit(base, connected):
         )
         assert Path(info["codexHome"]).resolve() == job.paths.codex
         rpc.notify("initialized")
+        listing = rpc.call("skills/list", {"cwds": [str(folder)], "forceReload": True})["data"][0]
+        visible = {Path(s["path"]) for s in listing["skills"] if s["enabled"]}
+        required = {resources.skill_path(folder, key) for key in resources.native_skills(job)}
+        assert required <= visible, (required - visible, listing.get("errors"))
+        assert len(required) == len(skills) - 1
+        assert not resources.skill_path(folder, "nature-shared").exists()
+        print(
+            "OK: Codex discovered", len(required), "original SKILL.md files, shared references passive"
+        )
         codex.check_windows(rpc, folder, True)
         python_env.probe(rpc, folder, python)
         client.call("initialize", {"protocolVersion": "2025-06-18"})
@@ -107,44 +146,59 @@ def audit(base, connected):
         tools = client.call("tools/list", {})["tools"]
         assert {tool["name"] for tool in tools} == set(job.tools)
         assert str(base) not in str(tools)
-        for key, name, asset in METHODS:
+        data = read_all(client, skills["hypotheses"], "assets/" + MATRIX)
+        use(client, "write_output", name=MATRIX, text=data)
+        (shared,) = use(client, "read_skill", id=skills["review"])["related_skills"]
+        assert shared["references_only"] and shared["id"] == skills["shared"]
+        reference = read_all(client, shared["id"], "core/consistency-sweep.md")
+        assert reference.encode() == starters.package("shared").files["core/consistency-sweep.md"]
+        assert "error" in use(client, "read_skill", id=shared["id"])
+        for key, name, argv in METHODS:
             skill = skills[key]
-            data = use(client, "read_skill", id=skill, path="assets/" + asset)
-            use(client, "write_output", name=asset, text=data["text"])
             entry = "scripts/" + name + ".py"
-            script = folder / ".agents/skills" / resources.skill_name(skill) / entry
-            assert (
-                script.read_bytes() == use(client, "read_skill", id=skill, path=entry)["text"].encode()
-            )
+            script = folder / ".agents/skills" / starters.STARTERS[key]["slug"] / entry
+            assert script.read_bytes() == read_all(client, skill, entry).encode()
             run = rpc.call(
                 "command/exec",
                 {
-                    "command": python_env.command(python, script),
+                    "command": python_env.command(
+                        python, script, skill_args=argv, brainstorm=key == "synthesize"
+                    ),
                     "cwd": str(folder),
                     "timeoutMs": 30000,
                     "outputBytesCap": 4096,
                 },
             )
             assert run["exitCode"] == 0, run.get("stderr")
-            summary = json.loads(run["stdout"])
-            if name == "compare":
-                assert len(summary) == 1 and len(summary[0]["different"]) == len(summary[0]["same"]) == 1
+            creates_file = name == "session_scaffold"
+            session = folder / "outputs/session.json"
+            raw = session.read_text("utf-8") if creates_file else run["stdout"]
+            summary = json.loads(raw)
+            if name == "validate_prediction_matrix":
+                assert summary["prediction_count"] == 2 and summary["errors"] == []
+            elif creates_file:
+                assert summary["session"]["title"] == "讨论"
             else:
-                assert summary["unresolved"] == ["综述丙"]
-                assert summary["shared"][0]["records"] == ["论文甲", "索引乙"]
+                assert summary["valid"] and summary["statistics"]["participants"] == 1
             if connected:
-                params = {"name": entry, "skill_id": skill, "request_id": new_id()}
+                params = {
+                    "name": entry,
+                    "skill_id": skill,
+                    "request_id": new_id(),
+                    "argv": [*argv, "--force"] if creates_file else argv,
+                }
                 receipt = use(client, "run_python", **params)
-                assert receipt["exit_code"] == 0 and json.loads(receipt["stdout"]) == summary, receipt
+                assert receipt["exit_code"] == 0, receipt
+                assert json.loads(session.read_bytes() if creates_file else receipt["stdout"]) == summary
                 assert use(client, "run_python", **params)["duplicate"]
             filename = name + ".json"
-            use(client, "write_output", name=filename, text=run["stdout"])
+            use(client, "write_output", name=filename, text=raw)
             output = (folder / "outputs" / filename).read_bytes()
             assert json.loads(output) == summary
             saved = use(client, destination, name=filename)
             assert (results / saved["path"]).read_bytes() == output
             assert use(client, destination, name=filename)["duplicate"]
-            print("OK", key, name, summary)
+            print("OK", key, name)
         desktop_folders.command(job.paths, {"action": "revoke", "key": destination})
         assert "撤回" in use(client, destination, name="check.txt")["error"]
         assert len(list(results.rglob("*.*"))) == len(METHODS)

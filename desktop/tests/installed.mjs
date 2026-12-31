@@ -166,7 +166,7 @@ async function verify(restart) {
       return [s.members.map(m => m.name).sort(), s.rooms.length, s.materials.length, s.chats.length, room.posts.length,
         s.skills.filter(k => k.category === "general").length, s.skills.filter(k => k.category === "research").length]
     })
-    assert.deepEqual(counts, [["沈言", "许澄", "林溪", "周衡"].sort(), 1, 0, 0, 0, 0, 5])
+    assert.deepEqual(counts, [["沈言", "许澄", "林溪", "周衡"].sort(), 1, 0, 0, 0, 0, 11])
     const kind = page.getByLabel("消息类型")
     await kind.selectOption("panel")
     await page.getByRole("button", { name: "选择评议人" }).waitFor()
@@ -189,7 +189,7 @@ async function verify(restart) {
       const { value } = await window.spur.scanSkills()
       return value.items.filter(i => i.state === "same").length
     })
-    assert.equal(library, 5)
+    assert.equal(library, 11)
     assert.deepEqual(await page.evaluate(() => [typeof process, typeof require, typeof window.spur]), ["undefined", "undefined", "object"])
     const state = JSON.parse(await readFile(join(data, "server.json"), "utf-8"))
     assert.equal(state.desktop, true)
@@ -199,13 +199,13 @@ async function verify(restart) {
       const [code] = await once(other, "exit", { signal: AbortSignal.timeout(12000) })
       assert.equal(code, 0)
       assert.equal(JSON.parse(await readFile(join(data, "server.json"), "utf8")).instance, state.instance)
-      await stat(join(profile, ".spur/skills/trace-evidence/scripts/overlap.py"))
+      await stat(join(profile, ".spur/skills/scientific-brainstorming/scripts/session_scaffold.py"))
     }
-    const review = await page.evaluate(() => window.spur.reviewSkill("rival-hypotheses"))
-    assert.ok(review.value.count >= 4)
+    const review = await page.evaluate(() => window.spur.reviewSkill("hypothesis-generation"))
+    assert.equal(review.value.count, 28)
     assert.equal(review.value.state, "same")
-    await stat(join(profile, ".spur/skills/rival-hypotheses/scripts/compare.py"))
-    await stat(join(profile, ".spur/skills/synthesize-reviews/SKILL.md"))
+    await stat(join(profile, ".spur/skills/hypothesis-generation/scripts/validate_prediction_matrix.py"))
+    await stat(join(profile, ".spur/skills/nature-shared/core/paper-type-taxonomy.md"))
     await browser.close()
     const stopped = once(proc, "exit", { signal: AbortSignal.timeout(20000) })
     if (restart) {
@@ -224,7 +224,7 @@ async function verify(restart) {
         assert.notEqual(JSON.parse(isolated).instance, state.instance)
         command("-Isolated", "-Status")
         await stat(join(workbench, "workbench.sqlite3"))
-        await stat(join(workbench, "home/skills/frame-question/SKILL.md"))
+        await stat(join(workbench, "home/skills/ccf-idea-optimizer/SKILL.md"))
       } finally {
         command("-Isolated", "-Stop")
       }

@@ -173,7 +173,7 @@ async function run() {
   let app
   try {
     await fs.mkdir(folder)
-    for (const key of ["trace-evidence", "challenge-idea"]) {
+    for (const key of ["hypothesis-generation", "scientific-critical-thinking"]) {
       await fs.cp(path.resolve(__dirname, "../../backend/spur/methods", key), path.join(folder, key),
         { recursive: true, filter: f => !f.includes("__pycache__") })
     }
@@ -188,10 +188,10 @@ async function run() {
     const button = name => page.getByRole("button", { name, exact: true })
     await button("工具与设置").click()
     await button("技能与工具").click()
-    await expect(page.locator(".starter-grid article")).toHaveCount(5)
-    await expect(button("添加 凝练研究问题")).toBeVisible()
-    await expect(button("添加 独立评议想法")).toBeVisible()
-    await expect(button("添加 证据溯源")).toBeVisible()
+    await expect(page.locator(".starter-grid article")).toHaveCount(11)
+    await expect(button("添加 研究选题与思路发展")).toBeVisible()
+    await expect(button("添加 研究想法评议")).toBeVisible()
+    await expect(button("添加 科学证据评估")).toBeVisible()
     await verifyWidths(app, page, "add-builtin")
     await button("新建技能").click()
     const editor = page.getByRole("dialog", { name: "新建技能" })
@@ -209,16 +209,16 @@ async function run() {
     await expect(importer.getByRole("alert")).toContainText("ZIP")
     await importer.getByLabel("选择技能文件夹").setInputFiles(folder)
     await expect(button("保存 2 项技能")).toBeEnabled()
-    await importer.getByLabel("选择 独立评议想法").uncheck()
-    await importer.getByRole("button", { name: /^证据溯源/ }).press("Enter")
-    await importer.getByRole("button", { name:/scripts\/overlap.py/ }).press("Enter")
-    await expect(importer.getByLabel("scripts/overlap.py 文件内容")).toContainText("def audit(")
+    await importer.getByLabel("选择 科学证据评估").uncheck()
+    await importer.getByRole("button", { name: /^假设生成/ }).press("Enter")
+    await importer.getByRole("button", { name:/scripts\/validate_prediction_matrix.py/ }).press("Enter")
+    await expect(importer.getByLabel("scripts/validate_prediction_matrix.py 文件内容")).toContainText("def validate_matrix(")
     await verifyWidths(app, page, "inspect")
     await button("保存 1 项技能").click()
     await button("完成").click()
     const copied = path.join(root,"store/home/skills")
-    expect(await fs.readdir(copied)).toEqual(["trace-evidence"])
-    await page.getByRole("button", { name:/证据溯源.*v1/ }).first().click()
+    expect(await fs.readdir(copied)).toEqual(["hypothesis-generation"])
+    await page.getByRole("button", { name:/假设生成.*v1/ }).first().click()
     const returned = path.join(root, "审阅技能.zip")
     await app.evaluate(({ session }, target) => {
       session.defaultSession.once("will-download", (_event, item) => { item.setSavePath(target) })

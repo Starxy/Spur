@@ -46,17 +46,21 @@ function bundlePython() {
     recursive: true,
     filter(file) {
       const name = relative(src, file).replaceAll("\\", "/")
-      return !name || name === "schema.sql" || /^\w+\.py$/.test(name) ||
-        /^methods(\/[\w-]+)*(?:\.(md|json|py|yaml|csv))?$/.test(name) && !name.includes("__pycache__")
+      return !name || name === "schema.sql" || name === "upstream.toml" || /^\w+\.py$/.test(name)
     },
   })
   run(join(service, "python.exe"), ["-I", "-B", "-X", "utf8", "-c", `
-import sys, win32api, win32job, yaml, sqlite3, pypdf, spur.desktop, spur.bridge
+import sys, win32api, win32job, yaml, sqlite3, pypdf
 from pathlib import Path
-from spur import skill_packages, starters
-for key, (slug, _) in starters.STARTERS.items():
+from spur import starters
+for key in starters.STARTERS:
     source = starters.package(key, Path(sys.argv[1]))
-    assert starters.package(key).checksum == source.checksum, slug
+    for name, data in source.files.items():
+        target = starters.METHODS / source.slug / name
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes(data)
+    assert starters.package(key).checksum == source.checksum, source.slug
+import spur.desktop, spur.bridge
 print("Verified", len(starters.STARTERS), "complete skill packages")
 `, join(src, "methods")])
 }
