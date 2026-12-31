@@ -10,6 +10,7 @@ from . import (
     desktop_folders,
     engines,
     goals,
+    group_chat,
     mcp_servers,
     memory,
     receipts,
@@ -156,6 +157,12 @@ class Job:
         at = time.monotonic()
         if at - self.last_update < 0.4 or not text:
             return
+        if (
+            self.team
+            and self.team["data"].get("group_discussion")
+            and group_chat.PASS.startswith(text.strip())
+        ):
+            return
         with transaction(self.path) as db:
             db.execute(
                 "UPDATE turns SET answer=?,updated_at=? WHERE id=? AND status='running'",
@@ -203,8 +210,12 @@ class Job:
                 event(db, self.id, "warning", "回执待核实，未自动重发", error)
             if status in ("failed", "cancelled"):
                 rooms.delivery_ended(db, self.id)
-            if status == "done" and current["status"] != "stopping" and self.sent:
-                supervision.completed(db, self.id)
+            if status == "done" and self.sent:
+                stopping = current["status"] == "stopping"
+                if self.team and self.team["data"].get("group_discussion"):
+                    group_chat.completed(db, self.id, advance=not stopping)
+                if not stopping:
+                    supervision.completed(db, self.id)
 
 
 def restore_unsent(db, key):

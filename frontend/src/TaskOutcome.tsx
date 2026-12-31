@@ -50,8 +50,11 @@ function currentAnswer(room: Room, task: ProjectQuestion, tail?: RoomPost, work?
     <p className="pre">{tail.body}</p>
   </section>
   if (!tail.deliveries.length || tail.deliveries.some(t => t.status !== "done" || t.error)) return null
-  const replies = tail.deliveries.map(turn => ({ turn, lead: answerLead(turn.answer) }))
-  if (replies.some(reply => !reply.lead.text)) return null
+  const automatic = tail.discussion_mode === "auto"
+  const replies = tail.deliveries
+    .filter(turn => !automatic || turn.answer)
+    .map(turn => ({ turn, lead: answerLead(turn.answer, { includeQuestions: automatic }) }))
+  if (!replies.length || replies.some(reply => !reply.lead.text)) return null
   return <section>
     <h3 className="line-clamp">{tail.body}</h3>
     {replies.map(({ turn, lead }) => <div className="task-opinion" key={turn.id}>

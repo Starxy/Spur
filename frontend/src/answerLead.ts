@@ -24,9 +24,10 @@ function qualified(text: string, next: string | undefined) {
 
 // Use words the author actually wrote. A question title, quoted claim, data row
 // or code example is not the answer, even when it contains a bold "结论".
-export function answerLead(body: string): AnswerLead {
+export function answerLead(body: string, { includeQuestions = false } = {}): AnswerLead {
   const blocks = markdown.parse(body).children
   let opening: AnswerLead | undefined
+  let question = ""
   let inConclusion = false
   for (const [index, block] of blocks.entries()) {
     if (block.type === "list") {
@@ -61,7 +62,12 @@ export function answerLead(body: string): AnswerLead {
       continue
     }
     if (inConclusion) return { text: qualified(text, following), explicit: true }
-    if (opening || /[？?]$/.test(text)) continue
+    if (opening) continue
+    if (/[？?]$/.test(text)) {
+      // In a conversation a question to a peer may be the whole contribution.
+      if (includeQuestions && !question) question = text
+      continue
+    }
     opening = { text: qualified(text, following), explicit: false }
     // Older reports often emphasize a self-contained finding after the introduction.
     // Keep the entire paragraph when bold marks only a name, a number or a clause.
@@ -76,5 +82,5 @@ export function answerLead(body: string): AnswerLead {
       }
     }
   }
-  return opening ?? { text: "", explicit: false }
+  return opening ?? { text: question, explicit: false }
 }

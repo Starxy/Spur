@@ -446,12 +446,14 @@ export function Answer({
   const receipt = turn.attempts?.at(-1)
   const model = [receipt?.actual_model || turn.engine?.model, receipt?.effort || turn.engine?.effort].filter(Boolean).join(" · ")
   const completed = turn.status === "done"
+  const skipped = completed && !turn.answer && turn.events.find(e => e.kind === "pass")
   return (
     <div className="answer" id={"answer-" + turn.id} tabIndex={-1}>
       <Avatar color={member.color} working={pending} size={36} />
       <div className="grow">
         <div className="author-line answer-head">
           <strong>{member.name}</strong>
+          {skipped && <span className="hint">{skipped.title}</span>}
           <time dateTime={turn.updated_at} title={showTime(turn.updated_at, true)}>{showTime(turn.updated_at)}</time>
           {model && <span className="ellipsis" title={model}>{model}</span>}
         </div>

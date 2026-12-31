@@ -7,7 +7,7 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-from . import antigravity, codex, desktop_folders, python_env, resources, room_files, rooms
+from . import antigravity, codex, desktop_folders, group_chat, python_env, resources, room_files, rooms
 from .config import Paths
 from .db import Problem, event, now, one, rows, transaction
 from .jobs import GoalChanged, Job, claim, recover
@@ -227,6 +227,8 @@ def reconcile(paths: Paths, key: str):
         if not updated:
             raise Problem("该轮已处理或会话已变更。")
         event(db, key, "recovery", "已核对原轮次回执", "仅从 Codex 读取记录，未重复投递。")
+        if result["status"] == "done":
+            group_chat.completed(db, key, advance=False)
         rooms.delivery_ended(db, key)
     if resources.can_write(person):
         with suppress(OSError, Problem):

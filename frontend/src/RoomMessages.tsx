@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { ArrowUp, AtSign, ChevronDown, FileCheck2, Network, RotateCcw, Send, X } from "lucide-react"
+import { ArrowUp, AtSign, ChevronDown, CircleStop, FileCheck2, Network, RotateCcw, Send, X } from "lucide-react"
 import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { ExecutionPicker, RoomPicker } from "./EnginePicker"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
@@ -12,6 +12,7 @@ import { ChooseMemory } from "./Memory"
 import { documentFile } from "./Files"
 import { commonGrants, useMentions } from "./MaterialMentions"
 import {
+  active,
   api,
   ApiError,
   canRestoreFocus,
@@ -23,6 +24,7 @@ import {
   providers,
   refresh,
   showTime,
+  useAction,
   recordId as postId,
   type DecisionOption,
   type EngineChoices,
@@ -31,6 +33,7 @@ import {
   type NewPost,
   type Participant,
   type ResearchGoal,
+  type ReplyMode,
   type Room,
   type RoomDraft,
   type RoomPost,
@@ -84,40 +87,46 @@ function usePost<T extends { id: string } = NewPost>(
       setBusy(false)
     }
   }
-  return { busy, send, error }
+  return { busy, send, error, setError }
 }
 
 function Recipients({
   room,
   ids,
+  opening,
   close,
   save,
 }: {
   room: Room
   ids: string[]
+  opening: boolean
   close: () => void
   save: (ids: string[]) => void
 }) {
   const people = room.members.filter((p) => !p.disabled)
   const [selected, set] = useState(ids)
   return (
-    <Dialog title="点名成员" close={close}>
+    <Dialog title={opening ? "选择先发言的成员" : "点名成员"} close={close}>
       <div className="dialog-body">
-        <p className="hint">群里共享消息和答复，只有点名成员会收到本轮工作。</p>
-        <button
+        <p className="hint">{opening
+          ? "这位成员先回答，其他人可以接话、互相点名或跳过。"
+          : "群里共享消息和答复，只有点名成员会收到本轮工作。"}</p>
+        {!opening && <button
           className="link"
           onClick={() => set(selected.length === people.length ? [] : people.map((p) => p.member_id))}
         >
           {selected.length === people.length ? "清空选择" : "点名全员"}
-        </button>
+        </button>}
         <div className="enrollment">
           {people.map((p) => (
             <label className="line candidate" key={p.member_id}>
               <input
-                type="checkbox"
+                type={opening ? "radio" : "checkbox"}
+                name={opening ? "opener" : undefined}
                 checked={selected.includes(p.member_id)}
                 onChange={(e) =>
-                  set(e.target.checked ? [...selected, p.member_id] : selected.filter((id) => id !== p.member_id))
+                  set(opening ? [p.member_id] :
+                    e.target.checked ? [...selected, p.member_id] : selected.filter((id) => id !== p.member_id))
                 }
               />
               <Avatar color={p.color} size={33} />
@@ -137,7 +146,7 @@ function Recipients({
           取消
         </button>
         <button className="primary" disabled={!selected.length} onClick={() => save(selected)}>
-          确定（{selected.length}）
+          {opening ? "确定" : "确定（" + selected.length + "）"}
         </button>
       </div>
     </Dialog>
@@ -271,24 +280,48 @@ export function GroupComposer({
   const reports = topic ? room.posts.filter(p => p.epoch === room.epoch && isReturn(p)).reverse() : []
   const refocus = useRef(false)
   const message = draft.kind === "message"
+  const mode = (topic || room).discussion_mode
+  const automatic = mode === "auto"
+  const change = useAction()
+  const running = last?.discussion_mode === "auto" && !last.stopped_at &&
+    last.deliveries.some(t => active(t.status) || t.status === "blocked") ? last : undefined
+  const modeChanged = message && !draft.unsure && draft.mode && draft.mode !== mode
   const saved = topic ? topic.engines : room.engines
   const engines = { ...saved, ...draft.engines }
   const native = draft.native_tools ?? topic?.native_tools ?? room.native_tools
   function update(d: RoomDraft) {
-    drafts.set(key, d)
-    setDraft(d)
+    // Keep the intended audience while another window changes the shared mode.
+    const composing = d.kind === "message" && (d.body.trim() || d.quote)
+    const next = { ...d, mode: composing ? d.mode ?? mode : undefined }
+    drafts.set(key, next)
+    setDraft(next)
   }
   const action = usePost<NewPost>(
     room,
     (post) => {
       const recipients = post.kind === "message" && post.recipients.length === 1 ? post.recipients : fallback
       refocus.current = true
-      update({ kind: "message", body: "", recipients, engines, native_tools: native })
+      update({ kind: "message", body: "", recipients: automatic ? draft.recipients : recipients,
+        opener: draft.opener, engines, native_tools: native })
       latest()
     },
     (unsure) => update({ ...draft, unsure })
   )
-  const locked = !!draft.unsure || action.busy
+  const locked = !!draft.unsure || action.busy || change.busy
+  function setMode(next: ReplyMode) {
+    const apply = () => {
+      action.setError("")
+      change.setError("")
+      update({ ...draft, mode: next })
+    }
+    if (next === mode) {
+      if (modeChanged) apply()
+      return
+    }
+    void change.run(() => api("/rooms/" + room.id + "/discussion-mode", "PUT", {
+      revision: room.revision, topic_id: topic?.id, mode: next,
+    }), apply)
+  }
   useEffect(() => {
     // The acknowledgement can arrive before React re-enables the textarea.
     if (locked || !refocus.current) return
@@ -312,16 +345,23 @@ export function GroupComposer({
       ...draft,
       quote,
       kind: "message",
-      recipients: turn ? [turn.member_id] : draft.recipients,
+      recipients: turn && !automatic ? [turn.member_id] : draft.recipients,
+      opener: turn && automatic ? turn.member_id : draft.opener,
     }
     update(newDraft)
     input.current?.focus()
     clear()
   }, [quote, locked])
-  const canSend = !action.busy && (draft.unsure || (draft.body.trim() && (!message || !!draft.recipients.length)))
-  const selected = people.filter((p) => draft.recipients.includes(p.member_id))
+  const opener = people.find(p => p.member_id === (draft.opener || draft.recipients[0])) || first
+  const selected = automatic && opener
+    ? [opener, ...people.filter(p => p !== opener)]
+    : people.filter(p => draft.recipients.includes(p.member_id))
+  const recipients = automatic ? selected.map(p => p.member_id) : draft.recipients
+  const canSend = !action.busy && !change.busy && !modeChanged &&
+    (draft.unsure || (draft.body.trim() && (!message || !!recipients.length)))
   function address(recipients: string[]) {
-    update({ ...draft, recipients: recipients.length ? recipients : fallback })
+    update(automatic ? { ...draft, opener: recipients[0] } :
+      { ...draft, recipients: recipients.length ? recipients : fallback })
     input.current?.focus()
   }
   function send() {
@@ -333,8 +373,9 @@ export function GroupComposer({
         topic_id: topic?.id,
         body: draft.body.trim(),
         kind: draft.kind,
-        recipients: message ? draft.recipients : [],
-        engines: message ? Object.fromEntries(draft.recipients.map(id => [id, engines[id] ?? null])) : undefined,
+        discussion_mode: message ? mode : undefined,
+        recipients: message ? recipients : [],
+        engines: message ? Object.fromEntries(recipients.map(id => [id, engines[id] ?? null])) : undefined,
         native_tools: message && native,
         quote_post: draft.quote?.turn ? undefined : draft.quote?.post,
         quote_turn: draft.quote?.turn,
@@ -346,7 +387,9 @@ export function GroupComposer({
   return (
     <div className="compose-zone group-zone">
       <div className="compose-width">
-        <ErrorNote message={action.error || (draft.unsure ? "这条消息尚未核对回执。" : "")} />
+        <ErrorNote message={change.error || (modeChanged && !change.busy
+          ? "回复模式已改变，请重新选择点名回复或自主讨论。"
+          : action.error || (draft.unsure ? "这条消息尚未核对回执。" : ""))} />
         {message && providers.map(name => {
           if (desk.data.runtimes[name].state !== "login") return null
           const affected = selected.filter(m => (engines[m.member_id] || m).runtime === name).map(m => m.name)
@@ -370,7 +413,7 @@ export function GroupComposer({
             disabled={locked}
             placeholder={
               message
-                ? !people.length ? "邀请成员后就能讨论" : topic ? "讨论这项任务…" :
+                ? !people.length ? "邀请成员后就能讨论" : automatic ? "提出问题，让成员接续讨论…" : topic ? "讨论这项任务…" :
                   study ? "想讨论什么，或需要改哪份文件？" : "输入问题，@ 点名成员"
                 : draft.kind === "note"
                   ? "写一条群公告…"
@@ -396,7 +439,44 @@ export function GroupComposer({
               }
             }}
           />
-          {message && topic && people.length > 0 && (
+          {message && people.length > (topic ? 1 : 0) && (
+            <div className="reply-options">
+              {people.length > 1 && <div className="reply-mode" role="group" aria-label="回复模式">
+                <button type="button" aria-pressed={!automatic} disabled={locked}
+                  onClick={() => setMode("named")}>点名回复</button>
+                <button type="button" aria-pressed={automatic} disabled={locked}
+                  onClick={() => setMode("auto")}>自主讨论</button>
+              </div>}
+              {automatic && opener && <>
+                <button type="button" aria-label={"选择先发言的成员，当前为" + opener.name} className="opener"
+                  title={opener.name + " 先发言"}
+                  aria-haspopup="dialog" disabled={locked} onClick={() => pick(true)}>
+                  <Avatar color={opener.color} size={20} /><span className="ellipsis">{opener.name}</span>
+                  <span className="first-label">先说</span><ChevronDown size={13}/>
+                </button>
+                <span className="hint">全组 {people.length} 人，最多调用 {Math.min(people.length * 2, room.max_deliveries)} 次</span>
+              </>}
+              {!automatic && !topic && (
+                <div className="mentions" role="group" aria-label="接收成员">
+                  <span className="hint">回复人</span>
+                  {visible.map(p => (
+                    <button className="chip" type="button" key={p.member_id} aria-label={"点名" + p.name}
+                      aria-pressed={draft.recipients.includes(p.member_id)}
+                      title={p.name + " · " + (p.duty || p.role) + " · " + names[(engines[p.member_id] || p).runtime]}
+                      onClick={() => address([p.member_id])} disabled={locked}>
+                      <Avatar color={p.color} size={20} /><span className="ellipsis">{p.name}</span>
+                    </button>
+                  ))}
+                  {people.length > 1 && <button type="button" className="chip choose-people" aria-label="点名成员"
+                    title="选择一位或多位成员" disabled={locked} onClick={() => pick(true)}>
+                    <AtSign size={15} />
+                    {picker && selected.length > visible.length ? "另 " + (selected.length - visible.length) + " 位" : picker ? "选择成员" : "多人"}
+                  </button>}
+                </div>
+              )}
+            </div>
+          )}
+          {message && !automatic && topic && people.length > 0 && (
             <div className="task-recipients" role="group" aria-label="接收成员">
               {people.length > 1 ? (
                 <button type="button" aria-label="点名成员" aria-haspopup="dialog" disabled={locked}
@@ -409,26 +489,19 @@ export function GroupComposer({
               ) : <span><Avatar color={people[0].color} size={20}/>{people[0].name}</span>}
             </div>
           )}
-          {message && !topic && people.length > 0 && (
-            <div className="mentions" role="group" aria-label="接收成员">
-              <span className="hint">回复人</span>
-              {visible.map(p => (
-                <button className="chip" type="button" key={p.member_id} aria-label={"点名" + p.name}
-                  aria-pressed={draft.recipients.includes(p.member_id)}
-                  title={p.name + " · " + (p.duty || p.role) + " · " + names[(engines[p.member_id] || p).runtime]}
-                  onClick={() => address([p.member_id])} disabled={locked}>
-                  <Avatar color={p.color} size={20} /><span className="ellipsis">{p.name}</span>
-                </button>
-              ))}
-              {people.length > 1 && <button type="button" className="chip choose-people" aria-label="点名成员"
-                title="选择一位或多位成员" disabled={locked} onClick={() => pick(true)}>
-                <AtSign size={15} />
-                {picker && selected.length > visible.length ? "另 " + (selected.length - visible.length) + " 位" : picker ? "选择成员" : "多人"}
-              </button>}
+          {running && (
+            <div className="discussion-running">
+              <span className="hint">发新问题或切回点名将停止本轮</span>
+              <button type="button" className="quiet small" disabled={change.busy || action.busy}
+                onClick={() => void change.run(() => api("/rooms/" + room.id + "/posts/" + running.id + "/stop",
+                  "POST", {revision: room.revision}))}>
+                <CircleStop size={15}/>结束本轮
+              </button>
             </div>
           )}
           {message && !!selected.length && <div className="turn-picker">
-            <RoomPicker desk={desk} people={selected} choices={engines} saved={saved}
+            <RoomPicker key={automatic ? opener?.member_id : "named"}
+              desk={desk} people={selected} choices={engines} saved={saved}
               locked={locked} update={engines => update({...draft,engines})} />
             <ExecutionPicker native={native} set={native_tools => update({...draft,native_tools})} locked={locked}/>
           </div>}
@@ -494,8 +567,10 @@ export function GroupComposer({
           }} />}
         {picking && (
           <Recipients
+            key={mode}
             room={room}
-            ids={draft.recipients}
+            ids={automatic && opener ? [opener.member_id] : draft.recipients}
+            opening={automatic}
             close={() => pick(false)}
             save={(recipients) => {
               address(recipients)

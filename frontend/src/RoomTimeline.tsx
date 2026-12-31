@@ -182,7 +182,9 @@ export function GroupFeed({
               <article id={"post-" + p.id} tabIndex={-1} className="group-post">
                 <ResearcherMessage
                   time={p.created_at}
-                  to={p.kind === "message"
+                  to={p.discussion_mode === "auto"
+                    ? "自主讨论 · " + historical(room, p, p.recipients[0])?.name + " 先发言" + (p.stopped_at ? " · 已停止" : "")
+                    : p.kind === "message"
                     ? p.recipients.map((mid) => "@" + historical(room, p, mid)?.name).join("　")
                     : kinds[p.kind]}
                   actions={live && current(room, p) && (

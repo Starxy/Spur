@@ -150,6 +150,15 @@ CREATE TABLE IF NOT EXISTS room_members (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS memberships ON room_members (member_id);
 
+-- Opt in per public conversation, never across a change of participants or grants.
+CREATE TABLE IF NOT EXISTS auto_group_chats (
+    room_id TEXT NOT NULL REFERENCES rooms,
+    epoch INTEGER NOT NULL,
+    topic_id TEXT REFERENCES task_topics(id)
+) STRICT;
+CREATE UNIQUE INDEX IF NOT EXISTS auto_group_scope
+    ON auto_group_chats(room_id,epoch,coalesce(topic_id,''));
+
 CREATE TABLE IF NOT EXISTS room_versions (
     room_id TEXT NOT NULL REFERENCES rooms,
     revision INTEGER NOT NULL,
@@ -213,7 +222,18 @@ CREATE TABLE IF NOT EXISTS room_deliveries (
     turn_id TEXT PRIMARY KEY REFERENCES turns (id),
     post_id TEXT NOT NULL REFERENCES room_posts (id),
     member_id TEXT NOT NULL REFERENCES members,
-    UNIQUE (post_id,member_id)
+    previous_turn TEXT UNIQUE REFERENCES turns (id)
+) STRICT;
+-- Named replies and commissions still have one direct delivery per recipient.
+-- A completed discussion turn can trigger at most one further turn.
+CREATE UNIQUE INDEX IF NOT EXISTS direct_delivery
+    ON room_deliveries(post_id,member_id) WHERE previous_turn IS NULL;
+CREATE INDEX IF NOT EXISTS deliveries_by_post ON room_deliveries(post_id);
+
+-- Freeze the whole audience at send time, including those who haven't spoken yet.
+CREATE TABLE IF NOT EXISTS group_discussions (
+    post_id TEXT PRIMARY KEY REFERENCES room_posts (id),
+    routes_json TEXT NOT NULL
 ) STRICT;
 
 -- A project can only narrow the corresponding member's approved capabilities.
@@ -671,4 +691,4 @@ CREATE TABLE IF NOT EXISTS turn_engines (
     explicit INTEGER NOT NULL CHECK (explicit IN (0,1))
 ) STRICT;
 
-PRAGMA user_version = 25;
+PRAGMA user_version = 26;

@@ -168,6 +168,14 @@ class Stage(Revision):
     stage: Literal["paused", "active", "archived"]
 
 
+ReplyMode = Literal["named", "auto"]
+
+
+class DiscussionMode(Revision):
+    topic_id: Id | None = None
+    mode: ReplyMode
+
+
 class FollowUpPolicy(Revision):
     version: Positive
     enabled: bool
@@ -221,6 +229,7 @@ class Post(Revision):
     kind: Literal["message", "note", "brief", "assign_task", "decision", "follow_up"]
     body: str = Field(min_length=1, max_length=16000, pattern=r"^[^\x00]+$")
     recipients: list[Id] = Field(default_factory=list, max_length=16)
+    discussion_mode: ReplyMode = "named"
     engines: dict[Id, TurnEngine | None] = Field(default_factory=dict, max_length=16)
     native_tools: bool | None = None
     quote_turn: Id | None = None
@@ -240,6 +249,10 @@ class Post(Revision):
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.discussion_mode == "auto" and (
+            self.kind != "message" or self.reply_to or len(self.recipients) < 2
+        ):
+            raise ValueError("自主讨论只适用于有至少两位参与者的群消息。")
         if self.topic_id and (self.kind not in ("message", "note", "decision") or self.reply_to):
             raise ValueError("只有讨论消息、公告和决定能指定任务讨论。")
         if self.native_tools and (self.kind not in ("message", "brief", "assign_task") or self.reply_to):
