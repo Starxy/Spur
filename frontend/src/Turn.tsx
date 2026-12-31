@@ -446,7 +446,7 @@ export function Answer({
   changes?: ReactNode
   ids: string[]
 }) {
-  const member = session.member
+  const member = turn.author || session.member
   const pending = active(turn.status)
   const last = turn.events.at(-1)
   const receipt = turn.attempts?.at(-1)

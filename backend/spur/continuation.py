@@ -35,7 +35,7 @@ def retained(before, person):
     if not person or person["disabled"]:
         return False
     return (
-        all(person[k] == before[k] for k in ("name", "role", "duty", "runtime", "model"))
+        all(person[k] == before[k] for k in ("duty", "runtime", "model"))
         and (not before["can_ask"] or person["can_ask"])
         and all(set(before[k]) <= set(person[k]) for k in ("skills", "tools", "materials"))
         and set(before.get("library", [])) <= set(person.get("library", []))

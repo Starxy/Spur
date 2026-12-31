@@ -48,7 +48,8 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
   const onlyAddedSkills = current && changes.length === 1 && changes[0] === "skills" &&
     actual.skills.length > current.skills.length && current.skills.every(id => actual.skills.includes(id))
   const inRooms = data.rooms.filter(r => r.member_ids.includes(current?.id || ""))
-  const affects = changes.some(k => k !== "model") &&
+  const profileOnly = changes.every(k => ["name", "role", "instructions", "runtime", "model"].includes(k))
+  const affects = (!profileOnly || changes.includes("runtime")) &&
     (data.chats.some(c => c.member_id === current?.id) || (!onlyAddedSkills && inRooms.length > 0))
   const update = (values: Partial<Setup>) => {
     setDraft({ ...draft, ...values })
@@ -207,7 +208,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
           </button>
         </div>
       </form>
-      {confirm && changes.every(k => k === "runtime" || k === "model") ? (
+      {confirm && profileOnly ? (
         <Confirm title="切换默认模型服务？" label="切换服务" close={() => setConfirm(false)}
           onConfirm={async () => { await submit() }} afterConfirm={close}>
           <p>跟随默认模型的对话后续会把近期问答和已授权资料发给新服务。已排队和正在执行的消息保持不变。</p>

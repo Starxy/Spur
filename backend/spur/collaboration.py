@@ -21,6 +21,7 @@ from . import (
     goals,
     group_chat,
     handoffs,
+    profiles,
     resources,
     rooms,
     science,
@@ -255,14 +256,20 @@ def actor(db, turn_id):
         return None
     rooms.check_delivery(db, turn_id)
     group = rooms.room(db, delivery["room_id"])
+    root = rooms.post_record(db, group, delivery["root_id"])
+    original = profiles.original(db, group["id"], root["revision"])
+    group.update(title=original["title"], goal=original["goal"])
     people = {p["member_id"]: p for p in rooms.roster(db, group["id"]) if not p["disabled"]}
+    for mid, entry in people.items():
+        frozen = original["members"].get(mid)
+        if frozen:
+            entry.update({k: frozen[k] for k in ("name", "role", "duty", "runtime", "model")})
     if (
         delivery["member_id"] not in people
         or delivery["sender_id"]
         and delivery["sender_id"] not in people
     ):
         raise Problem("当前成员不在有效名册中。")
-    root = rooms.post_record(db, group, delivery["root_id"])
     isolated = bool(delivery["scope"] and delivery["scope"] != root["id"])
     if delivery["native_tools"] and not isolated:
         for person in people.values():
@@ -387,18 +394,9 @@ def context(db, turn_id):
                 **goals.context(db, who),
             },
         }
-    # A project description may change while a commission or message is queued.
-    # Use the original wording; actor() above still verifies live access.
-    original = json.loads(
-        one(
-            db,
-            "SELECT settings_json FROM room_versions WHERE room_id=? AND revision=?",
-            (group["id"], who.root["revision"]),
-        )["settings_json"]
-    )
     data = {
-        "title": original["title"],
-        "goal": original["goal"],
+        "title": group["title"],
+        "goal": group["goal"],
         "my_duty": person["duty"] or person["role"],
         "kind": post["kind"],
         "from": sender["name"] if sender else "研究者",
@@ -430,7 +428,7 @@ def context(db, turn_id):
         cited = one(
             db,
             """SELECT t.answer,json_extract(s.member_json,'$.name') AS author
-            FROM turns t JOIN sessions s ON s.id=t.session_id WHERE t.id=?""",
+            FROM turns t JOIN turn_sessions s ON s.turn_id=t.id WHERE t.id=?""",
             (post["quote_turn"],),
         )
         data.update(quote=cited["answer"], quote_author=cited["author"])
@@ -457,7 +455,7 @@ def context(db, turn_id):
                     """SELECT t.id, json_extract(s.member_json,'$.name') AS author,
                        CASE WHEN t.status='done' THEN t.answer END AS body
                        FROM room_deliveries d JOIN turns t ON t.id=d.turn_id
-                       JOIN sessions s ON s.id=t.session_id
+                       JOIN turn_sessions s ON s.turn_id=t.id
                        WHERE d.post_id=? AND t.id<>? ORDER BY t.seq""",
                     (post["id"], turn_id),
                 )

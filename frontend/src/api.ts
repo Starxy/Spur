@@ -258,6 +258,7 @@ export type Finding = {
     | null
 }
 export type Turn = {
+  author?: Pick<Member, "name" | "color">
   engine?: TurnEngine
   native_tools: boolean
   id: string
@@ -803,7 +804,8 @@ export function readRoute(): Route {
 }
 
 export function historical(room: Room, p: RoomPost, id?: string | null) {
-  return room.versions.find((v) => v.revision === p.revision)?.settings.members.find((m) => m.member_id === id)
+  const root = p.root_id === p.id ? p : room.posts.find(item => item.id === p.root_id)
+  return room.versions.find((v) => v.revision === (root?.revision ?? p.revision))?.settings.members.find((m) => m.member_id === id)
 }
 
 // Route changes focus <main> first. A reader may have already moved on to a

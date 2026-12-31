@@ -207,7 +207,7 @@ def reconcile(paths: Paths, key: str):
                   ON f.id=json_extract(r.scope_json,'$.directory.id') WHERE r.turn_id=t.id
                   AND r.sent_at IS NOT NULL AND json_extract(r.scope_json,'$.shared_cwd')=1
                   ORDER BY r.id DESC LIMIT 1) AS shared_cwd FROM turns t
-            JOIN sessions s ON s.id=t.session_id JOIN chats c ON c.session_id=s.id
+            JOIN turn_sessions s ON s.turn_id=t.id JOIN chats c ON c.session_id=s.id
             JOIN turn_engines e ON e.turn_id=t.id
             WHERE t.id=? AND t.status='unknown'""",
             (key,),

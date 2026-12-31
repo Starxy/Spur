@@ -503,7 +503,7 @@ def history(db, key, turn=None):
         """SELECT e.id,e.path,e.created_at,e.reverted_at,e.previous IS NOT NULL AS edited,
                   json_extract(s.member_json,'$.name') AS author
            FROM room_folders f JOIN room_folders b ON b.room_id=f.room_id AND b.path=f.path AND b.identity=f.identity
-           JOIN room_edits e ON e.folder_id=b.id JOIN turns t ON t.id=e.turn_id JOIN sessions s ON s.id=t.session_id
+           JOIN room_edits e ON e.folder_id=b.id JOIN turns t ON t.id=e.turn_id JOIN turn_sessions s ON s.turn_id=t.id
            WHERE f.room_id=? AND f.retired_at IS NULL AND (? IS NULL OR e.turn_id=?)
            ORDER BY e.rowid DESC LIMIT 60""",
         (key, turn, turn),

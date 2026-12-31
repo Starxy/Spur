@@ -16,6 +16,7 @@ from . import (
     goals,
     handoffs,
     memory,
+    profiles,
     resources,
     science,
     service,
@@ -390,7 +391,7 @@ def recent_context(db, group, topic_id=None):
             SELECT p.seq, json_extract(s.member_json,'$.name') AS author,
                    t.answer AS body,t.updated_at AS created_at
             FROM public p JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON d.turn_id=t.id
-            JOIN sessions s ON s.id=t.session_id WHERE t.status='done' AND t.answer<>''
+            JOIN turn_sessions s ON s.turn_id=t.id WHERE t.status='done' AND t.answer<>''
             ORDER BY p.seq DESC, t.updated_at DESC, t.id DESC LIMIT 7
         )
         SELECT seq,kind,'研究者' AS author,body,created_at FROM public
@@ -418,6 +419,14 @@ def queue_delivery(db, post, item, body, route, previous_turn=None):
         (tid, item["id"], item["session_id"], item["revision"], body, at, at),
     )
     engines.record(db, tid, route)
+    public = db.execute(
+        """SELECT room_id,revision FROM room_posts WHERE id=? AND kind='message'
+           AND json_extract(context_json,'$.panel_lead') IS NULL""",
+        (post,),
+    ).fetchone()
+    if public:
+        original = profiles.original(db, public["room_id"], public["revision"])
+        profiles.freeze(db, tid, item, original["members"][item["member_id"]], direct=False)
     db.execute(
         "INSERT INTO room_deliveries(turn_id,post_id,member_id,previous_turn) VALUES (?,?,?,?)",
         (tid, post, item["member_id"], previous_turn),
@@ -1029,7 +1038,7 @@ def summaries(db):
             coalesce(plans.questions,0) AS question_count,coalesce(plans.resolved,0) AS resolved_count,
             coalesce(
                 (SELECT json_extract(s.member_json,'$.name') || ' · ' || substr(t.answer,1,160)
-                 FROM room_deliveries d JOIN turns t ON t.id=d.turn_id JOIN sessions s ON s.id=t.session_id
+                 FROM room_deliveries d JOIN turns t ON t.id=d.turn_id JOIN turn_sessions s ON s.turn_id=t.id
                  WHERE d.post_id=shared.id AND t.status='done' AND t.answer<>''
                  ORDER BY t.updated_at DESC,t.seq DESC LIMIT 1),
                 substr(shared.body,1,160)
@@ -1148,7 +1157,7 @@ def detail(path, key):
                  AND (root.stopped_at IS NULL OR p.kind='message')) AS current
             FROM room_posts p JOIN room_posts root ON root.id=p.root_id JOIN rooms r ON r.id=p.room_id
             JOIN room_deliveries d ON d.post_id=p.id JOIN turns t ON t.id=d.turn_id
-            JOIN sessions s ON s.id=t.session_id JOIN chats c ON c.id=t.chat_id
+            JOIN turn_sessions s ON s.turn_id=t.id JOIN chats c ON c.id=t.chat_id
             JOIN access_log a ON a.chat_id=c.id AND a.revision=t.revision
             WHERE p.room_id=? ORDER BY t.seq""",
             (key,),

@@ -684,4 +684,33 @@ CREATE TABLE IF NOT EXISTS turn_engines (
     explicit INTEGER NOT NULL CHECK (explicit IN (0,1))
 ) STRICT;
 
-PRAGMA user_version = 26;
+-- Keep private role instructions out of the shared room roster. A commission
+-- resolves its members at its original revision, even for a later delegation.
+CREATE TABLE IF NOT EXISTS member_profiles (
+    member_id TEXT NOT NULL REFERENCES members,
+    revision INTEGER NOT NULL,
+    identity_json TEXT NOT NULL,
+    direct_json TEXT NOT NULL,
+    PRIMARY KEY (member_id,revision)
+) STRICT;
+
+-- Reused direct/group sessions can have a newer profile on subsequent turns.
+-- Scoped sessions already have their own frozen, potentially narrower policy.
+CREATE TABLE IF NOT EXISTS turn_profiles (
+    turn_id TEXT PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,
+    member_id TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    direct INTEGER NOT NULL CHECK (direct IN (0,1)),
+    FOREIGN KEY (member_id,revision) REFERENCES member_profiles
+) STRICT;
+
+CREATE VIEW IF NOT EXISTS turn_sessions AS
+    SELECT t.id AS turn_id,s.id,s.chat_id,s.reason,s.native_id,s.identity,s.actual_model,s.created_at,
+        CASE WHEN v.member_id IS NULL THEN s.member_json
+             WHEN p.direct THEN json_patch(json_patch(s.member_json,v.identity_json),v.direct_json)
+             ELSE json_patch(s.member_json,v.identity_json) END AS member_json
+    FROM turns t JOIN sessions s ON s.id=t.session_id
+    LEFT JOIN turn_profiles p ON p.turn_id=t.id
+    LEFT JOIN member_profiles v ON v.member_id=p.member_id AND v.revision=p.revision;
+
+PRAGMA user_version = 27;

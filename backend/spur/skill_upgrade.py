@@ -5,7 +5,7 @@ import logging
 import re
 from pathlib import Path
 
-from . import resources, rooms, service, skill_packages, starters
+from . import profiles, resources, rooms, service, skill_packages, starters
 from .db import Problem, encode, now, rows
 
 LOG = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ def retire(db, paths, available):
         return []
     # Do not switch the methods underneath unfinished or retryable work.
     if db.execute(
-        """SELECT 1 FROM turns t JOIN sessions s ON t.session_id=s.id
+        """SELECT 1 FROM turns t JOIN turn_sessions s ON s.turn_id=t.id
            JOIN json_each(s.member_json,'$.skills') j
            WHERE t.status NOT IN ('done','cancelled','closed','failed')
              AND j.value IN (SELECT value FROM json_each(?)) LIMIT 1""",
@@ -90,6 +90,7 @@ def retire(db, paths, available):
             )
     for mid in people:
         db.execute("UPDATE members SET revision=revision+1,updated_at=? WHERE id=?", (now(), mid))
+        profiles.remember(db, service.member(db, mid))
         projects.update(
             r[0] for r in db.execute("SELECT room_id FROM room_members WHERE member_id=?", (mid,))
         )

@@ -239,7 +239,7 @@ def claim(paths: Paths) -> Job | None:
             SELECT t.*,s.member_json,s.native_id,s.identity,a.materials_json,q.answer AS quote
             FROM turns t JOIN chats c ON c.id=t.chat_id AND c.session_id=t.session_id
             JOIN members m ON m.id=c.member_id AND m.disabled=0
-            JOIN sessions s ON s.id=t.session_id
+            JOIN turn_sessions s ON s.turn_id=t.id
             JOIN access_log a ON a.chat_id=c.id AND a.revision=t.revision AND a.session_id=t.session_id
             LEFT JOIN turns q ON q.id=t.quote_id AND q.session_id=t.session_id
             WHERE t.status='queued' AND NOT EXISTS (

@@ -4,6 +4,7 @@ import json
 import re
 from collections import Counter
 
+from . import profiles
 from .db import encode, event, rows
 
 PASS = "[[PASS]]"
@@ -13,7 +14,7 @@ def history(db, post_id):
     return rows(
         db,
         """SELECT t.id,d.member_id,t.answer,json_extract(s.member_json,'$.name') AS author
-           FROM room_deliveries d JOIN turns t ON t.id=d.turn_id JOIN sessions s ON s.id=t.session_id
+           FROM room_deliveries d JOIN turns t ON t.id=d.turn_id JOIN turn_sessions s ON s.turn_id=t.id
            WHERE d.post_id=? AND t.status='done' AND t.sent_at IS NOT NULL ORDER BY t.seq""",
         (post_id,),
     )
@@ -130,7 +131,8 @@ def completed(db, turn_id, *, advance):
     roster = {p["member_id"]: p for p in rooms.roster(db, group["id"]) if not p["disabled"]}
     if not routes.keys() <= roster.keys():
         return
-    people = {mid: roster[mid] for mid in routes}
+    original = profiles.original(db, group["id"], post["revision"])
+    people = {mid: original["members"][mid] for mid in routes}
     mid = next_speaker(people, previous, limit)
     if mid:
         item = rooms.channel(db, group, "", people[mid], post["topic_id"])

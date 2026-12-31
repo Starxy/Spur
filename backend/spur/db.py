@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-SCHEMA_VERSION = 26
+SCHEMA_VERSION = 27
 
 
 class Problem(Exception):
@@ -34,7 +34,7 @@ def encode(value) -> str:
 def init(path: Path):
     with transaction(path, write=False) as db:
         version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version not in (25, SCHEMA_VERSION) and (
+        if version not in (25, 26, SCHEMA_VERSION) and (
             version != 0 or db.execute("SELECT 1 FROM sqlite_schema LIMIT 1").fetchone()
         ):
             raise RuntimeError("工作台数据库版本不匹配，已停止启动。")

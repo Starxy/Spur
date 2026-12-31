@@ -293,12 +293,18 @@ def tool_guide(job: Job):
     )
 
 
+def agent_name(job: Job):
+    revision = job.member.get("revision", 1)
+    return AGENT if revision == 1 else f"{AGENT}-v{revision}"
+
+
 def prepare_role(job: Job, folder: Path):
-    role_file = directory(folder, ".agents", "agents") / (AGENT + ".md")
+    agent = agent_name(job)
+    role_file = directory(folder, ".agents", "agents") / (agent + ".md")
     skills = "".join(f"  - ../skills/{name}\n" for name in resources.native_skills(job))
     skill_section = "skills:\n" + skills if skills else ""
     header = (
-        f"---\nname: {AGENT}\ndescription: Spur research member\nmainAgent: true\n"
+        f"---\nname: {agent}\ndescription: Spur research member\nmainAgent: true\n"
         "subagent: false\nexcludeDefaultComponents: false\ntools: [read_file]\n"
         f"commandExecutionPolicy: off\n{skill_section}---\n"
     )
@@ -370,7 +376,7 @@ def run(job: Job, folder: Path, records: list):
                 str(update.get("title") or "")[:600],
             )
 
-    args = command(profile) + (["--sandbox"] if job.native_tools else ["--agent", AGENT])
+    args = command(profile) + (["--sandbox"] if job.native_tools else ["--agent", agent_name(job)])
     env = profile_env(profile)
     if job.native_tools:
         from . import python_env

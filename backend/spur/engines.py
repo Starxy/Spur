@@ -71,7 +71,8 @@ def resolve(db, row, person):
     route = one(db, "SELECT engine_json,native_tools FROM turn_engines WHERE turn_id=?", (row["id"],))
     engine = json.loads(route["engine_json"])
     last = db.execute(
-        """SELECT e.engine_json,e.native_tools FROM turns t JOIN turn_engines e ON e.turn_id=t.id
+        """SELECT e.engine_json,e.native_tools,s.member_json FROM turns t JOIN turn_engines e ON e.turn_id=t.id
+        JOIN turn_sessions s ON s.turn_id=t.id
         WHERE t.session_id=? AND t.sent_at IS NOT NULL ORDER BY t.seq DESC LIMIT 1""",
         (row["session_id"],),
     ).fetchone()
@@ -80,6 +81,13 @@ def resolve(db, row, person):
         json.loads(last["engine_json"])["runtime"] != engine["runtime"]
         or bool(last["native_tools"]) != native_tools
     )
+    if last and engine["runtime"] == "agy":
+        # ACP applies the agent role only at session creation. Keep already
+        # queued turns on their original role, then hand off the conversation.
+        previous = json.loads(last["member_json"])
+        switched |= any(
+            previous.get(k) != person.get(k) for k in ("name", "role", "instructions", "skills")
+        )
     person.update(engine)
     if native_tools:
         person["native_tools"] = True

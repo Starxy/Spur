@@ -4,7 +4,7 @@ import json
 import unicodedata
 from pathlib import Path
 
-from . import engines, notebook, resources
+from . import engines, notebook, profiles, resources
 from . import receipts as runtime_receipts
 from .db import Problem, WriteTarget, encode, event, new_id, now, one, rows, transaction, write_scope
 from .models import Access, Chat, EditMember, Member, Message
@@ -69,7 +69,7 @@ def log_access(db, item, reason):
 def new_session(db, item, reason):
     person = member(db, item["member_id"])
     channel = db.execute(
-        """SELECT c.scope,w.settings_json,r.kind,(p.id=r.id AND m.can_ask) AS consult,
+        """SELECT c.scope,c.room_id,w.settings_json,r.kind,r.revision,(p.id=r.id AND m.can_ask) AS consult,
                   json_extract(g.selection_json,'$.claim_review') AS claim_review
         FROM room_channels c LEFT JOIN room_work w
           ON c.room_id=w.room_id AND c.member_id=w.member_id
@@ -80,6 +80,9 @@ def new_session(db, item, reason):
         (item["id"],),
     ).fetchone()
     if channel:
+        if channel["scope"]:
+            original = profiles.original(db, channel["room_id"], channel["revision"])
+            profiles.at_revision(db, person, original["members"][item["member_id"]])
         # Group messages never inherit the capabilities of a project commission.
         person.update(
             resources.with_work(
@@ -88,7 +91,9 @@ def new_session(db, item, reason):
         )
         # Apply the room's model to its own conversations only. Revisions
         # preserve the resolved pair even if the directory changes later.
-        if engine := json.loads(channel["settings_json"] or "{}").get("engine"):
+        if not channel["scope"] and (
+            engine := json.loads(channel["settings_json"] or "{}").get("engine")
+        ):
             person.update(engine)
         if channel["scope"] and channel["kind"] == "message":
             # A panel may read its assigned methods and shared packet only.
@@ -196,6 +201,7 @@ def save_member(path: WriteTarget, form: Member, key: str | None = None):
             changes = {k for k in form.model_dump() if data[k] != previous[k]}
             if not changes:
                 return previous
+            profiles.remember(db, previous)
             db.execute(
                 "UPDATE members SET name=:name,name_key=:name_key,role=:role,instructions=:instructions,"
                 "runtime=:runtime,model=:model,terminal=:terminal,color=:color,disabled=:disabled,"
@@ -204,7 +210,7 @@ def save_member(path: WriteTarget, form: Member, key: str | None = None):
             )
             db.execute("INSERT OR REPLACE INTO member_work VALUES (?,?)", (key, encode(settings)))
             # Model defaults apply to future sends; queued messages already have a route.
-            if changes - {"color", "runtime", "model"}:
+            if changes - {*profiles.IDENTITY, "runtime", "model"}:
                 reason = "成员设置已更改"
                 if "disabled" in changes:
                     reason = "成员已停用" if form.disabled else "成员已恢复"
@@ -226,26 +232,31 @@ def save_member(path: WriteTarget, form: Member, key: str | None = None):
                 ):
                     db.execute("DELETE FROM grants WHERE chat_id=?", (item["id"],))
                     advance(db, item, reason, isolate=True)
-            elif changes & {"runtime", "model"}:
+            else:
                 from . import rooms
 
-                # Invalidate open confirmation dialogs, not existing grants or in-flight work.
+                reason = (
+                    "已调整成员资料" if changes.intersection(profiles.IDENTITY) else "已调整默认模型"
+                )
+                # Invalidate stale recipients without revoking grants or interrupting work.
                 for item in rows(
                     db,
                     """SELECT * FROM chats WHERE member_id=? AND NOT EXISTS
                        (SELECT 1 FROM room_channels WHERE chat_id=chats.id)""",
                     (key,),
                 ):
-                    advance(db, item, "已调整默认模型", isolate=False)
+                    advance(db, item, reason, isolate=False)
                 for group in rows(db, """SELECT room_id FROM room_members WHERE member_id=?""", (key,)):
                     db.execute(
                         "UPDATE rooms SET revision=revision+1,updated_at=? WHERE id=?",
                         (now(), group["room_id"]),
                     )
-                    rooms.snapshot(db, group["room_id"], "已调整成员默认模型")
+                    rooms.snapshot(db, group["room_id"], reason)
         if not previous:
             db.execute("INSERT INTO member_work VALUES (?,?)", (data["id"], encode(settings)))
-        return member(db, data["id"])
+        result = member(db, data["id"])
+        profiles.remember(db, result)
+        return result
 
 
 def start_channel(db, member_id, title, *, room=None, scope="", materials=(), topic_id=None):
@@ -332,7 +343,8 @@ def send(path: Path, key: str, form: Message):
                 raise Problem("这条消息的操作编号已用于其他内容，请核对原消息。")
             return {"id": form.id, "status": known["status"]}
         check_revision(item, form.revision)
-        check_enabled(member(db, item["member_id"]))
+        recipient = member(db, item["member_id"])
+        check_enabled(recipient)
         if form.quote_id:
             one(
                 db,
@@ -345,6 +357,7 @@ def send(path: Path, key: str, form: Message):
             "VALUES (?,?,?,?,?,?,'queued',?,?)",
             (form.id, key, item["session_id"], form.revision, form.body, form.quote_id, at, at),
         )
+        profiles.freeze(db, form.id, item, recipient, direct=True)
         engines.freeze(
             db,
             form.id,
@@ -455,12 +468,15 @@ def conversation(path: Path, key: str):
         turns = rows(
             db,
             """
-            SELECT id,seq,session_id,revision,body,quote_id,status,sent_at,answer,error,created_at,updated_at
-            FROM turns WHERE chat_id=? ORDER BY seq""",
+            SELECT t.id,t.seq,t.session_id,t.revision,t.body,t.quote_id,t.status,t.sent_at,t.answer,
+                   t.error,t.created_at,t.updated_at,json_extract(s.member_json,'$.name') AS name,
+                   json_extract(s.member_json,'$.color') AS color
+            FROM turns t JOIN turn_sessions s ON s.turn_id=t.id WHERE t.chat_id=? ORDER BY t.seq""",
             (key,),
         )
         by_id = {t["id"]: t for t in turns}
         for turn in turns:
+            turn["author"] = {"name": turn.pop("name"), "color": turn.pop("color")}
             turn.update(events=[], artifacts=[], experiments=[])
         for entry in rows(
             db,

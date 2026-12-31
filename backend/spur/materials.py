@@ -147,7 +147,7 @@ def ticket_identity(db, ticket: str):
     row = db.execute(
         """
         SELECT t.id,t.chat_id,t.session_id,t.status,t.body,a.materials_json,s.member_json,e.native_tools FROM turns t
-        JOIN sessions s ON s.id=t.session_id
+        JOIN turn_sessions s ON s.turn_id=t.id
         JOIN turn_engines e ON e.turn_id=t.id
         JOIN chats c ON c.id=t.chat_id AND c.session_id=t.session_id
         JOIN members m ON c.member_id=m.id AND m.disabled=0
