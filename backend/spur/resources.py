@@ -282,18 +282,25 @@ def skill_for_turn(db, key, turn, *, attachments=(), granted=()):
     return info, files
 
 
+def manual_skills(db, granted):
+    if not granted:
+        return {}
+    return {
+        key: slug
+        for key, slug, config in db.execute(
+            """SELECT s.id,m.slug,a.data FROM skills s JOIN skill_sources m ON m.family=s.family
+               JOIN skill_package_files a ON a.skill_id=s.id AND a.path=?
+               WHERE s.id IN (SELECT value FROM json_each(?))""",
+            (skill_packages.AGENTS, encode(granted)),
+        )
+        if catalog_metadata(config).get("explicit_only")
+    }
+
+
 def needs_skill_reader(db, person, body):
     if not person.get("native_tools") or not person.get("skills") or "$" not in body:
         return False
-    return any(
-        mentioned(body, slug) and catalog_metadata(config).get("explicit_only")
-        for slug, config in db.execute(
-            """SELECT m.slug,a.data FROM skills s JOIN skill_sources m ON m.family=s.family
-               JOIN skill_package_files a ON a.skill_id=s.id AND a.path=?
-               WHERE s.id IN (SELECT value FROM json_each(?))""",
-            (skill_packages.AGENTS, encode(person["skills"])),
-        )
-    )
+    return any(mentioned(body, slug) for slug in manual_skills(db, person["skills"]).values())
 
 
 def related_skills(db, current, granted, turn):

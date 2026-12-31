@@ -42,7 +42,7 @@ async function fits(p: Page, capture?: string) {
     )).toEqual([])
     if (capture && process.env.SPUR_TEST_SHOTS) {
       await p.evaluate(() => document.fonts.ready)
-      await p.screenshot({ path: "../tmp/spur-member-review/" + capture + "-" + width + ".png", animations: "disabled" })
+      await p.screenshot({ path: process.env.SPUR_TEST_SHOTS + "/" + capture + "-" + width + ".png", animations: "disabled" })
     }
   }
 }
@@ -270,4 +270,135 @@ test("新成员可先核对加入课题的最小授权，取消和浏览不派�
   await expect(p.locator(".member-row")).toHaveCount(1)
   await p.locator(".member-row .list-row").click()
   await expect(p.locator(".person-heading")).toContainText("苏楠")
+})
+
+async function permissions(p: Page) {
+  const skill = await post(p, "skills", { name: "方法学复核", description: "核验样本规模", body: "列出纳入排除条件。" })
+  const base = { runtime: "codex", model: "gpt-6.2-sol" }
+  const lead = await post(p, "members", {
+    ...base, name: "林溪", role: "科研文献与证据分析", color: "leaf",
+    tools: ["request_review", "search_material", "search_literature", "run_python", "write_output"],
+    environment: "python", skills: [skill.id], instructions: "结论要逐项列证。",
+  })
+  const author = await post(p, "members", { ...base, name: "裴言", role: "实验复算" })
+  const peer = await post(p, "members", {
+    ...base, name: "陈葵", role: "独立复核", tools: ["read_artifact", "replay_python"],
+  })
+  await p.setContent("<main>Participants n = 63. Exclusions n = 4.</main>")
+  const pdf = await p.pdf({ format: "A4" })
+  const upload = await p.request.post("/api/materials", {
+    headers: { ...headers, "Content-Type": "application/octet-stream", "X-Spur-Filename": "cohort.pdf" }, data: pdf,
+  })
+  expect(upload.ok(), await upload.text()).toBeTruthy()
+  const file = await upload.json()
+  const room = await post(p, "rooms", {
+    kind: "project", title: "联合时钟对照研究", lead_id: lead.id, members: [
+      { member_id: lead.id, revision: 1, tools: ["request_review", "search_material", "search_literature"],
+        materials: [file.id], can_ask: true, skills: [skill.id] },
+      { member_id: peer.id, revision: 1, tools: ["read_artifact", "replay_python"], can_ask: true },
+      { member_id: author.id, revision: 1 },
+    ],
+  })
+  await p.goto("/#person/" + lead.id)
+  await expect(p.locator(".person-heading")).toContainText(lead.name)
+  return { lead, peer, room, file }
+}
+
+test("按课题与工作方式检查三层权限，对照上次真实回执，分派前可改模型和检查协作者", async ({ page: p }) => {
+  const { lead, peer, room } = await permissions(p)
+  const row = (name: string) => p.locator(".capability-table tbody tr").filter({
+    has: p.getByRole("rowheader", { name, exact: true }),
+  })
+  const active = (name: string) => row(name).locator("td").last()
+  await tab(p, "能力与权限").press("Enter")
+  await expect(active("Python 复算")).toContainText("运行实验脚本")
+  await expect(active("文献检索")).toContainText("未提供材料")
+  await p.getByLabel("检查范围").selectOption(room.id)
+  await expect(row("Python 复算").locator("td")).toHaveText(["运行实验脚本", "未授权", "未启用受控复算"])
+  await expect(active("阅读 PDF")).toContainText("1 份附件")
+  await expect(active("文献检索")).toContainText("检索授权题录")
+  await expect(active("技能版本")).toContainText("方法学复核 v1")
+  await expect(active("咨询其他成员")).toContainText("本轮不开放")
+  await expect(active("独立文件复核")).toContainText("本轮不开放")
+  await p.getByLabel("工作方式").selectOption("brief")
+  await expect(active("咨询其他成员")).toContainText("可咨询 2 位成员")
+  await expect(active("独立文件复核")).toContainText("安排复核")
+  await fits(p, "capabilities")
+  await p.getByLabel("工作方式").selectOption("message")
+  await expect(active("技能版本")).toHaveText("无")
+  await expect(active("阅读 PDF")).toContainText("1 份附件")
+  await expect(active("文献检索")).toContainText("本轮不启用")
+  await button(p, "重新自检").press("Enter")
+  await expect(button(p, "重新自检")).toBeEnabled()
+  const details = async () => (await p.request.get("/api/rooms/" + room.id, { headers })).json()
+  expect((await details()).posts).toHaveLength(0)
+  await button(p, "分派任务").click()
+  await dialog(p).getByRole("button", { name: new RegExp(room.title) }).click()
+  await button(p, "负责人自主协作").click()
+  const preview = dialog(p).locator(".preflight")
+  await expect(preview).toContainText("模型可用")
+  await preview.locator(":scope > summary").click()
+  await expect(active("独立文件复核")).toContainText("安排复核")
+  await dialog(p).getByLabel("检查成员").selectOption(peer.id)
+  await expect(active("Python 复算")).toContainText("复跑送审脚本")
+  await dialog(p).getByLabel("检查成员").selectOption(lead.id)
+  await dialog(p).locator(".turn-engine").selectOption("agy/gemini-4-neon")
+  await expect(active("模型连接")).toContainText("gemini-4-neon")
+  await fits(p, "preflight")
+  await preview.locator(":scope > summary").click()
+  await dialog(p).locator("textarea").first().fill("核对两个版本的纳入标准")
+  expect((await details()).posts).toHaveLength(0)
+  await button(p, "交给负责人").press("Enter")
+  await expect(p.locator(".room")).toContainText("先核对 Q48")
+  await p.goBack()
+  await expect(tab(p, "能力与权限")).toHaveAttribute("aria-selected", "true")
+  await p.getByLabel("检查范围").selectOption(room.id)
+  await p.getByLabel("工作方式").selectOption("brief")
+  await expect(active("模型连接")).toContainText("gpt-6.2-sol")
+  const receipt = p.locator("details").filter({ hasText: "最近一次发送回执" })
+  await receipt.locator("summary").click()
+  await expect(receipt).toContainText("gemini-4-neon")
+  await expect(receipt).toContainText("方法学复核 v1")
+  await expect(receipt).toContainText("附件 1 份")
+  await receipt.getByRole("link", { name: "打开这轮工作" }).press("Enter")
+  await expect(p).toHaveURL(new RegExp("#room/" + room.id + "/tasks/"))
+  await p.goto("/#person/" + peer.id)
+  await tab(p, "能力与权限").press("Enter")
+  await p.getByLabel("检查范围").selectOption(room.id)
+  await p.getByLabel("工作方式").selectOption("review")
+  await expect(active("联网搜索")).toContainText("本轮不启用")
+  await expect(active("终端")).not.toContainText("常规终端")
+  await expect(active("咨询其他成员")).toContainText("本轮不开放")
+  await expect(active("独立文件复核")).toContainText("读取送审文件")
+})
+
+test("模型不可用时分派前有处理入口，调整课题后能保留原始要求再核对", async ({ page: p }) => {
+  const { lead, room } = await project(p, "庚")
+  const settings = {
+    name: lead.name, role: lead.role, instructions: lead.instructions, color: lead.color, model: "unknown-model",
+    runtime: lead.runtime, tools: lead.tools, revision: 1, disabled: false,
+  }
+  const change = await p.request.put("/api/members/" + lead.id, { headers, data: settings })
+  expect(change.ok()).toBeTruthy()
+  await p.reload()
+  await button(p, "分派任务").click()
+  await dialog(p).getByRole("button", { name: new RegExp(room.title) }).click()
+  const form = p.getByRole("dialog", { name: "发起委托" })
+  await form.locator("textarea").first().fill("保留这段核对要求")
+  await expect(form.locator(".preflight summary").first()).toContainText("当前账号没有成员所选模型")
+  await form.locator(".preflight summary").first().click()
+  await expect(form.locator(".preflight").getByRole("button", { name: "检查连接" })).toBeVisible()
+  await form.locator(".preflight").getByRole("button", { name: "调整课题授权" }).click()
+  await dialog(p).getByLabel("课题负责人").selectOption("")
+  await button(p, "保存设置").click()
+  await button(p, "确认更改").click()
+  await expect(button(p, "指派任务")).toBeDisabled()
+  await button(p, "保留要求，按新分工重新核对").click()
+  await expect(form.locator("textarea").first()).toHaveValue("保留这段核对要求")
+  await form.locator(".turn-engine").selectOption("codex/gpt-6.2-sol")
+  await expect(form.locator(".preflight summary").first()).toContainText("模型可用")
+  await p.keyboard.press("Escape")
+  await closed(p)
+  const result = await (await p.request.get("/api/rooms/" + room.id, { headers })).json()
+  expect(result.posts).toHaveLength(0)
 })

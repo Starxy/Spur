@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from filelock import FileLock
+from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from . import (
@@ -286,8 +287,12 @@ def create_app(
     ):
         return member_activity.snapshot(db, key, view, page)
 
-    @app.post("/api/members/{key}/capabilities")
-    def member_capabilities(key: Id, form: capabilities.Request):
+    @app.get("/api/members/{key}/capabilities")
+    def member_capabilities(key: Id, context: str = "{}"):
+        try:
+            form = capabilities.Request.model_validate_json(context)
+        except ValidationError as error:
+            raise Problem("请核对成员能力检查的范围和工作方式。", 422) from error
         return capabilities.inspect(paths, key, form, runner.connections.snapshot())
 
     @app.post("/api/members/{key}/impact")

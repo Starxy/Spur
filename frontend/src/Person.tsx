@@ -1,14 +1,14 @@
 import { useRef, useState } from "react"
-import { ChevronRight, CheckCircle2, ClipboardList, Copy, MessageSquare, Pencil, Settings2, UserRoundCheck, UserRoundMinus } from "lucide-react"
+import { ChevronRight, ClipboardList, Copy, MessageSquare, Pencil, Settings2, UserRoundCheck, UserRoundMinus } from "lucide-react"
 import { Avatar } from "./Avatar"
 import { applyChange, ChangeImpact, previewChange, type Change } from "./ChangeImpact"
-import { Reconnect } from "./Connections"
+import { MemberCapabilities } from "./CapabilityCheck"
 import { MemberRecords, RecentResults, useMemberOverview, useMemberReturn, WorkSection, type RecordTab } from "./MemberActivity"
 import { MemberProject, ProjectPicker, type MemberAction } from "./MemberProject"
 import { Chats } from "./Members"
-import { environmentTitle, skillLabels, toolLabels } from "./WorkFields"
+import { skillLabels, toolLabels } from "./WorkFields"
 import {
-  active, emptyPlan, goChat, memberWorking, modes, modelLabel, names, navigate, settings, unavailable, useAction,
+  active, emptyPlan, goChat, memberWorking, modelLabel, names, navigate, settings, unavailable, useAction,
   type Member, type RoomSummary,
 } from "./api"
 import { Back, Busy, Confirm, ErrorNote, Start, type Desk } from "./shared"
@@ -163,39 +163,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
             </div>
           </div>
         </> : tab === "permissions" ? (
-          <section className="profile">
-          <dl className="facts">
-            <dt>模型服务</dt>
-            <dd>
-              {names[m.runtime]}　{modelLabel(m, data)}
-            </dd>
-            <dt>工作环境</dt>
-            <dd>联网搜索、工作目录读写与终端执行</dd>
-            {(m.environment === "python" || m.terminal !== "off") && <>
-              <dt>复核沙箱</dt>
-              <dd>{environmentTitle(m)}　{modes[m.terminal]}</dd>
-            </>}
-            <dt>技能</dt>
-            <dd>{skillLabels(m, data).join("、") || "未分配"}</dd>
-            <dt>MCP 服务</dt>
-            <dd>{toolLabels({...m,tools:m.tools.filter(t=>t.startsWith("srv_"))},data).join("、") || "未分配"}</dd>
-            <dt>其他授权</dt>
-            <dd>{toolLabels({...m,tools:m.tools.filter(t=>!t.startsWith("srv_"))},data).join("、") || "无"}</dd>
-            <dt>角色指令</dt>
-            <dd className="pre">{m.instructions || "未填写"}</dd>
-          </dl>
-          {warning ? (
-            <p className="warning note">
-              {warning}
-              <Reconnect desk={desk} name={m.runtime} />
-            </p>
-          ) : (
-            <p className="line success">
-              <CheckCircle2 size={15} />
-              连接自检通过<span className="hint">每次发送前都会核对实际配置</span>
-            </p>
-          )}
-          </section>
+          <MemberCapabilities member={m} desk={desk} manage={room => setTarget({ room })} />
         ) : <>
           <MemberRecords id={m.id} name={m.name} tab={tab} page={page}
             turnPage={n => changeTab(tab, n)} busy={busy} />

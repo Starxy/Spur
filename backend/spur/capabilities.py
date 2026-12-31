@@ -3,6 +3,8 @@
 import json
 from typing import Literal
 
+from pydantic import Field
+
 from . import (
     collaboration,
     deliverables,
@@ -26,6 +28,7 @@ class Request(Input):
     revision: Positive | None = None
     prior_turn: Id | None = None
     engine: TurnEngine | None = None
+    requested_skills: list[Id] = Field(default_factory=list, max_length=24)
     autonomous: bool = False
     supervise: bool = False
 
@@ -52,7 +55,8 @@ def direct(db, member, form):
         if form.revision:
             service.check_revision(chat, form.revision)
         active["materials"] = allowed["materials"] = service.grants(db, form.chat_id)
-        active.update(engines.selected(db, chat["session_id"]) or {})
+        if "engine" not in form.model_fields_set:
+            active.update(engines.selected(db, chat["session_id"]) or {})
     return allowed, active, None, None, {}
 
 
@@ -75,7 +79,8 @@ def follow_up(db, paths, key, form):
     )
     settings = resources.with_work(json.loads(previous["member_json"]))
     active = {**policy(settings), "native_tools": bool(previous["native_tools"])}
-    active.update(engines.selected(db, previous["id"]) or {})
+    if "engine" not in form.model_fields_set:
+        active.update(engines.selected(db, previous["id"]) or {})
     active["materials"] = [
         mid for mid in service.grants(db, previous["chat_id"]) if mid not in active["library"]
     ]
@@ -111,9 +116,19 @@ def project(db, paths, key, form):
         directory = None
         if folder and not isolated and not external:
             directory = {"id": folder["id"], "access": folder["access"]}
-        active = {**allowed, "native_tools": True}
+        # A fresh review uses the restricted channel even when the lead has
+        # native tools. Public discussions keep their own model selection.
+        active = {**allowed, "native_tools": not isolated}
         if form.mode == "message":
             active.update(Work().model_dump(), library=[])
+            discussion = db.execute(
+                """SELECT c.session_id FROM room_channels x JOIN chats c ON c.id=x.chat_id
+                   WHERE x.room_id=? AND x.epoch=? AND x.member_id=? AND x.scope=''
+                     AND x.topic_id IS NULL""",
+                (group["id"], group["epoch"], key),
+            ).fetchone()
+            if discussion and "engine" not in form.model_fields_set:
+                active.update(engines.selected(db, discussion["session_id"]) or {})
         consult = allowed["can_ask"] and not isolated
         active["tools"] = resources.session_tools(
             active,
@@ -127,7 +142,7 @@ def project(db, paths, key, form):
                 lead=key == lead,
                 consult=consult,
                 isolated=isolated,
-                supervised=form.supervise,
+                supervised=form.supervise or form.autonomous,
                 autonomous=form.autonomous,
             )
         }
@@ -140,7 +155,7 @@ def project(db, paths, key, form):
         "desktop_only": external,
         "directory_grant": folder["access"] if folder and not external else None,
         "review_issue": deliverables.review_issue(
-            list(people.values()), lead, native=active["native_tools"]
+            list(people.values()), lead, native=active["native_tools"] or form.mode == "review"
         ),
     }
     return allowed, active, team, directory, extra
@@ -181,7 +196,7 @@ def last_sent(db, key, form):
     # No draft, tool payload, folder path, credentials or instructions leave the
     # original thread here. An attempted but unsent retry is not evidence of use.
     row = db.execute(
-        """SELECT t.id,t.status,t.chat_id,p.room_id,p.root_id,rc.sent_at,rc.scope_json,rc.actual_model,rc.effort
+        """SELECT t.id,t.status,t.chat_id,t.body,p.room_id,p.root_id,rc.sent_at,rc.scope_json,rc.actual_model,rc.effort
            FROM context_receipts rc JOIN turns t ON t.id=rc.turn_id
            JOIN chats c ON c.id=t.chat_id LEFT JOIN room_channels x ON x.chat_id=c.id
            LEFT JOIN room_deliveries d ON d.turn_id=t.id LEFT JOIN room_posts p ON p.id=d.post_id
@@ -191,7 +206,7 @@ def last_sent(db, key, form):
                (:mode='chat' AND x.chat_id IS NULL) OR
                (:mode='message' AND root.kind='message' AND x.scope='') OR
                (:mode='review' AND root.kind='brief' AND x.scope<>p.root_id) OR
-               (root.kind=:mode AND x.scope=p.root_id))
+               (:mode IN ('brief','assign_task') AND root.kind=:mode AND x.scope=p.root_id))
            ORDER BY rc.id DESC LIMIT 1""",
         {"member": key, "room": form.room_id, "chat": form.chat_id, "mode": form.mode},
     ).fetchone()
@@ -199,13 +214,17 @@ def last_sent(db, key, form):
         return None
     receipt = dict(row)
     scope = json.loads(receipt.pop("scope_json"))
+    # Receipts record the grant, including methods requiring a per-message opt-in.
+    body = receipt.pop("body")
+    granted = [s["id"] for s in scope["skills"]]
+    manual = resources.manual_skills(db, granted)
     return {
         **receipt,
         "runtime": scope["runtime"],
         "model": scope["requested_model"],
         "native_tools": bool(scope.get("native_tools")),
         "tools": scope["tools"],
-        "skills": [s["id"] for s in scope["skills"]],
+        "skills": [k for k in granted if k not in manual or resources.mentioned(body, manual[k])],
         "servers": [s["id"] for s in scope.get("servers", [])],
         "materials": len(scope["materials"]),
         "library": len(scope.get("library", [])),
@@ -234,7 +253,14 @@ def inspect(paths: Paths, key, form: Request, checks):
             active["terminal"] = "off"
         active["tools"] = desktop_folders.available(db, active["tools"])
         servers = mcp_servers.assigned(db, paths, active)
+        manual = resources.manual_skills(db, active["skills"])
+        selected = manual.keys() & set(form.requested_skills)
+        if selected and active["native_tools"]:
+            active["manual_skill"] = True
         tools = resources.turn_tools(active, team, directory, bool(active["materials"]))
+        active.pop("manual_skill", None)
+        active["manual"] = list(manual)
+        active["skills"] = [k for k in active["skills"] if k not in manual or k in selected]
         state = runtime(active, tools, checks)
         if member["disabled"]:
             state["issues"]["member"] = "成员已停用，请先恢复成员。"

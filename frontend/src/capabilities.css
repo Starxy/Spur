@@ -1,0 +1,49 @@
+.capability-check { container-type:inline-size; min-width:0; overflow-wrap:anywhere }
+.check-picker { display:flex; flex-wrap:wrap; gap:12px; max-width:720px }
+.check-picker label { flex:1 1 170px; min-width:0; font-weight:600; font-size:13px }
+.check-picker label:first-child { flex-grow:1.75 }
+.check-picker select,.capability-check select { font-weight:400; text-overflow:ellipsis; max-width:100% }
+.check-actions { gap:3px 8px; margin:10px 0 14px -6px }
+.check-actions .link,.check-actions .quiet { font-size:13px }
+.capability-table { border-collapse:collapse; table-layout:fixed; width:100%; margin:12px 0 }
+.capability-table th,.capability-table td { text-align:left; vertical-align:top; padding:12px; border-bottom:1px solid var(--border);
+  font-size:13px; font-weight:400; line-height:1.65; overflow-wrap:anywhere }
+.capability-table th { font-weight:600 }
+.capability-table tr>th:first-child { width:18%; padding-left:6px }
+.capability-table tr>:last-child { width:31% }
+.capability-table thead { background:var(--wash); color:var(--muted) }
+.capability-table tbody tr:hover { background:var(--wash) }
+.capability-table td { color:var(--quiet) }
+.check-result { display:flex; align-items:flex-start; gap:6px; color:var(--ink) }
+.check-result svg { margin-top:3px; color:var(--accent) }
+.check-result.locked,.check-result.locked svg { color:var(--quiet) }
+.check-result.warn,.check-result.warn svg { color:var(--amber) }
+.check-tools { border-bottom:1px solid var(--border); font-size:13px }
+.check-tools summary { padding:13px 0; color:var(--muted); font-weight:570 }
+.check-tools dl { display:grid; grid-template-columns:6em minmax(0,1fr); gap:8px 10px; margin-bottom:14px }
+.check-tools dt { color:var(--quiet) }
+.check-tools dd { margin:0 }
+.check-tools .link { max-width:100%; white-space:normal; display:block; text-align:left }
+.check-tools p,.check-tools>a { margin-bottom:12px; display:block }
+.assign .capability-check { display:block; border-top:1px solid var(--border); border-bottom:1px solid var(--border); margin-block:-6px }
+.assign .capability-check>summary { font-size:13px; color:var(--accent); padding-block:10px; font-weight:600 }
+.assign .capability-check>summary span { display:inline; margin-left:12px; font-size:12px; font-weight:400 }
+.assign .capability-check .check-tools { border:none }
+@container (min-width:510px) and (max-width:640px) {
+  .capability-table th,.capability-table td { padding:9px 6px }
+  .capability-table tr>th:first-child { width:20% }
+  .capability-table tr>:last-child { width:30% }
+}
+@container (max-width:509px) {
+  .capability-table,.capability-table tbody { display:block }
+  .capability-table thead { position:absolute; height:1px; width:1px; overflow:hidden; clip-path:inset(50%) }
+  .capability-table tr { display:grid; border-top:1px solid var(--border); gap:4px; padding:13px 0 }
+  .capability-table tr>th:first-child,.capability-table tr>td,.capability-table tr>:last-child {
+    padding:0; width:auto; border:0; min-width:0 }
+  .capability-table tbody th { font-size:14px; margin-bottom:3px }
+  .capability-table tbody td { display:grid; grid-template-columns:5em minmax(0,1fr); gap:7px }
+  .capability-table td:before { content:attr(data-label); color:var(--quiet); font-size:12px }
+  .capability-table tbody tr:hover { background:transparent }
+  .check-actions { gap:0 3px }
+  .check-actions .link,.check-actions .quiet { padding:5px 6px }
+}

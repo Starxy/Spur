@@ -4,13 +4,15 @@ import { Capabilities, WorkSummary, scopeText } from "./WorkFields"
 import { RoomModels, TurnPicker } from "./EnginePicker"
 import { blankGoal, GoalFields, goalFields, HandoffPreview, useContinuation } from "./Goals"
 import { Avatar } from "./Avatar"
+import { AssignmentCheck } from "./CapabilityCheck"
+import { RoomEditor } from "./Rooms"
 import { LoginNotice } from "./Connections"
 import { directoryLabel } from "./RoomDirectory"
 import { expectedReply, isReturn } from "./taskProgress"
 import { excerpt } from "./excerpt"
 import { ChooseMemory } from "./Memory"
 import { documentFile } from "./Files"
-import { commonGrants, useMentions } from "./MaterialMentions"
+import { commonGrants, skillMention, useMentions } from "./MaterialMentions"
 import {
   active,
   api,
@@ -677,7 +679,8 @@ export function AssignmentForm({
   plan: Assignment
   inline?: boolean
 }) {
-  const [initial] = useState(room)
+  const [initial, refreshRoom] = useState(room)
+  const [managing, manage] = useState(false)
   const people = initial.members.filter((p) => !p.disabled)
   const [kind, switchTo] = useState(plan.kind)
   const [autonomous, setAutonomous] = useState(!!plan.autonomous)
@@ -740,6 +743,7 @@ export function AssignmentForm({
   const savedEngine = latest?.engine
   const activeChoices = recipient ? { [recipient.member_id]: savedEngine ?? null, ...choices } : choices
   const activeRecipient = recipient && forTurn(recipient, activeChoices[recipient.member_id])
+  const configured = desk.data.members.find(m => m.id === recipient?.member_id)
   const scope = brief ? people.map(p => p.member_id === activeRecipient?.member_id ? activeRecipient : forRequest(p))
     : activeRecipient ? [activeRecipient] : []
   const selection = useContinuation(initial, plan.report, recipient?.member_id, brief)
@@ -777,11 +781,12 @@ export function AssignmentForm({
     })
     return () => cancelAnimationFrame(frame)
   }, [inline])
+  const grantedSkills = desk.data.skills.filter(s => recipient?.skills.includes(s.id) &&
+    (!prior || prior.session.member.skills.includes(s.id)))
   const mentions = useMentions({
     input: editor, body, update: write, locked: locked || stale, files: [],
     room: newWork ? initial : undefined,
-    skills: desk.data.skills.filter(s => recipient?.skills.includes(s.id) &&
-      (!prior || prior.session.member.skills.includes(s.id))),
+    skills: grantedSkills,
     canRun: activeNative || recipient?.tools.includes("run_python"),
   })
   const answered = kind === "decision" && room.posts.some((p) => p.kind === "decision" && p.reply_to === plan.ref?.id)
@@ -893,6 +898,16 @@ export function AssignmentForm({
               onChange={choice => setChoices({ ...choices, [recipient.member_id]: choice })} />
             {activeNative && <span className="hint">参与者可联网搜索、读写独立工作区和使用终端。</span>}
           </div>}
+          {recipient && configured && !stale && <AssignmentCheck
+            key={recipient.member_id + kind} desk={desk} room={initial} member={configured}
+            manage={() => manage(true)} locked={locked}
+            context={{
+              room_id: initial.id, revision: initial.revision, mode: solo ? "assign_task" : "brief",
+              engine: activeChoices[recipient.member_id], prior_turn: prior?.id,
+              requested_skills: grantedSkills.filter(s => s.explicit_only && s.slug && skillMention(message, s.slug)).map(s => s.id),
+              autonomous, supervise: brief && supervise && allowance > 0,
+            }}
+          />}
           {plan.ref && <p className="pre source-text">{plan.ref.body}</p>}
           {kind === "decision" && plan.ref?.options && (
             <fieldset className="proposals" disabled={locked}>
@@ -1074,9 +1089,23 @@ export function AssignmentForm({
           </div>}
           <ErrorNote message={fileIssue || reviewIssue} />
           {!autonomous && brief && <p className="hint">负责人可以向其他成员及其模型服务转述委托内容。本次委托最多发送 {room.max_deliveries} 次消息。</p>}
-          {stale && !unsure && <p className="note" role="alert">
+          {stale && !unsure && <div className="note" role="alert">
             {inline ? "课题或委托已更新。草稿保留在本页，请回到概览核对后再委托。" : "课题安排已变化，请关闭后重新核对。"}
-          </p>}
+            {!inline && room.stage === "active" && newWork && !plan.quote && !plan.report && !question &&
+              !memories.length && <button type="button" className="link" disabled={locked}
+                onClick={() => {
+                  refreshRoom(room)
+                  setChoices({})
+                  if (brief && room.lead_id !== initial.lead_id) {
+                    if (autonomous) {
+                      editDetails(study)
+                      setAutonomous(false)
+                    }
+                    switchTo("assign_task")
+                    select("")
+                  } else if (direct && !room.members.some(p => p.member_id === member)) select("")
+                }}>保留要求，按新分工重新核对</button>}
+          </div>}
           {!unsure && answered && <p className="note" role="alert">这条请示已在其他窗口答复。此处的内容未发送。</p>}
           {tooLong && <p className="note" role="alert">方案和补充说明合计不能超过 16000 个字符。</p>}
           <ErrorNote message={action.error} />
@@ -1093,11 +1122,12 @@ export function AssignmentForm({
         </div>
       </form>
   )
-  if (inline) return <section className="assign question-work" aria-label="委托课题任务">{form}</section>
-  return (
-    <Dialog title={autonomous ? "自主研究" : plan.report ? "继续这个问题" : newWork ? "发起委托" : label}
-      close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>
-      {form}
-    </Dialog>
-  )
+  return <>
+    {inline ? <section className="assign question-work" aria-label="委托课题任务">{form}</section> :
+      <Dialog title={autonomous ? "自主研究" : plan.report ? "继续这个问题" : newWork ? "发起委托" : label}
+        close={close} busy={action.busy} className={plan.report ? "assign continuing" : "assign"}>
+        {form}
+      </Dialog>}
+    {managing && <RoomEditor desk={desk} kind={room.kind} room={room} close={() => manage(false)} />}
+  </>
 }

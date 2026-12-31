@@ -5,13 +5,15 @@ import pytest
 from spur import capabilities, room_folders, rooms, service
 from spur.db import Problem, encode, new_id, now, transaction
 from spur.jobs import claim
-from spur.models import Chat, EditRoom, Message, Post
+from spur.models import Chat, EditRoom, Member, Message, Post
+from spur.workspace import workspace
 
 from .test_member_profiles import change
 from .test_teams import post, start, submit
 from .test_teams import team as team
 from .test_work import lab as lab
 from .test_work import skill
+from .test_work import start as start_work
 
 
 def checks(python=True):
@@ -197,3 +199,88 @@ def test_mcp_availability_is_filtered_without_connecting_or_disclosing_configura
     assert result["effective"]["servers"] == ["srv_web"]
     assert len(result["grant"]["tools"]) == 3
     assert "non-public" not in str(result)
+
+
+@pytest.mark.parametrize("lab", [True], indirect=True)
+def test_isolated_review_of_a_native_assignment_has_its_own_toolset(paths, lab):
+    path = paths.database
+    key, _, lead, writer, reviewer, _ = lab
+    before = inspect(paths, reviewer, "review", key)["effective"]
+    rooms.send(
+        path,
+        key,
+        Post(
+            id=new_id(),
+            revision=1,
+            kind="brief",
+            recipients=[lead],
+            body="计算并复核",
+            native_tools=True,
+            require_review=True,
+            isolated_review=True,
+        ),
+    )
+    owner = start_work(paths, lead)
+    task = submit(owner, "assign_task", member_id=writer)["id"]
+    owner.finish("done")
+    author = start_work(paths, writer)
+    assert author.native_tools
+    (workspace(paths, author.session) / "outputs" / "result.csv").write_bytes(b"value\n30")
+    files = submit(author, "submit_result", task_id=task, files=["result.csv"])["files"]
+    author.finish("done")
+    owner = start_work(paths, lead)
+    assert "id" in submit(owner, "request_review", member_id=reviewer, artifact_ids=[files[0]["id"]])
+    owner.finish("done")
+    peer = start_work(paths, reviewer)
+    assert peer.team["data"]["isolated_review"] and not peer.native_tools
+    assert before["native_tools"] == peer.native_tools
+    assert before["tools"] == peer.tools
+    assert not before["directory"] and not before["servers"]
+    assert before["python"] and "replay_python" in before["tools"]
+    sent = inspect(paths, reviewer, "review", key)["last"]
+    assert sent["id"] == peer.id and sent["tools"] == before["tools"]
+
+
+def test_saved_engine_for_public_discussion_does_not_change_the_project_default(paths, team):
+    _, key, _, lead, *_ = team
+    override = {"runtime": "agy", "model": "model", "effort": "high"}
+    post(team, "message", [lead], native_tools=True, engines={lead: override})
+    report = inspect(paths, lead, "message", key)
+    assert report["grant"]["runtime"] == "codex"
+    assert report["effective"]["runtime"] == "agy"
+    assert inspect(paths, lead, "assign_task", key)["effective"]["runtime"] == "codex"
+    assert inspect(paths, lead, "message", key, engine=None)["effective"]["runtime"] == "codex"
+    assert not inspect(paths, lead, "message", key)["last"]
+
+
+def test_autonomous_work_includes_automatic_followup(paths, team):
+    _, key, _, lead, *_ = team
+    report = inspect(paths, lead, "brief", key, autonomous=True)
+    post(team, native_tools=True, autonomous=True)
+    job = claim(paths)
+    assert "remind_task" in job.tools
+    assert report["effective"]["tools"] == job.tools
+
+
+def test_manual_skill_requires_a_mention_in_the_preview_and_the_sent_message(paths):
+    from .test_skill_versions import FILES, install
+
+    config = b"policy:\n  allow_implicit_invocation: false\n"
+    manual = install(paths, {**FILES, "agents/openai.yaml": config})["id"]
+    path = paths.database
+    member = service.save_member(
+        path, Member(name="校验", role="方法", runtime="codex", model="model", skills=[manual])
+    )["id"]
+    chat = service.create_chat(path, Chat(member_id=member))["id"]
+    for message, requested in (("$sample-reviewer", []), ("按 $sample-review 核对", [manual])):
+        before = inspect(paths, member, chat_id=chat, requested_skills=[new_id(), *requested])
+        assert before["grant"]["skills"] == [manual]
+        effective = before["effective"]
+        assert effective["skills"] == requested
+        service.send(path, chat, Message(id=new_id(), revision=1, body=message))
+        job = start_work(paths, member)
+        assert effective["tools"] == job.tools
+        assert [s["id"] for s in job.skills] == requested
+        job.finish("done")
+        receipt = inspect(paths, member, chat_id=chat)["last"]
+        assert receipt["skills"] == requested and "body" not in receipt

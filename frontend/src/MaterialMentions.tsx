@@ -41,6 +41,11 @@ export function ReferencedText({ body, desk, ids }: { body: string; desk: Desk; 
   return <div className="pre">{content}{body.slice(end)}</div>
 }
 
+// Keep the same command boundaries as the per-turn manual skill check.
+export function skillMention(body: string, slug: string) {
+  return new RegExp("(?<![a-zA-Z0-9_$-])\\$" + slug + "(?![a-zA-Z0-9_-])").exec(body)
+}
+
 function relatedMethods(skills: Skill[], body: string) {
   if (!body.includes("$") || !skills.some(s => s.related_slugs?.length)) return
   const named = new Set<string>()
@@ -48,9 +53,7 @@ function relatedMethods(skills: Skill[], body: string) {
   let end = 0
   for (const s of skills) {
     if (!s.slug) continue
-    // Slugs contain letters, digits, underscores or hyphens. Match the same
-    // command boundaries used by the tool's per-turn manual dispatch check.
-    const match = new RegExp("(?<![a-zA-Z0-9_$-])\\$" + s.slug + "(?![a-zA-Z0-9_-])").exec(body)
+    const match = skillMention(body, s.slug)
     if (!match) continue
     named.add(s.slug)
     if (s.related_slugs?.length) {
