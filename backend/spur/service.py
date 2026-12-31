@@ -129,21 +129,13 @@ def new_session(db, item, reason):
                 environment="python" if python else "standard",
                 tools=tools,
             )
-    # Freeze the cross-version tool with this commission's grants. A single
-    # direct attachment still uses only the existing in-file search.
-    if (
-        channel
-        and channel["scope"]
-        and channel["kind"] != "message"
-        and "search_material" in person["tools"]
-        and (person.get("library") or len(grants(db, item["id"])) > 1)
-    ):
-        person["tools"].append("search_library")
-    if not channel or channel["kind"] != "brief":
-        person["tools"] = resources.personal_tools(person["tools"])
-    elif not channel["consult"] or not entry["can_ask"]:
-        # An isolated review never inherits peer contact from the commission.
-        person["tools"] = [t for t in person["tools"] if t != "convene"]
+    # An isolated reviewer cannot inherit peer contact from the commission.
+    person["tools"] = resources.session_tools(
+        person,
+        channel["kind"] if channel else None,
+        consult=bool(channel and channel["scope"] and channel["consult"] and entry["can_ask"]),
+        material_count=len(grants(db, item["id"])),
+    )
     person.pop("bio", None)
     db.execute(
         "INSERT INTO sessions(id,chat_id,member_json,reason,created_at) VALUES (?,?,?,?,?)",

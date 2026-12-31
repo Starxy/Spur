@@ -420,6 +420,19 @@ def personal_tools(tools):
     return [t for t in tools if t not in ("request_review", "read_artifact", "replay_python", "convene")]
 
 
+def session_tools(person, kind, *, consult, material_count):
+    tools = list(person["tools"])
+    if (
+        kind in ("brief", "assign_task")
+        and "search_material" in tools
+        and (person.get("library") or material_count > 1)
+    ):
+        tools.append("search_library")
+    if kind != "brief":
+        return personal_tools(tools)
+    return tools if consult else [name for name in tools if name != "convene"]
+
+
 def optional_tools(person, team):
     tools = [name for name in person.get("tools", ()) if not name.startswith(mcp_servers.PREFIX)]
     if "convene" in tools and (not team or "send_message" not in team["tools"]):

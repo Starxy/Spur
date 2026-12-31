@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import (
     agenda,
+    capabilities,
     claim_review,
     discovery,
     drafts,
@@ -284,6 +285,10 @@ def create_app(
         page: Positive = 1,
     ):
         return member_activity.snapshot(db, key, view, page)
+
+    @app.post("/api/members/{key}/capabilities")
+    def member_capabilities(key: Id, form: capabilities.Request):
+        return capabilities.inspect(paths, key, form, runner.connections.snapshot())
 
     @app.post("/api/members/{key}/impact")
     def member_impact(key: Id, form: EditMember):

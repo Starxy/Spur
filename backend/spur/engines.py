@@ -2,7 +2,28 @@
 
 import json
 
-from .db import encode, one
+from .db import Problem, encode, one
+
+
+def requirements(person, tools):
+    native = person.get("native_tools")
+    mode = "off" if native else person["terminal"]
+    python = (person.get("environment") == "python" and not native) or any(
+        name in tools for name in ("replay_python", "run_python")
+    )
+    return mode, python
+
+
+def checked_effort(person, check):
+    if check.get("error"):
+        raise Problem(check["error"])
+    selected = next((m for m in check["models"] if m["id"] == person["model"]), None)
+    if not selected:
+        raise Problem("当前账号没有成员所选模型，请更换模型或重新检查连接。")
+    effort = person.get("effort")
+    if effort and effort not in selected.get("efforts", []):
+        raise Problem("当前模型不支持所选推理强度，请重新选择。")
+    return effort or selected.get("effort")
 
 
 def selected(db, session):

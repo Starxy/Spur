@@ -221,28 +221,38 @@ class Actor:
 
     @property
     def tools(self):
-        if self.claim_review:
-            return ["list_tasks", "submit_result"]
-        if self.root["kind"] == "message":
-            return []
-        names = ["list_tasks", "request_decision"]
-        if self.isolated:
-            return [*names, "submit_result"]
-        if self.root["kind"] == "brief":
-            names.extend(["list_members", "reply_message"])
-            if self.supervised and (
-                self.member_id == self.group["lead_id"] or self.people[self.member_id]["can_ask"]
-            ):
-                names.append("remind_task")
-                if self.member_id != self.group["lead_id"]:
-                    names.append("close_task")
-            if self.people[self.member_id]["can_ask"]:
-                names.append("send_message")
-            if self.member_id == self.group["lead_id"]:
-                if self.autonomous and "send_message" in names:
-                    names.append("discuss_plan")
-                return [*names, "assign_task", "close_task", "submit_report"]
+        return cooperation_tools(
+            self.root["kind"],
+            lead=self.member_id == self.group["lead_id"],
+            consult=self.people[self.member_id]["can_ask"],
+            isolated=self.isolated,
+            supervised=self.supervised,
+            autonomous=self.autonomous,
+            claim_review=self.claim_review,
+        )
+
+
+def cooperation_tools(kind, *, lead, consult, isolated, supervised, autonomous, claim_review=False):
+    if claim_review:
+        return ["list_tasks", "submit_result"]
+    if kind == "message":
+        return []
+    names = ["list_tasks", "request_decision"]
+    if isolated:
         return [*names, "submit_result"]
+    if kind == "brief":
+        names.extend(["list_members", "reply_message"])
+        if supervised and (lead or consult):
+            names.append("remind_task")
+            if not lead:
+                names.append("close_task")
+        if consult:
+            names.append("send_message")
+        if lead:
+            if autonomous and "send_message" in names:
+                names.append("discuss_plan")
+            return [*names, "assign_task", "close_task", "submit_report"]
+    return [*names, "submit_result"]
 
 
 def actor(db, turn_id):

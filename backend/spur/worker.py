@@ -7,7 +7,17 @@ import time
 from contextlib import suppress
 from pathlib import Path
 
-from . import antigravity, codex, desktop_folders, group_chat, python_env, resources, room_files, rooms
+from . import (
+    antigravity,
+    codex,
+    desktop_folders,
+    engines,
+    group_chat,
+    python_env,
+    resources,
+    room_files,
+    rooms,
+)
 from .config import Paths
 from .db import Problem, event, now, one, rows, transaction
 from .jobs import GoalChanged, Job, claim, recover
@@ -117,23 +127,10 @@ class Connections:
                 for key in destinations:
                     desktop_folders.registered(db, key, "delivery")
         name = job.member["runtime"]
-        mode = "off" if job.member.get("native_tools") else job.member["terminal"]
-        python = (
-            (job.member.get("environment") == "python" and not job.member.get("native_tools"))
-            or "replay_python" in job.tools
-            or "run_python" in job.tools
-        )
+        mode, python = engines.requirements(job.member, job.tools)
         check = self.wait_for_check(name, job, tools=mode != "off" or (name == "codex" and python))
         job.version = check.get("version")
-        if check.get("error"):
-            raise Problem(check["error"])
-        selected = next((m for m in check["models"] if m["id"] == job.member["model"]), None)
-        if not selected:
-            raise Problem("当前账号没有成员所选模型，请更换模型或重新检查连接。")
-        effort = job.member.get("effort")
-        if effort and effort not in selected.get("efforts", []):
-            raise Problem("当前模型不支持所选推理强度，请重新选择。")
-        job.requested_effort = effort or selected.get("effort")
+        job.requested_effort = engines.checked_effort(job.member, check)
         if mode != "off" and mode not in check["terminal"]:
             raise Problem(check.get("terminal_error") or "终端权限未通过自检，请检查连接。")
 
