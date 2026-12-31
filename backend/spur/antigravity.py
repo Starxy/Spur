@@ -285,6 +285,19 @@ def prepare_role(job: Job, folder: Path):
     return role
 
 
+def quota_failure(answer):
+    # ACP 1.6.4 can return a service notice as the entire assistant message
+    # with stopReason=end_turn, even after successful tool calls.
+    notice = re.fullmatch(
+        r"⚠\ufe0f? Individual quota reached\. Please upgrade your subscription to increase your limits\."
+        r"(?: Resets in ((?:[0-9]{1,4}[dhms]){1,4})\.)?",
+        answer,
+    )
+    if notice:
+        wait = f"收到提示时预计还需等待 {notice[1]}。" if notice[1] else ""
+        return {"status": "failed", "error": "Antigravity 可用额度已用完。" + wait, "answer": ""}
+
+
 def run(job: Job, folder: Path, records: list):
     require(job.native_tools or job.member["terminal"] == "off", "受限模式不开放 Antigravity 终端。")
     role = instructions(job.member, job.team) if job.native_tools else prepare_role(job, folder)
@@ -392,6 +405,8 @@ def run(job: Job, folder: Path, records: list):
     if final.get("stopReason") == "cancelled":
         return {"status": "cancelled", "error": "Antigravity 已中断本轮工作。"}
     answer = "".join(chunks).strip()
+    if failure := quota_failure(answer):
+        return failure
     if answer.startswith("⚠ failed to construct executor"):
         return {
             "status": "failed",

@@ -181,6 +181,8 @@ def gemini(job, folder, prompt, files, *, boundary=BOUNDARY):
         )
         job.usage = final.get("usage")
     answer = "".join(chunks).strip()
+    if failure := agy.quota_failure(answer):
+        return failure
     if final.get("stopReason") == "end_turn" and answer and not answer.startswith("⚠ failed"):
         return {"status": "done", "answer": answer}
     return {"status": "failed", "error": "原生 ACP 未返回完整答复", "answer": answer}

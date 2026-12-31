@@ -53,6 +53,19 @@ def test_personal_codex_status_never_replaces_spur_authorization(paths, monkeypa
     assert not paths.codex.exists()
 
 
+def test_agy_quota_message_does_not_count_as_an_answer():
+    message = "⚠ Individual quota reached. Please upgrade your subscription to increase your limits."
+    for suffix in ("", " Resets in 1h14m55s.", " Resets in 17s."):
+        result = antigravity.quota_failure(message + suffix)
+        assert result["status"] == "failed" and result["answer"] == ""
+        assert "额度" in result["error"] and "upgrade" not in result["error"]
+        if suffix:
+            assert suffix.split()[-1].strip(".") in result["error"]
+    assert antigravity.quota_failure("举例\n" + message) is None
+    assert antigravity.quota_failure(message + "\n以上是日志摘录。") is None
+    assert antigravity.quota_failure("研究假设尚待验证。") is None
+
+
 def test_agy_signed_out_never_starts_acp(paths, monkeypatch):
     monkeypatch.setattr(wire, "cli_path", lambda name: name)
     run = Mock(return_value=subprocess.CompletedProcess([], 1, b"sensitive", b"Not signed in"))
