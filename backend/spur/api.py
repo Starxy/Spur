@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 
 from . import (
     agenda,
+    claim_review,
     design_case,
     discovery,
     drafts,
@@ -382,6 +383,12 @@ def create_app(
     @app.post("/api/rooms/{key}/posts/{ref}/revise", status_code=202)
     def revise_goal(key: Id, ref: Id, form: ReviseGoal):
         result = goals.revise(db, key, ref, form)
+        runner.wake.set()
+        return result
+
+    @app.post("/api/rooms/{key}/posts/{ref}/claim-review", status_code=202)
+    def review_claim(key: Id, ref: Id, form: claim_review.Request):
+        result = claim_review.request(db, key, ref, form)
         runner.wake.set()
         return result
 

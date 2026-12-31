@@ -144,7 +144,9 @@ def claim(db, turn_id, desktop):
         """SELECT f.id,f.access FROM turns t JOIN room_channels c ON c.chat_id=t.chat_id
         JOIN room_deliveries d ON d.turn_id=t.id JOIN room_posts p ON p.id=d.post_id
         JOIN room_folders f ON f.room_id=c.room_id AND f.retired_at IS NULL
-        WHERE t.id=? AND (c.scope='' OR c.scope=p.root_id) AND (f.managed OR ?)""",
+        LEFT JOIN goal_commissions g ON g.root_id=p.root_id
+        WHERE t.id=? AND (c.scope='' OR c.scope=p.root_id) AND (f.managed OR ?)
+        AND json_extract(g.selection_json,'$.claim_review') IS NULL""",
         (turn_id, desktop),
     ).fetchone()
     return dict(row) if row else None

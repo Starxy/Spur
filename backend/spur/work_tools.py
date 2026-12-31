@@ -59,7 +59,7 @@ INPUTS = {
 }
 
 
-def describe(db, tool):
+def describe(db, tool, *, claim_review=False):
     if tool in room_files.TOOLS:
         return room_files.describe(tool)
     if tool.startswith(desktop_folders.PREFIX):
@@ -69,7 +69,7 @@ def describe(db, tool):
     if tool in research_tools.TOOLS:
         return research_tools.describe(tool)
     if tool in collaboration.TOOLS:
-        return collaboration.describe(tool)
+        return collaboration.describe(tool, claim_review=claim_review)
     if tool not in INPUTS:
         raise Problem("未登记的工作台工具。")
     description, fields = INPUTS[tool]

@@ -17,6 +17,7 @@ from . import (
     handoffs,
     memory,
     resources,
+    science,
     service,
     supervision,
 )
@@ -294,7 +295,7 @@ def stop_commission(path, key, ref, revision, instruction=""):
         return {"id": ref}
 
 
-def channel(db, group, scope, person, topic_id=None):
+def channel(db, group, scope, person, topic_id=None, *, selected=None):
     key = group["id"]
     mid = person["member_id"]
     if person["disabled"]:
@@ -313,7 +314,9 @@ def channel(db, group, scope, person, topic_id=None):
         room=group,
         scope=scope,
         topic_id=topic_id,
-        materials=person["materials"] + (person.get("library", []) if scope else []),
+        materials=selected
+        if selected is not None
+        else person["materials"] + (person.get("library", []) if scope else []),
     )
 
 
@@ -376,6 +379,7 @@ def enqueue(
     require_review=False,
     isolated_review=False,
     fresh_review=False,
+    claim_review=None,
     engine_choices=None,
     native_tools=False,
     topic_id=None,
@@ -415,6 +419,10 @@ def enqueue(
     if failure:
         db.execute("INSERT INTO task_failures VALUES (?,?,?)", (reply_to, failure, key))
     deliverables.save(db, key, expected_files or [], require_review, isolated_review)
+    if claim_review:
+        from .claim_review import register
+
+        register(db, post_record(db, group, key), claim_review)
     if root:
         native_tools = bool(
             db.execute(
@@ -440,7 +448,9 @@ def enqueue(
             ).fetchone()
             if match:
                 scope = match["scope"]
-        item = channel(db, group, scope, people[mid], topic_id)
+        item = channel(
+            db, group, scope, people[mid], topic_id, selected=claim_review and claim_review["materials"]
+        )
         if kind == "reply_message" and discussions.share_delivery(db, key, item):
             continue
         tid = new_id()
@@ -645,6 +655,8 @@ def answered(db, ref):
 def follow_up(db, group, form):
     original = post_record(db, group, form.reply_to)
     root = post_record(db, group, original["root_id"])
+    if science.review_selection(db, root["id"]):
+        raise Problem("独立科学复核已固定判断和材料。请另发复核。")
     if root["kind"] not in TEAM_KINDS or terminal(db, root["id"]):
         raise Problem("该委托已结束，请重新发起。")
     if usage(db, root["id"]) >= MAX_DELIVERIES:
@@ -986,6 +998,7 @@ def detail(path, key):
         evidence.detail(db, by_post)
         deliverables.detail(db, by_post)
         goals.detail(db, by_post)
+        science.mark_affected(db, group, by_post)
         questions = agenda.detail(db, key, by_post)
         memory.detail(db, key, by_post)
         drafts.detail(db, key, by_post)

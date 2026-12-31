@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from spur import literature, wire, zotero
+from spur import literature, science, wire, zotero
 from spur.db import Problem, transaction
 from tests.test_api import make_client
 
@@ -120,6 +120,13 @@ def test_read_only_preview_and_separate_versioned_imports(paths, remote):
             assert db.execute("SELECT count(*) FROM materials").fetchone()[0] == 3
             assert not db.execute("SELECT 1 FROM grants").fetchone()
             assert not db.execute("SELECT 1 FROM turns").fetchone()
+    claim = {
+        "basis": [{"source": {**saved[0], "kind": "material"}, "study": "A study"}],
+        "depends_on": [],
+    }
+    assert science.impact(claim, [dict(saved[2], header="")]) == [
+        {"id": saved[2]["id"], "reason": "同一 Zotero 条目的补件"}
+    ]
 
 
 def test_citation_never_fetches_annotation_or_fulltext_and_checks_parent(remote):

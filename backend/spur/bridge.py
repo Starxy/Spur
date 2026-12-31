@@ -46,7 +46,10 @@ def handle(path: Path, token: str, method: str, params: dict):
             tools = desktop_folders.available(db, work_tools.names(db, identity, who))
             return {
                 "tools": [
-                    READER if name == READER["name"] else work_tools.describe(db, name) for name in tools
+                    READER
+                    if name == READER["name"]
+                    else work_tools.describe(db, name, claim_review=bool(who and who.claim_review))
+                    for name in tools
                 ]
             }
     if method == "tools/call":

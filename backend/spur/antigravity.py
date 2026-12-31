@@ -238,6 +238,29 @@ def permission(params, sid, tools=("read_material",), servers=()):
     return allowed, {"outcome": {"outcome": "selected", "optionId": option["optionId"]}}
 
 
+def record_guide(properties):
+    # ACP sees a short argument list. Keep optional records and their allowed
+    # status values in sync with the same schema as the full MCP client.
+    claim = properties["claims"]["items"]
+    records = {
+        "hypotheses": properties["hypotheses"]["items"],
+        "claims": claim,
+        "basis": claim["properties"]["basis"]["items"],
+    }
+    hints = []
+    for name, model in records.items():
+        fields = []
+        for key, spec in model["properties"].items():
+            label = key + ("[]" if spec.get("type") == "array" else "")
+            if key not in model["required"]:
+                label += "?"
+            if spec.get("enum"):
+                label += "(" + "/".join(spec["enum"]) + ")"
+            fields.append(label)
+        hints.append(name + "[] 含 " + ", ".join(fields))
+    return "可选记录的嵌套字段：" + "。".join(hints)
+
+
 def tool_guide(job: Job):
     # The ACP client may suggest reading generated JSON files via absolute
     # paths. One transcribed character can point to a different profile. Give
@@ -246,17 +269,23 @@ def tool_guide(job: Job):
     from .bridge import READER
 
     specs = []
+    records = None
+    review = bool(job.team and job.team["data"].get("claim_review"))
     with transaction(job.path, write=False) as db:
         for name in job.tools:
-            schema = READER if name == READER["name"] else work_tools.describe(db, name)
+            schema = (
+                READER if name == READER["name"] else work_tools.describe(db, name, claim_review=review)
+            )
             parameters = schema["inputSchema"]
-            fields = [
-                key if key in parameters.get("required", ()) else key + "?"
-                for key in parameters.get("properties", {})
-            ]
+            properties = parameters.get("properties", {})
+            if not records and name in ("submit_result", "submit_report", "reply_message"):
+                records = record_guide(properties)
+            fields = [key if key in parameters.get("required", ()) else key + "?" for key in properties]
             if name == "read_skill" and not any("package" in s for s in job.skills):
                 fields = ["id"]
             specs.append(name + "(" + ", ".join(fields) + ")")
+    if records:
+        specs.append(records)
     return (
         "以下已列出本轮授权的全部 Spur 工具参数（? 表示可选）。直接使用 call_mcp_tool，"
         "ServerName 为 spur，ToolName 按下列名称填写，Arguments 传参数对象。"

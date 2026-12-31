@@ -74,10 +74,11 @@ def signals(db, returns, opinions):
                 objections.append(key)
         elif p["kind"] == "submit_result":
             investigators[p["sender_id"]] = key
-            # Count only identifiers actually published in the body. A private
-            # takeaway or a tool run alone cannot close an evidence gap.
+            # A bound sentence is traceable even if there is no number. A
+            # private takeaway or a tool run alone cannot close this gap.
             if (
                 not public.get("facts")
+                and not public.get("claims")
                 and not db.execute(
                     """SELECT 1 FROM memory_drafts d, json_each(d.sources_json) s WHERE d.post_id=?
                    AND instr(?,json_extract(s.value,'$.id'))>0""",

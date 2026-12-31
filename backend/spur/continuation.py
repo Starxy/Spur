@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import deliverables, evidence, notebook, resources, supervision
+from . import deliverables, evidence, notebook, resources, science, supervision
 from .db import Problem, encode, one, rows
 from .materials import INPUT_FORMATS, digest
 
@@ -20,6 +20,8 @@ def source(db, room_id, report_id):
         (room_id, report_id),
     )
     root = one(db, "SELECT * FROM room_posts WHERE id=?", (report["root_id"],))
+    if science.review_selection(db, root["id"]):
+        raise Problem("请从被复核的原报告继续，可另选独立复核意见。")
     if (
         root["kind"] not in ("brief", "assign_task")
         or root["stopped_at"]
@@ -36,6 +38,7 @@ def retained(before, person):
         all(person[k] == before[k] for k in ("name", "role", "duty", "runtime", "model"))
         and (not before["can_ask"] or person["can_ask"])
         and all(set(before[k]) <= set(person[k]) for k in ("skills", "tools", "materials"))
+        and set(before.get("library", [])) <= set(person.get("library", []))
         and resources.LEVELS.index(before["terminal"]) <= resources.LEVELS.index(person["terminal"])
         and (before["environment"] == "standard" or person["environment"] == "python")
     )
@@ -73,7 +76,8 @@ def restriction(db, root, recipient):
         )
         parties = {recipient}
         for mid, same_instructions in participants:
-            if not same_instructions:
+            # A claim reviewer works without their personal instructions.
+            if not same_instructions and not science.review_selection(db, root["id"]):
                 return "参与成员的工作指令已变更。请另写可分享的问题，旧内容不会带入。"
             parties.add(mid)
         for rev, v in settings.items():
@@ -92,12 +96,15 @@ def restriction(db, root, recipient):
             or not json.loads(link["selection_json"]).get("inherited")
         ):
             return ""
+        for review in science.selected_reviews(db, root["id"]):
+            if reason := restriction(db, review, review["reviewer"]):
+                return reason
         root, _ = source(db, root["room_id"], link["source_report_id"])
 
 
 def notes(db, root, recipient):
-    # Only messages already delivered to this owner. No system failure notices,
-    # unaccepted drafts, generic room notes, private peer conversations or chat.
+    # Delivered messages, plus individually selectable, researcher-facing reviews.
+    # No draft, failure notice, private peer conversation or chat.
     items = rows(
         db,
         """SELECT p.id,p.body,p.kind,p.created_at,r.verdict FROM room_posts p
@@ -125,6 +132,18 @@ def notes(db, root, recipient):
         )
         items = [*cited, *items]
     items.extend(notebook.handoff(db, root, recipient))
+    for review in science.reviews(db, root):
+        if restriction(db, review, review["reviewer"]):
+            continue
+        items.append(
+            {
+                "id": review["result"],
+                "kind": "claim_review",
+                "created_at": review["submitted"],
+                "verdict": None,
+                "body": science.review_text(review),
+            }
+        )
     for item in items:
         item["sha256"] = checksum(item["body"])
     return items
@@ -163,6 +182,7 @@ def previous_report(db, report):
     check = deliverables.check(db, report["root_id"], report["root_id"], report["source_turn"])
     values = evidence.preview(db, report)
     published = evidence.public_summary(db, report["id"]) or {}
+    research = science.preview(db, report)
     return {
         "id": report["id"],
         "body": report["body"],
@@ -171,6 +191,7 @@ def previous_report(db, report):
         "sha256": checksum(report["body"]),
         "delivery_check": check,
         **({"values": values} if values else {}),
+        **({"science": research} if research else {}),
         **({"needs_recheck": published["needs_recheck"]} if published.get("needs_recheck") else {}),
         **({"limitations": published["limitations"]} if published.get("limitations") else {}),
     }

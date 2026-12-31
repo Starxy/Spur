@@ -21,6 +21,7 @@ from . import (
     goals,
     handoffs,
     rooms,
+    science,
     supervision,
 )
 from .db import Problem, encode, event, new_id, one, rows, transaction
@@ -94,7 +95,7 @@ TITLES = {
 }
 
 
-def describe(tool):
+def describe(tool, *, claim_review=False):
     description, keys = TOOLS[tool]
     schema = {
         "name": tool,
@@ -154,6 +155,7 @@ def describe(tool):
     if tool in ("submit_result", "submit_report", "reply_message"):
         props.update(evidence.fields())
         props.update(drafts.fields())
+        props.update(science.fields())
     if tool == "reply_message":
         props["stance"] = {
             "type": "string",
@@ -184,7 +186,14 @@ def describe(tool):
             "items": evidence.Resolution.model_json_schema(),
             "description": "仅用 list_tasks.reviews 中的原异议与随后新送审、已通过的同版本复核，并说明解决依据。",
         }
-    if tool == "submit_result":
+    if tool == "submit_result" and claim_review:
+        schema["inputSchema"]["required"].append("assessment")
+        props["assessment"] = {
+            "type": "string",
+            "enum": list(science.ASSESSMENTS),
+            "description": "仅独立科学复核填写。支持、部分支持、反驳或证据不足。理由和出处写在正文。",
+        }
+    elif tool == "submit_result":
         props["verdict"] = {
             "type": "string",
             "enum": list(handoffs.VERDICTS),
@@ -204,9 +213,12 @@ class Actor:
     isolated: bool
     supervised: bool
     autonomous: bool
+    claim_review: bool = False
 
     @property
     def tools(self):
+        if self.claim_review:
+            return ["list_tasks", "submit_result"]
         if self.root["kind"] == "message":
             return []
         names = ["list_tasks", "request_decision"]
@@ -263,6 +275,7 @@ def actor(db, turn_id):
         isolated,
         bool(supervision.setting(db, root["id"])),
         autonomy.enabled(db, root["id"]),
+        bool(science.review_selection(db, root["id"])),
     )
 
 
@@ -360,6 +373,18 @@ def context(db, turn_id):
     group, post = who.group, who.post
     sender = who.people.get(post["sender_id"])
     person = who.people[who.member_id]
+    if who.claim_review:
+        return {
+            "tools": who.tools,
+            "data": {
+                "kind": post["kind"],
+                "id": post["id"],
+                "from": "研究者",
+                "claim_review": True,
+                "task_id": who.root["id"],
+                **goals.context(db, who),
+            },
+        }
     # A project description may change while a commission or message is queued.
     # Use the original wording; actor() above still verifies live access.
     original = json.loads(
@@ -517,16 +542,20 @@ def validate(who, tool, args):
         "request_decision": {"options"},
         "assign_task": {"expected_files", "additional_to"},
         "reply_message": {"facts", "limitations", "stance"},
-        "submit_result": {"files", "verdict", "facts", "limitations"},
+        "submit_result": {"files", "verdict", "facts", "limitations", "assessment"},
         "submit_report": {"files", "facts", "citations", "limitations", "resolutions", "review_actions"},
     }.get(tool, set())
     if tool in ("submit_result", "submit_report", "reply_message"):
-        optional.update({"takeaway", "source_ids"})
+        optional.update({"takeaway", "source_ids", "claims", "hypotheses"})
     if not isinstance(args, dict) or set(args) - optional != set(TOOLS[tool][1]):
         raise Problem(
             f"{tool} 只接受这些必填字段：{', '.join(TOOLS[tool][1]) or '无参数'}。发送人由后台核对。"
         )
     for name, value in args.items():
+        if name in ("claims", "hypotheses"):
+            if not isinstance(value, list) or len(value) > 6:
+                raise Problem("请用数组提交假设和主张，每类最多 6 条。")
+            continue
         if name == "options":
             continue  # Parsed as structured options before accepting or replaying a request.
         if name == "member_ids":
@@ -589,7 +618,7 @@ def route(db, who, tool, args, base=None):
     # review still needs its verdict and a pending conflict still needs a reason.
     optional_text = {
         "reply_message": ("limitations", "takeaway", "stance"),
-        "submit_result": ("limitations", "verdict", "takeaway"),
+        "submit_result": ("limitations", "verdict", "takeaway", "assessment"),
         "submit_report": ("limitations", "takeaway"),
         "assign_task": ("additional_to",),
     }.get(tool)
@@ -793,11 +822,21 @@ def route(db, who, tool, args, base=None):
     if tool in ("submit_report", "submit_result") or (
         tool == "reply_message"
         and (
-            {"facts", "limitations", "takeaway", "source_ids", "stance"}.intersection(args)
+            {
+                "facts",
+                "limitations",
+                "takeaway",
+                "source_ids",
+                "stance",
+                "claims",
+                "hypotheses",
+            }.intersection(args)
             or evidence.conflicts(db, who, ref)
         )
     ):
         body, proof = evidence.prepare(db, who, ref or root, args, files)
+        if research := science.prepare(db, who, args, body):
+            proof["science"] = research
     saved = rooms.enqueue(
         db,
         who.group,

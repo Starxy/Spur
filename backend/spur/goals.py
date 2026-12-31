@@ -75,11 +75,13 @@ def append(db, goal_id, post, fields, reason, request=None):
     return revision
 
 
-def start(db, root, fields, request=None):
+def start(db, root, fields, request=None, *, selection=None):
     key = new_id()
     db.execute("INSERT INTO goals VALUES (?,?,1,?)", (key, root["room_id"], now()))
     append(db, key, root, fields, "原始委托", request)
-    db.execute("INSERT INTO goal_commissions VALUES (?,?,1,NULL,'{}')", (root["id"], key))
+    db.execute(
+        "INSERT INTO goal_commissions VALUES (?,?,1,NULL,?)", (root["id"], key, encode(selection or {}))
+    )
     return key
 
 
@@ -114,7 +116,7 @@ def duplicate(db, form):
 
 
 def revise(path, key, root_id, form: ReviseGoal):
-    from . import rooms, service
+    from . import rooms, science, service
 
     with transaction(path) as db:
         group = rooms.room(db, key)
@@ -135,6 +137,8 @@ def revise(path, key, root_id, form: ReviseGoal):
         service.check_revision(group, form.revision)
         rooms.active(group)
         root = rooms.post_record(db, group, root_id)
+        if science.review_selection(db, root_id):
+            raise Problem("独立科学复核已固定判断和材料。请另发复核。")
         if (
             root["id"] != root["root_id"]
             or root["kind"] not in rooms.TEAM_KINDS

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter, ValidationError
 
-from . import desktop_folders, resources
+from . import desktop_folders, resources, science
 from .db import Problem, encode, transaction
 from .jobs import Job
 from .models import ModelId
@@ -241,6 +241,7 @@ def native_prompt(job: Job, records: list):
             parts.append(f"已点名 ${item['package']}，方法见 .agents/skills/{item['skill']}/SKILL.md。")
     if job.team and job.team["tools"]:
         data = job.team["data"]
+        parts.append(science.guidance(data))
         if "assign_task" in job.tools:
             parts.append(
                 "需要协作时用 list_members 找同伴，assign_task 派工，list_tasks 核对进度。"
@@ -433,6 +434,7 @@ def turn_prompt(job: Job, records: list):
 
 
 def commission_prompt(job: Job, text: str):
+    text += "\n" + science.guidance(job.team["data"])
     if "request_decision" in job.tools:
         text += (
             "\n需要研究者决定时用 request_decision，在 body 说清问题与依据。"

@@ -69,10 +69,12 @@ def log_access(db, item, reason):
 def new_session(db, item, reason):
     person = member(db, item["member_id"])
     channel = db.execute(
-        """SELECT c.scope,w.settings_json,r.kind,(p.id=r.id AND m.can_ask) AS consult
+        """SELECT c.scope,w.settings_json,r.kind,(p.id=r.id AND m.can_ask) AS consult,
+                  json_extract(g.selection_json,'$.claim_review') AS claim_review
         FROM room_channels c LEFT JOIN room_work w
           ON c.room_id=w.room_id AND c.member_id=w.member_id
         LEFT JOIN room_posts p ON p.id=c.scope LEFT JOIN room_posts r ON r.id=p.root_id
+        LEFT JOIN goal_commissions g ON g.root_id=p.id
         LEFT JOIN room_members m ON m.room_id=c.room_id AND m.member_id=c.member_id
         WHERE c.chat_id=?""",
         (item["id"],),
@@ -88,6 +90,26 @@ def new_session(db, item, reason):
         # preserve the resolved pair even if the directory changes later.
         if engine := json.loads(channel["settings_json"] or "{}").get("engine"):
             person.update(engine)
+        if channel["claim_review"]:
+            # This session has its own explicit subset of the reviewer's grants.
+            # Preserve the selected runtime, never inherit private tools or instructions.
+            review = json.loads(channel["claim_review"])
+            python = review["python"]
+            # A library grant stays searchable. It must never turn into an
+            # attachment in the reviewer's workspace, even for Python reviews.
+            library = [key for key in person.get("library", []) if key in review["materials"]]
+            tools = ["search_material"] if "search_material" in person["tools"] else []
+            if python:
+                tools.extend(["write_output", "run_python"])
+            person.update(
+                instructions="",
+                role="独立科学复核",
+                terminal="off",
+                library=library,
+                skills=[],
+                environment="python" if python else "standard",
+                tools=tools,
+            )
     # Freeze the cross-version tool with this commission's grants. A single
     # direct attachment still uses only the existing in-file search.
     if (

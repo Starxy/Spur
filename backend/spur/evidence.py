@@ -37,6 +37,12 @@ class Fact(Input):
     depends_on: list[Id] = Field(
         default_factory=list, max_length=12, description="影响此值的其他授权原件 id"
     )
+    version_note: str = Field(
+        default="",
+        max_length=480,
+        pattern=r"^[^\x00]*$",
+        description="仅在补件保留原定义时，说明新旧依赖各负责什么。两版都列入 depends_on。",
+    )
 
 
 class Citation(Input):
@@ -117,7 +123,7 @@ def material(db, who, key):
     if not db.execute(
         "SELECT 1 FROM grants WHERE chat_id=? AND material_id=?", (who.post["chat_id"], key)
     ).fetchone():
-        raise Problem("这项数字或依赖未获本会话的原件授权。")
+        raise Problem("这项证据或依赖未获本会话的原件授权。")
     return materials.original(db, key)
 
 
@@ -218,6 +224,7 @@ def compute(db, who, raw, files):
         "digits": spec.digits,
         "source": compact(item, kind),
         "dependencies": deps,
+        **({"version_note": spec.version_note} if spec.version_note else {}),
     }, value
 
 
@@ -241,6 +248,9 @@ def same_request(db, prior, args):
             "source_ids",
             "stance",
             "review_actions",
+            "hypotheses",
+            "claims",
+            "assessment",
         }
     )
 
@@ -549,10 +559,22 @@ def public_summary(db, post):
     if not row:
         return None
     info = json.loads(row[0])
-    if not info["facts"] and not info.get("limitations") and not info.get("needs_recheck"):
+    # Only highlight sentences already present in the delivered body. The
+    # original references, private excerpts and interpretations stay local.
+    statements = [
+        {"statement": c["statement"], "needs_review": c["needs_review"]}
+        for c in info.get("science", {}).get("claims", [])
+    ]
+    if (
+        not statements
+        and not info["facts"]
+        and not info.get("limitations")
+        and not info.get("needs_recheck")
+    ):
         return None
     return {
         "limitations": info["limitations"],
+        **({"claims": statements} if statements else {}),
         **({"needs_recheck": info["needs_recheck"]} if info.get("needs_recheck") else {}),
         "facts": [{k: f[k] for k in ("label", "value", "unit")} for f in info["facts"]],
     }
@@ -649,7 +671,16 @@ def inherit(db, who, args, facts):
         if changes:
             ids = {f["id"] for f in [bound["source"], *bound["dependencies"]]} if bound else set()
             addresses = {c["original"] for c in changes}
-            if addresses & ids or not all(
+            # A supplement can amend one condition while retaining the rest of
+            # a protocol. This exception never licenses the obsolete data source.
+            retained = addresses & ids
+            explained = (
+                bound
+                and bound.get("version_note")
+                and old["source"]["id"] not in retained
+                and bound["source"]["id"] not in retained
+            )
+            if (retained and not explained) or not all(
                 any(
                     c["original"] == ref
                     and c["replacement"] in ids
@@ -660,7 +691,8 @@ def inherit(db, who, args, facts):
             ):
                 if bound or token or (written and not args.get("limitations")):
                     raise Problem(
-                        f"上次的 {label} 有新版本。请核对新证据并更新绑定，或不引用旧值并说明限制。"
+                        f"上次的 {label} 有新版本。请更新 facts 的来源与依赖。仅当补件保留部分原定义时，"
+                        "可将两版依赖列入 depends_on，并用 version_note 写明各自用途。或不引用旧值并说明限制。"
                     )
                 stale.append(label)
         elif not bound and (token or written):
