@@ -334,11 +334,23 @@ export function GroupComposer({
       refocus.current = true
       update({ kind: "message", body: "", recipients: resetGroup ? fallback : draft.recipients,
         opener: draft.opener, engines })
-      latest()
+      if (input.current) latest()
     },
     (unsure) => update({ ...draft, unsure })
   )
-  const locked = !!draft.unsure || action.busy || change.busy
+  // Overview and discussion mount separate editors for the same draft. If
+  // the first editor sent it, wait for its receipt before allowing another send.
+  useEffect(() => {
+    if (!draft.sending) return
+    let current = true
+    void draft.sending.then(() => {
+      const result = drafts.get(key)
+      if (current && result) setDraft(result)
+    })
+    return () => { current = false }
+  }, [draft.sending, drafts, key])
+  const sending = action.busy || !!draft.sending
+  const locked = !!draft.unsure || sending || change.busy
   function setMode(next: ReplyMode) {
     const apply = () => {
       action.setError("")
@@ -385,7 +397,7 @@ export function GroupComposer({
     input.current?.focus()
     clear()
   }, [quote, locked])
-  const canSend = !action.busy && !change.busy && !modeChanged &&
+  const canSend = !sending && !change.busy && !modeChanged &&
     (draft.unsure || (draft.body.trim() && (!message || !!recipients.length)))
   function address(recipients: string[]) {
     if (panel) update({ ...draft, panelRecipients: recipients })
@@ -394,8 +406,8 @@ export function GroupComposer({
     input.current?.focus()
   }
   function send() {
-    if (!canSend) return
-    void action.send(
+    if (!canSend || drafts.get(key)?.sending) return
+    const request = action.send(
       draft.unsure || {
         id: postId(),
         revision: room.revision,
@@ -411,6 +423,7 @@ export function GroupComposer({
         quote_turn: draft.quote?.turn,
       }
     )
+    drafts.set(key, { ...draft, sending: request })
   }
   const speaker = selected[0]
   const multiple = !panel && !automatic && selected.length > 1
@@ -479,7 +492,7 @@ export function GroupComposer({
           {running && (
             <div className="discussion-running">
               <span className="hint">{panel ? "发起独立评议将停止本轮自主讨论" : "发新问题或切回点名将停止本轮"}</span>
-              <button type="button" className="quiet small" disabled={change.busy || action.busy}
+              <button type="button" className="quiet small" disabled={change.busy || sending}
                 onClick={() => void change.run(() => api("/rooms/" + room.id + "/posts/" + running.id + "/stop",
                   "POST", {revision: room.revision}))}>
                 <CircleStop size={15}/>结束本轮
@@ -562,7 +575,7 @@ export function GroupComposer({
               <button
                 className="quiet small"
                 onClick={() => update({ kind: "message", body: "", recipients: fallback })}
-                disabled={action.busy}
+                disabled={sending}
               >
                 放弃重试
               </button>
@@ -574,7 +587,7 @@ export function GroupComposer({
               disabled={!canSend}
               onClick={send}
             >
-              {action.busy ? <Busy /> : draft.unsure ? <RotateCcw size={17} /> : <ArrowUp size={20} />}
+              {sending ? <Busy /> : draft.unsure ? <RotateCcw size={17} /> : <ArrowUp size={20} />}
             </button>
           </div>
         </div>

@@ -642,6 +642,7 @@ export type NewPost = {
 }
 export type RoomDraft = {
   panelRecipients?: string[]
+  sending?: Promise<void>
   mode?: ReplyMode
   opener?: string
   engines?: EngineChoices

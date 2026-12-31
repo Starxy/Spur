@@ -164,6 +164,7 @@ test("课题群聊可选先发言人，其他窗口切换回复模式时保留�
   await expect(input).toHaveValue("这条草稿不能发给全组")
   await p.getByLabel("消息类型").selectOption("message")
   await expect(p.getByLabel("点名成员")).toHaveValue(members[2].id)
+  await expect(button(p, "发送群消息")).toBeEnabled()
   await input.press("Enter")
   await expect.poll(async () => (await detail(p, room.id)).posts[1]?.recipients).toEqual([members[2].id])
 })
@@ -1016,6 +1017,36 @@ test("从自动催交到核对数字，受限报告可返回证据并按原目�
   await expect(previous.getByRole("button", { name: "预览 测量.csv" })).toBeFocused()
   await click(p, "查看报告")
   await expect(p.locator(".official")).toBeFocused()
+})
+
+test("群聊发送后立即回到概览，等待同一条回执并清除已发送的草稿", async ({ page: p }) => {
+  const { room } = await createProject(p, "同步")
+  await click(p, "群聊")
+  const discussion = p.locator(".chat").getByLabel("群消息内容")
+  const overview = p.locator(".project-compose").getByLabel("群消息内容")
+  let release!: () => void
+  const pending = new Promise<void>(resolve => { release = resolve })
+  await p.route("**/api/rooms/" + room.id + "/posts", async route => {
+    const response = await route.fetch()
+    await pending
+    await route.fulfill({ response })
+  }, { times: 1 })
+  await discussion.fill("这条只发送一次")
+  await discussion.press("Enter")
+  await expect.poll(async () => (await detail(p, room.id)).posts.length).toBe(1)
+  await click(p, "概览")
+  try {
+    await expect(overview).toHaveValue("这条只发送一次")
+    await expect(button(p, "发送群消息")).toBeDisabled()
+  } finally {
+    release()
+  }
+  await expect(overview).toHaveValue("")
+  await expect(overview).toBeEnabled()
+  await overview.fill("这是下一条草稿")
+  await click(p, "群聊")
+  await expect(discussion).toHaveValue("这是下一条草稿")
+  expect((await detail(p, room.id)).posts).toHaveLength(1)
 })
 
 test("概览直接提问和改稿，独立选择回复人，保留讨论草稿和委托选择", async ({ page: p }) => {
