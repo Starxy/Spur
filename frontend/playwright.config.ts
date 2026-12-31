@@ -11,6 +11,7 @@ const suites = [
   { name: "autonomy", port: "18972", testMatch: /autonomy\.spec\.ts$/ },
   { name: "home", port: "18973", testMatch: /home\.spec\.ts$/ },
   { name: "connections", port: "18974", testMatch: /connections\.spec\.ts$/ },
+  { name: "members", port: "18975", testMatch: /members\.spec\.ts$/ },
 ]
 const address = (port: string) => "http://127.0.0.1:" + port
 

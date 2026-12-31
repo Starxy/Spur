@@ -62,6 +62,7 @@ class TurnEngine(Engine):
 
 
 class Member(Work):
+    bio: str = Field(default="", max_length=400, pattern=r"^[^\x00]*$")
     name: str = Field(min_length=1, max_length=32, pattern=r"^[^\x00-\x1f\x7f]+$")
     role: str = Field(min_length=1, max_length=80, pattern=r"^[^\x00-\x1f\x7f]+$")
     instructions: str = Field(default="", max_length=8000, pattern=r"^[^\x00]*$")

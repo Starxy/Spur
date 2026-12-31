@@ -192,3 +192,22 @@ def test_approved_handoff_keeps_original_instructions_and_route(paths, team):
     current = submit(original, "submit_report", "版本已确认")["id"]
     original.finish("done")
     assert offer(team, current, revision=2)["restriction"]
+
+
+def test_bio_is_personal_display_only_and_legacy_forms_do_not_erase_it(paths, team):
+    from spur import native
+
+    path, key, _, lead, *_ = team
+    bio = "擅长统计、量表和公开文献 F014"
+    chat = service.create_chat(path, Chat(member_id=lead))["id"]
+    change(path, lead, bio=bio)
+    assert service.conversation(path, chat)["revision"] == 1
+    room = rooms.detail(path, key)
+    assert room["revision"] == 1 and bio not in str(room)
+    form = edit(path, lead, name="新署名").model_dump(exclude={"bio"})
+    assert service.save_member(path, EditMember(**form), lead)["bio"] == bio
+    service.send(path, chat, Message(id=new_id(), revision=2, body="核对"))
+    job = claim(paths)
+    assert bio not in native.instructions(job.member) and bio not in native.prompt(job, [])
+    assert "bio" not in job.member
+    assert change(path, lead, bio="")["bio"] == ""

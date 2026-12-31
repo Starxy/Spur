@@ -128,3 +128,12 @@ dialog.review-dialog { width:min(710px, calc(100% - 24px)) }
   .work-presets .line>span { flex-basis:100% }
   .work-presets .small { padding-inline:7px }
 }
+
+.capability-heading { border-top:1px solid var(--border); padding-top:16px }
+.change-impact { display:grid; gap:14px; margin-top:12px; overflow-wrap:anywhere }
+.change-impact section { margin:0; display:grid; gap:8px; border-top:1px solid var(--border); padding-top:12px }
+.change-impact h3 { font-size:14px }
+.change-impact .line { align-items:flex-start }
+.impact-work { display:flex; align-items:baseline; gap:10px }
+.impact-work>span:last-child { color:var(--amber); font-size:12px }
+dialog.confirm:has(.change-impact) { width:min(516px,calc(100% - 24px)) }

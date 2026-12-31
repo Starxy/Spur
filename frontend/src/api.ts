@@ -82,6 +82,7 @@ export type Tool = {
 }
 export type Setup = WorkPlan & {
   name: string
+  bio?: string
   role: string
   color: Color
   runtime: Runtime
@@ -850,7 +851,7 @@ export function newChat(id: string) {
 
 export function settings(m: Setup): Setup {
   const { name, role, runtime, model, color, instructions } = m
-  return { name, role, runtime, model, color, instructions, ...plan(m) }
+  return { name, role, bio: m.bio ?? "", runtime, model, color, instructions, ...plan(m) }
 }
 export function unavailable(member: Pick<Setup, "model" | "terminal" | "environment" | "tools">, check: Check, sandbox?: Check) {
   if (check.checking) return "正在检查连接"

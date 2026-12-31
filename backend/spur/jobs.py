@@ -269,6 +269,7 @@ def claim(paths: Paths) -> Job | None:
         )
         event(db, row["id"], "connect", "正在核对运行环境")
         person = resources.with_work(json.loads(row["member_json"]))
+        person.pop("bio", None)  # A researcher-facing description is never an instruction.
         effort, switched = engines.resolve(db, row, person)
         if resources.needs_skill_reader(db, person, row["body"]):
             person["manual_skill"] = True

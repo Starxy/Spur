@@ -10,6 +10,7 @@ IDENTITY = ("name", "role", "instructions", "color", "revision")
 
 def remember(db, person):
     identity = {k: person[k] for k in IDENTITY}
+    identity["bio"] = person.get("bio", "")
     direct = authorizations.direct(person)
     db.execute(
         "INSERT OR IGNORE INTO member_profiles VALUES (?,?,?,?)",

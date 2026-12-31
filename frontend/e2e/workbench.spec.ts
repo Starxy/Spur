@@ -297,7 +297,7 @@ for (const change of [
       await dialog(other).getByLabel("复核终端").selectOption("write")
     }
     await click(other, "保存设置")
-    await click(other, change.terminal === "write" ? "更改并收回授权" : "切换服务")
+    await click(other, change.terminal === "write" ? "确认调整" : "切换服务")
     await closed(other)
     await row.getByRole("button", { name: "继续单聊" }).click()
     await expect(page.locator(".turn-engine option:checked")).toContainText(change.label)
@@ -320,7 +320,8 @@ for (const change of [
       model: change.model,
       runtime: change.runtime,
     })
-    expect(saved.sessions.at(-1).member.terminal).toBe(change.terminal)
+    expect(saved.direct.terminal).toBe(change.terminal)
+    expect(saved.turns.at(-1).author.terminal).toBe(change.terminal)
     expect(saved.turns.at(-1).session_id).toBe(saved.session_id)
     expect(saved.materials).toHaveLength(1)
     await other.close()

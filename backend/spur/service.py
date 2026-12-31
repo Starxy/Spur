@@ -12,7 +12,9 @@ from .models import Access, Chat, EditMember, Member, Message
 ACTIVE = ("queued", "preparing", "sending", "running", "stopping")
 UNRESOLVED = ("blocked", "unknown")
 PUBLIC_MEMBER = (
-    "id,revision,name,role,instructions,runtime,model,terminal,color,disabled,created_at,updated_at"
+    "id,revision,name,role,instructions,runtime,model,terminal,color,disabled,created_at,updated_at,"
+    "coalesce((SELECT json_extract(p.identity_json,'$.bio') FROM member_profiles p "
+    "WHERE p.member_id=members.id ORDER BY p.revision DESC LIMIT 1),'') AS bio"
 )
 
 
@@ -142,6 +144,7 @@ def new_session(db, item, reason):
     elif not channel["consult"] or not entry["can_ask"]:
         # An isolated review never inherits peer contact from the commission.
         person["tools"] = [t for t in person["tools"] if t != "convene"]
+    person.pop("bio", None)
     db.execute(
         "INSERT INTO sessions(id,chat_id,member_json,reason,created_at) VALUES (?,?,?,?,?)",
         (item["session_id"], item["id"], encode(person), reason, now()),
@@ -202,6 +205,8 @@ def save_member(path: WriteTarget, form: Member, key: str | None = None):
         else:
             assert isinstance(form, EditMember)
             check_revision(previous, form.revision)
+            if "bio" not in form.model_fields_set:
+                data["bio"] = previous["bio"]
             changes = {k for k in form.model_dump() if data[k] != previous[k]}
             if not changes:
                 return previous
@@ -213,31 +218,32 @@ def save_member(path: WriteTarget, form: Member, key: str | None = None):
                 data,
             )
             db.execute("INSERT OR REPLACE INTO member_work VALUES (?,?)", (key, encode(settings)))
-            from . import rooms
+            if changes - {"bio"}:
+                from . import rooms
 
-            reason = "已调整成员资料"
-            if "disabled" in changes:
-                reason = "成员已停用" if form.disabled else "成员已恢复"
-            elif changes & resources.policy(data).keys():
-                reason = "已调整成员能力"
-            elif changes <= {"model", "runtime"}:
-                reason = "已调整默认模型"
-            rooms.member_changed(db, key, changes, reason)
-            isolate = "disabled" in changes or authorizations.withdrawn(
-                authorizations.direct(previous), authorizations.direct(data)
-            )
-            for item in rows(
-                db,
-                """SELECT * FROM chats WHERE member_id=? AND NOT EXISTS
-                   (SELECT 1 FROM room_channels WHERE chat_id=chats.id)""",
-                (key,),
-            ):
-                if form.disabled:
-                    db.execute("DELETE FROM grants WHERE chat_id=?", (item["id"],))
-                advance(db, item, reason, isolate=isolate)
+                reason = "已调整成员资料"
+                if "disabled" in changes:
+                    reason = "成员已停用" if form.disabled else "成员已恢复"
+                elif changes & resources.policy(data).keys():
+                    reason = "已调整成员能力"
+                elif changes <= {"model", "runtime"}:
+                    reason = "已调整默认模型"
+                rooms.member_changed(db, key, changes - {"bio"}, reason)
+                isolate = "disabled" in changes or authorizations.withdrawn(
+                    authorizations.direct(previous), authorizations.direct(data)
+                )
+                for item in rows(
+                    db,
+                    """SELECT * FROM chats WHERE member_id=? AND NOT EXISTS
+                       (SELECT 1 FROM room_channels WHERE chat_id=chats.id)""",
+                    (key,),
+                ):
+                    if form.disabled:
+                        db.execute("DELETE FROM grants WHERE chat_id=?", (item["id"],))
+                    advance(db, item, reason, isolate=isolate)
         if not previous:
             db.execute("INSERT INTO member_work VALUES (?,?)", (data["id"], encode(settings)))
-        result = member(db, data["id"])
+        result = {**member(db, data["id"]), "bio": data["bio"]}
         profiles.remember(db, result)
         return result
 

@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { applyChange, ChangeImpact, previewChange, type Change } from "./ChangeImpact"
 import { Check, Eye, FileStack, FolderPlus, MessagesSquare, ShieldCheck, UserPlus } from "lucide-react"
 import { ProjectAccess, accessText } from "./WorkFields"
 import { Avatar } from "./Avatar"
@@ -243,7 +244,7 @@ export function RoomEditor({
   const [choices, set] = useState<Choice[]>(() => initial?.members.filter((p) => !p.disabled).map(original) || [])
   const [picking, pick] = useState<Member>()
   const [working, permissions] = useState<Member>()
-  const [confirm, ask] = useState(false)
+  const [confirm, ask] = useState<Change>()
   const action = useAction()
   const people = desk.data.members.filter((m) => !m.disabled)
   // Offer the default team only for an empty new project. A namesake or a
@@ -317,7 +318,9 @@ export function RoomEditor({
         onSubmit={(e) => {
           e.preventDefault()
           if (invalid) return
-          if (scopeChanged) ask(true)
+          if (scopeChanged && initial) void action.run(
+            () => previewChange("/rooms/" + initial.id, { ...data, revision: initial.revision }), ask
+          )
           else void action.run(save)
         }}
       >
@@ -577,7 +580,10 @@ export function RoomEditor({
         />
       )}
       {confirm && (
-        <Confirm title="按新安排继续？" label="确认更改" close={() => ask(false)} onConfirm={save}>
+        <Confirm title="按新安排继续？" label="确认更改" close={() => ask(undefined)}
+          danger={confirm.impact.work.length > 0}
+          onConfirm={async () => { await applyChange(confirm) }}
+          afterConfirm={() => { close(); if (promote && initial) goRoom(initial.id, "discussion") }}>
           {!!modelChanges.length && <p>
             后续消息和获准内容可发给以下模型服务。材料授权按本次选择保留。
             {modelChanges.map(p => {
@@ -586,11 +592,9 @@ export function RoomEditor({
               return m && engine && <span className="hint" key={m.id}>{m.name}　{names[engine.runtime]} · {engine.model}</span>
             })}
           </p>}
-          {onlyModels ? <p>默认模型仅用于后续消息。保留已有会话、材料授权和排队任务。</p> : <p>
-            将取消这个{initial?.kind === "project" ? "课题" : "群聊"}
-            中排队的工作，尝试中断正在进行的任务，并为成员开启新会话。历史记录仅供你查看。
-          </p>}
-          <p>已发给模型的内容无法撤回。{promote ? "转为课题后不能转回群聊。" : ""}</p>
+          {onlyModels ? <p>默认模型仅用于后续消息。保留已有会话、材料授权和排队任务。</p> :
+            <p>新增授权仅用于后续消息和新委托。{promote && "转为课题后不能转回群聊。"}</p>}
+          <ChangeImpact change={confirm} desk={desk} />
         </Confirm>
       )}
     </Dialog>

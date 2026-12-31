@@ -1,4 +1,6 @@
 import { useState } from "react"
+import { applyChange, ChangeImpact, previewChange, type Change, type Transfer } from "./ChangeImpact"
+import { MemberProject } from "./MemberProject"
 import {
   ArrowRight,
   CheckCircle2,
@@ -19,7 +21,6 @@ import { Research } from "./Research"
 import { RoomList } from "./RoomList"
 import {
   active,
-  api,
   emptyPlan,
   goChat,
   memberWorking,
@@ -30,10 +31,11 @@ import {
   settings,
   showTime,
   unavailable,
+  useAction,
   type Member,
   type Summary,
 } from "./api"
-import { Back, Confirm, Icon, SearchBox, Start, StatusLabel, type Desk } from "./shared"
+import { Back, Confirm, ErrorNote, Icon, SearchBox, Start, StatusLabel, type Desk } from "./shared"
 
 function Welcome({ desk }: { desk: Desk }) {
   const { edit } = desk
@@ -277,7 +279,13 @@ export function Members({ desk }: { desk: Desk }) {
 }
 
 export function Person({ m, desk }: { m: Member; desk: Desk }) {
-  const [confirm, setConfirm] = useState<Member>()
+  const [confirm, setConfirm] = useState<{ member: Member; change: Change }>()
+  const [target, setTarget] = useState<Transfer>()
+  const action = useAction()
+  const toggle = () => action.run(
+    () => previewChange("/members/" + m.id, { ...settings(m), revision: m.revision, disabled: !m.disabled }),
+    change => setConfirm({ member: m, change }),
+  )
   const { data } = desk
   const chats = data.chats.filter((c) => c.member_id === m.id)
   const check = data.runtimes[m.runtime]
@@ -297,15 +305,18 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
               {!!m.disabled && <span className="hint"> 已停用</span>}
             </h1>
             <p>{m.role}</p>
+            {m.bio && <p className="pre hint">{m.bio}</p>}
           </div>
           {!m.disabled && <Start label="新建单聊" member={m} />}
         </div>
         <section className="profile">
           <div className="line">
             <h3 className="grow">成员设置</h3>
-            <button className="link" onClick={() => desk.edit({ member: m })}>
-              <Pencil size={15} />
-              编辑
+            <button className="link" onClick={() => desk.edit({ member: m, section: "profile" })}>
+              <Pencil size={15} /> 编辑资料
+            </button>
+            <button className="link" onClick={() => desk.edit({ member: m, section: "capabilities" })}>
+              能力配置
             </button>
           </div>
           <dl className="facts">
@@ -348,7 +359,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
             <Copy size={15} />
             复制成员
           </button>
-          <button className="quiet" onClick={() => setConfirm(m)}>
+          <button className="quiet" disabled={action.busy} onClick={toggle}>
             {m.disabled ? <UserRoundCheck size={16} /> : <UserRoundMinus size={16} />}
             {m.disabled ? "恢复成员" : "停用成员"}
           </button>
@@ -365,23 +376,25 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
           <h3>全部单聊</h3>
           {chats.length ? <Chats chats={chats} desk={desk} /> : <p className="empty">还没有单聊。</p>}
         </section>
+        <ErrorNote message={action.error} />
+        {target && <MemberProject desk={desk} target={target} close={() => setTarget(undefined)} />}
         {confirm && (
           <Confirm
             close={() => setConfirm(undefined)}
-            danger={!confirm.disabled}
-            title={confirm.disabled ? "恢复这位成员？" : "停用这位成员？"}
-            label={confirm.disabled ? "确认恢复" : "确认停用"}
-            onConfirm={async () => {
-              await api("/members/" + confirm.id, "PUT", {
-                ...settings(confirm),
-                revision: confirm.revision,
-                disabled: !confirm.disabled,
-              })
-            }}
+            danger={!confirm.member.disabled}
+            title={confirm.member.disabled ? "恢复这位成员？" : "停用这位成员？"}
+            label={confirm.member.disabled ? "确认恢复" : "确认停用"}
+            onConfirm={async () => { await applyChange(confirm.change) }}
           >
-            {confirm.disabled
+            {confirm.member.disabled
               ? "恢复后需要重新邀请加入群聊和课题，并重新授权材料。"
-              : "将该成员移出所有群聊和课题，并收回授权。该成员的单聊和相关群聊、课题中，排队的工作会取消，正在进行的工作会尝试中断。已有记录和署名会保留。"}
+              : <>
+                <p>停用后，{confirm.member.name} 会退出所有群聊和课题，单聊授权会收回。已有记录和署名会保留。</p>
+                <ChangeImpact desk={desk} change={confirm.change} transfer={next => {
+                  setConfirm(undefined)
+                  setTarget(next)
+                }} />
+              </>}
           </Confirm>
         )}
       </div>
