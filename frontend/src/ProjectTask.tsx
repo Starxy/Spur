@@ -45,7 +45,7 @@ function NewTopic({ room, task, close }: { room: Room; task: ProjectQuestion; cl
 }
 
 function TaskHistory({ room, work, close }: { room: Room; work: TaskProgress[]; close: () => void }) {
-  return <Dialog title="委托与交付" close={close} className="project-history">
+  return <Dialog title="委托与结果" close={close} className="project-history">
     <div className="dialog-body">
       {work.map(t => {
         const { root, result } = t
@@ -162,7 +162,7 @@ export function ProjectTask({ room, desk, assign, drafts, taskId, topicId, ancho
         </button>}
         {(task.blocker || result) && offer}
         {work.length > 1 ? <button type="button" onClick={() => show("history")}>
-          <FileStack size={15}/>委托与交付 ({work.length})
+          <FileStack size={15}/>委托与结果 ({work.length})
         </button> : last?.closed && <button type="button" onClick={() => goRoom(room.id, "tasks", last.root.id)}>
           <FileStack size={15}/>查看原委托
         </button>}

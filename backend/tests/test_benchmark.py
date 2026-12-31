@@ -112,6 +112,27 @@ def test_token_scope_and_missing_receipts():
     assert "private" not in mask("[来源](file:///C:/private/review.py)")
 
 
+def test_review_counts_python_successes_in_old_and_new_records(monkeypatch):
+    titles = [
+        "Python 回执 · 退出码 0",
+        "Python 运行结果 · 退出码 0",
+        "Python 运行结果 · 退出码 1",
+        "送审脚本运行结果 · 退出码 0",
+    ]
+    turn = {
+        "runtime": "codex",
+        "resuming": False,
+        "status": "done",
+        "seconds": 1,
+        "tools": ["run_python", "replay_python"],
+        "events": [{"kind": "output", "title": title} for title in titles],
+    }
+    trial = {"mode": "chat", "runtime": "codex", "key": "run", "started": "time"}
+    sample = ("id", "pair", trial, {"turns": [turn]})
+    monkeypatch.setattr("benchmark.review.samples", lambda paths: [sample])
+    assert next(metrics([], {}))["items"][0]["successful_runs"] == 2
+
+
 def test_blind_review_counts_missing_delivery_and_rejects_duplicate(tmp_path):
     key = "pair-chat-codex-1"
     write(

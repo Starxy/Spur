@@ -89,7 +89,7 @@ def save(target, key, form: Question):
         if form.owner_id and not any(
             m["member_id"] == form.owner_id and not m["disabled"] for m in rooms.roster(db, key)
         ):
-            raise Problem("请从当前课题选择接手人。")
+            raise Problem("请从当前课题中选择执行成员。")
         before = db.execute("SELECT * FROM project_questions WHERE id=?", (form.id,)).fetchone()
         fields = form.model_dump(exclude={"id", "version", "revision"})
         if (

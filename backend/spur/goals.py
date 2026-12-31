@@ -132,7 +132,7 @@ def revise(path, key, root_id, form: ReviseGoal):
                 or known["kind"] != "follow_up"
                 or known["request_sha256"] != signature(form)
             ):
-                raise Problem("这个修订操作号已用于其他内容。")
+                raise Problem("此次修订的操作编号已用于其他内容。")
             return {"id": form.id, "goal_revision": known["revision"]}
         service.check_revision(group, form.revision)
         rooms.active(group)
@@ -151,7 +151,7 @@ def revise(path, key, root_id, form: ReviseGoal):
         if spec(previous, root) == form.goal.model_dump():
             raise Problem("目标和判据没有变化。只需说明情况时可补充要求。")
         if rooms.available(db, root_id, rooms.pending(db, root_id)) < 1:
-            raise Problem("剩余额度已为答复保留，不能投递修订。请先核对当前委托。")
+            raise Problem("剩余的发送次数已留给成员答复，暂时无法发送修订内容。请先查看当前委托。")
         owner = json.loads(root["recipients_json"])
         goal_id = previous["goal_id"] if previous else start(db, root, spec(None, root))
         db.execute("UPDATE goals SET revision=revision+1 WHERE id=?", (goal_id,))
@@ -214,7 +214,7 @@ def changed(db, turn):
 
 def ensure_current(db, turn):
     if changed(db, turn):
-        raise Problem("研究目标已修订。旧口径不能再派工或提交，请结束本轮等待新要求。")
+        raise Problem("研究目标已修订。不能再按原要求分配任务或提交结果，请结束本轮并等待新要求。")
 
 
 def detail(db, posts):

@@ -312,7 +312,7 @@ class SimulatedConnections(Connections):
                     reason="样本重复会影响结论。",
                 )
             elif study["step"] == "waiting":
-                return "等待同伴提交结果。"
+                return "等待其他成员提交结果。"
             else:
                 actions = [
                     {"reply_id": p["reply_id"], "action": "change", "reason": "改用独立样本作为验证集。"}
@@ -329,7 +329,7 @@ class SimulatedConnections(Connections):
         if kind == "brief" and job.body == "核对工作簿的编号":
             writer = next(p for p in use("list_members")["members"] if "read_artifact" not in p["tools"])
             deliver("assign_task", "提交工作簿", member_id=writer["id"])
-            return "已派工。"
+            return "已分配任务。"
         if kind == "assign_task" and job.body == "提交工作簿":
             path = workspace(job.paths, job.session) / "outputs" / "台账.xlsx"
             path.write_bytes(archive(BOOK))
@@ -352,7 +352,7 @@ class SimulatedConnections(Connections):
                 "是否建议共用结果？\n请核对样本、\n版本、\n时间、\n入组条件、\n台站覆盖和测量单位。"
             )
             deliver("convene", question, member_ids=[p["address"] for p in peers])
-            return "已请两位同伴分别答复。"
+            return "已请两位成员分别答复。"
         if kind == "send_message" and data.get("discussion"):
             facts = []
             if "search_literature" in job.tools:
@@ -387,7 +387,7 @@ class SimulatedConnections(Connections):
             deliver(
                 "submit_report",
                 f"两项限制尚未排除，暂不共用。见 {refs}。\n\n"
-                "同伴核对的第二条读数为 {{第二条读数}}。\n\n"
+                "其他成员核对的第二条读数为 {{第二条读数}}。\n\n"
                 "| 先例与原件 | 对齐依据 | 对判断的影响 |\n| --- | --- | --- |\n"
                 f"| `10.0000/mock.clock.a`，仅有模拟研究摘要 | {sample} | "
                 "未见同一访视的有效读数，现阶段不能把数据合并。 |\n\n"
@@ -405,7 +405,7 @@ class SimulatedConnections(Connections):
         if kind == "brief" and job.body == "模拟口头答复":
             peer = use("list_members")["members"][0]
             deliver("assign_task", "仅口头答复", member_id=peer["id"])
-            return "已派工。"
+            return "已分配任务。"
         if kind == "assign_task" and job.body == "仅口头答复":
             return "本轮完成，尚未提交。"
         if kind == "supervision" and data["reason"] == "missing_return":
@@ -447,7 +447,7 @@ class SimulatedConnections(Connections):
             )
             return "第一批文件已提交。"
         if kind == "assign_task" and job.body == "第二批":
-            deliver("submit_result", "第二批缺件", task_id=data["task_id"])
+            deliver("submit_result", "第二批文件不齐", task_id=data["task_id"])
             return "第二批只提交了文字说明。"
         if kind == "assign_task" and data.get("review_required") and "replay_python" in job.tools:
             for f in data["files"]:
@@ -476,7 +476,7 @@ class SimulatedConnections(Connections):
         if kind == "brief" and job.body == "模拟委派失败":
             peer = use("list_members")["members"][0]
             deliver("assign_task", "本轮模拟成员失败", member_id=peer["id"])
-            return "已派工。"
+            return "已分配任务。"
         if kind == "delivery_failure":
             deliver("submit_report", "未收到成员的结果，暂不能作出判断。")
             return "已说明限制。"

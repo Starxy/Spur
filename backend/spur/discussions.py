@@ -13,7 +13,7 @@ def convene(db, who, args, addresses, send):
     by_address = {a: mid for mid, a in addresses.items()}
     members = [by_address.get(value, value) for value in args["member_ids"]]
     if who.member_id in members or set(members) - who.people.keys() or len(set(members)) != len(members):
-        raise Problem("请从 list_members 选择不同的同伴，使用当前 address 或完整 id。")
+        raise Problem("请从 list_members 选择不同的成员，使用当前 address 或完整 id。")
     previous = rows(
         db,
         """SELECT q.id,q.body,q.recipients_json
@@ -27,7 +27,7 @@ def convene(db, who, args, addresses, send):
             members != [json.loads(q["recipients_json"])[0] for q in previous]
             or args["body"] != previous[0]["body"]
         ):
-            raise Problem("该会商操作号已用于不同的同伴或问题。")
+            raise Problem("此操作编号已用于其他会商成员或问题。")
         keys = [q["id"] for q in previous]
     else:
         keys = []
@@ -40,7 +40,7 @@ def convene(db, who, args, addresses, send):
                 }
             )
             if question.get("duplicate"):
-                raise Problem("该操作号已用于其他请求。")
+                raise Problem("此操作编号已用于其他请求。")
             keys.append(question["id"])
             db.execute("INSERT INTO discussion_questions VALUES(?,?)", (question["id"], keys[0]))
     return {

@@ -37,7 +37,7 @@ class Work(Input):
         if self.environment == "python" and self.terminal != "write" and "run_python" not in self.tools:
             raise ValueError("请选择 Python 实验工具或可写终端。")
         if "replay_python" in self.tools and "read_artifact" not in self.tools:
-            raise ValueError("复跑送审脚本前，请先开启“读取已提交的文件”。")
+            raise ValueError("重新运行送审脚本前，请先开启“读取已提交的文件”。")
         if self.terminal == "read" and {"write_output", "replay_python"}.intersection(self.tools):
             raise ValueError("只读工作区不能写文件。")
         self.tools.sort()

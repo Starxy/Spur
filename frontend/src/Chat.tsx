@@ -70,7 +70,7 @@ function Details({
           <ChevronRight size={16} />
         </button>
         <dl className="facts">
-          <dt>运行时</dt>
+          <dt>模型服务</dt>
           <dd>{names[chat.engine?.runtime || member.runtime]}</dd>
           <dt>对话模型</dt>
           <dd>{modelLabel(chat.engine || member, desk.data)}</dd>
@@ -257,7 +257,7 @@ function Composer({
         } catch (e) {
           if (e instanceof ApiError && e.status && e.status < 500) throw e
           update({ ...draft, unsure: post })
-          throw new Error("未收到后台回执。用原请求重试不会重复投递。")
+          throw new Error("暂时无法确认消息是否发送成功。点击「重试」不会重复发送。")
         }
       },
       () => {
@@ -352,8 +352,8 @@ function Composer({
                 )}
                 <button
                   className="primary send"
-                  title={draft.unsure ? "用原请求重试" : "Enter 发送，Shift + Enter 换行"}
-                  aria-label={draft.unsure ? "用原请求重试" : "发送消息"}
+                  title={draft.unsure ? "重试" : "Enter 发送，Shift + Enter 换行"}
+                  aria-label={draft.unsure ? "重试" : "发送消息"}
                   disabled={!canSend}
                   onClick={send}
                 >

@@ -209,7 +209,7 @@ def test_duplicate_checks_include_mode_and_all_future_speakers(paths, team):
         {"engines": {peer: engine}},
         {"native_tools": False},
     ):
-        with pytest.raises(Problem, match="操作号"):
+        with pytest.raises(Problem, match="操作编号"):
             rooms.send(path, key, msg.model_copy(update=changes))
     assert rooms.send(path, key, msg)["id"] == msg.id
     first = speak(paths, lead)

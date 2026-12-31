@@ -191,14 +191,16 @@ def discuss(db, who, args, addresses, send, state):
     checksum = evidence.signature(args)
     if key:
         if key["request_sha256"] != checksum:
-            raise Problem("该操作号已用于不同的请求或方案复核。")
+            raise Problem("此操作编号已用于不同的请求或方案复核。")
         return discussions.convene(db, who, args, addresses, send)
     if state["step"] == "waiting":
-        raise Problem("仍有工作或答复在投递，请结束本轮，等收到全部结果和答复后再请同伴复核方案。")
+        raise Problem("仍有任务或答复正在发送。请结束本轮，等收到全部结果和答复后再请其他成员复核方案。")
     if not state["results"]:
-        raise Problem("请先用 assign_task 派工，等实际收到调查结果后再发起方案复核。")
+        raise Problem("请先用 assign_task 分配任务，等实际收到调查结果后再发起方案复核。")
     if len(args["member_ids"]) > state["max_reviewers"]:
-        raise Problem("超出本次咨询权限、复核轮数或投递额度。请查 list_tasks.study.max_reviewers。")
+        raise Problem(
+            "本次咨询权限不足，或已达到复核轮数或发送次数上限。请查 list_tasks.study.max_reviewers。"
+        )
     result = discussions.convene(db, who, args, addresses, send)
     db.execute(
         "INSERT INTO plan_reviews VALUES (?,?,?,?,?,?)",
@@ -228,10 +230,10 @@ def check_reply(db, message, args):
 def report(state, args):
     step = state["step"]
     if step == "waiting":
-        raise Problem("还有工作或答复在投递，请结束本轮等待自动送达。")
+        raise Problem("仍有任务或答复正在发送，请结束本轮并等待送达。")
     if step == "discuss":
         raise Problem(
-            "有待复核的证据或多方结果。请查 list_tasks.study.signals，用 discuss_plan 交给同伴质疑，再汇报。"
+            "有待复核的证据或多方结果。请查 list_tasks.study.signals，用 discuss_plan 请其他成员质疑方案，再汇报。"
         )
     try:
         actions = [Response.model_validate(a).model_dump() for a in args.get("review_actions", [])]
@@ -256,7 +258,7 @@ def report(state, args):
         limits.append("conflict")
     if limits and not args.get("limitations"):
         raise Problem(
-            "仍有请求未获答复、复核未完成、意见未决或冲突未选定依据。请在 limitations 中明确说明限制，勿当作已核实。"
+            "有请求尚未收到答复、复核尚未完成、意见未处理，或数值有分歧且尚未确定采用哪一项。请在 limitations 中说明限制，不要把这些内容当作已核实的结果。"
         )
     return actions, state["signals"], limits
 
@@ -313,12 +315,12 @@ def guidance(study):
         )
     return (
         "研究方向由研究者决定。按这次问题选择做法，能自行解决就直接核实并用 submit_report 交付。"
-        "不要求先派工。只在需要其他专长、独立证据或研究者明确要求时，"
-        "用 list_members 找合适的同伴，按需并行 assign_task，约定可核对的依据。"
+        "不要求先分配任务。只在需要其他专长、独立证据或研究者明确要求时，"
+        "用 list_members 找合适的成员，按需并行 assign_task，约定可核对的依据。"
         "研究者必须决定的取舍才请示。\n"
         "list_tasks.study 反映实际交接。choose 可直接作答或协作。"
         "waiting 时结束本轮等答复，未收到答复时查 can_remind 和 can_close。"
-        "discuss 时针对 signals 的冲突、反例、证据缺口或多方合并问题，用 discuss_plan 请同伴复核。"
+        "discuss 时针对 signals 的冲突、反例、证据缺口或多方合并问题，用 discuss_plan 请其他成员复核。"
         "member_ids 选 1 至 max_reviewers 人，reason 写疑点，body 给可分享的方案和要核对的问题。"
         "普通咨询不能替代方案复核。\n"
         "提交时直接给所求结果和必要依据，不套固定章节。"

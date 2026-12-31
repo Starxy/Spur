@@ -106,7 +106,7 @@ function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number 
   const total = a.usage?.totalTokens
   const duration = a.ended_at ? (Date.parse(a.ended_at) - Date.parse(a.claimed_at)) / 1000 : null
   const tools = !a.sent_at ? "拟开放工具" : a.scope.runtime === "codex" ? "已核对工具" : "向 ACP 提供的工具"
-  const outcome = a.outcome === "queued" ? "投递前退回队列" : a.outcome ? labels[a.outcome] : "进行中"
+  const outcome = a.outcome === "queued" ? "尚未发送，已重新排队" : a.outcome ? labels[a.outcome] : "进行中"
   return (
     <div className="attempt">
       <button type="button" aria-expanded={expanded} className="link" onClick={() => set(!expanded)}>
@@ -123,10 +123,10 @@ function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number 
           <p>{tools}　{a.scope.tools.join("、") || "无"}</p>
           {a.scope.servers?.map(s => <p key={s.id}>外部 MCP　{s.label} · {s.tools.join("、")}</p>)}
           <p>{a.scope.runtime === "codex" ? "会话累计" : "本次用量"}　{total == null ? "未知" : total.toLocaleString() + " tokens"}</p>
-          {a.scope.epoch !== undefined && <p>课题授权代次　{a.scope.epoch}</p>}
+          {a.scope.epoch !== undefined && <p>课题授权版本　{a.scope.epoch}</p>}
           {!!a.scope.library?.length && <p>随附 {a.scope.materials.length} 份，另有资料集 {a.scope.library.length} 份可检索</p>}
-          {a.scope.source_report_id && <p>接续来源　{a.scope.source_report_id}</p>}
-          {a.scope.discussion_replies && <p>本轮一并投递　{a.scope.discussion_replies.length} 份同题答复</p>}
+          {a.scope.source_report_id && <p>上次报告或任务结果　{a.scope.source_report_id}</p>}
+          {a.scope.discussion_replies && <p>一起发送的答复　{a.scope.discussion_replies.length} 份</p>}
           {a.scope.panel_role && <p>独立评议 · 新会话 · 共同材料 {a.scope.materials.length} 份</p>}
           {a.scope.opinions?.map(r => <p key={r.turn_id}>
             意见 {r.turn_id} · {r.sha256 ? "SHA-256 " + r.sha256 : "未收到完整意见"}
@@ -197,7 +197,7 @@ export function Events({ turn, desk, ids, session }: { turn: Turn; desk: Desk; i
             </div>
           </div>
         ))}
-        <div className="hint turn-id">操作号　{turn.id}</div>
+        <div className="hint turn-id">操作编号　{turn.id}</div>
       </div>
     </details>
   )
@@ -210,11 +210,11 @@ export function RunHistory({ turn }: { turn: Turn }) {
       {turn.experiments.map((x) => (
         <div key={x.id}>
           <strong className={x.exit_code === 0 ? "success" : "warn-text"}>
-            {x.artifact_id ? "复跑 " : ""}
+            {x.artifact_id ? "重新运行 " : ""}
             {x.script} · {x.sha256.slice(0, 10)} ·{" "}
             {x.exit_code === null
               ? active(turn.status) && x.duration_ms === null
-                ? "等待执行回执"
+                ? "等待执行结果"
                 : "未确认执行结果"
               : "Python 退出码 " + x.exit_code}
           </strong>
@@ -229,7 +229,7 @@ export function RunHistory({ turn }: { turn: Turn }) {
               {c.actual === c.expected ? "与提交版本逐字节一致" : c.actual ? "内容有差异" : "未生成或未收录"}
               <span className="hint">
                 原件 {c.expected.slice(0, 10)}
-                {c.actual && c.actual !== c.expected ? " · 复跑 " + c.actual.slice(0, 10) : ""}
+                {c.actual && c.actual !== c.expected ? " · 重新运行后 " + c.actual.slice(0, 10) : ""}
               </span>
             </div>
           ))}
@@ -285,14 +285,14 @@ export function Controls({
             </button>
             <button className="link" disabled={action.busy} onClick={() => action.run(() => verb("retry"))}>
               <RotateCcw size={14} />
-              继续投递
+              继续发送
             </button>
           </>
         )}
         {current && unknown && (turn.engine || session.member).runtime === "codex" && (
           <button className="link" disabled={action.busy} onClick={() => action.run(() => verb("check"))}>
             <History size={14} />
-            核对原回执
+            查询发送结果
           </button>
         )}
         {current && (unknown || blocked) && (
@@ -306,7 +306,7 @@ export function Controls({
       {confirm && (
         <Confirm
           danger
-          title={unknown ? "结束跟进这轮工作？" : "取消尚未投递的消息？"}
+          title={unknown ? "结束跟进这轮工作？" : "取消尚未发送的消息？"}
           label={unknown ? "结束并隔离旧会话" : "确认取消"}
           close={() => setConfirm(false)}
           onConfirm={async () => {
@@ -314,8 +314,8 @@ export function Controls({
           }}
         >
           {unknown
-            ? "原运行时可能已经执行。本操作不会重发，接下来会取消后续排队，在当前授权下重新开始会话。"
-            : "这条消息不会发给模型。后面的消息会按顺序继续投递。"}
+            ? "模型服务可能已处理这条消息。结束跟进后，系统不会重发这条消息，会取消后续排队的消息，并按当前授权开启新会话。"
+            : "这条消息不会发给模型。后面的消息会按顺序继续发送。"}
         </Confirm>
       )}
     </>
@@ -474,7 +474,7 @@ export function Answer({
         {turn.error && (
           <div className={turn.status === "cancelled" || turn.status === "closed" ? "hint" : "warning note"}>
             {turn.error}
-            {turn.status === "unknown" && " 回执不明，不会自动重发。"}
+            {turn.status === "unknown" && " 尚未确认是否送达，系统不会自动重发。"}
             {current && (turn.status === "blocked" || turn.status === "unknown") && " 后续消息将等待处理。"}
           </div>
         )}

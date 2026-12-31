@@ -27,7 +27,7 @@ export function RoomList({ desk, rooms, work = false }: { desk: Desk; rooms: Roo
                     : r.pending
                       ? r.pending + " 项等待结果"
                       : r.results
-                        ? r.reports + r.results + " 份提交"
+                        ? r.reports + r.results + " 份结果"
                         : r.reports
                           ? r.reports + " 份报告"
                           : ""
@@ -51,7 +51,7 @@ export function RoomList({ desk, rooms, work = false }: { desk: Desk; rooms: Roo
             </span>
             <span className="room-update">
               {status && <span className={attention ? "warn-text" : r.active ? "success" : ""}>{status}</span>}
-              {!!r.review_needed && <span className="warn-text">{r.review_needed} 份提交待核对</span>}
+              {!!r.review_needed && <span className="warn-text">{r.review_needed} 份结果待核对</span>}
               <time dateTime={r.latest}>{showTime(r.latest)}</time>
             </span>
             <ChevronRight size={16} />

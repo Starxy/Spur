@@ -86,14 +86,14 @@ class Job:
             or (self.native and self.native != native)
             or (self.identity and self.identity != identity)
         ):
-            raise Problem("接续时运行环境或原生会话不符。请检查连接或重新开始会话。")
+            raise Problem("运行环境或会话信息已变化，无法继续原会话。请检查连接或重新开始会话。")
         if self.member["model"] != model:
             raise Problem("实际模型与成员设置不符，请检查连接和成员设置。")
         expected = self.requested_effort
         if not self.native_tools and not expected and model == DEFAULT_MODELS[self.member["runtime"]]:
             expected = EFFORT
         if expected and effort != expected:
-            raise Problem(f"运行时未确认 {expected} 推理强度，已停止投递。请重新检查连接。")
+            raise Problem(f"模型服务未确认 {expected} 推理强度，已停止发送。请重新检查连接。")
         with transaction(self.path) as db:
             if not db.execute(
                 "SELECT 1 FROM turns WHERE id=? AND status='preparing' AND ticket_hash=?",
@@ -105,7 +105,7 @@ class Job:
                 db,
                 self.id,
                 "session",
-                "已接续原会话" if self.native else "已建立新会话",
+                "已继续使用原会话" if self.native else "已建立新会话",
                 " · ".join(value for value in (model, effort, method) if value),
             )
         self.native, self.identity = native, identity
@@ -135,7 +135,7 @@ class Job:
                     (self.native, self.identity, self.member["model"], self.session),
                 )
             receipts.sent(db, self, at, role, prompt, tools)
-            event(db, self.id, "send", "开始投递消息")
+            event(db, self.id, "send", "正在发送消息")
         self.sent = True
 
     def accepted(self, key: str):
@@ -203,11 +203,11 @@ class Job:
             receipts.finish(db, self, status)
             db.execute("UPDATE chats SET updated_at=? WHERE id=?", (now(), current["chat_id"]))
             if status == "queued":
-                event(db, self.id, "queue", "投递前目标或记忆已更新，重新核对本轮依据")
+                event(db, self.id, "queue", "发送前目标或记忆有更新，正在重新核对本轮依据")
             elif status == "cancelled":
-                event(db, self.id, "stop", "已确认中断" if self.sent else "投递前已取消")
+                event(db, self.id, "stop", "已确认中断" if self.sent else "发送前已取消")
             elif status == "unknown":
-                event(db, self.id, "warning", "回执待核实，未自动重发", error)
+                event(db, self.id, "warning", "尚未确认是否送达，未自动重发", error)
             if status in ("failed", "cancelled"):
                 rooms.delivery_ended(db, self.id)
             if status == "done" and self.sent:
@@ -229,7 +229,7 @@ def restore_unsent(db, key):
         (now(), key),
     ).rowcount:
         return False
-    event(db, key, "queue", "投递前暂停，已保留原队列", "恢复后沿用原操作号。")
+    event(db, key, "queue", "发送前已暂停，消息仍在排队", "恢复后仍会使用原消息编号。")
     return True
 
 
@@ -297,7 +297,7 @@ def claim(paths: Paths) -> Job | None:
                 row["id"],
                 "session",
                 "运行配置已变化，建立新会话",
-                "仅接续当前授权范围内的最近对话。",
+                "仅使用当前授权范围内的最近对话。",
             )
         job.attempt = receipts.begin(db, job, row)
         return job
@@ -324,7 +324,7 @@ def recover(paths: Paths):
         ).fetchall():
             db.execute(
                 """
-                UPDATE turns SET status='unknown',updated_at=?,error='后台曾在投递后断开，尚未取得完整回执。'
+                UPDATE turns SET status='unknown',updated_at=?,error='开始发送消息后后台连接中断，暂时无法确认执行结果。'
                 WHERE id=?""",
                 (now(), row["id"]),
             )

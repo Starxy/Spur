@@ -240,7 +240,7 @@ def tools(db):
     return [
         {
             "id": row["id"],
-            "label": "写出至 " + row["label"],
+            "label": "导出到 " + row["label"],
             "description": "可把本人 outputs 中的结果保存到此目录。不能读取目录或覆盖原文件。",
             "destination": row["label"],
             "revoked": bool(row["revoked_at"]),
@@ -268,7 +268,7 @@ def describe(db, key):
     destination = registered(db, key, DELIVERY)
     return {
         "name": key,
-        "description": f"按研究者要求将本人 outputs 中的结果写出至「{destination['label']}」，只新建，不覆盖。每个文件只写出一次。",
+        "description": f"按研究者要求将本人 outputs 中的结果导出到「{destination['label']}」。只能新建文件，不能覆盖。每个文件只导出一次。",
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
         "inputSchema": {
             "type": "object",
@@ -291,7 +291,7 @@ def export(db, base, actor, key, args):
     from .workspace import directory, file_bytes, snapshot
 
     if os.environ.get("SPUR_DESKTOP_EXPORT") != "1":
-        raise Problem("请使用已授权的桌面工作台写出文件。")
+        raise Problem("请使用已授权的桌面工作台导出文件。")
     record = registered(db, key, DELIVERY)
     name = args.get("name")
     if (
@@ -300,7 +300,7 @@ def export(db, base, actor, key, args):
         or not materials.safe_name(name)
         or Path(name).suffix.lower() not in EXPORT_TYPES
     ):
-        raise Problem("请使用 outputs 下已有的单个结果文件名，不能写出程序或传入路径。")
+        raise Problem("请使用 outputs 下已有的单个结果文件名，不能导出程序或传入路径。")
     source = directory(base, "work", actor["session_id"], "workspace")
     data = file_bytes(source, name)
     digest = materials.digest(data)
@@ -318,7 +318,7 @@ def export(db, base, actor, key, args):
         (tid,),
     ).fetchone()
     if count >= 40 or total + len(data) > MAX_BATCH:
-        raise Problem("本轮写出上限为 40 份文件、合计 32 MiB。")
+        raise Problem("本轮最多导出 40 份文件，合计不超过 32 MiB。")
     folder = current(record)
     stamp = now()
     batch = f"{stamp[:10]}-{tid[:12]}"
@@ -338,7 +338,7 @@ def export(db, base, actor, key, args):
         db,
         tid,
         "file",
-        "已写出至 " + record["label"],
+        "已导出到 " + record["label"],
         f"{relative}\n{len(data)} 字节 · SHA-256 {digest}",
     )
     return {**result, "path": relative}

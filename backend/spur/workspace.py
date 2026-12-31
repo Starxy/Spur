@@ -47,7 +47,7 @@ def stage_inputs(db, folder: Path, keys: list[str], with_files: bool):
         if with_files:
             # The opaque prefix also neutralizes reserved configuration filenames.
             if not safe_name(item["name"]):
-                raise Problem("材料名称异常，已停止投递。")
+                raise Problem("材料名称异常，已停止发送。")
             dest = inputs / f"{key}_{item['name']}"
             if dest.exists():
                 if (

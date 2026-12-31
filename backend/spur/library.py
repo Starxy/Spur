@@ -125,7 +125,7 @@ def search(db, form, ids):
         "total_hits": len(hits),
         "results": hits[form.offset : end],
         "next_offset": end if end < len(hits) else None,
-        "limits": "仅本轮获准版本。每版最多显示第一处正文命中，其他词可能在文件名或别处。请回读原件核对上下文。"
+        "limits": "仅本轮获准版本。每版最多显示第一处正文命中，其他词可能在文件名或别处。请查阅原件核对上下文。"
         if terms
         else "仅列出授权目录，未读取正文。",
     }

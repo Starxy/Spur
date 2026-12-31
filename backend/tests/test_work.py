@@ -558,7 +558,7 @@ def test_interrupted_review_can_be_assigned_again_with_exact_files(paths, lab, s
     notice = start(paths, lead)
     assert notice.team["data"]["kind"] == "delivery_failure"
     if stage == "queued":
-        assert "文件复核在投递前已取消" in notice.body
+        assert "文件复核在发送前已取消" in notice.body
     assert not notice.team["data"]["pending"]
     assert submit(notice, "request_review", "按原版复核", request_id="original", **args)["duplicate"]
     repeat = submit(notice, "request_review", "按原版复核", request_id="new", **args)["id"]

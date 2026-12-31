@@ -39,9 +39,9 @@ export function accessText(...plans: WorkPlan[]) {
   return [
     "可保存文件",
     tools.includes("run_python") && "可运行 Python",
-    tools.includes("replay_python") && "可复跑送审脚本",
+    tools.includes("replay_python") && "可重新运行送审脚本",
     tools.includes("record_finding") && "可记研究发现",
-    tools.some(t => t.startsWith("export_")) && "可写出到目录",
+    tools.some(t => t.startsWith("export_")) && "可导出文件到指定目录",
   ].filter(Boolean).join(" · ")
 }
 export function scopeText(work: WorkPlan) {
@@ -52,7 +52,7 @@ export function scopeText(work: WorkPlan) {
     work.tools.includes("convene") && "can_ask" in work && work.can_ask ? "可发起会商" : "",
     work.tools.includes("request_review") ? "可安排复核" : "",
     work.tools.includes("replay_python")
-      ? "可复跑送审脚本"
+      ? "可重新运行送审脚本"
       : work.tools.includes("read_artifact")
         ? "可读取已提交的文件"
         : "",
@@ -102,23 +102,23 @@ export function Capabilities({
     const where = configured?.environment === "python" ? "课题未开放" : "成员未配置"
     notes.push((writes ? "可保存文件，" : "") + where + "受控 Python。")
   }
-  if (replay) notes.push("复跑仅限本次送审的程序，须先读完指定文件。")
+  if (replay) notes.push("只能重新运行本次送审的程序，运行前须读完指定文件。")
   if (notebook) notes.push("有获准材料时可记录研究发现。成员只能回看自己在本会话中的记录。")
   if (person.tools.includes("convene")) {
     notes.push(route === "team" && person.can_ask
-      ? "可发起专题会商。每位同伴预留一问一答，连续收到的同题答复可以一起投递。"
-      : "专题会商仅限自主委托，还需允许发起人咨询同伴。")
+      ? "可发起专题会商。系统会为每位成员预留一次提问和一次答复。同一问题的多份答复可以一起发送。"
+      : "专题会商仅限自主委托，还需允许发起人咨询其他成员。")
   }
   for (const dest of data.tools.filter(t => t.destination && person.tools.includes(t.id))) {
     notes.push(dest.revoked ? "「" + dest.destination + "」已撤回，本轮不再开放。" :
-      "可向「" + dest.destination + "」写出新文件，无法读取目录或覆盖原件。")
+      "可将新文件导出到「" + dest.destination + "」，无法读取目录或覆盖原件。")
   }
-  if (route === "direct") notes.push("直接指派关闭派工、文件复核和同伴咨询。")
-  if (route === "team") notes.push("负责人可以委派核验。单独附加的材料按人分享。")
+  if (route === "direct") notes.push("直接指派时，成员不能再分配任务、安排文件复核或咨询其他成员。")
+  if (route === "team") notes.push("负责人可以请其他成员核查。另附的材料只发给选定的成员。")
   return (
     <details className="capabilities scope-list">
       <summary>
-        {team ? "可派工给 " + (scope.length - 1) + " 位同伴 · 查看各自授权" : "本轮权限"}
+        {team ? "可向 " + (scope.length - 1) + " 位成员分配任务 · 查看各自权限" : "本轮权限"}
         {native && <span className="hint">独立工作区 · {accessText(...scope)}</span>}
         {!!issue && " · 连接待核对"}
       </summary>
@@ -170,7 +170,7 @@ export function WorkFields({
   const terms = skillFilter.toLowerCase().split(/\s+/).filter(Boolean)
   const visible = families.length <= 6 || !terms.length ? families : families.filter(({ selected, skill: s }) => {
     const description = [skillTitle(s), s.description, s.slug && "$" + s.slug, s.short_description,
-      s.explicit_only && "仅点名", selected && "已选"].filter(Boolean).join(" ").toLowerCase()
+      s.explicit_only && "需手动指定", selected && "已选"].filter(Boolean).join(" ").toLowerCase()
     return terms.every(term => description.includes(term))
   })
   const full = value.skills.length >= skillLimit
@@ -276,7 +276,7 @@ export function WorkFields({
           </p>
         )}
         {has("read_artifact") && !has("replay_python") && (
-          <p className="hint">只能读取发给本人的结果附件和送审文件。独立会话在发起自主委托时选择，复跑另行授权。</p>
+          <p className="hint">只能读取发给本人的结果附件和送审文件。独立会话在发起自主委托时选择，重新运行脚本需要另行授权。</p>
         )}
       </div>
       <div className="form-grid work-fields">
@@ -376,7 +376,7 @@ export function WorkFields({
                   />
                   <span className="grow">
                     {skillTitle(s)}　<span className="version">v{s.version}</span>
-                    <span className="hint">{s.explicit_only && "仅点名 · "}{s.short_description || s.description}</span>
+                    <span className="hint">{s.explicit_only && "需手动指定 · "}{s.short_description || s.description}</span>
                     {!!s.required_slugs?.length && <span className="hint">同时选中 {s.required_slugs.join("、")}</span>}
                   </span>
                 </label>
@@ -468,7 +468,7 @@ export function WorkFields({
                       {t.id === "replay_python" && !has("read_artifact")
                         ? "先勾选“读取已提交的文件”。执行前须读完指定文件。"
                         : t.id === "replay_python" && value.terminal === "read"
-                          ? "只读终端不允许复跑。"
+                          ? "只读终端不能重新运行送审脚本。"
                           : t.id === "replay_python" && !check.python
                             ? "请先检查专用 Codex 沙箱。"
                             : t.id === "run_python" && !python
@@ -478,7 +478,7 @@ export function WorkFields({
                                 : t.description}
                     </span>
                     {t.id === "replay_python" && has(t.id) && (
-                      <span className="hint warn-text">程序可读取本人的授权材料。只复跑可信代码。</span>
+                      <span className="hint warn-text">程序可读取本人的授权材料。请只运行可信的代码。</span>
                     )}
                   </span>
                 </label>

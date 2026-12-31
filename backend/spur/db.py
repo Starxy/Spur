@@ -53,7 +53,7 @@ def init(path: Path):
                 )
                 db.execute("DROP TABLE deliveries_v25")
                 if db.execute("PRAGMA foreign_key_check").fetchone():
-                    raise RuntimeError("工作台投递记录不完整，未升级数据库。")
+                    raise RuntimeError("工作台的消息发送记录不完整，未升级数据库。")
 
 
 @contextmanager

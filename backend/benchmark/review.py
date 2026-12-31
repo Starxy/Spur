@@ -170,7 +170,10 @@ def metrics(paths, marks):
                 "turns": len(turns),
                 "sent": sum(bool(t.get("sent_at")) for t in turns),
                 "actors": len({t["member"] for t in turns if t.get("sent_at")}),
-                "successful_runs": sum(e["title"] == "Python 回执 · 退出码 0" for e in events),
+                "successful_runs": sum(
+                    e["title"] in {"Python 回执 · 退出码 0", "Python 运行结果 · 退出码 0"}
+                    for e in events
+                ),
                 "denials": sum(e["kind"] == "denied" for e in events),
                 "decisions": sum(p["kind"] == "request_decision" for p in stage.get("posts", [])),
                 "statuses": [t["status"] for t in turns],

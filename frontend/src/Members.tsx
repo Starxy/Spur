@@ -211,7 +211,7 @@ export function Members({ desk }: { desk: Desk }) {
         <div className="filter-bar">
           <div className="segments">
             <button aria-pressed={!disabled} onClick={() => setDisabled(false)}>
-              在用
+              已启用
             </button>
             <button aria-pressed={disabled} onClick={() => setDisabled(true)}>
               已停用
@@ -309,7 +309,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
             </button>
           </div>
           <dl className="facts">
-            <dt>运行时</dt>
+            <dt>模型服务</dt>
             <dd>
               {names[m.runtime]}　{modelLabel(m, data)}
             </dd>
@@ -336,7 +336,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
           ) : (
             <p className="line success">
               <CheckCircle2 size={15} />
-              连接自检通过<span className="hint">每轮投递前会核对实际配置</span>
+              连接自检通过<span className="hint">每次发送前都会核对实际配置</span>
             </p>
           )}
         </section>
@@ -381,7 +381,7 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
           >
             {confirm.disabled
               ? "恢复后需要重新邀请加入群聊和课题，并重新授权材料。"
-              : "将该成员移出所有群聊和课题，收回授权。取消其单聊和相关群聊、课题的排队工作，请求中断在途工作。保留已有记录和署名。"}
+              : "将该成员移出所有群聊和课题，并收回授权。该成员的单聊和相关群聊、课题中，排队的工作会取消，正在进行的工作会尝试中断。已有记录和署名会保留。"}
           </Confirm>
         )}
       </div>

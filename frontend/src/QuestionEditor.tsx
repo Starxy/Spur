@@ -113,7 +113,7 @@ export function QuestionEditor({ room, desk, item, tasks, close, owner }: {
               placeholder="例如，核对两次导出中缺失的访视记录"
               disabled={readOnly || action.busy} onChange={e => set({ ...record, title: e.target.value })} />
           </label>
-          <label>接手人
+          <label>执行成员
             <select disabled={readOnly || action.busy} value={record.owner_id || ""}
               onChange={e => set({ ...record, owner_id: e.target.value || null })}>
               <option value="">待分派</option>
@@ -123,7 +123,7 @@ export function QuestionEditor({ room, desk, item, tasks, close, owner }: {
           </label>
           <label>任务说明
             <textarea rows={4} value={record.prompt} disabled={readOnly || action.busy} maxLength={4000}
-              placeholder="要做什么、交付什么、怎样判断完成？发起委托时可再修改。" onChange={e => set({ ...record, prompt: e.target.value })} />
+              placeholder="要做什么、需要哪些结果、怎样判断任务完成？发起委托时可再修改。" onChange={e => set({ ...record, prompt: e.target.value })} />
           </label>
           {!record.resolution && <label>受阻原因
             <input value={record.blocker} disabled={readOnly || action.busy} maxLength={500}

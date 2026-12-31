@@ -142,13 +142,13 @@ export const modes = { off: "终端关闭", read: "终端只读", write: "仅可
 export const labels = {
   queued: "排队中",
   preparing: "准备中",
-  sending: "投递中",
+  sending: "正在发送",
   running: "工作中",
   stopping: "正在中断",
   done: "已答复",
   failed: "未完成",
-  blocked: "未投递",
-  unknown: "待核实",
+  blocked: "尚未发送",
+  unknown: "未确认送达",
   cancelled: "已中断",
   closed: "已结束跟进",
 }

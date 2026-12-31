@@ -117,7 +117,7 @@ async function configure(p: Page, m: (typeof people)[number]) {
   if (m.python) await expect(d.getByLabel("运行 Python", { exact: true })).toBeChecked()
 }
 
-test("成员、课题两次授权，提交文件并经同伴复核后能从报告查看原文件", async ({ page: p }) => {
+test("成员、课题两次授权，提交文件并经其他成员复核后能从报告查看原文件", async ({ page: p }) => {
   test.setTimeout(65000)
   await p.request.post("/api/skills", {
     headers,
@@ -229,7 +229,7 @@ test("成员、课题两次授权，提交文件并经同伴复核后能从报�
   await expect(p.locator(".handoff:focus .file-evidence")).toContainText("已提交的文件")
 })
 
-test("复跑与写程序分别授权，收回读取时同步关闭复跑", async ({ page: p }) => {
+test("重新运行脚本与写程序分别授权，收回读取权限时同步关闭重新运行权限", async ({ page: p }) => {
   await p.goto("/#members")
   await click(p, "创建成员")
   const d = dialog(p)
@@ -238,7 +238,7 @@ test("复跑与写程序分别授权，收回读取时同步关闭复跑", async
   await d.getByLabel("模型服务").selectOption("agy")
   await d.locator(".member-permissions > summary").press("Enter")
   await d.locator("summary").filter({ hasText: "研究工具与复核" }).click()
-  const replay = d.getByLabel("复跑送审脚本", { exact: true })
+  const replay = d.getByLabel("重新运行送审脚本", { exact: true })
   const read = d.getByLabel("读取已提交的文件", { exact: true })
   await expect(replay).toBeDisabled()
   await read.check()
@@ -293,7 +293,7 @@ test("权限预设切换后仍可逐项收窄，仅在保存时生效", async ({
   await expect(d.getByLabel("保存文件", { exact: true })).toBeChecked()
   await click(p, "独立复核")
   await expect(d.getByLabel("读取已提交的文件", { exact: true })).toBeChecked()
-  await expect(d.getByLabel("复跑送审脚本", { exact: true })).not.toBeChecked()
+  await expect(d.getByLabel("重新运行送审脚本", { exact: true })).not.toBeChecked()
   await expect(d.getByLabel("保存文件", { exact: true })).not.toBeChecked()
   await click(p, "阅读")
   await expect(d.getByLabel("读取已提交的文件", { exact: true })).not.toBeChecked()

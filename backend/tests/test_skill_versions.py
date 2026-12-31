@@ -320,10 +320,14 @@ dependencies:
         assert result["default_prompt"] == "Use $sample-review"
         assert invoke(job, "read_skill", id=skill["id"], path="references/key.md")["text"]
     else:
-        assert "明确点名" in result["error"] and not job.skills
-        assert "明确点名" in invoke(job, "read_skill", id=skill["id"], path="references/key.md")["error"]
+        assert "当前消息中输入 $" in result["error"] and not job.skills
         assert (
-            "明确点名" in invoke(job, "read_skill", id=skill["id"], paths=["references/key.md"])["error"]
+            "当前消息中输入 $"
+            in invoke(job, "read_skill", id=skill["id"], path="references/key.md")["error"]
+        )
+        assert (
+            "当前消息中输入 $"
+            in invoke(job, "read_skill", id=skill["id"], paths=["references/key.md"])["error"]
         )
 
 

@@ -444,7 +444,7 @@ def test_peer_changes_are_traced_only_through_quoted_claim_without_sharing_grant
     assert rooms.detail(path, key)["posts"][-1]["affected_claims"] == ["gain"]
     preview = offer(team, report, 2)
     main, other = preview["report"]["science"]["claims"]
-    assert main["changes"] == [{"via": prior, "reason": "引用的同伴依据有补件"}]
+    assert main["changes"] == [{"via": prior, "reason": "其他成员引用的材料有更新"}]
     assert other["changes"] == []
     assert all(
         value not in encode(preview) for value in (new["id"], private, new["name"], new["sha256"])
@@ -494,7 +494,7 @@ def test_unselected_review_versions_are_not_new_supplements(paths, team):
     rooms.save(path, EditRoom(revision=2, **form.model_dump()), key)
     after = offer(team, report, 3, author, False)
     assert after["report"]["science"]["claims"][0]["changes"] == [
-        {"via": reply, "reason": "引用的同伴依据有补件"}
+        {"via": reply, "reason": "其他成员引用的材料有更新"}
     ]
     assert not any(key in encode(after) for key in (earlier, selected, later))
 

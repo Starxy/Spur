@@ -66,7 +66,7 @@ function EditNote({ room, question, root, source, existing, close }: Scope & { e
         <div className="dialog-body form-body">
           {source && root && !existing ? <label>下次可在哪些委托中选用
             <select value={share} onChange={e => setShare(e.target.value)} disabled={action.busy}>
-              <option value="task">仅从这份报告接续时</option>
+              <option value="task">仅从这份报告继续研究时</option>
               {related && <option value="question">同一任务下的委托</option>}
               <option value="project">这个课题的所有委托</option>
             </select>
@@ -74,7 +74,7 @@ function EditNote({ room, question, root, source, existing, close }: Scope & { e
           </label> : <p className="note-context">
             {!roomId ? "所有课题都可以选用这条约定。" :
               qid ? room?.questions.find(q => q.id === qid)?.title :
-                rootId ? "只供接续这项委托时选用。" : "只供「" + room?.title + "」选用。"}
+                rootId ? "只有继续这项委托时才能选用。" : "只供「" + room?.title + "」选用。"}
           </p>}
           {original && <details className="record-history">
             <summary>来源 · {showTime(original.created_at, true)}</summary>
@@ -82,7 +82,7 @@ function EditNote({ room, question, root, source, existing, close }: Scope & { e
           </details>}
           <label>记忆内容
             <textarea data-focus required rows={5} maxLength={600} value={body} disabled={action.busy}
-              placeholder={roomId ? "保留什么判断？什么条件下需要重查？" : "例如，注明文献的检索范围和日期。"}
+              placeholder={roomId ? "保留什么判断？什么情况下需要复查？" : "例如，注明文献的检索范围和日期。"}
               onChange={e => write(e.target.value)} />
           </label>
           {existing?.outdated && <p className="note warning">授权已变。保存后将按当前课题范围重新确认这条记录。</p>}
@@ -164,7 +164,7 @@ function Notes({ room, question, root, desk, close, select }: Scope & { close: (
               onChange={e => { reset(); search(e.target.value) }} />
           </label>
           {saved && !select && <button type="button" className="quiet" aria-pressed={retired}
-            onClick={() => { reset(); showRetired(!retired) }}>{retired ? "返回在用" : "已停用"}</button>}
+            onClick={() => { reset(); showRetired(!retired) }}>{retired ? "查看使用中的记忆" : "查看已停用的记忆"}</button>}
         </div>
         {select && <p className="hint">仅把勾选的文字和版本交给这次的接收人。</p>}
         {!saved && room && desk ? <DraftRows room={room} desk={desk} query={query}
@@ -299,7 +299,7 @@ export function SelectedMemory({ root }: { root: RoomPost }) {
       {memoryChanged(root) && <span className="warn-text">　所用记忆有变化</span>}
     </summary>
     {root.memories.map(note => {
-      const status = sentNote(root, note) ? "已发出" : sent ? "未随本次委托发出" : "暂无发送回执"
+      const status = sentNote(root, note) ? "已发出" : sent ? "未随本次委托发出" : "尚未确认是否发出"
       return <div key={note.id}>
         <span className="hint">{labelOf(note)} · 第 {note.version} 版 · {status}</span>
         <p className="pre">{note.body}</p>

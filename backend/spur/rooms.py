@@ -147,7 +147,7 @@ def stop_work(db, group, reason, *, root=None, pause=False):
             continue
         if turn["status"] == "blocked":
             db.execute("UPDATE turns SET status='closed',updated_at=? WHERE id=?", (now(), turn["id"]))
-            event(db, turn["id"], "stop", "已取消未投递的消息", reason)
+            event(db, turn["id"], "stop", "已取消尚未发送的消息", reason)
         else:
             service.request_stop(db, turn, reason, defer_unsent=pause)
     if not root and not pause:
@@ -215,7 +215,7 @@ def save(path: WriteTarget, form: Room, key=None):
             if "request_review" in p.tools and p.member_id != form.lead_id:
                 raise Problem("只有当前负责人可以获得安排文件复核的权限。")
             if "replay_python" in p.tools and p.member_id == form.lead_id:
-                raise Problem("请将复跑权限授予负责复核的同伴。")
+                raise Problem("请为负责复核的成员开启“重新运行送审脚本”。")
             selected = p.materials + p.library
             if selected and db.execute(
                 "SELECT count(*) FROM materials WHERE id IN (SELECT value FROM json_each(?))",
@@ -333,7 +333,7 @@ def stop_commission(path, key, ref, revision, instruction=""):
             # Reuse the reserved return so the original requester can reassign.
             return close_stalled(db, group, root, reason=instruction)
         if instruction:
-            raise Problem("只有结束等待同伴请求时，才可向请求人补充要求。")
+            raise Problem("只有在结束等待其他成员答复时，才能向提出请求的成员补充要求。")
         if root["kind"] == "message":
             stop_discussion(db, group, root["topic_id"], "研究者结束本轮讨论", ref=ref)
             return {"id": ref}
@@ -613,10 +613,10 @@ def close_stalled(db, group, post, *, actor=None, request=None, reason=""):
     root = post["root_id"]
     task = stalled(db, root).get(post["id"])
     if not task or terminal(db, root) or (actor and task["sender_id"] != actor.member_id):
-        raise Problem("同伴已停止工作、没有待办且未提交结果或答复时，才能结束等待。")
+        raise Problem("只有当对方已停止工作、没有待办且未提交结果或答复时，才能结束等待。")
     message = reason
     if not actor:
-        message = "研究者已结束等待。同伴本轮工作已结束，未提交结果或答复。"
+        message = "研究者已结束等待。对方已结束本轮工作，未提交结果或答复。"
         message += ("\n研究者补充要求：" + reason) if reason else "请考虑改派或说明限制。"
     return enqueue(
         db,
@@ -698,7 +698,7 @@ def delivery_ended(db, turn_id):
         label = "文件复核" if review else "委派" if task["kind"] == "assign_task" else "咨询"
         reason = {
             "failed": "执行失败",
-            "cancelled": "已中断" if delivery["sent_at"] else "在投递前已取消",
+            "cancelled": "已中断" if delivery["sent_at"] else "在发送前已取消",
             "closed": "已结束跟进",
         }[delivery["status"]]
         if task["id"] != delivery["id"]:
@@ -718,7 +718,13 @@ def delivery_ended(db, turn_id):
             failure=turn_id,
             body=body,
         )
-        event(db, turn_id, "warning", f"未收到{label}的正式答复，已将通知排入请求人的队列", task["id"])
+        event(
+            db,
+            turn_id,
+            "warning",
+            f"未收到{label}的正式答复，通知正在排队，稍后会发给提出请求的成员",
+            task["id"],
+        )
 
 
 def available(db, root, waiting):
@@ -744,7 +750,7 @@ def follow_up(db, group, form):
     if root["kind"] not in TEAM_KINDS or terminal(db, root["id"]):
         raise Problem("该委托已结束，请重新发起。")
     if usage(db, root["id"]) >= MAX_DELIVERIES:
-        raise Problem("已达到本次委托的投递上限，请核对工作记录，另行发起委托。")
+        raise Problem("本次委托已达到发送次数上限。请查看工作记录，另行发起委托。")
     if (
         form.kind == "decision"
         and original["kind"] == "request_decision"
@@ -757,7 +763,7 @@ def follow_up(db, group, form):
         and not answered(db, original["id"])
     ):
         if db.execute("SELECT 1 FROM task_failures WHERE task_id=?", (original["id"],)).fetchone():
-            raise Problem("原请求已中止，请由请求人重新安排。再次复核时需重新指定提交的文件。")
+            raise Problem("原请求已中止，请让提出请求的成员重新安排。再次复核时需重新指定提交的文件。")
         if (
             original["sender_id"]
             and db.execute(
@@ -767,7 +773,7 @@ def follow_up(db, group, form):
                 (original["id"],),
             ).fetchone()
         ):
-            raise Problem("接收方尚未确认收到原请求。请先核对投递，必要时重新安排。")
+            raise Problem("尚未确认对方是否收到原请求。请先查看发送状态，必要时重新安排。")
         if available(db, root["id"], pending(db, root["id"])) < 1:
             raise Problem("剩余额度须保留给待处理请求的答复，无法再补充要求。")
         targets = json.loads(original["recipients_json"])
@@ -877,7 +883,7 @@ def send(path: Path, key: str, form: Post):
                     ).items()
                 )
             ):
-                raise Problem("这条消息的操作号已用于其他内容。")
+                raise Problem("这条消息的操作编号已用于其他内容。")
             return {"id": form.id, "recipients": form.recipients}
         service.check_revision(group, form.revision)
         active(group)
@@ -912,10 +918,10 @@ def send(path: Path, key: str, form: Post):
                 raise Problem(issue)
         elif form.kind == "assign_task":
             if group["kind"] != "project" or len(form.recipients) != 1:
-                raise Problem("请在课题里选择一位接手人。")
+                raise Problem("请在课题中选择一位执行成员。")
         elif form.kind in ("note", "decision"):
             if form.recipients or (form.kind == "decision" and group["kind"] != "project"):
-                raise Problem("群公告和课题决定不自动唤起成员。")
+                raise Problem("发布群公告或记录课题决定不会让成员自动开始工作。")
         else:
             raise Problem("请从原工作跟进。")
         check_quote(db, group, form)

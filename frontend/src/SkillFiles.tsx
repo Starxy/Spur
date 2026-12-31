@@ -158,7 +158,7 @@ export function PackageReview({ slug, close, selected, saved }: {
             {!!pkg.required_slugs?.length && <p className="hint">同时保存原版依赖 {pkg.required_slugs.join("、")}。</p>}
             {!!pkg.removed.length && <p className="warn-text">新版本移除　{pkg.removed.join("、")}</p>}
             {!!pkg.ignored && <p className="hint">另有 {pkg.ignored} 项隐藏文件或非技能内容，未纳入版本。</p>}
-            {pkg.explicit_only && <p className="hint">仅在消息中明确点名 {"$" + pkg.slug} 时使用。</p>}
+            {pkg.explicit_only && <p className="hint">在消息中输入 {"$" + pkg.slug} 才能使用这项技能。</p>}
             {pkg.notes?.map(note => <p key={note} className="hint">{note}</p>)}
             <p className="hint">
               {pkg.scripts > 0 && "包内有脚本。保存不会运行程序，执行需要另行授权。"}

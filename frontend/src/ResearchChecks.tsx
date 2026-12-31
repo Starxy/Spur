@@ -4,10 +4,10 @@ import { api, goRoom, type EvidenceSource, type Room, type RoomPost } from "./ap
 import { Confirm, type Desk } from "./shared"
 
 const statusText = {
-  receipt: "有投递待核对，不自动重发。",
+  receipt: "有消息尚未确认是否送达，系统不会自动重发。",
   decision: "等你决定，暂不提醒。",
   paused: "课题已暂停。",
-  budget: "跟进次数已用完或剩余投递次数已预留给答复。",
+  budget: "跟进次数已用完，或剩余的发送次数已留给成员答复。",
   no_progress: "提醒后没有新进展。可手动催交、补充要求或结束委托。",
   working: "有工作待完成。",
   ready: "尚未收到结果，等待提醒。",
@@ -21,7 +21,7 @@ export function FollowUp({ room, root }: { room: Room; root: RoomPost }) {
   if (!state) return null
   const { status, used, limit, enabled, version } = state
   const owner = room.members.find(m => m.member_id === state.recipient)
-  const stalled = state.reason === "missing_return" ? "尚未收到同伴的结果" : "尚缺正式报告"
+  const stalled = state.reason === "missing_return" ? "尚未收到其他成员的结果或答复" : "尚缺正式报告"
   if (!version) return state.reason
     ? <p className="hint supervision">{stalled}。这项委托未开启自动跟进，可手动处理。</p>
     : null
@@ -30,7 +30,7 @@ export function FollowUp({ room, root }: { room: Room; root: RoomPost }) {
     <div className="supervision">
       <div className="line">
         <strong>{label}</strong>
-        <span>已用 {used} / {limit} 轮 · 同一目标累计 {state.goal_used} / {state.goal_limit} 轮</span>
+        <span>已用 {used} / {limit} 次 · 同一目标累计 {state.goal_used} / {state.goal_limit} 次</span>
         {status !== "ended" && room.stage === "active" && (enabled || state.remaining > 0) && (
           <button className="link small" onClick={() => set({ revision: room.revision, version, enabled: !enabled })}>
             {enabled ? "暂停自动跟进" : "恢复自动跟进"}
@@ -47,8 +47,8 @@ export function FollowUp({ room, root }: { room: Room; root: RoomPost }) {
             await api("/rooms/" + room.id + "/posts/" + root.id + "/supervision", "POST", change)
           }}>
           {change.enabled
-            ? <p>如果还没收到任务结果或正式报告，可能立即唤起原请求人或负责人。剩余最多 {state.remaining} 轮提醒和催交，计入委托投递上限。</p>
-            : <p>停止新增自动提醒和成员催交。已排队和运行中的工作继续，仍可手动催交或结束委托。</p>}
+            ? <p>如果还没收到任务结果或正式报告，Spur 可能会立即通知提出请求的成员或负责人继续工作。还可提醒或催交 {state.remaining} 次，计入本次委托的发送上限。</p>
+            : <p>暂停后，系统不会再自动提醒或催交。已排队和正在进行的工作会继续，你仍可手动催交或结束委托。</p>}
         </Confirm>
       )}
     </div>

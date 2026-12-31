@@ -72,7 +72,7 @@ function Review({ initial, done, close }: {
           </>
         ) : (
           <>
-            <p>获准成员可在这个目录的 <strong>Spur-交付</strong> 子目录新建结果文件。每轮单独存放，不能读取目录、替换已有文件或写出程序。</p>
+            <p>获准成员可在这个目录的 <strong>Spur-交付</strong> 子目录新建结果文件。每轮单独存放，不能读取目录、覆盖已有文件或导出程序。</p>
             <p className="hint">成员只会收到用途名称。请留意文件夹是否与他人共享或同步到云端。登记后还需在成员设置中授权，课题委托另选。</p>
           </>
         )}
@@ -128,7 +128,7 @@ export function DesktopFolders({ desk, mode }: { desk: Desk; mode: FolderMode })
           <div className="grow">
             <strong>{item.label}</strong>
             <span className="hint">{item.path}</span>
-            <span className="hint">{read ? "已导入 " + item.inputs + " 个文件" : users(item) + " · 已写出 " + item.exports + " 份"}</span>
+            <span className="hint">{read ? "已导入 " + item.inputs + " 个文件" : users(item) + " · 已导出 " + item.exports + " 份"}</span>
           </div>
           <button type="button" className="link" disabled={action.busy}
             onClick={() => action.run(() => local(desktop!.openFolder(item.id)))}>
@@ -145,7 +145,7 @@ export function DesktopFolders({ desk, mode }: { desk: Desk; mode: FolderMode })
       {!read && <p className="hint">请在成员设置里先允许保存文件，再选择交付目录。课题委托按人单独授权，群聊不继承。</p>}
       {review && <Review initial={review} close={() => show(undefined)} done={message => { show(undefined); set(message) }} />}
       {revoke && (
-        <Confirm title={read ? "断开材料目录" : "撤回写出权限"} label={read ? "确认断开" : "确认撤回"} danger
+        <Confirm title={read ? "断开材料目录" : "撤回导出权限"} label={read ? "确认断开" : "确认撤回"} danger
           close={() => disconnect(undefined)} onConfirm={async () => {
             await local(desktop!.revokeFolder(revoke.id))
             set(read ? "已断开目录，入库版本保持不变。" : "已撤回权限，交付文件保留原样。")
@@ -153,7 +153,7 @@ export function DesktopFolders({ desk, mode }: { desk: Desk; mode: FolderMode })
           <p><strong>{revoke.label}</strong></p>
           <p>{read
             ? "不再通过此目录检查新版本。已入库的材料和会话中的原有授权会保留。"
-            : "立即停止向此目录新增文件，已交付的结果和历史记录保留。成员仍可使用其余已授权工具。"}</p>
+            : "成员不能再向这个目录导出文件。已导出的文件和历史记录会保留。成员仍可使用其余已授权工具。"}</p>
         </Confirm>
       )}
     </section>

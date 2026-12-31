@@ -74,7 +74,7 @@ function usePost<T extends { id: string } = NewPost>(
         const check = await api<Room>("/rooms/" + room.id).catch(() => undefined)
         if (!check?.posts.some((p) => p.id === input.id)) {
           uncertain(input)
-          setError("尚未收到后台回执。请用原操作号核对，避免重复发送。")
+          setError("暂时无法确认消息是否发送成功。点击「重试」不会重复发送。")
           return
         }
       }
@@ -189,7 +189,7 @@ export function ReviseDialog({ room, root, close }: { room: Room; root: RoomPost
           <div className="recipient">
             <div className="grow">
               <strong>第 {(initial.version?.revision || 1) + 1} 版 · 仅对本项委托生效</strong>
-              <p>将新要求排入{person?.name}的队列。旧口径不能再提交报告。已派出的同伴任务继续，材料和工具授权不变。</p>
+              <p>新要求会按顺序发给{person?.name}。报告须按新要求提交。其他成员已接到的任务会继续，材料和工具授权不变。</p>
             </div>
           </div>
           <GoalFields goal={goal} set={set} locked={locked} focus />
@@ -207,7 +207,7 @@ export function ReviseDialog({ room, root, close }: { room: Room; root: RoomPost
             {unsure ? "放弃重试" : "取消"}
           </button>
           <button className="primary" disabled={!ready || action.busy}>
-            {action.busy && <Busy />}{unsure ? "用原请求重试" : "修订并通知"}
+            {action.busy && <Busy />}{unsure ? "重试" : "修订并通知"}
           </button>
         </div>
       </form>
@@ -438,7 +438,7 @@ export function GroupComposer({
       <div className="compose-width">
         <ErrorNote message={change.error || (modeChanged && !change.busy
           ? "回复模式已改变，请重新选择点名回复或自主讨论。"
-          : action.error || (draft.unsure ? "这条消息尚未核对回执。" : ""))} />
+          : action.error || (draft.unsure ? "暂时无法确认消息是否发送成功。点击「重试」不会重复发送。" : ""))} />
         {message && providers.map(name => {
           if (desk.data.runtimes[name].state !== "login") return null
           const affected = selected.filter(m => (engines[m.member_id] || m).runtime === name).map(m => m.name)
@@ -463,7 +463,7 @@ export function GroupComposer({
             placeholder={
               message
                 ? !people.length ? "邀请成员后就能讨论" : panel ? "哪一个问题值得独立评议？" :
-                  automatic ? "提出问题，让成员接续讨论…" : topic ? "讨论这项任务…" :
+                  automatic ? "提出问题，让成员继续讨论…" : topic ? "讨论这项任务…" :
                   study ? "想讨论什么，或需要改哪份文件？" : "输入问题，@ 点名成员"
                 : draft.kind === "note"
                   ? "写一条群公告…"
@@ -582,8 +582,8 @@ export function GroupComposer({
             )}
             <button
               className="primary send"
-              aria-label={draft.unsure ? "用原请求重试" : panel ? "发起独立评议" : topic ? "发送任务讨论" : "发送群消息"}
-              title={draft.unsure ? "用原请求重试" : "Enter 发送，Shift + Enter 换行"}
+              aria-label={draft.unsure ? "重试" : panel ? "发起独立评议" : topic ? "发送任务讨论" : "发送群消息"}
+              title={draft.unsure ? "重试" : "Enter 发送，Shift + Enter 换行"}
               disabled={!canSend}
               onClick={send}
             >
@@ -789,13 +789,13 @@ export function AssignmentForm({
   const tooLong = message.length > 16000
   const blocked = action.busy || !message || tooLong || !recipient || (!unsure &&
     (stale || answered || !!fileIssue || !!reviewIssue || (!!plan.report && !handoff?.goal.question.trim())))
-  const label = autonomous ? "开始自主研究" : brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : plan.ref?.can_close ? "发送催交" : "补充要求"
+  const label = autonomous ? "开始自主研究" : brief ? "交给负责人" : direct ? "指派任务" : kind === "decision" ? "答复并继续" : plan.ref?.can_close ? "发送催交提醒" : "补充要求"
   const linked = question && { id: question.id, version: question.version }
   const canFollow = brief && limits && (!plan.report || !!handoff)
   const canSwitch = brief && !plan.report && !plan.ref && !plan.quote
   const studyHelp = people.length < 2 ? "本次由负责人独立处理。" :
-    !recipient?.can_ask ? "负责人可独立处理或分工，当前未开启同伴咨询和方案复核。" :
-      "负责人可直接回答，也可按需分工、请同伴复核。"
+    !recipient?.can_ask ? "负责人可以独立处理或分配任务，目前无法咨询其他成员或请他们复核方案。" :
+      "负责人可以直接回答，也可以分配任务、请其他成员复核。"
   const form = (
       <form
         onKeyDown={e => {
@@ -860,7 +860,7 @@ export function AssignmentForm({
           )}
           {direct && !question?.owner_id && (
             <label>
-              接手人
+              执行成员
               <select value={member} required data-focus={!member || undefined} disabled={locked} onChange={(e) => {
                 chooseNotes([])
                 select(e.target.value)
@@ -919,7 +919,7 @@ export function AssignmentForm({
           <div className="assignment-message">
             <div className="line">
               <label htmlFor="assignment-body" className="grow">
-                {autonomous ? "研究问题" : plan.report ? "这次要补查什么" : newWork ? "委托内容" : choice ? "补充说明（可选）" : kind === "decision" ? "你的决定" : "跟进内容"}
+                {autonomous ? "研究问题" : plan.report ? "这次想继续研究什么" : newWork ? "委托内容" : choice ? "补充说明（可选）" : kind === "decision" ? "你的决定" : "跟进内容"}
               </label>
               {canSwitch && <button type="button" className="link small" disabled={locked}
                 onClick={() => {
@@ -947,7 +947,7 @@ export function AssignmentForm({
           </div>
           {autonomous && <div className="study-scope">
             <p>{studyHelp}</p>
-            <p className="hint">问题和获准摘要可发给同伴的模型服务。最多 {room.max_deliveries} 轮投递，含最多 {limits.commission} 次跟进。
+            <p className="hint">问题和获准分享的摘要可能会发给其他成员使用的模型服务。本次委托最多发送 {room.max_deliveries} 次消息，其中自动跟进最多 {limits.commission} 次。
               本次不带入旧会话和记忆，不自动确认研究结论。</p>
           </div>}
           {recipient && (
@@ -960,9 +960,9 @@ export function AssignmentForm({
                     {p.duty || p.role} · {p.materials.length} 份材料
                     {!!p.library?.length && " · 资料集 " + p.library.length + " 份"}
                     {brief && p.member_id === initial.lead_id ? " · 负责人" : ""}
-                    {brief && p.can_ask ? " · 可咨询同伴" : ""}
+                    {brief && p.can_ask ? " · 可咨询其他成员" : ""}
                     {brief && p.can_ask && p.tools.includes("convene") &&
-                      (people.length >= 3 ? " · 可向 2 至 4 人发起专题会商" : " · 同伴不足 2 人，无法会商")}
+                      (people.length >= 3 ? " · 可向 2 至 4 人发起专题会商" : " · 需要至少 2 位其他成员才能会商")}
                   </span>
                   {!activeNative && <span className="hint">{scopeText(p)}</span>}
                   <WorkSummary data={desk.data} work={p} native={activeNative} />
@@ -984,7 +984,7 @@ export function AssignmentForm({
                 </div>
               ))}
               {brief && !reviewPermission && scope.some(p => p.tools.includes("replay_python")) && (
-                <p>复跑会在独立沙箱执行收到的程序，可读取复核人获准的材料。</p>
+                <p>送审程序会在独立沙箱中重新运行，可以读取复核人有权查看的材料。</p>
               )}
               {newWork && !plan.report && !autonomous && <p>本次委托不附带群聊历史。</p>}
             </Capabilities>
@@ -1000,7 +1000,7 @@ export function AssignmentForm({
               <details className="assignment-options">
                 <summary>
                   {plan.report ? "自动跟进" : canFollow ? "跟进与判断标准" : inline ? "判断标准" : "判断标准与停止条件"}
-                  {canFollow && supervise && allowance > 0 && " · 自动提醒最多 " + allowance + " 轮"}
+                  {canFollow && supervise && allowance > 0 && " · 自动跟进最多 " + allowance + " 次"}
                   {goal && " · 保存判据"}
                 </summary>
                 {canFollow && (
@@ -1011,10 +1011,10 @@ export function AssignmentForm({
                       允许自动跟进
                     </label>
                     <p className="hint" id="follow-budget">
-                      {previous > 0 && <>同一目标已用 {previous} 轮。</>}
+                      {previous > 0 && <>同一目标已用 {previous} 次。</>}
                       {allowance > 0 ? <>
-                        未收到结果时最多提醒 {allowance} 轮，计入本次 {room.max_deliveries} 轮投递。同一目标累计最多 {limits.goal} 轮。
-                      </> : "自动跟进额度已用完，仍可手动催交。"}
+                        未收到结果时最多提醒或催交 {allowance} 次，计入本次委托的 {room.max_deliveries} 次发送上限。同一目标累计最多 {limits.goal} 次。
+                      </> : "自动跟进次数已用完，仍可手动催交。"}
                     </p>
                   </div>
                 )}
@@ -1047,7 +1047,7 @@ export function AssignmentForm({
                   maxLength={4812}
                 />
               </label>
-              <p className="hint">每行一个文件名，按 outputs 中的相对路径核对。缺件时仍可提交文字说明。</p>
+              <p className="hint">每行一个文件名，按 outputs 中的相对路径核对。文件不齐时，也可以先提交文字说明。</p>
               {brief && (
                 <label className="review-check">
                   <input type="checkbox" disabled={locked} checked={review} onChange={(e) => requireReview(e.target.checked)} />
@@ -1066,14 +1066,14 @@ export function AssignmentForm({
                   <p className="hint">
                     {isolated
                       ? "不带入复核人此前的对话。复核人仍可看到送审要求、指定文件和获准材料。"
-                      : "由作者以外的同伴复核，沿用该成员在本次委托中的会话。"}
+                      : "由作者以外的成员复核，沿用复核人在本次委托中的会话。"}
                   </p>
                 </>
               )}
             </details>
           </div>}
           <ErrorNote message={fileIssue || reviewIssue} />
-          {!autonomous && brief && <p className="hint">负责人可向同伴及其模型服务转述委托。最多 {room.max_deliveries} 轮投递。</p>}
+          {!autonomous && brief && <p className="hint">负责人可以向其他成员及其模型服务转述委托内容。本次委托最多发送 {room.max_deliveries} 次消息。</p>}
           {stale && !unsure && <p className="note" role="alert">
             {inline ? "课题或委托已更新。草稿保留在本页，请回到概览核对后再委托。" : "课题安排已变化，请关闭后重新核对。"}
           </p>}
@@ -1088,7 +1088,7 @@ export function AssignmentForm({
           {inline && stale && !unsure ? <button type="button" className="primary" onClick={() => goRoom(room.id)}>查看概览</button> :
           <button className="primary" disabled={blocked}>
             {action.busy ? <Busy /> : unsure ? <RotateCcw size={15} /> : <Send size={15} />}
-            {unsure ? "用原请求重试" : label}
+            {unsure ? "重试" : label}
           </button>}
         </div>
       </form>

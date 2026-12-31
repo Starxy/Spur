@@ -112,7 +112,7 @@ class Connections:
         destinations = [t for t in job.tools if t.startswith(desktop_folders.PREFIX)]
         if destinations:
             if not job.paths.desktop:
-                raise Problem("本轮包含写出到本机目录的权限，请从桌面版运行。")
+                raise Problem("本轮允许将文件导出到本机目录，请从桌面版运行。")
             with transaction(job.path, write=False) as db:
                 for key in destinations:
                     desktop_folders.registered(db, key, "delivery")
@@ -191,7 +191,7 @@ def deliver(job: Job, connections: Connections):
     except GoalChanged:
         result = {"status": "unknown" if job.sent else "queued"}
     except InterruptedError:
-        result = {"status": "unknown" if job.sent else "cancelled", "error": "投递已停止。"}
+        result = {"status": "unknown" if job.sent else "cancelled", "error": "已停止发送。"}
     except Exception as exc:
         result = {"status": "unknown" if job.sent else "blocked", "error": failure(exc)}
     job.finish(**result)
@@ -228,7 +228,7 @@ def reconcile(paths: Paths, key: str):
         ).rowcount
         if not updated:
             raise Problem("该轮已处理或会话已变更。")
-        event(db, key, "recovery", "已核对原轮次回执", "仅从 Codex 读取记录，未重复投递。")
+        event(db, key, "recovery", "已查询上一轮的执行结果", "仅从 Codex 读取记录，未重复发送。")
         if result["status"] == "done":
             group_chat.completed(db, key, advance=False)
         rooms.delivery_ended(db, key)

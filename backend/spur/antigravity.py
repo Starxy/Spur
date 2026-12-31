@@ -77,7 +77,7 @@ def verify_session(profile: Path, sid: str):
         isinstance(sid, str)
         and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid)
         and regular(profile / "antigravity-cli" / "conversations" / (sid + ".db")),
-        "未能在独立目录核对 Antigravity 会话，已停止投递。",
+        "未能在独立目录核对 Antigravity 会话，已停止发送。",
     )
 
 
@@ -156,7 +156,7 @@ def select_model(rpc, sid, result, chosen, effort=None, *, fallback=True):
             settings = select("thought_level", effort)
         require(
             settings.get("thought_level", {}).get("currentValue") == effort,
-            f"Antigravity 未确认 {effort} 推理强度，已停止投递。",
+            f"Antigravity 未确认 {effort} 推理强度，已停止发送。",
         )
     require(settings["model"]["currentValue"] == chosen, "Antigravity 返回的实际模型与成员设置不符。")
     return chosen, settings.get("thought_level", {}).get("currentValue")
@@ -393,7 +393,7 @@ def run(job: Job, folder: Path, records: list):
             if "resume" in caps.get("sessionCapabilities", {}):
                 method = "session/resume"
             else:
-                require(caps.get("loadSession"), "Antigravity 不支持接续此会话。")
+                require(caps.get("loadSession"), "Antigravity 无法继续这段会话。")
                 method = "session/load"
             params["sessionId"] = job.native
         result = rpc.call(method, params)

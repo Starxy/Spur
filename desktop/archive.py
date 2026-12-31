@@ -37,7 +37,7 @@ def skill_archive(output):
     raw = base64.b64encode(output.read_bytes()).decode("ascii")
     found, ignored = skill_import.bundles(skill_import.Request(archive=raw))
     if ignored or {slug: item.checksum for slug, item in found.items()} != expected:
-        raise SystemExit("技能目录回读校验失败。")
+        raise SystemExit("重新读取技能压缩包后，内容与原目录不符。")
 
 
 desktop = Path(__file__).resolve().parent

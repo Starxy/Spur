@@ -96,7 +96,7 @@ export function Reports({ anchor, ...view }: View & { anchor?: string }) {
           <div className="empty-view">
             <FileCheck2 size={30} />
             <h3>还没有报告或决定</h3>
-            <p>这里会保留正式提交、成员请示和你的决定。</p>
+            <p>这里会保留正式报告、任务结果、成员请示和你的决定。</p>
           </div>
         )}
       </div>

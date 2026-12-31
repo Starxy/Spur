@@ -294,7 +294,7 @@ def test_revise_during_delivery_prevents_stale_result(paths, team, brief):
     assert result == goals.revise(path, key, root.id, edit) and result["goal_revision"] == 2
     with pytest.raises(Problem, match="已有新修订"):
         goals.revise(path, key, root.id, correction())
-    with pytest.raises(Problem, match="操作号"):
+    with pytest.raises(Problem, match="操作编号"):
         goals.revise(path, key, root.id, edit.model_copy(update={"reason": "冲突"}))
     if brief:
         assert "修订" in submit(j, "assign_task", member_id=peer)["error"]

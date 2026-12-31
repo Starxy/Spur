@@ -10,16 +10,16 @@ function responseState(question: RoomPost, reply: RoomPost | undefined, posts: R
   if (!reply) {
     if (question.failure) return "已结束等待，未答复"
     const turn = question.deliveries[0]
-    if (!turn) return "没有投递记录"
+    if (!turn) return "没有发送记录"
     if (turn.status === "done") return "本轮结束，未正式答复"
     return "问题 · " + labels[turn.status]
   }
   const first = reply.delivered_with ? posts.find((p) => p.id === reply.delivered_with) : reply
   const receipt = first?.deliveries[0]
-  if (!receipt) return "答复无投递记录"
+  if (!receipt) return "没有这条答复的发送记录"
   if (receipt.status === "done") return "已送达发起人"
   if (receipt.status === "running") return "发起人正在处理"
-  return "答复回送 · " + labels[receipt.status]
+  return receipt.status === "sending" ? "正在发送答复" : "答复 · " + labels[receipt.status]
 }
 
 function DiscussionText({ text, question = false }: { text: string; question?: boolean }) {
@@ -70,7 +70,7 @@ export function Discussions({ room, root, desk, reveal }: { room: Room; root: Ro
               const group = questions.filter((q) => q.discussion_id === first.id)
               return (
                 <section key={first.id}>
-                  <div className="hint">{author?.name} 发起 · {showTime(first.created_at, true)} · {group.length} 位同伴</div>
+                  <div className="hint">{author?.name} 发起 · {showTime(first.created_at, true)} · {group.length} 位成员参与</div>
                   <DiscussionText text={first.body} question />
                   {group.map((q) => {
                     const person = historical(room, q, q.recipients[0])
@@ -95,7 +95,7 @@ export function Discussions({ room, root, desk, reveal }: { room: Room; root: Ro
                         <div className="line">
                           <button className="link small" onClick={() => visit(q)}>查看提问 #{q.seq}</button>
                           {reply && <button className="link small" onClick={() => visit(reply)}>查看答复 #{reply.seq}</button>}
-                          {reply?.delivered_with && <span className="hint">与 #{posts.find((p) => p.id === reply.delivered_with)?.seq} 同轮投递</span>}
+                          {reply?.delivered_with && <span className="hint">与 #{posts.find((p) => p.id === reply.delivered_with)?.seq} 一起发送</span>}
                         </div>
                       </article>
                     )

@@ -26,13 +26,13 @@ export function ScientificRecord({ room, post, desk }: Props) {
       <p className="hint">所列版本为本次授权范围。{origin.python ? "已开放受控 Python 复算。" : "未开放计算工具。"}实际读取和计算见工作记录。</p>
     </details>}
     {info?.pending?.map(c => <p key={c.report + "/" + c.label} className="warn-text evidence-limit">
-      补件后仍需重查　{c.statement}
+      有新材料，仍需复查　{c.statement}
       {c.report && <button className="link small" onClick={() => goRoom(room.id, "reports", c.report)}>查看当时依据</button>}
     </p>)}
     {(!!info?.hypotheses?.length || !!info?.claims?.length) &&
       <details className="numeric-check">
         <summary>研究假设与主张依据
-          {!!post.affected_claims?.length && <span className="warn-text"> · 有补件，{post.affected_claims.length} 项需重查</span>}
+          {!!post.affected_claims?.length && <span className="warn-text"> · 有新材料，{post.affected_claims.length} 项结论需要复查</span>}
           {gaps > 0 && " · " + gaps + " 项有反例或缺口"}
           {checks.length > gaps && " · " + (checks.length - gaps) + " 项条件待比对"}</summary>
         <p className="hint">原文位置由系统核对。支持程度和假设状态由成员判断。</p>
@@ -45,7 +45,7 @@ export function ScientificRecord({ room, post, desk }: Props) {
         </div>)}
         {info.claims?.map(c => <div className="measurement" key={c.label}>
           <strong>{c.statement}</strong>
-          {post.affected_claims?.includes(c.label) && <div className="warn-text">相关依据有补件，请重新评价这条判断。</div>}
+          {post.affected_claims?.includes(c.label) && <div className="warn-text">有新的相关材料，请复查这条结论。</div>}
           <div>{c.hypothesis && "假设 " + c.hypothesis + " · "}{c.population} · {c.comparison}</div>
           {c.basis.map(({ source, ...b }, i) => {
             const parent = source.kind === "material" ? undefined : room.posts.find(p => source.kind === "post" ?
@@ -61,13 +61,13 @@ export function ScientificRecord({ room, post, desk }: Props) {
               <p className="pre">“{b.quote}”</p>
               {source.kind === "experiment" && (turn && run
                 ? <RunHistory turn={{ ...turn, experiments: [run] }} />
-                : <p className="warn-text">未找到对应的实验回执，请核对工作记录。</p>)}
+                : <p className="warn-text">未找到对应的实验记录，请核对工作记录。</p>)}
               {source.kind === "material"
                 ? <button className="link small" onClick={() => desk.preview(source.id, {
                     sha256: source.sha256, start: source.start, excerpt: b.quote,
                   })}>{source.name} · 第 {source.line} 行 · {source.sha256.slice(0, 10)}</button>
                 : parent && <button className="link small" onClick={() => goRoom(room.id, "tasks", parent.root_id, parent.id)}>
-                    {source.kind === "experiment" ? "实验回执 · " + source.name : "查看成员的结果"} · {source.id.slice(0, 10)}
+                    {source.kind === "experiment" ? "实验记录 · " + source.name : "查看成员的结果"} · {source.id.slice(0, 10)}
                   </button>}
             </details>
           })}
@@ -178,7 +178,7 @@ function ReviewDialog({ room, post, desk, close }: Props & { close: () => void }
             checked={materials.includes(m.id)} onChange={e =>
               pick(e.target.checked ? [...materials, m.id] : materials.filter(k => k !== m.id))} />
           <span className="grow">{m.name} · {m.sha256.slice(0, 10)}
-            {person.library?.includes(m.id) && " · 资料集，仅供检索和回读"}
+            {person.library?.includes(m.id) && " · 资料集，仅供检索和查阅"}
           </span>
         </label>)}
         {person.tools.includes("run_python") && <label className="line">

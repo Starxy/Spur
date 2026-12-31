@@ -30,7 +30,7 @@ export function SkillLibrary({ skills, members, show }: {
   const matches = rows.filter(({ skill: s, owners, group }) => {
     if (category !== "all" && group !== category) return false
     const text = [skillTitle(s), s.description, s.short_description, labels[group], s.slug && "$" + s.slug,
-      s.script_count ? "python 脚本" : "", s.explicit_only ? "仅点名" : "", ...owners].join(" ").toLowerCase()
+      s.script_count ? "python 脚本" : "", s.explicit_only ? "需手动指定" : "", ...owners].join(" ").toLowerCase()
     return terms.every(term => text.includes(term))
   })
   return (
@@ -58,7 +58,7 @@ export function SkillLibrary({ skills, members, show }: {
                   <strong>{skillTitle(s)}</strong>
                   <span className="version">v{s.version}</span>
                   {!!s.script_count && <span className="script-label"><CodeXml size={14} />Python</span>}
-                  {s.explicit_only && <span className="warn-text">仅点名</span>}
+                  {s.explicit_only && <span className="warn-text">需手动指定</span>}
                 </span>
                 <span className="hint">{s.short_description || s.description}</span>
                 <span className="skill-meta">

@@ -146,8 +146,8 @@ function DirectoryDialog({ room, close }: { room: Room; close: () => void }) {
           <p>只读目录和正式委托通过工作台访问。支持 UTF-8 文本、Markdown、CSV、代码等。Word 和 PowerPoint 可替换段内文字，Excel 和 PDF 仅读取文字。单个文件最多 8 MiB，跳过隐藏文件和链接。</p>
           <p>单聊和独立复核不使用这个目录。</p>
         </details>
-        {changed ? <p className="note">保存后，成员从新会话开始。{live && "正在进行的工作将停止。"}
-          旧队列会取消，聊天记录和原目录文件保留。</p> :
+        {changed ? <p className="note">保存后，成员从新会话开始。{live && "系统会尝试中断正在进行的工作。"}
+          排队中的工作会取消，聊天记录和原目录中的文件会保留。</p> :
           saved && !stale && <section className="directory-log">
             <h3><History size={16} />成员的文件改动</h3>
             <ChangeLog room={initial} live={live} />

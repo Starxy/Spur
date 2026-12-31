@@ -78,7 +78,7 @@ def previous_run(db, session, request, checksum, name, task, artifact):
         task,
         artifact,
     ):
-        raise Problem("该实验操作号已用于其他程序版本或复核任务。")
+        raise Problem("此实验操作编号已用于其他程序版本或复核任务。")
     if not old["result_json"]:
         raise Problem("原实验仍在运行或结果未确认，没有再次执行。")
     return {**json.loads(old["result_json"]), "duplicate": True}
@@ -168,7 +168,9 @@ def run(path, ticket, args, *, tool="run_python"):
             db,
             tid,
             "command",
-            "运行" + origin if skill_id else ("复跑送审脚本 · " if replay else "运行 Python · ") + name,
+            "运行" + origin
+            if skill_id
+            else ("重新运行送审脚本 · " if replay else "运行 Python · ") + name,
             f"{invocation}\n来源 {origin} · SHA-256 {checksum}\nWindows 沙箱 · 30 秒",
         )
 
@@ -184,7 +186,9 @@ def run(path, ticket, args, *, tool="run_python"):
         if skill_id and starters.BY_CHECKSUM.get(skill["sha256"]) == "synthesize":
             options["brainstorm"] = True
         receipt = execute(paths, folder, script, check, **options)
-        title = ("复跑回执" if replay else "Python 回执") + f" · 退出码 {receipt['exit_code']}"
+        title = (
+            "送审脚本运行结果" if replay else "Python 运行结果"
+        ) + f" · 退出码 {receipt['exit_code']}"
         detail = (receipt["stderr"] + "\n" + receipt["stdout"]).strip()
         try:
             after, omitted = output_versions(folder)
@@ -204,7 +208,7 @@ def run(path, ticket, args, *, tool="run_python"):
     except (OSError, Problem, TimeoutError, KeyError) as exc:
         detail = str(exc) if isinstance(exc, Problem) else "执行超时或连接异常，请核对已有文件。"
         receipt = {"error": detail}
-        title = "Python 未取得完整回执，未重复执行"
+        title = "未收到完整的 Python 运行结果，未重复执行"
     result = {
         "id": key,
         "name": name,

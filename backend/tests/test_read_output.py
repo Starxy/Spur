@@ -45,7 +45,7 @@ def test_read_output_requires_capability_and_stable_session_bytes(paths):
         assert (
             db.execute(
                 "SELECT count(*) FROM events WHERE title=? AND turn_id=?",
-                ("回读输出 " + filename, job.id),
+                ("读取生成的文件 " + filename, job.id),
             ).fetchone()[0]
             == 2
         )

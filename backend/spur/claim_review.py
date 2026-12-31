@@ -25,7 +25,7 @@ def request(path, room_id, report_id, form: Request):
         if db.execute("SELECT 1 FROM room_posts WHERE id=?", (form.id,)).fetchone():
             previous = science.review_selection(db, form.id)
             if not previous or previous["request_sha256"] != signature:
-                raise Problem("这个操作号已用于不同的复核。")
+                raise Problem("此操作编号已用于另一项复核。")
             return {"id": form.id, "duplicate": True}
         group = rooms.room(db, room_id)
         rooms.active(group)

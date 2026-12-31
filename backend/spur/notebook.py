@@ -19,7 +19,7 @@ class Finding(Input):
         min_length=1,
         max_length=128,
         pattern=r"^[^\x00]+$",
-        description="自己生成的 1 至 128 字符操作号，仅同内容重试时复用。",
+        description="自己生成的 1 至 128 字符的操作编号，仅同内容重试时复用。",
     )
     kind: Literal["finding", "counterexample", "negative", "gap"] = Field(
         description="取 finding、counterexample、negative 或 gap。"
@@ -145,7 +145,7 @@ def source(db, identity, form):
             if form.hit > len(result.get("results", [])):
                 raise Problem("hit 请选择本页 results 中真实存在的条目，从 1 开始。")
             if result["results"][form.hit - 1].get("field") in ("catalog", "name"):
-                raise Problem("目录或文件名不能作为正文依据，请先回读原件。")
+                raise Problem("目录或文件名不能作为正文依据，请先查阅原件。")
             ref["hit"] = form.hit
         return ref
     return None
@@ -169,7 +169,7 @@ def record(db, identity, form):
     ).fetchone()
     if previous:
         if previous["request_sha256"] != checksum:
-            raise Problem("该操作号已保存过不同的研究记录，请核对原记录。")
+            raise Problem("此操作编号已保存过不同的研究记录，请核对原记录。")
         return {"id": previous["id"], "duplicate": True}
     ref = source(db, identity, form)
     key = new_id()

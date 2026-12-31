@@ -95,7 +95,7 @@ def test_question_is_idempotent_opt_in_only_and_isolated_from_other_commissions(
     data = owner.team["data"]
     assert data["study"]["step"] == "choose" and data["research_goal"]["question"] == root.body
     assert "discuss_plan" in owner.tools and "discuss_plan" in native.prompt(owner, [])
-    assert "派工" in challenge(owner, peers)["error"]
+    assert "分配任务" in challenge(owner, peers)["error"]
     detail = rooms.detail(db, key)["posts"][-1]
     assert detail["autonomous"] and detail["supervision"]["enabled"]
     assert detail["deliveries"][0]["attempts"][0]["scope"]["study"]["step"] == "choose"
@@ -226,7 +226,7 @@ def test_autonomous_lead_can_answer_directly_without_creating_unneeded_work(path
     state = owner.team["data"]["study"]
     assert state["step"] == ("choose" if peers else "report")
     assert not state["limits"] and not state["opinions"]
-    assert "不要求先派工" in native.prompt(owner, [])
+    assert "不要求先分配任务" in native.prompt(owner, [])
     answer = "两次测量的差异来自哪里？"
     assert submit(owner, "submit_report", answer)["state"] == "submitted"
     owner.finish("done")

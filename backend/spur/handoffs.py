@@ -223,13 +223,13 @@ def replay_source(db, who, task, key):
     from .rooms import answered
 
     if not who or answered(db, task):
-        raise Problem("只可复跑本人尚未答复的文件复核任务。")
+        raise Problem("只有在本人尚未答复的文件复核任务中，才能重新运行送审脚本。")
     item = received(db, who, key, task=task)
     files = attached(db, task)
     if item["kind"] != "assign_task" or not item["name"].lower().endswith(".py"):
-        raise Problem("只能复跑本次送审的指定 Python 脚本。")
+        raise Problem("只能重新运行本次送审的指定 Python 脚本。")
     if not read_all(db, who, task, [f["id"] for f in files]):
-        raise Problem("复跑前请用 read_artifact 读完并核查本次指定的所有文件。")
+        raise Problem("重新运行前请用 read_artifact 读完并核查本次指定的所有文件。")
     as_text(item)
     return item, [f for f in files if f["id"] != key]
 

@@ -2,13 +2,13 @@ import { ArrowUpRight } from "lucide-react"
 import { focusPost, goRoom, historical, type Room, type RoomPost, type StudySignal } from "./api"
 
 const issues = {
-  conflict: "同名数字或单位不一致", untraced: "结果正文缺少来源编号或核对值",
+  conflict: "同一指标的数值或单位不一致", untraced: "结果正文缺少来源编号或核对值",
   objection: "文件复核有异议", limit: "结果有局限", combine: "合并多方结果", updated: "研究目标已修订",
 }
 const limits: Record<string, string> = {
-  no_peer: "无同伴可派工", no_results: "未收到调查结果", budget: "剩余投递不足",
+  no_peer: "没有可分配任务的成员", no_results: "未收到调查结果", budget: "剩余的发送次数不足",
   no_permission: "未获咨询权限", round_limit: "两轮方案复核后仍有分歧或新材料",
-  missing_return: "有请求尚未收到答复", open: "有未决意见", conflict: "冲突值未选定依据",
+  missing_return: "有请求尚未收到答复", open: "还有复核意见未处理", conflict: "数值有分歧，尚未确定采用哪一项",
 }
 const actions = { change: "修改方案", keep: "保留原案", open: "暂未解决" }
 export const stances = { support: "支持", revise: "建议修改", uncertain: "证据不足" }
@@ -42,7 +42,7 @@ export function StudyReview({ room, post, summary }: { room: Room; post: RoomPos
   const proposal = post.plan_review
   if (proposal) return (
     <div className="study-rationale">
-      <strong>复核缘由</strong>
+      <strong>复核原因</strong>
       <p className="pre">{proposal.reason}</p>
       <div className="hint">目标第 {proposal.revision} 版
         {proposal.signals.map(s => " · " + cause(s))}</div>

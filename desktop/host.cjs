@@ -54,7 +54,7 @@ class Backend {
       child.once("error", () => reject(new Error("未找到桌面版运行环境，请重新安装。")))
       child.once("close", () => {
         clearTimeout(timer)
-        const error = new Error("本机后台已断开，请检查投递记录后再操作。")
+        const error = new Error("本机后台已断开，请先查看发送记录再操作。")
         reject(error)
         for (const { reject } of this.pending.values()) reject(error)
         this.pending.clear()

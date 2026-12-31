@@ -343,7 +343,7 @@ test("待分派可直接选人，另一窗口改分工后原草稿保留且无�
   await page.goto("/#home")
   await page.getByLabel("筛选课题").selectOption(room.id)
   await page.locator(".todo-row").filter({ hasText: q.title }).click()
-  const recipient = page.getByRole("combobox", { name: "接手人" })
+  const recipient = page.getByRole("combobox", { name: "执行成员" })
   await expect(recipient).toBeFocused()
   const submit = button(page, "指派任务")
   await expect(submit).toBeDisabled()
@@ -358,7 +358,7 @@ test("待分派可直接选人，另一窗口改分工后原草稿保留且无�
   expect((await get<Room>(page, path)).posts).toHaveLength(0)
 })
 
-test("原接手人离开后可以直接换人，保存分工回到委托草稿，退出不发送", async ({ page }) => {
+test("原执行成员离开后可以直接换人，保存分工回到委托草稿，退出不发送", async ({ page }) => {
   const [a, b] = (await sample(page)).members
   const members = [a, b].map(m => ({ member_id: m.member_id, revision: m.revision }))
   const project = { title: "恢复分工", kind: "project", goal: "核查名单", members }
@@ -374,8 +374,8 @@ test("原接手人离开后可以直接换人，保存分工回到委托草稿�
   await page.getByLabel("筛选课题").selectOption(room.id)
   const link = page.locator(".todo-row").filter({ hasText: q.title })
   await link.click()
-  await button(page, "更换接手人").click()
-  await page.getByRole("combobox", { name: "接手人" }).selectOption(b.member_id)
+  await button(page, "更换执行成员").click()
+  await page.getByRole("combobox", { name: "执行成员" }).selectOption(b.member_id)
   await button(page, "保存任务").click()
   const body = page.getByLabel("委托内容")
   await expect(body).toHaveValue(q.prompt)
@@ -400,7 +400,7 @@ test("没有参与成员时可在原页添加，分工生效后才能委托", as
   await button(page, "保存设置").click()
   await button(page, "确认更改").click()
   await expect(page.getByLabel("委托内容")).toHaveValue(q.title)
-  await page.getByRole("combobox", { name: "接手人" }).selectOption(person.member_id)
+  await page.getByRole("combobox", { name: "执行成员" }).selectOption(person.member_id)
   await expect(button(page, "指派任务")).toBeEnabled()
   await button(page, "取消").click()
   await expect(page.locator(".plan-sheet")).toContainText(q.title)

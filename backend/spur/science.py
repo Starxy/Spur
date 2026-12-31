@@ -55,7 +55,7 @@ class Claim(Conditions):
         description="其他影响结论的本轮授权材料 id，含实验输入与判据",
     )
     limits: str = Field(default="", max_length=480, pattern=r"^[^\x00]*$")
-    change: str = Field(default="", max_length=480, description="接续同一 label 时解释维持或修订的原因")
+    change: str = Field(default="", max_length=480, description="沿用同一 label 时解释维持或修订的原因")
 
 
 def fields():
@@ -68,7 +68,7 @@ def fields():
             "type": "array",
             "maxItems": 6,
             "items": Hypothesis.model_json_schema(),
-            "description": "可选。保留有价值的假设、竞争解释和判别条件，接续时沿用 label。",
+            "description": "可选。保留有价值的假设、竞争解释和判别条件，继续研究时沿用 label。",
         },
         "claims": {
             "type": "array",
@@ -97,14 +97,14 @@ def guidance(data):
         "statement 逐字取自 body，分别写主张和每条 basis 的 population、comparison，"
         "每条依据写 study、version、relation、reason。source 填授权原件、本人实验、收到的任务结果或答复的 id，"
         "quote 须逐字摘自原文、stdout、任务结果或答复，且在该来源中只出现一次。区分版本、反例与缺口。数字吻合不能证明归因。"
-        "depends_on 仅列本人获准原件 id，不列同伴文件。"
+        "depends_on 仅列本人获准原件 id，不列其他成员的文件。"
     )
     if data.get("previous_work", {}).get("report", {}).get("science"):
-        instruction += "接续 previous_work.report.science 中的判断时沿用 label，结合补件在 change 说明修订或保留理由。"
+        instruction += "复查 previous_work.report.science 中的判断时沿用 label，结合新增材料在 change 中说明修订或保留的理由。"
     if data.get("evidence", {}).get("claims"):
         instruction += (
-            "同伴 evidence.claims 标出已绑定的正文原句，needs_review 提醒核对条件或反例。"
-            "引用时只用该条结果或答复的 id 和正文，不把同伴的判断当成你读过原件。"
+            "其他成员的 evidence.claims 标出已绑定的正文原句，needs_review 提醒核对条件或反例。"
+            "引用时只用该条结果或答复的 id 和正文，不把其他成员的判断当成你读过原件。"
         )
     if any(n["kind"] == "claim_review" for n in data.get("previous_work", {}).get("notes", [])):
         instruction += "研究者选入的独立复核可用该条 notes.id 和复核正文原句作依据，仍须自行判断。"
@@ -159,7 +159,7 @@ def anchor(db, who, item, delivered):
     ).fetchone():
         result = json.loads(run["result_json"])
         if result.get("exit_code") != 0 or result.get("error"):
-            raise Problem("计算依据需要成功的实验回执。失败原因可写在限制中。")
+            raise Problem("计算依据必须来自成功运行的实验记录。失败原因可写在限制中。")
         text = result.get("stdout", "")
         ref = dict(
             kind="experiment",
@@ -360,7 +360,7 @@ def impact(claim, added):
         if any(ref["name"].casefold() == key for ref in originals):
             matches.append({"id": row["id"], "reason": "同名新版本"})
         elif (match := ORIGIN.match(row["name"])) and match[1] in origins:
-            matches.append({"id": row["id"], "reason": "同一 Zotero 条目的补件"})
+            matches.append({"id": row["id"], "reason": "同一 Zotero 条目有新附件或批注"})
         elif any(
             re.search(
                 r"(?<![a-z0-9_.])" + re.escape(identifier) + r"(?![a-z0-9_/-]|\.[a-z0-9_./-])",
@@ -413,7 +413,7 @@ def addressed(db, prior, label, current, changes):
 def changes_for(db, claim, added):
     changes = impact(claim, added)
     changes.extend(
-        {"via": via, "reason": "引用的同伴依据有补件"} for via in dict(peer_changes(db, claim))
+        {"via": via, "reason": "其他成员引用的材料有更新"} for via in dict(peer_changes(db, claim))
     )
     return changes
 

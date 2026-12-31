@@ -115,7 +115,7 @@ def test_simultaneous_dispatch_has_one_owner(team):
 
 def test_only_project_members_and_controlled_assignment(team):
     path, key, _, lead, *_ = team
-    with pytest.raises(Problem, match="接手人"):
+    with pytest.raises(Problem, match="执行成员"):
         add(team, owner_id=new_id())
     with pytest.raises(ValidationError):
         Post(

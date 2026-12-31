@@ -125,7 +125,7 @@ def test_read_only_preview_and_separate_versioned_imports(paths, remote):
         "depends_on": [],
     }
     assert science.impact(claim, [dict(saved[2], header="")]) == [
-        {"id": saved[2]["id"], "reason": "同一 Zotero 条目的补件"}
+        {"id": saved[2]["id"], "reason": "同一 Zotero 条目有新附件或批注"}
     ]
 
 

@@ -186,7 +186,7 @@ def test_review_needs_distinct_writer_and_reviewer(paths, lab):
         recipients=[lead],
         require_review=True,
     )
-    with pytest.raises(Problem, match="不同"):
+    with pytest.raises(Problem, match="作者不能复核自己的文件"):
         rooms.send(db, key, post)
     with pytest.raises(Problem, match="复核"):
         brief(paths, lab, require_review=True, expected_files=["figure.png"])

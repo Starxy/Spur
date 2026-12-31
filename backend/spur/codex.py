@@ -267,7 +267,7 @@ def inspect(paths: Paths, *, on_models=None):
 
 def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
     identity = initialize(rpc, job.paths)
-    require(not job.identity or job.identity == identity, "专用登录已改变，不能接续原会话。")
+    require(not job.identity or job.identity == identity, "专用账号的登录信息已变更，无法继续原会话。")
     selected = next((m for m in models(rpc) if m["id"] == job.member["model"]), None)
     require(selected, "配置的模型不可用，请更换成员模型。")
     require(
@@ -277,7 +277,7 @@ def open_thread(job: Job, rpc: Connection, folder: Path, flags, effort):
     visible = rpc.call("skills/list", {"cwds": [str(folder)], "forceReload": True})["data"][0]["skills"]
     enabled = {resources.skill_path(folder, name) for name in resources.native_skills(job)}
     discovered = {Path(skill["path"]) for skill in visible if skill["enabled"]}
-    require(set(enabled) <= discovered, "Codex 未发现全部获准技能，已停止投递。")
+    require(set(enabled) <= discovered, "Codex 未发现全部获准技能，已停止发送。")
     disabled = [
         {"path": skill["path"], "enabled": False}
         for skill in visible
@@ -380,7 +380,7 @@ def run(job: Job, folder: Path, records: list):
             else:
                 code = item.get("exitCode")
                 status = f"退出码 {code}" if code is not None else item.get("status", "未确认")
-                job.note("output", "命令回执 · " + status, item.get("aggregatedOutput") or "")
+                job.note("output", "命令执行结果 · " + status, item.get("aggregatedOutput") or "")
         if kind == "webSearch" and done:
             job.note("web", "Codex 网页搜索", item.get("query") or "")
         if kind == "fileChange" and done:
@@ -459,7 +459,7 @@ def receipt(paths: Paths, previous: dict):
         turn = next((item for item in thread["turns"] if item["id"] == previous["native_turn"]), None)
         require(
             turn and turn["status"] in ("completed", "failed", "interrupted"),
-            "原会话还没有可确认的回执。",
+            "暂时无法从原会话确认执行结果。",
         )
         answer = "\n\n".join(
             i["text"]

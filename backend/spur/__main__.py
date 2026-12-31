@@ -93,7 +93,7 @@ def main():
                     print(r["terminal_error"])
                     ok = False
                 if r.get("python"):
-                    print("Python 3.12 实验与复跑环境自检通过。")
+                    print("Python 3.12 实验环境自检通过，可运行实验和重新运行送审脚本。")
                 elif r.get("python_error"):
                     print(r["python_error"])
                     ok = False

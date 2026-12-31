@@ -24,7 +24,7 @@ def review_issue(people, lead, files=(), author=None, *, native=False):
     if not writers:
         return "请在课题中给实验成员授权保存文件或使用可写终端。"
     if not any(reviewers - {writer} for writer in writers):
-        return "作者和复核人必须是不同的同伴，请为另一位成员勾选“读取已提交的文件”。"
+        return "作者不能复核自己的文件，请为另一位成员勾选“读取已提交的文件”。"
     if any(Path(name).suffix.lower() not in INPUT_FORMATS for name in files):
         return "独立复核支持 UTF-8 文件、PDF、DOCX、XLSX 和 PPTX 的文字。"
     return ""

@@ -112,7 +112,7 @@ export function HandoffPreview({ selection, locked, desk }: {
     ...check.unreviewed_files.map(n => "未复核 " + n),
     ...check.changes_requested.map(n => "建议修改 " + n),
     ...check.uncertain_files.map(n => "未核实 " + n),
-    ...check.replay_issues.map(n => "复跑待核对 " + n.name),
+    ...check.replay_issues.map(n => "重新运行后待核对的文件　" + n.name),
     ...(check.require_review && !check.review_count && !check.unreviewed_files.length ? ["未收到复核意见"] : []),
     ...(limits ? [limits + " 份结果仍有局限"] : []),
   ] : []
@@ -124,7 +124,7 @@ export function HandoffPreview({ selection, locked, desk }: {
   return (
     <div className="handoff-preview">
       <div className="line">
-        <strong className="grow">本次交接</strong>
+        <strong className="grow">这次要附上哪些内容</strong>
         <span className="hint">目标第 {Math.max(view.goal_revision, 1) + 1} 版 · 新会话</span>
       </div>
       {view.restriction && <p className="note warning">{view.restriction}</p>}
@@ -133,21 +133,21 @@ export function HandoffPreview({ selection, locked, desk }: {
           <label>
             <input type="checkbox" checked={carry.report} disabled={locked}
               onChange={(e) => set({ ...draft, carry: { ...carry, report: e.target.checked } })} />
-            带入上次结论和交付缺口
+            附上上次的结果和待核对事项
           </label>
           <p className="hint">{showTime(view.report.created_at, true)} · 正文 {view.report.sha256.slice(0, 8)}</p>
           <div className="source-text" tabIndex={0}><Markdown text={view.report.body} /></div>
           {view.report.science && <Reassessment info={view.report.science} desk={desk} />}
           {view.report.limitations && <p className="warn-text">上次报告的限制　{view.report.limitations}</p>}
           {!!view.report.needs_recheck?.length && (
-            <p className="warn-text">上次仍需核对新版　{view.report.needs_recheck.join("、")}</p>
+            <p className="warn-text">上次结果中需要复查的数值　{view.report.needs_recheck.join("、")}</p>
           )}
           {view.report.values?.map(v => (
             <p key={v.label} className={v.needs_recheck ? "warn-text" : "hint"}>
               {v.label} = {v.value} {v.unit} · {v.needs_recheck ? "同名原件有新版，需重新核对" : "上次核对的数字"}
             </p>
           ))}
-          {!!gaps.length && <p className="warn-text">上次仍有待核对项
+          {!!gaps.length && <p className="warn-text">上次尚未核对的事项
             {gaps.map((s, i) => <span className="hint" key={i}>{s}</span>)}
           </p>}
         </div>
@@ -192,7 +192,7 @@ export function HandoffPreview({ selection, locked, desk }: {
           <span className="grow">已提交的文件（只读）　{f.name} · {f.sha256.slice(0, 8)}</span>
         </label>
       ))}
-      <p className="hint">目标和选中的来源只随接收人的委托发送。材料仍按当前授权提供，独立复核不带入这份交接。</p>
+      <p className="hint">只有接收委托的成员会收到目标和选中的内容。材料仍按当前授权提供。独立复核时不会附上这些内容。</p>
       <details className="expected" open={!view.goal || undefined}>
         <summary>研究问题与判据 · 可修改</summary>
         <GoalFields goal={draft.goal} set={(goal) => set({ ...draft, goal })} locked={locked} />

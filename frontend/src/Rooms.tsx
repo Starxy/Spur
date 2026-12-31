@@ -159,7 +159,7 @@ function MaterialPicker({
           </div>
         )}
         <p className="hint">{browsing
-          ? "仅在委托中按需检索和回读，不加入群聊或工作区。新版本需另行授权。"
+          ? "成员只能在委托中检索和查阅这些材料。材料不会加入群聊或复制到工作区。新版本需另行授权。"
           : "只授权所选版本。" + person.name + "可以在回答中引用内容。未获授权的成员不能直接打开原件。"}</p>
         {project && !search && <p className="hint">需要资料集时，先在{person.tools.includes("search_material") ? "委托权限" : "成员设置和委托权限"}中开启「检索材料」。</p>}
         <div className="filter-bar">
@@ -477,7 +477,7 @@ export function RoomEditor({
                         <details className="participant-options">
                           <summary aria-label={m.name + (project ? "的模型与权限" : "的模型设置")}>
                             {project ? "模型与权限" : "选择模型"}
-                            {project && access && <span>　{accessText(access)}{access.can_ask && " · 可咨询同伴"}</span>}
+                            {project && access && <span>　{accessText(access)}{access.can_ask && " · 可咨询其他成员"}</span>}
                             {!!selected.library?.length && <span> · 资料集 {selected.library.length} 份</span>}
                           </summary>
                           <EnginePicker desk={desk} name={m.name} defaultEngine={m} value={selected.engine}
@@ -486,12 +486,12 @@ export function RoomEditor({
                           {!!lead && (
                             <label className="line">
                               <input
-                                aria-label={"允许" + m.name + "咨询同伴"}
+                                aria-label={"允许" + m.name + "咨询其他成员"}
                                 type="checkbox"
                                 checked={selected.can_ask}
                                 onChange={(e) => update(m.id, { can_ask: e.target.checked })}
                               />
-                              可咨询同伴
+                              可咨询其他成员
                             </label>
                           )}
                           {project && (
@@ -588,7 +588,7 @@ export function RoomEditor({
           </p>}
           {onlyModels ? <p>默认模型仅用于后续消息。保留已有会话、材料授权和排队任务。</p> : <p>
             将取消这个{initial?.kind === "project" ? "课题" : "群聊"}
-            的旧队列，请求中断在途工作，并为成员启用新会话。历史记录仅供你查看。
+            中排队的工作，尝试中断正在进行的任务，并为成员开启新会话。历史记录仅供你查看。
           </p>}
           <p>已发给模型的内容无法撤回。{promote ? "转为课题后不能转回群聊。" : ""}</p>
         </Confirm>

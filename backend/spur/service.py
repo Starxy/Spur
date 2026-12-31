@@ -329,7 +329,7 @@ def send(path: Path, key: str, form: Message):
                     db, form.id, form.engine, "engine" in form.model_fields_set, form.native_tools
                 )
             ):
-                raise Problem("这条消息的操作号已用于其他内容，请核对原消息。")
+                raise Problem("这条消息的操作编号已用于其他内容，请核对原消息。")
             return {"id": form.id, "status": known["status"]}
         check_revision(item, form.revision)
         check_enabled(member(db, item["member_id"]))
@@ -374,12 +374,12 @@ def action(path: Path, key: str, verb: str):
         elif verb == "retry" and state == "blocked" and turn["session_id"] == item["session_id"]:
             check_enabled(member(db, item["member_id"]))
             db.execute("UPDATE turns SET status='queued',error='',updated_at=? WHERE id=?", (now(), key))
-            event(db, key, "queue", "已重新排队", "上次未投递到模型。")
+            event(db, key, "queue", "已重新排队", "上次未能将消息发给模型。")
         elif verb == "close" and state in UNRESOLVED:
             db.execute("UPDATE turns SET status='closed',updated_at=? WHERE id=?", (now(), key))
             event(db, key, "stop", "已结束跟进", "不会自动重发。")
             if state == "unknown" and turn["session_id"] == item["session_id"]:
-                advance(db, item, "上轮回执未确认，已隔离旧会话", isolate=True)
+                advance(db, item, "上轮执行结果未确认，已隔离旧会话", isolate=True)
                 for cancelled in rows(
                     db,
                     "SELECT id FROM turns WHERE session_id=? AND status='cancelled'",

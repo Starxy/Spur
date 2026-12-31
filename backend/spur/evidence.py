@@ -41,7 +41,7 @@ class Fact(Input):
         default="",
         max_length=480,
         pattern=r"^[^\x00]*$",
-        description="仅在补件保留原定义时，说明新旧依赖各负责什么。两版都列入 depends_on。",
+        description="仅在新增材料沿用原定义时，说明新旧依据各自的作用。两版都列入 depends_on。",
     )
 
 
@@ -401,7 +401,7 @@ class Conflict(Problem):
         )
         super().__init__(
             f"数字冲突：{fact['label']} 写作 {reported[:96]}，{location} 为 {fact['value']}。"
-            "请复查口径，改正后用新操作号提交，或在 limitations 中说明未解决的限制。"
+            "请复查口径，改正后用新的操作编号提交，或在 limitations 中说明未解决的限制。"
         )
 
 
@@ -691,7 +691,7 @@ def inherit(db, who, args, facts):
             ):
                 if bound or token or (written and not args.get("limitations")):
                     raise Problem(
-                        f"上次的 {label} 有新版本。请更新 facts 的来源与依赖。仅当补件保留部分原定义时，"
+                        f"上次的 {label} 有新版本。请更新 facts 的来源与依赖。仅当新增材料保留部分原定义时，"
                         "可将两版依赖列入 depends_on，并用 version_note 写明各自用途。或不引用旧值并说明限制。"
                     )
                 stale.append(label)

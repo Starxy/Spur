@@ -47,8 +47,8 @@ export function QuestionWork({ room, desk, questionId, edit }: View & { question
         work && !finished(room, work) ? <button className="primary"
           onClick={() => goRoom(room.id, "tasks", work.id)}>查看进展</button> :
         question && !owner && room.stage === "active" ? <>
-          <p>{people.length ? "原接手人已离开课题。" : "请先为课题添加成员。"}</p>
-          {people.length ? <button className="primary" onClick={() => arrange(true)}>更换接手人</button> :
+          <p>{people.length ? "原来负责这项任务的成员已离开课题。" : "请先为课题添加成员。"}</p>
+          {people.length ? <button className="primary" onClick={() => arrange(true)}>更换执行成员</button> :
             <button className="primary" onClick={edit}>添加成员</button>}
         </> : null}
       <button className="link" onClick={overview}>查看课题概览<ArrowRight size={15} /></button>
@@ -101,7 +101,7 @@ function QuestionRow({ item, room, assign, edit }: Pick<View, "room" | "assign">
         {report.kind === "submit_report" ? "报告" : "结果"}<ChevronRight size={15} />
       </button> : q.blocker || discussion ? <button className="plan-next" onClick={open}>
         查看<ChevronRight size={15} />
-      </button> : ready ? <button className="plan-next" aria-label={(owner ? "委托给 " + owner.name : "选择接手人") + " · " + q.title}
+      </button> : ready ? <button className="plan-next" aria-label={(owner ? "委托给 " + owner.name : "选择执行成员") + " · " + q.title}
         onClick={() => assign(questionPlan(room, q))}>{owner ? "委托" : "分派"}<ArrowUpRight size={15} /></button> :
         <button className="plan-next" onClick={edit}>{room.stage === "active" ? "安排" : "查看"}<ChevronRight size={15} /></button>}
     </>}

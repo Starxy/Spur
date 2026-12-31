@@ -131,7 +131,7 @@ def test_api_restart_and_receipt(paths):
         api.post(url + "/messages", json=later)
         answer = wait_for(api, url, "done")
         assert answer["session_id"] == added["session_id"] and "已核对引用" in answer["answer"]
-        assert any("接续" in e["title"] for e in answer["events"])
+        assert any("继续使用原会话" in e["title"] for e in answer["events"])
         api.put(url + "/access", json={"revision": 2, "materials": []})
         assert (
             api.post(url + "/messages", json={**later, "id": new_id(), "revision": 3}).status_code == 404

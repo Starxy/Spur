@@ -468,7 +468,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument(
-        "--replay", action="store_true", help="在空工作区复跑已保存的成功脚本，需本机沙箱"
+        "--replay", action="store_true", help="在空工作区重新运行此前执行成功的脚本，需本机沙箱"
     )
     parser.add_argument("--details", action="store_true", help="同时列出各阶段的评分和脚本摘要")
     args = parser.parse_args()

@@ -41,7 +41,7 @@ def test_routine_task_can_be_assigned_without_creating_a_research_goal(paths, te
     sent = rooms.send(path, key, direct)
     assert rooms.send(path, key, direct) == sent
     for reference in [None, request(other, lead).project_question]:
-        with pytest.raises(Problem, match="操作号"):
+        with pytest.raises(Problem, match="操作编号"):
             rooms.send(path, key, direct.model_copy(update={"project_question": reference}))
     job = start(paths, lead)
     assert job.team["data"]["project_task"] == task["title"]

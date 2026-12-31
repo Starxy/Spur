@@ -91,7 +91,7 @@ function launch(options) {
       while (!exiting) {
         const { response } = await dialog.showMessageBox({
           type: "warning", title: "Spur", message: "本机后台已断开", noLink: true,
-          detail: "重连时保留当前窗口。请先查看工作记录，确认上次投递是否已经收到。",
+          detail: "重新连接时会保留当前窗口。请先查看工作记录，确认上一条消息是否已送达。",
           buttons: ["重新连接", "退出应用"], defaultId: 0, cancelId: 1,
         })
         if (response !== 0) break

@@ -164,7 +164,7 @@ def test_review_cannot_be_silently_replaced_or_widened(paths, panel):
             paths.database, key, message.model_copy(update={"recipients": message.recipients[1:]})
         )
     rooms.send(paths.database, key, message)
-    with pytest.raises(Problem, match="操作号"):
+    with pytest.raises(Problem, match="操作编号"):
         rooms.send(paths.database, key, message.model_copy(update={"panel": False}))
 
 

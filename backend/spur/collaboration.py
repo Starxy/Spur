@@ -34,30 +34,30 @@ from .workspace import directory
 FIELDS = {
     "member_id": "复制本次 list_members 中接收人的 address（保留 @）或完整 id。不要用姓名。",
     "body": "完整问题或结论，注明可分享的证据、出处和限制。不要转发私密内容或整份材料。",
-    "request_id": "自行生成的操作号。新操作用新值，仅重试相同内容时复用。",
+    "request_id": "自行生成的操作编号。新操作用新值，仅重试相同内容时复用。",
     "task_id": "本人收到的原委派 id，不是当轮消息编号。",
     "message_id": "本人收到的原问题 id。",
-    "reason": "为什么需要复核，什么证据会改变方案。只留给研究者，给同伴的完整问题写在 body。",
+    "reason": "为什么需要复核，什么证据会改变方案。只留给研究者，给其他成员的完整问题写在 body。",
 }
 
 TOOLS = {
-    "list_members": ("查询课题可联系的同伴、职责和可用状态。", ()),
+    "list_members": ("查看课题中可以联系的其他成员、各自的职责和当前状态。", ()),
     "list_tasks": ("查询本次委托与自己直接相关的待处理工作和剩余额度。", ()),
     "discuss_plan": (
-        "收到调查结果后，请同伴质疑候选方案。body 写可共享的提案、关键分歧与要核查的反例，不转发原件。按 study.max_reviewers 选人。",
+        "收到调查结果后，请其他成员质疑候选方案。body 写可共享的提案、关键分歧与要核查的反例，不转发原件。按 study.max_reviewers 选人。",
         ("member_ids", "body", "reason", "request_id"),
     ),
     "convene": (
-        "围绕同一研究问题同时咨询 2 至 4 位同伴，每人预留一问一答。连续待发的同题答复可一起送达。不代替派工或独立复核。",
+        "围绕同一研究问题同时咨询 2 至 4 位成员，每人预留一问一答。连续待发的同题答复可一起送达。不能代替分配任务或独立复核。",
         ("member_ids", "body", "request_id"),
     ),
-    "assign_task": ("负责人委派工作。登记后等待同伴异步提交。", ("member_id", "body", "request_id")),
+    "assign_task": ("负责人分配任务。登记后等待成员提交结果。", ("member_id", "body", "request_id")),
     "remind_task": (
-        "仅对本人发出的 can_remind 请求催交一次，沿用原任务和会话。占一次跟进和一次投递。",
+        "仅对本人发出的 can_remind 请求催交一次，沿用原任务和会话。计作一次跟进和一次发送。",
         ("task_id", "body", "request_id"),
     ),
     "close_task": (
-        "停止等待同伴的答复。仅限本人发出且在 list_tasks 中标为 can_close 的请求。写明原因，之后可用新操作号改派或说明限制。",
+        "停止等待对方答复。仅限本人发出且在 list_tasks 中标为 can_close 的请求。写明原因，之后可用新的操作编号改派或说明限制。",
         ("task_id", "body", "request_id"),
     ),
     "request_review": (
@@ -66,7 +66,7 @@ TOOLS = {
         ("member_id", "body", "request_id", "artifact_ids"),
     ),
     "send_message": (
-        "咨询同伴一个需要回复的问题，不能借此要求派工。",
+        "向其他成员提出需要答复的问题，不能用咨询来分配任务。",
         ("member_id", "body", "request_id"),
     ),
     "reply_message": ("正式答复本人收到的问题，自动送回提问人。", ("message_id", "body", "request_id")),
@@ -85,11 +85,11 @@ TITLES = {
     "list_tasks": "核对待处理工作",
     "convene": "发起专题会商",
     "discuss_plan": "发起方案复核",
-    "assign_task": "发出委派",
-    "remind_task": "催交原请求",
+    "assign_task": "分配任务",
+    "remind_task": "发送催交提醒",
     "close_task": "结束等待",
-    "request_review": "请同伴复核文件",
-    "send_message": "咨询同伴",
+    "request_review": "请其他成员复核文件",
+    "send_message": "咨询其他成员",
     "reply_message": "答复问题",
     "submit_result": "提交结果",
     "submit_report": "提交报告",
@@ -129,7 +129,7 @@ def describe(tool, *, claim_review=False):
             "minItems": 2 if tool == "convene" else 1,
             "maxItems": 4,
             "items": {"type": "string"},
-            "description": "从 list_members 复制不同同伴的 address 或完整 id，重试时保持顺序。",
+            "description": "从 list_members 复制不同成员的 address 或完整 id，重试时保持顺序。",
         }
     if tool == "request_review":
         props["artifact_ids"] = {
@@ -146,8 +146,8 @@ def describe(tool, *, claim_review=False):
             "type": "string",
             "maxLength": 128,
             "description": (
-                "仅向 pending 中 active_assignee 仍在工作的同伴追加不同任务时，"
-                "填这位同伴原委派的 id。同一问题请等待结果自动送达，勿改写重派。其他情况省略。"
+                "仅向 pending 中 active_assignee 仍在工作的成员追加不同任务时，"
+                "填该成员原任务的 id。同一问题请等待结果自动送达，勿改写重派。其他情况省略。"
             ),
         }
         props["expected_files"] = {
@@ -543,7 +543,7 @@ def contacts(db, who):
         )
     return {
         "members": result,
-        "member_id_hint": "给同伴发请求时可直接复制 address 到 member_id（保留 @），仅本次委托有效。完整 id 也可用。",
+        "member_id_hint": "向其他成员发送请求时可直接复制 address 到 member_id（保留 @），仅本次委托有效。完整 id 也可用。",
     }
 
 
@@ -589,7 +589,7 @@ def validate(who, tool, args):
                 or not minimum <= len(value) <= 4
                 or not all(isinstance(v, str) and 0 < len(v) <= 128 for v in value)
             ):
-                raise Problem(f"会商需要 {minimum} 至 4 位不同同伴的 address 或完整 id 数组。")
+                raise Problem(f"会商需要 {minimum} 至 4 位不同成员的 address 或完整 id 数组。")
             continue
         if name == "review_actions":
             if not isinstance(value, list) or len(value) > 8 or (value and not who.autonomous):
@@ -670,7 +670,7 @@ def route(db, who, tool, args, base=None):
             return autonomy.discuss(db, who, args, member_addresses(who), send, tasks(db, who)["study"])
         result = discussions.convene(db, who, args, member_addresses(who), send)
         if result.get("duplicate") and autonomy.is_review(db, result["id"]):
-            raise Problem("该操作号已用于方案复核。")
+            raise Problem("此操作编号已用于方案复核。")
         return result
     sender, root = who.member_id, who.root["id"]
     # A fresh reviewer cannot know which operation ids its other sessions used.
@@ -687,7 +687,7 @@ def route(db, who, tool, args, base=None):
             "SELECT 1 FROM discussion_questions WHERE question_id=?", (known["id"],)
         ).fetchone()
     ):
-        raise Problem("该操作号已用于专题会商。")
+        raise Problem("此操作编号已用于专题会商。")
     if tool in ("close_task", "remind_task"):
         post = rooms.post_record(db, who.group, args["task_id"])
         if post["root_id"] != root or post["sender_id"] != sender:
@@ -699,7 +699,7 @@ def route(db, who, tool, args, base=None):
                 or known["body"] != args["body"]
                 or (supervision.reason(db, known["id"]) == "remind") != (tool == "remind_task")
             ):
-                raise Problem("该操作号已用于不同内容。")
+                raise Problem("此操作编号已用于不同内容。")
             return {"id": known["id"], "duplicate": True}
         goals.ensure_current(db, who.turn)
         if tool == "remind_task":
@@ -711,7 +711,7 @@ def route(db, who, tool, args, base=None):
         target = next((mid for mid, addr in member_addresses(who).items() if addr == target), target)
     if target and (target == sender or target not in who.people):
         raise Problem(
-            "未发出。请从本次 list_members 复制同伴的 address 到 member_id，保留 @，或使用完整 id。"
+            "未发出。请从本次 list_members 复制对方的 address 到 member_id，保留 @，或使用完整 id。"
         )
     if ref:
         original = db.execute(
@@ -726,17 +726,17 @@ def route(db, who, tool, args, base=None):
     recipients = [target] if target else []
     if known:
         if known["kind"] == "request_decision" and decisions.options(db, known["id"]) != options:
-            raise Problem("该操作号已用于不同方案。")
+            raise Problem("此操作编号已用于不同方案。")
         if deliverables.requirements(db, known["id"])["expected_files"] != args.get(
             "expected_files", []
         ):
-            raise Problem("该操作号已用于不同的文件提交要求。")
+            raise Problem("此操作编号已用于不同的文件提交要求。")
         files = handoffs.attached(db, known["id"])
         verdict = handoffs.verdict(db, known["id"])
         if [f["id" if is_review else "name"] for f in files] != args.get(
             "artifact_ids" if is_review else "files", []
         ) or (verdict and verdict["verdict"]) != args.get("verdict"):
-            raise Problem("该操作号已用于不同的文件或结论。")
+            raise Problem("此操作编号已用于不同的文件或结论。")
         if not evidence.same_request(db, known, args) or (
             known["kind"],
             known["reply_to"],
@@ -746,13 +746,13 @@ def route(db, who, tool, args, base=None):
             ref,
             encode(recipients),
         ):
-            raise Problem("该操作号已用于不同内容。")
+            raise Problem("此操作编号已用于不同内容。")
         return {"id": known["id"], "duplicate": True, **({"files": files} if files else {})}
     if rooms.terminal(db, root):
         raise Problem("本次委托已经结束。")
     goals.ensure_current(db, who.turn)
     if ref and db.execute("SELECT 1 FROM task_failures WHERE task_id=?", (ref,)).fetchone():
-        raise Problem("这项请求已中止，请等待请求人重新安排。")
+        raise Problem("这项请求已中止，请等待提出请求的成员重新安排。")
     if ref and rooms.answered(db, ref):
         raise Problem("这条工作已经答复过。")
     waiting = rooms.pending(db, root)
@@ -787,7 +787,7 @@ def route(db, who, tool, args, base=None):
                 for r in return_status(db, who)
             )
         ):
-            raise Problem("同一请求的答复已在投递中。请结束本轮等待，不要重复派工。")
+            raise Problem("对方的答复正在发送。请结束本轮，等待答复送达，不要重复分配任务。")
         if any(
             p["origin_chat"] == who.post["chat_id"]
             and p["target"] == target
@@ -825,9 +825,9 @@ def route(db, who, tool, args, base=None):
              AND t.status IN ('queued','blocked','unknown')""",
             (root, who.post["chat_id"]),
         ).fetchone():
-            raise Problem("有新的答复或补充要求正在排队。请结束本轮，等后台投递后再提交。")
+            raise Problem("有新的答复或补充要求正在排队。请结束本轮，等收到新消息后再提交。")
     if recipients and rooms.usage(db, root) >= rooms.MAX_DELIVERIES:
-        raise Problem("已达到本次委托的投递上限，请研究者处理。")
+        raise Problem("本次委托已达到发送次数上限，请研究者处理。")
     plan_report = None
     if tool == "reply_message":
         autonomy.check_reply(db, ref, args)
@@ -931,6 +931,6 @@ def invoke(path: Path, ticket, tool, args):
                 str(exc),
             )
             return {"error": str(exc)}
-        title = TITLES[tool] if not result.get("duplicate") else "已核对原操作，没有重复投递"
+        title = TITLES[tool] if not result.get("duplicate") else "已核对原操作，没有重复发送"
         event(db, identity["id"], "team", title, result.get("id", ""))
         return result

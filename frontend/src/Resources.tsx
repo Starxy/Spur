@@ -314,7 +314,7 @@ export function SkillView({
         {!!companions?.length && <p className="hint">按需另选 {companions.join("、")}。</p>}
         {result.data?.slug && <div className="line pack-mention">
           <code>{"$" + result.data.slug}</code>
-          <span className="hint">{result.data.explicit_only ? "仅在消息中点名时使用" : "按需使用，也可在消息中点名"}</span>
+          <span className="hint">{result.data.explicit_only ? "需在消息中手动指定" : "按需使用，也可在消息中指定"}</span>
         </div>}
         {result.data?.default_prompt && <p className="hint">示例用法　{result.data.default_prompt}</p>}
         {result.data?.notes?.map(note => <span key={note} className="hint">{note}</span>)}

@@ -143,7 +143,7 @@ class RpcFailure(Problem):
         elif "quota" in message or "rate limit" in message:
             detail = "请检查账号额度，稍后再试。"
         elif method in ("thread/resume", "session/resume", "session/load"):
-            detail = "无法接续原会话。请检查专用配置，也可以重新开始会话。"
+            detail = "无法继续原会话。请检查专用配置，也可以重新开始会话。"
         elif method == "command/exec":
             detail = "终端自检失败，请检查 Windows 沙箱和 Codex 版本。"
         # Never expose the protocol's raw error: it may include request text or credentials.

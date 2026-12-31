@@ -33,7 +33,7 @@ INPUTS = {
         {"name": "单个文件名，如 run.py。", "text": "完整文件正文。"},
     ),
     "read_output": (
-        "回读本人 outputs 下的文本、Office 或 PDF 文字。续读须传上次的 sha256 和 nextOffset 作为 offset。",
+        "读取本人 outputs 下的文本、Office 或 PDF 文字。续读须传上次的 sha256 和 nextOffset 作为 offset。",
         {"name": "单个输出文件名，如 summary.json。"},
     ),
     "run_python": (
@@ -44,11 +44,11 @@ INPUTS = {
         },
     ),
     "replay_python": (
-        "仅限本次复核。读完并核查全部指定文件后，在独立沙箱复跑收到的 .py，逐字节比较生成的文件和对应的送审文件。限 30 秒。",
+        "仅限本次复核。读完并核查全部指定文件后，在独立沙箱中重新运行收到的 .py，逐字节比较生成的文件和对应的送审文件。限 30 秒。",
         {
             "task_id": "收到的文件复核任务 id。",
             "artifact_id": "本次送审的 .py 脚本 id。",
-            "request_id": "每次复跑自定唯一编号，重试须复用。",
+            "request_id": "每次重新运行时自定唯一编号，重试须复用。",
         },
     ),
     "read_artifact": (
@@ -328,7 +328,7 @@ def use(db, identity, who, tool, args, base):
     if tool == "read_output":
         name = args["name"]
         if not safe_name(name) or Path(name).suffix.lower() not in INPUT_FORMATS:
-            raise Problem("仅可回读 outputs 内单个文本或文档文件。")
+            raise Problem("仅可读取 outputs 内单个文本或文档文件。")
         data = file_bytes(directory(base, "work", identity["session_id"], "workspace"), name)
         checksum = digest(data)
         if args.get("sha256", checksum) != checksum:
@@ -338,7 +338,7 @@ def use(db, identity, who, tool, args, base):
         if start > len(text):
             raise Problem("位置超出输出文件范围。")
         end = min(len(text), start + CHUNK)
-        event(db, tid, "read", "回读输出 " + name, f"offset {start}–{end} · SHA-256 {checksum}")
+        event(db, tid, "read", "读取生成的文件 " + name, f"offset {start}–{end} · SHA-256 {checksum}")
         return {
             "name": name,
             "sha256": checksum,

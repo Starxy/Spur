@@ -11,7 +11,7 @@ from .materials import digest, original
 TOOLS = {
     "search_library": (
         "资料检索",
-        "跨本次课题委托的附件和资料集查找原文。省略 terms 可翻阅授权目录。用结果 id 和 start 回读原件。",
+        "跨本次课题委托的附件和资料集查找原文。省略 terms 可翻阅授权目录。用结果 id 和 start 查阅原件。",
         library.Search,
         library.search,
     ),

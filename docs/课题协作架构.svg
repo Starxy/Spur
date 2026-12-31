@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="576" viewBox="0 0 1000 576" role="img" aria-labelledby="heading desc">
 <title id="heading">Spur 和成员之间有两个方向的连接</title>
-<desc id="desc">研究者通过工作台管理成员。Spur 用原生接口启动和接续工作，成员用 MCP 工具查名册、派工、发消息和提交结果。两种连接可同时供 Codex 和 Antigravity 成员使用。</desc>
+<desc id="desc">研究者通过工作台管理成员。Spur 用原生接口启动和继续工作，成员用 MCP 工具查询名册、分配任务、发消息和提交结果。两种连接可同时供 Codex 和 Antigravity 成员使用。</desc>
 <rect x="0" y="0" width="1000" height="576" rx="12" fill="#F4F8F8" stroke="none" stroke-width="1"/>
 <rect x="22" y="18" width="956" height="78" rx="9" fill="#FFFFFF" stroke="#CDDDE1" stroke-width="1"/>
 <text x="112" y="65" fill="#173447" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="25" font-weight="680">研究者</text>
@@ -16,7 +16,7 @@
 <text x="547" y="129" fill="#00685D" text-anchor="start" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="19" font-weight="680">进展与请示</text>
 <rect x="22" y="149" width="956" height="104" rx="10" fill="#173447" stroke="none" stroke-width="1"/>
 <text x="500" y="190" fill="#FFFFFF" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="27" font-weight="680">Spur 工作台与后台服务</text>
-<text x="500" y="229" fill="#DEEEEF" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="22" font-weight="410" data-width="906">成员与课题   ·   消息与委派   ·   授权与记录   ·   事件通知与唤醒</text>
+<text x="500" y="229" fill="#DEEEEF" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="22" font-weight="410" data-width="906">成员与课题   ·   消息与委派   ·   授权与记录   ·   进展与通知</text>
 <path d="M500 273 L500 410" stroke="#CDDDE1" stroke-width="1.5" stroke-linecap="round" fill="none"/>
 <path d="M65 276 L65 403" stroke="#00685D" stroke-width="2.8" stroke-linecap="round" fill="none"/>
 <path d="M57 395 L65 403" stroke="#00685D" stroke-width="2.8" stroke-linecap="round" fill="none"/>
@@ -24,12 +24,12 @@
 <path d="M935 403 L935 276" stroke="#2B558A" stroke-width="2.8" stroke-linecap="round" fill="none"/>
 <path d="M927 284 L935 276" stroke="#2B558A" stroke-width="2.8" stroke-linecap="round" fill="none"/>
 <path d="M943 284 L935 276" stroke="#2B558A" stroke-width="2.8" stroke-linecap="round" fill="none"/>
-<text x="282" y="298" fill="#00685D" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="23" font-weight="680" data-width="398">Spur 启动或接续工作</text>
+<text x="282" y="298" fill="#00685D" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="23" font-weight="680" data-width="398">Spur 启动或继续工作</text>
 <text x="282" y="341" fill="#173447" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="21" font-weight="680" data-width="398">Codex App Server 或 ACP</text>
 <text x="282" y="384" fill="#2D4654" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="410" data-width="398">交代要求，接收进展和执行状态</text>
 <text x="718" y="298" fill="#2B558A" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="23" font-weight="680" data-width="398">成员调用协作工具</text>
 <text x="718" y="341" fill="#173447" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="21" font-weight="680" data-width="398">Spur 提供的 MCP 服务</text>
-<text x="718" y="384" fill="#2D4654" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="410" data-width="398">查询名册、派工、发消息、交结果</text>
+<text x="718" y="384" fill="#2D4654" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="20" font-weight="410" data-width="398">查名册、分配任务、发消息、提交结果</text>
 <rect x="22" y="427" width="956" height="129" rx="9" fill="#FFFFFF" stroke="#CDDDE1" stroke-width="1"/>
 <text x="500" y="464" fill="#173447" text-anchor="middle" font-family="'Noto Sans SC','Microsoft YaHei','PingFang SC',sans-serif" font-size="22" font-weight="680" data-width="915">成员在各自的运行时中自主规划、选择工具和开展研究</text>
 <rect x="42" y="484" width="286" height="50" rx="7" fill="#DDF2EC" stroke="none" stroke-width="1"/>

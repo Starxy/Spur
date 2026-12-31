@@ -239,10 +239,10 @@ def replay(paths, info):
     program.write_bytes(script["data"])
     receipt = experiments.execute(paths, folder, program, lambda _: None)
     if receipt.get("exit_code") != 0:
-        raise Problem("独立沙箱复跑失败。")
+        raise Problem("在独立沙箱中重新运行脚本失败。")
     raw = file_bytes(folder, "predictions.csv")
     if raw != target["data"]:
-        raise Problem("复跑与原始预测不同，未揭盲。")
+        raise Problem("重新运行后的预测与原始预测不同，未揭盲。")
     content, expected = evaluate(raw)
     write(
         paths.root / "replay.json",
@@ -314,7 +314,7 @@ def review(paths, info, statement):
             (info["train"], receipt["prediction_sha256"]),
         ).fetchone()
     if not frozen or materials.digest(frozen[0]) != receipt["prediction_sha256"]:
-        raise Problem("找不到与复跑回执一致的冻结预测。")
+        raise Problem("找不到与重新运行记录相符的原始预测文件。")
     original = materials.upload(db, "predictions.csv", frozen[0])
     selected = [config.members[0].materials[0], info["joined"], original["id"]]
     work = {"tools": ["write_output", "run_python"], "environment": "python"}
@@ -396,7 +396,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--live", action="store_true")
     action = parser.add_mutually_exclusive_group()
-    action.add_argument("--reveal", type=Path, help="复跑后揭盲，接续指定的试验")
+    action.add_argument("--reveal", type=Path, help="继续指定的试验，重新运行脚本并核对预测后揭盲")
     action.add_argument("--review", type=Path, help="独立复核指定试验中的一句结论")
     action.add_argument("--synthesize", type=Path, help="将选定的独立复核意见发给原负责人重审")
     parser.add_argument("--statement", help="从最终报告复制的原句")

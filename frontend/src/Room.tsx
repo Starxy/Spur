@@ -273,7 +273,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
                 报告与决定
                 {alerts ? (
                   <span className="attention" title={[
-                    decisions && decisions + " 项等你决定", incomplete && incomplete + " 份待核对", judgments && judgments + " 项待确认",
+                    decisions && decisions + " 项等你决定", incomplete && incomplete + " 份结果待核对", judgments && judgments + " 项待确认",
                   ].filter(Boolean).join("，")}>{alerts}</span>
                 ) : (
                   !!reports.length && <span>{reports.length}</span>
@@ -285,7 +285,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           {!live && (
             <div className="state-line">
               <span className="grow">
-                {room.stage === "paused" ? "工作已暂停，未发出的队列已保留。" : "已归档，仅供回看。"}
+                {room.stage === "paused" ? "工作已暂停，排队中的消息已保留。" : "已归档，仅供回看。"}
               </span>
               <button className="link" onClick={() => change("active")}>
                 {room.stage === "paused" ? "恢复工作" : "从归档恢复"}
@@ -299,7 +299,7 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
             >
               <span>
                 {{ decision: "等你决定", review: "待核对", attention: "待处理", judgment: "待确认",
-                  working: "进行中", history: recent.result ? "最新提交" : "最近委托" }[recent.group]}
+                  working: "进行中", history: recent.result ? "最新结果" : "最近委托" }[recent.group]}
               </span>
               <span className="ellipsis grow">{excerpt((recent.request || recent.result || recent.root).body.slice(0, 180))}</span>
               <ChevronRight size={14} />
@@ -348,11 +348,11 @@ function RoomView({ room, route, desk, drafts, plan, assign }: ViewProps) {
           }}
         >
           {stage === "paused"
-            ? "暂缓新投递和自动唤醒，请求中断在途工作。尚未投递的队列会保留，已发出的操作不会重发。"
+            ? "暂停后，成员不会开始新的工作，系统会尝试中断正在进行的任务。排队中的消息会保留，已经发送的消息不会重发。"
             : stage === "archived"
-              ? "将取消未发出的工作并请求中断当前执行。记录保留，恢复后成员会使用新会话。"
+              ? "归档后，系统会取消排队中的工作，并尝试中断正在进行的任务。已有记录会保留，从归档恢复后，成员会使用新会话。"
               : transition.from === "paused"
-                ? "恢复未投递的队列和后续协作。已中断的工作请从原委托检查并跟进。"
+                ? "恢复后，系统会继续发送排队中的消息，成员可以继续协作。已中断的工作请在原委托中查看并跟进。"
                 : "保留原分工和材料范围，旧记录不会自动带入新会话。"}
         </Confirm>
       )}

@@ -61,7 +61,7 @@ const kinds = {
   message: "群消息",
   note: "群公告",
   assign_task: "指派任务",
-  send_message: "咨询同伴",
+  send_message: "咨询其他成员",
   reply_message: "答复问题",
   submit_result: "提交结果",
   submit_report: "正式报告",
@@ -311,7 +311,7 @@ export function Status({ room, task }: { room: Room; task: TaskProgress }) {
   if (root.stopped_at || root.epoch !== room.epoch) return <span className="hint">已停止</span>
   if (room.stage === "paused") return <span className="hint">已暂停</span>
   if (request) return <span className="warn-text">等你决定</span>
-  if (issue) return <span className="warn-text">核对投递</span>
+  if (issue) return <span className="warn-text">查看发送状态</span>
   if (working) return <StatusLabel value={working.status} />
   if (waiting) return <span className="warn-text">等待{expectedReply(waiting)}</span>
   return <span className="warn-text">{turns.some((t) => t.status === "failed") ? "执行失败" : "待处理"}</span>
@@ -377,7 +377,7 @@ function stepTitle(post: RoomPost, room: Room) {
   if (post.kind === "supervision") return post.reason === "no_report" ? "自动提醒 · 尚缺报告" : "自动提醒 · 尚未收到结果"
   if (post.goal_revision && post.kind === "follow_up") return "目标修订 · 第 " + post.goal_revision + " 版"
   if (post.review) return "复核意见"
-  if (post.kind === "assign_task" && post.files.length) return "请同伴复核"
+  if (post.kind === "assign_task" && post.files.length) return "请其他成员复核"
   return kinds[post.kind]
 }
 
@@ -452,10 +452,10 @@ function ReviewLink({ room, review, desk }: { room: Room; review: RoomPost; desk
 }
 
 const replayProblem = {
-  different: "复跑有差异",
-  missing: "复跑未生成或未收录",
-  failed: "复跑失败",
-  unknown: "复跑结果未确认",
+  different: "重新运行后文件有差异",
+  missing: "重新运行后未生成或未保存文件",
+  failed: "重新运行失败",
+  unknown: "尚未确认重新运行的结果",
 }
 
 function DeliverySummary({ post, room, summary }: { post: RoomPost; room: Room; summary: boolean }) {
@@ -583,12 +583,12 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
             <span className="hint">
               {author?.name} · 版本 {file.sha256.slice(0, 10)}
               {task?.sender_id && " · 任务 #" + task.seq}
-              {run && (run.exit_code === null ? " · Python 回执未确认" : " · Python 退出码 " + run.exit_code)}
+              {run && (run.exit_code === null ? " · 尚未确认 Python 执行结果" : " · Python 退出码 " + run.exit_code)}
             </span>
             {output && (
               <span className="hint">
                 {output.script} 运行后留存 ·{" "}
-                {output.exit_code === null ? "回执未确认" : "退出码 " + output.exit_code}
+                {output.exit_code === null ? "尚未确认执行结果" : "退出码 " + output.exit_code}
               </span>
             )}
             {checks.map((c, index) => {
@@ -600,7 +600,7 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
                   ? "未收到复核结论"
                   : c.deliveries[0]?.sent_at
                     ? "复核已中止"
-                    : "已取消，未投递"
+                    : "已取消，未发送"
               const replay = runs.findLast(
                 (x) =>
                   x.task_id === c.id && (x.artifact_id === file.id || x.comparisons.some((y) => y.id === file.id))
@@ -626,16 +626,16 @@ function Evidence({ room, post, desk }: { room: Room; post: RoomPost; desk: Desk
                     >
                       {" · "}
                       {replay.exit_code === null
-                        ? "复跑结果未确认"
+                        ? "尚未确认重新运行的结果"
                         : replay.exit_code !== 0
-                          ? "复跑退出码 " + replay.exit_code
+                          ? "重新运行的退出码 " + replay.exit_code
                           : !comparison
-                            ? "原版复跑退出码 0"
+                            ? "原脚本重新运行，退出码 0"
                             : comparison.actual === comparison.expected
-                              ? "复跑字节一致"
+                              ? "重新运行后，文件与原版完全一致"
                               : comparison.actual
-                                ? "复跑有差异"
-                                : "复跑未生成或未收录"}
+                                ? "重新运行后文件有差异"
+                                : "重新运行后未生成或未保存文件"}
                     </span>
                   )}
                 </span>
@@ -847,7 +847,7 @@ export function Record({
         {post.id === root.id && <FollowUp root={root} room={room} />}
         {post.failure && !notice && !closedByMember && (
           <p className="hint warn-text">
-            {post.failure.status === "done" ? "已结束等待" : post.deliveries[0]?.sent_at ? labels[post.failure.status] : "投递前已取消"}，未收到{expectedReply(post)}。
+            {post.failure.status === "done" ? "已结束等待" : post.deliveries[0]?.sent_at ? labels[post.failure.status] : "发送前已取消"}，未收到{expectedReply(post)}。
             {noticeId && (
               <button className="link small" onClick={() => jump(noticeId)}>
                 查看通知
@@ -860,7 +860,7 @@ export function Record({
         {!isReport && (post.id === root.id || need) && <Discussions room={room} root={root} desk={desk} reveal={jump} />}
         {shared.length > 0 && (
           <p className="hint">
-            本轮一并投递 {shared.length + 1} 份答复，另见
+            本次一并发送 {shared.length + 1} 份答复，另见
             {shared.map((p) => <button className="link small" key={p.id} onClick={() => jump(p.id)}>
               {historical(room, p, p.sender_id)?.name} #{p.seq}
             </button>)}
@@ -868,7 +868,7 @@ export function Record({
         )}
         {first && first.deliveries[0] && (
           <button className="link small" onClick={() => jump(first.id)}>
-            与 #{first.seq} 同轮投递 · {labels[first.deliveries[0].status]} · 查看共同回执 <ChevronRight size={13} />
+            与 #{first.seq} 一起发送 · {labels[first.deliveries[0].status]} · 查看发送记录 <ChevronRight size={13} />
           </button>
         )}
         {post.deliveries.map((t) => (
@@ -876,7 +876,7 @@ export function Record({
         ))}
         {post.can_close && (
           <p className="hint warn-text">
-            尚未收到{expectedReply(post)}。{root.can_follow_up === false && "剩余投递次数已预留给答复。"}结束等待后可请{sender?.name}重新安排。
+            尚未收到{expectedReply(post)}。{root.can_follow_up === false && "剩余的发送次数已留给成员答复。"}结束等待后可请{sender?.name}重新安排。
           </p>
         )}
         <div className="line record-actions">
@@ -976,7 +976,7 @@ export function Record({
               await api("/rooms/" + room.id + "/posts/" + post.id + "/stop", "POST", closing)
             }}
           >
-            <p>只结束这项请求，记录中会注明未收到{expectedReply(post)}。后台会唤起{sender?.name}继续处理本次委托。</p>
+            <p>只结束这项请求，记录中会注明未收到{expectedReply(post)}。Spur 会通知{sender?.name}继续处理本次委托。</p>
             <label>
               给{sender?.name}的要求（可选）
               <textarea
@@ -1035,18 +1035,18 @@ export function TaskDetail({ task, anchor, ...view }: View & { task: TaskProgres
           <List size={16} />全部委托
         </button>
         <div className="line task-state">
-          {attention ? <button className="line" aria-label={request ? "查看请示" : "核对投递"}
+          {attention ? <button className="line" aria-label={request ? "查看请示" : "查看发送状态"}
             onClick={() => jump(attention.id)}>
             <Status room={room} task={task} /><ChevronDown size={14} />
           </button> : <Status room={room} task={task} />}
-          {!closed && <span className="hint">{turns.length} / {room.max_deliveries} 轮投递</span>}
+          {!closed && <span className="hint">发送次数 {turns.length} / {room.max_deliveries}</span>}
         </div>
         {!closed && !!root.supervision?.version && (
           <button className="link small" onClick={() => jump(root.id)}>
             {root.supervision.enabled ? "跟进记录" : "跟进已暂停"}
           </button>
         )}
-        {issue && request && <button className="link small" onClick={() => jump(issue.id)}>核对投递</button>}
+        {issue && request && <button className="link small" onClick={() => jump(issue.id)}>查看发送状态</button>}
         {result && <button className="link small" onClick={() => jump(result.id)}>
           {root.kind === "brief" ? "查看报告" : "查看结果"}
         </button>}
@@ -1078,7 +1078,7 @@ export function TaskDetail({ task, anchor, ...view }: View & { task: TaskProgres
             {record(last)}
           </> : posts.map(record)}
           {awaitingInput && (
-            turns.length >= room.max_deliveries ? <p className="warning note">已到投递上限。请核对已有结果后结束委托。</p> :
+            turns.length >= room.max_deliveries ? <p className="warning note">已达到发送次数上限。请核对已有结果后结束委托。</p> :
               !turns.some(t => t.error) && !root.supervision?.reason &&
                 <p className="warning note">尚未收到结果。可以补充要求，请成员继续。</p>
           )}
@@ -1099,7 +1099,7 @@ export function TaskDetail({ task, anchor, ...view }: View & { task: TaskProgres
             await api("/rooms/" + room.id + "/posts/" + root.id + "/stop", "POST", { revision: stopping })
           }}
         >
-          停止这项委托的派工和自动接续，取消排队并请求中断在途工作。已有记录会保留。
+          结束后，成员不会再分配新任务或自动跟进。系统会取消排队中的工作，并尝试中断正在进行的任务。已有记录会保留。
         </Confirm>
       )}
     </div>

@@ -29,17 +29,20 @@ BUILTINS = {
         "在授权版本中查找原文。课题委托还可跨附件与指定资料集检索，不联网。",
     ),
     "write_output": ("保存文件", "在自己的 outputs 保存 UTF-8 文本、程序或数据。"),
-    "read_output": ("回读输出", "核对本人本会话内的文本、Office、PDF 文字与文件版本。"),
+    "read_output": (
+        "读取生成的文件",
+        "读取本次会话中自己生成的文本文件，或从 Office、PDF 文件中提取文字，并核对文件版本。",
+    ),
     "run_python": ("运行 Python", "使用 Spur 专用 Codex 的 Windows 沙箱执行脚本，单次最多 30 秒。"),
     "read_artifact": ("读取已提交的文件", "仅限已发送给本人的结果附件和送审文件。"),
     "replay_python": (
-        "复跑送审脚本",
-        "读完指定文件后，在空白的专用沙箱复跑原版 Python 脚本，限 30 秒。仅带入复核人获准的材料。",
+        "重新运行送审脚本",
+        "读完指定文件后，在独立沙箱中重新运行原版 Python 脚本，限 30 秒。只能使用复核人有权查看的材料。",
     ),
     "request_review": ("安排文件复核", "仅负责人可将收到的指定版本交给其他获准成员。"),
     "convene": (
         "发起专题会商",
-        "自主委托中还需允许咨询同伴。同一问题分别送给 2 至 4 位成员，每人预留一问一答，不互转答复。",
+        "自主委托中还需允许咨询其他成员。同一问题分别送给 2 至 4 位成员，每人预留一问一答，不互转答复。",
     ),
 }
 SKILL_INFO = """SELECT id,family,version,name,description,sha256,created_at,
@@ -162,7 +165,7 @@ def validate(db, form: Work, person=None):
         elif tool.startswith(desktop_folders.PREFIX):
             desktop_folders.registered(db, tool, desktop_folders.DELIVERY)
             if form.terminal != "write" and "write_output" not in form.tools:
-                raise Problem("写出到本机目录需要先授权保存文件或可写终端。")
+                raise Problem("导出到本机目录前，请先允许成员保存文件或使用可写终端。")
         else:
             raise Problem("未找到已登记的工具或服务。")
 
@@ -275,7 +278,7 @@ def skill_for_turn(db, key, turn, *, attachments=(), granted=()):
             and shared_references(db, granted)
         ):
             return info, files
-        raise Problem("这项技能需在当前消息中用 $" + info["slug"] + " 明确点名。")
+        raise Problem("请在当前消息中输入 $" + info["slug"] + " 来指定这项技能。")
     return info, files
 
 
@@ -386,7 +389,7 @@ def prepare_skills(job, folder):
                     }
                     stage_skill(folder, dest.parent, refs)
                 elif dest.parent.exists():
-                    raise Problem("工作区仍有仅点名使用的技能副本，请重新开始会话。")
+                    raise Problem("工作区仍保留需要手动指定的技能副本，请重新开始会话。")
                 if not explicit:
                     continue
             else:

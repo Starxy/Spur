@@ -158,7 +158,7 @@ def run(root, *, with_stress=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, help="另建目录保留本次全部合成输入和复跑结果")
+    parser.add_argument("--output", type=Path, help="另建目录，保存本次全部合成输入和重新运行的结果")
     parser.add_argument("--stress", action="store_true", help="另做一批新合成样本的两个配对情景")
     args = parser.parse_args()
     if args.output:

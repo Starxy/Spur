@@ -75,12 +75,12 @@ function RelatedMethods({ options, remaining, insert }: {
   return (
     <>
       <button className="link small related-picker" type="button" onClick={() => set([])}>
-        点名关联技能（{options.length}）
+        选择关联技能（{options.length}）
       </button>
       {selected && (
-        <Dialog title="点名关联技能" close={() => set(undefined)} className="related-methods">
+        <Dialog title="选择关联技能" close={() => set(undefined)} className="related-methods">
           <div className="dialog-body form-body">
-            <p className="hint">只列本轮已授权、尚未点名的关联技能。选中的命令会插入草稿。</p>
+            <p className="hint">这里只显示本轮已授权、还没选用的关联技能。选中的命令会插入草稿。</p>
             <button type="button" className="link small" data-focus
               onClick={() => set(selected.length === options.length ? [] : options.map(s => s.id))}>
               {selected.length === options.length ? "清空选择" : "全选"}
@@ -92,7 +92,7 @@ function RelatedMethods({ options, remaining, insert }: {
                 <span className="grow">
                   <strong>{skillTitle(s)}</strong> <span className="version">v{s.version}</span>
                   <span className="hint">{s.name !== s.slug || s.display_name ? "$" + s.slug + " · " : ""}
-                    {s.explicit_only && "仅点名 · "}{s.short_description || s.description}</span>
+                    {s.explicit_only && "需手动指定 · "}{s.short_description || s.description}</span>
                 </span>
               </label>
             ))}
@@ -244,7 +244,7 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
     field,
     handleKey,
     skillButton: !!methods.length && (
-      <button type="button" aria-label="点名技能" title="点名技能 ($)" className="skill-trigger"
+      <button type="button" aria-label="选择技能" title="选择技能 ($)" className="skill-trigger"
         disabled={locked} onMouseDown={e => e.preventDefault()}
         onClick={() => {
           const el = input.current!
@@ -279,7 +279,7 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
         remaining={(input.current?.maxLength ?? 32000) - body.length}
         insert={names => replace(related.end, related.end, names)} />
     ) : open && (
-      <div className="mention-menu" role="listbox" id={id} aria-label={method ? "可点名的技能" : browse ? (files.length ? "工作目录文件与共享材料" : "工作目录文件") : group ? "全组获准材料" : "已授权材料版本"}>
+      <div className="mention-menu" role="listbox" id={id} aria-label={method ? "可选技能" : browse ? (files.length ? "工作目录文件与共享材料" : "工作目录文件") : group ? "全组获准材料" : "已授权材料版本"}>
         <span className="hint">{method ? "仅列本次已分配的技能 · 输入 $ 和名称可筛选" :
           loading ? "正在查找文件…" : empty ? suggestions.error?.message || "目录里还没有可引用的文件" :
           browse ? "输入文件名筛选" + (local.length > 30 || suggestions.data?.more ? " · 仅显示部分结果" : "") :
@@ -303,7 +303,7 @@ export function useMentions({ input, files, skills = [], canRun, body, update, l
               <BookOpenCheck size={16} />
               <span className="grow">
                 <strong>{skillTitle(f)}</strong> <span className="version">v{f.version}</span>
-                <span className="hint">${f.slug}{f.explicit_only && " · 仅点名"}
+                <span className="hint">${f.slug}{f.explicit_only && " · 需手动指定"}
                   {!!f.script_count && !canRun && " · 未授权运行脚本"}</span>
               </span>
             </>}
