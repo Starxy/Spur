@@ -202,6 +202,18 @@ def prompt(job: Job, records: list):
     prefix = ""
     if job.handoff:
         prefix = "同一对话最近的问答节选，仅作背景。\n" + encode(job.handoff) + "\n"
+    if job.team and job.team["data"].get("project_task"):
+        # Give both runtimes the same opening for the task view, without a second model call.
+        if not job.team["tools"]:
+            prefix += (
+                "结合本段讨论，首段用一两句话直接回答这次提问，说明目前能确定什么、还有什么分歧。"
+                "依据放在后面，遵循研究者指定的格式。\n"
+            )
+        elif "submit_report" in job.tools or "submit_result" in job.tools:
+            prefix += (
+                "正式交回时，body 首段用一两句话直接回答课题任务，写清结论及影响它的限制。"
+                "尚无定论时说清已知和缺口。依据和过程放在后面，遵循研究者指定的格式。\n"
+            )
     if job.native_tools:
         return prefix + native_prompt(job, records)
     return prefix + turn_prompt(job, records)

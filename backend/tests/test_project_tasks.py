@@ -2,7 +2,7 @@
 
 import pytest
 
-from spur import agenda, inbox, rooms, service
+from spur import agenda, inbox, native, rooms, service
 from spur.db import Problem, init, new_id, transaction
 from spur.jobs import claim
 from spur.models import EditRoom, Post
@@ -10,6 +10,25 @@ from spur.models import EditRoom, Post
 from .test_agenda import add, request
 from .test_teams import post, start, submit
 from .test_teams import team as team
+
+
+@pytest.mark.parametrize("native_tools", [True, False])
+@pytest.mark.parametrize("kind", ["message", "assign_task", "brief"])
+def test_task_prompts_ask_for_the_answer_first(paths, team, native_tools, kind):
+    _, _, _, lead, *_ = team
+    task = add(team, title="能否合并两批结果？", prompt="私下的委托草稿")
+    link = (
+        {"topic_id": task["id"]}
+        if kind == "message"
+        else {"project_question": {"id": task["id"], "version": task["version"]}}
+    )
+    post(team, kind, body="目前能确定哪些差异？", native_tools=native_tools, **link)
+    job = claim(paths)
+    assert job and job.member["id"] == lead
+    text = native.prompt(job, [])
+    assert task["title"] in text and task["prompt"] not in text
+    assert "目前能确定哪些差异？" in text and "首段用一两句话直接回答" in text
+    assert ("body 首段" in text) == (kind != "message")
 
 
 def test_routine_task_can_be_assigned_without_creating_a_research_goal(paths, team):
