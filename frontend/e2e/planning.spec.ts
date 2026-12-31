@@ -410,6 +410,12 @@ test("同一课题里的任意任务可分开讨论、发起委托、引用交�
   await expect(opinions.first()).toContainText("可以合并，前提是先核对编号。")
   await expect(opinions.last()).toContainText(two.session.member.name)
   await expect(opinions.last()).toContainText("不宜合并。两批取样时间不同。")
+  const styles = await opinions.locator(".pre").evaluateAll(nodes => nodes.map(node => {
+    const { fontSize, fontWeight } = getComputedStyle(node)
+    return { fontSize, fontWeight }
+  }))
+  expect(styles).toHaveLength(2)
+  expect(styles[0]).toEqual(styles[1])
   await expect(p.locator(".task-outcome")).not.toContainText(/清单从第一行|先核过导出范围|任务结论/)
   await input.fill("尚未发出的追问")
   await b(p, "查看讨论记录").click()

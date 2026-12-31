@@ -243,7 +243,7 @@ button.task-tag:not(:disabled):hover,button.task-tag[aria-expanded=true] { backg
 .topic-start { max-width:46em; font-size:16px; line-height:1.85; overflow-wrap:anywhere }
 .task-outcome h3 { margin:0 0 7px; color:var(--quiet); font-size:13px; font-weight:540; text-wrap:pretty }
 .task-outcome p { text-wrap:pretty }
-.task-outcome .finding { font-size:1.06em; font-weight:560; line-height:1.8 }
+.task-outcome>section>.finding { font-size:1.06em; font-weight:560; line-height:1.8 }
 .task-outcome .finding-context { color:var(--muted); font-size:15px; margin-bottom:3px }
 .task-outcome .task-prompt { color:var(--muted); font-size:15px }
 .task-opinion { margin-top:17px }
