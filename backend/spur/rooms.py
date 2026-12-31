@@ -379,6 +379,7 @@ def enqueue(
     require_review=False,
     isolated_review=False,
     fresh_review=False,
+    panel=False,
     claim_review=None,
     engine_choices=None,
     native_tools=False,
@@ -391,7 +392,15 @@ def enqueue(
     if any(mid not in people or people[mid]["disabled"] for mid in recipients):
         raise Problem("接收人不在当前可联系的成员中。")
     at = now()
-    context = recent_context(db, group, topic_id) if kind == "message" else []
+    if panel:
+        if group["kind"] != "project" or group["lead_id"] not in recipients:
+            raise Problem("请让课题负责人综合独立意见。")
+        # Every reviewer and the chair receive the very same immutable versions.
+        # A library grant is never promoted to a direct attachment.
+        shared = sorted(set.intersection(*(set(people[mid]["materials"]) for mid in recipients)))
+        context = {"panel_lead": group["lead_id"]}
+    else:
+        context = recent_context(db, group, topic_id) if kind == "message" else []
     db.execute(
         """INSERT INTO room_posts(id,room_id,revision,epoch,root_id,kind,body,
         sender_id,source_turn,reply_to,quote_turn,quote_post,request_id,recipients_json,context_json,created_at,topic_id)
@@ -431,9 +440,11 @@ def enqueue(
                 (root,),
             ).fetchone()
         )
-    for mid in recipients:
+    # Preserve the researcher's reviewer order and display the synthesis last.
+    delivery_order = sorted(recipients, key=lambda mid: mid == group["lead_id"]) if panel else recipients
+    for mid in delivery_order:
         scope = "" if kind == "message" else root or key
-        if fresh_review:
+        if fresh_review or panel:
             scope = key
         elif reply_to and (kind == "decision" or (kind == "follow_up" and not failure)):
             # A human's clarification belongs to the same review, not the peer's
@@ -448,8 +459,14 @@ def enqueue(
             ).fetchone()
             if match:
                 scope = match["scope"]
+        # Scoped channels are keyed by this unique post. The post itself retains its task topic.
         item = channel(
-            db, group, scope, people[mid], topic_id, selected=claim_review and claim_review["materials"]
+            db,
+            group,
+            scope,
+            people[mid],
+            None if panel else topic_id,
+            selected=shared if panel else claim_review and claim_review["materials"],
         )
         if kind == "reply_message" and discussions.share_delivery(db, key, item):
             continue
@@ -741,6 +758,7 @@ def send(path: Path, key: str, form: Post):
                 or not agenda.same_assignment(db, form)
                 or bool(supervision.setting(db, form.id)) != form.supervise
                 or autonomy.enabled(db, form.id) != form.autonomous
+                or isinstance(json.loads(known["context_json"]), dict) != form.panel
                 or json.loads(known["recipients_json"]) != form.recipients
                 or any(
                     not engines.matches(
@@ -767,6 +785,7 @@ def send(path: Path, key: str, form: Post):
                             "expected_files",
                             "require_review",
                             "isolated_review",
+                            "panel",
                             "supervise",
                             "autonomous",
                             "goal",
@@ -785,7 +804,7 @@ def send(path: Path, key: str, form: Post):
         topic = agenda.topic(db, key, form.topic_id) if form.topic_id else None
         if topic and topic["resolution"]:
             raise Problem("请先重新打开已完成的任务。")
-        native_tools = form.native_tools
+        native_tools = False if form.panel else form.native_tools
         if native_tools is None:
             native_tools = (
                 bool((topic or group)["native_tools"])
@@ -817,9 +836,9 @@ def send(path: Path, key: str, form: Post):
             raise Problem("请从原工作跟进。")
         check_quote(db, group, form)
         offer = continuation.validate(db, group, form) if form.continuation else None
-        if form.kind == "message" and topic:
+        if form.kind == "message" and topic and not form.panel:
             db.execute("UPDATE task_topics SET native_tools=? WHERE id=?", (native_tools, form.topic_id))
-        elif form.kind == "message":
+        elif form.kind == "message" and not form.panel:
             db.execute("UPDATE rooms SET native_tools=? WHERE id=?", (native_tools, key))
         result = enqueue(
             db,
@@ -982,7 +1001,8 @@ def detail(path, key):
         posts = rows(
             db,
             """SELECT id,seq,kind,body,revision,epoch,root_id,sender_id,source_turn,reply_to,
-            quote_turn,quote_post,recipients_json,stopped_at,created_at,topic_id FROM room_posts
+            quote_turn,quote_post,recipients_json,stopped_at,created_at,topic_id,
+            json_extract(context_json,'$.panel_lead') AS panel_lead FROM room_posts
             WHERE room_id=? ORDER BY seq""",
             (key,),
         )
@@ -1085,7 +1105,6 @@ def detail(path, key):
             (key,),
         ):
             by_turn[a["turn_id"]]["artifacts"].append(a)
-        example = db.execute("SELECT brief FROM example_projects WHERE room_id=?", (key,)).fetchone()
         topics = rows(
             db,
             """SELECT t.* FROM task_topics t JOIN project_questions q ON t.task_id=q.id
@@ -1112,9 +1131,6 @@ def detail(path, key):
             "directory": room_folders.summary(db, key),
             "posts": posts,
             "questions": questions,
-            "example_brief": example["brief"]
-            if example and not posts and group["revision"] == 1
-            else None,
             "versions": versions,
             "max_deliveries": MAX_DELIVERIES,
             "supervision_limits": {

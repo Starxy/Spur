@@ -1,5 +1,6 @@
 [CmdletBinding(DefaultParameterSetName = "Desktop")]
 param(
+    [switch]$Isolated,
     [Parameter(ParameterSetName = "Desktop")][switch]$Rebuild,
     [Parameter(ParameterSetName = "Web")][switch]$Web,
     [Parameter(ParameterSetName = "Web")][ValidateRange(1024, 65535)][int]$Port = 8865,
@@ -25,6 +26,11 @@ if (Test-Path -LiteralPath $manifest) {
 $package = Join-Path $release "Spur-win32-x64"
 $executable = Join-Path $package "Spur.exe"
 $runtime = Join-Path $package "resources\service\python.exe"
+
+$oldWorkspace = $env:SPUR_WORKSPACE
+try {
+if ($Isolated) { $env:SPUR_WORKSPACE = Join-Path $PSScriptRoot "local\workbench" }
+$dataRoot = if ($env:SPUR_WORKSPACE) { $env:SPUR_WORKSPACE } else { Join-Path $env:LOCALAPPDATA "SpurV2" }
 
 function Initialize-SpurPackages([string]$Directory) {
     $source = (Get-FileHash -LiteralPath (Join-Path $Directory "package-lock.json")).Hash
@@ -54,7 +60,7 @@ if ($PSCmdlet.ParameterSetName -eq "Desktop") {
 }
 
 if (($Status -or $Stop -or $Check -or $Login) -and (Test-Path -LiteralPath $runtime)) {
-    $info = Join-Path $env:LOCALAPPDATA "SpurV2\server.json"
+    $info = Join-Path $dataRoot "server.json"
     if ($Stop -and (Test-Path -LiteralPath $info) -and (Get-Content -LiteralPath $info -Raw | ConvertFrom-Json).desktop) {
         Start-Process -FilePath $executable -WorkingDirectory $package -WindowStyle Hidden -ArgumentList "--quit" -Wait
         return
@@ -100,7 +106,7 @@ try {
         } finally { Pop-Location }
     }
     if ($Background) {
-        $dir = Join-Path $env:LOCALAPPDATA "SpurV2"
+        $dir = $dataRoot
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
         $server = Start-Process -WindowStyle Hidden -FilePath $python -WorkingDirectory $backend -PassThru `
             -ArgumentList @("-X","utf8","-m","spur","run","--port",$Port) `
@@ -119,3 +125,4 @@ try {
     & $python -X utf8 -m spur run --port $Port
     if ($LASTEXITCODE -ne 0) { throw "V2 exited with code $LASTEXITCODE." }
 } finally { Pop-Location }
+} finally { $env:SPUR_WORKSPACE = $oldWorkspace }

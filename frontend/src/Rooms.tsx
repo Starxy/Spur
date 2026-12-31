@@ -246,6 +246,20 @@ export function RoomEditor({
   const [confirm, ask] = useState(false)
   const action = useAction()
   const people = desk.data.members.filter((m) => !m.disabled)
+  // Offer the default team only for an empty new project. A namesake or a
+  // personal skill with a similar name cannot silently inherit this grant.
+  const templates = desk.data.role_templates
+  const reviewers = templates.flatMap(t => {
+    const person = people.find(m => m.name === t.name && m.role === t.role && m.instructions === t.instructions)
+    if (!person) return []
+    return [{
+      ...choose(person),
+      skills: t.skills.filter(id => person.skills.includes(id)),
+      tools: person.tools.filter(tool => tool === "search_material"),
+    }]
+  })
+  const offerTeam = project && !initial && !choices.length && reviewers.length >= 3 &&
+    reviewers.length === templates.length
   const stale =
     initial?.revision !== room?.revision ||
     choices.some((p) => !people.some((m) => m.id === p.member_id && m.revision === p.revision))
@@ -330,6 +344,16 @@ export function RoomEditor({
             />
           </label>
           {!initial && <NewRoomDirectory field={folder} />}
+          {offerTeam && <div>
+            <button type="button" className="link" onClick={() => {
+              appoint(reviewers[0].member_id)
+              set(reviewers)
+            }}>
+              <UserPlus size={15}/>邀请评议团队
+            </button>
+            <p className="hint">{templates[0].name} 主持，{templates.slice(1).map(t => t.name).join("、")} 独立评议。
+              只选已分配的内置技能和材料检索，材料另选。</p>
+          </div>}
           {project && (
             <label>
               课题负责人
@@ -361,7 +385,7 @@ export function RoomEditor({
           {project && (
             <p className="hint">
               {lead
-                ? "日常讨论由负责人先答，也可以点名其他成员。"
+                ? "日常讨论由负责人先答。另选至少两位成员，就能在消息类型中选择独立评议。"
                 : "默认由第一位成员答复，可以随时更换。"}
             </p>
           )}

@@ -15,10 +15,8 @@ from starlette.concurrency import run_in_threadpool
 from . import (
     agenda,
     claim_review,
-    design_case,
     discovery,
     drafts,
-    example,
     goals,
     inbox,
     materials,
@@ -83,7 +81,7 @@ def create_app(
         with FileLock(paths.root / "workbench.lock", timeout=0):
             init(db)
             if defaults:
-                welcome.install(paths, skills_only=True)
+                welcome.install(paths)
             room_folders.provision(paths)
             runner.start()
             try:
@@ -144,6 +142,7 @@ def create_app(
         saved = service.overview(db)
         return {
             **saved,
+            "role_templates": welcome.role_templates(saved["skills"]),
             "runtimes": runner.connections.snapshot(),
             "setup_required": defaults and not saved["members"],
         }
@@ -211,30 +210,6 @@ def create_app(
     @app.post("/api/zotero/import")
     def import_zotero(form: zotero.Import):
         return zotero.save(db, form)
-
-    @app.get("/api/example")
-    def preview_example():
-        return example.preview(db)
-
-    @app.post("/api/example")
-    def create_example(form: example.Selection):
-        result = example.create(db, form)
-        room_folders.provision(paths)
-        return result
-
-    @app.get("/api/design-example")
-    def preview_design_example():
-        return welcome.preview(paths, case=design_case)
-
-    @app.post("/api/design-example")
-    def install_design_example(form: welcome.Selection):
-        if not form.version:
-            raise Problem("请先预览示例和分工。")
-        result = welcome.install(
-            paths, request_team=True, version=form.version, case=design_case, engines=form.engines
-        )
-        room_folders.provision(paths)
-        return result
 
     @app.post("/api/skill-import")
     def import_skills(form: skill_import.Request):

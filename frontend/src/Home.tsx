@@ -173,7 +173,7 @@ export function Home({ desk }: { desk: Desk }) {
         <div className="empty-view home-empty">
           <Folder size={32} />
           <h2>从第一个课题开始</h2>
-          <p>建立课题后，按需要安排任务、组织讨论、查看团队交回的成果。</p>
+          <p>新建课题，邀请成员围绕一个想法讨论。只想听取建议时，可以直接提问。</p>
           <button className="link" onClick={() => navigate("rooms")}>查看课题与群聊<ArrowUpRight size={15} /></button>
         </div>
       ) : <div className="home-body">

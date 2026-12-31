@@ -53,9 +53,9 @@ def test_disjoint_balanced_papers_with_multiple_annotators(monkeypatch, tmp_path
 @pytest.mark.parametrize("mode", single.MODES)
 def test_reader_has_no_file_writes_or_execution(tmp_path, mode):
     job = single.setup(
-        Paths(tmp_path, tmp_path / "profile"), "agy", mode, "Read", {"paper.md": "# Paper"}, "Nora"
+        Paths(tmp_path, tmp_path / "profile"), "agy", mode, "Read", {"paper.md": "# Paper"}, "林溪"
     )
-    assert job.member["name"] == "Nora" and job.member["environment"] == "standard"
+    assert job.member["name"] == "林溪" and job.member["environment"] == "standard"
     assert set(job.tools) - {"read_skill"} == {"read_material", "search_material"}
     assert ("read_skill" in job.tools) == (mode == "spur")
 

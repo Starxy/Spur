@@ -1,3 +1,4 @@
+import { project } from "./project"
 import { expect, test, type Page } from "@playwright/test"
 import { randomUUID } from "node:crypto"
 import type { Room, Workbench } from "../src/api"
@@ -16,8 +17,7 @@ async function create(page: Page, url: string, data: unknown) {
 }
 const record = () => randomUUID().replaceAll("-", "")
 async function sample(page: Page) {
-  const info = await get<{ version: string; room_id?: string }>(page, "design-example")
-  const id = info.room_id || (await create(page, "design-example", { version: info.version })).room_id
+  const id = await project(page)
   return get<Room>(page, "rooms/" + id)
 }
 
@@ -243,7 +243,7 @@ test("追加报告失败时保留当前列表，重试后能打开更早的交�
   const room = await sample(page)
   const reports = Array.from({ length: 6 }, (_, i) => ({
     room_id: room.id, epoch: room.epoch, id: record(), root_id: record(),
-    author: "Nora", color: "indigo", kind: "submit_result", created_at: "2026-01-01T00:00:00Z",
+    author: "潘雨", color: "indigo", kind: "submit_result", created_at: "2026-01-01T00:00:00Z",
     text: "第 " + (6 - i) + " 次核对的直接交回",
   }))
   let fail = true

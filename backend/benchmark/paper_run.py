@@ -30,7 +30,7 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     manifest = {
-        **single.protocol(plan, "Nora"),
+        **single.protocol(plan, "林溪"),
         "split": args.split,
         "questions": {k: meta[k] for k in ids},
         "sources": {
@@ -42,7 +42,7 @@ def main():
     def attempt(base, checks, trial):
         qid, name = trial["id"], trial["name"]
         prompt, files = questions[qid]
-        turn = single.solve(base, checks, name, trial["engine"], trial["mode"], prompt, files, "Nora")
+        turn = single.solve(base, checks, name, trial["engine"], trial["mode"], prompt, files, "林溪")
         valid = turn["status"] == "done"
         result = qasper.grade(keys[qid], turn["answer"]) if valid else None
         write(base.root / name / "score.json", {**trial, "status": turn["status"], "grade": result})

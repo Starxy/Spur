@@ -106,15 +106,18 @@ async function codexPackage(app, page, root) {
 }
 
 async function officePreview(app, page, root) {
-  const skill = path.resolve(__dirname, "../../backend/spur/methods/research-briefing")
   const output = path.join(root, "outputs")
   await fs.mkdir(output)
-  for (const config of ["book.json", "report.json"]) {
-    await fs.copyFile(path.join(skill, "assets", config), path.join(output, config))
-    execFileSync(path.resolve(__dirname, "../../backend/.venv/Scripts/python.exe"),
-      ["-I", "-B", "-S", "-X", "utf8", path.join(skill, "scripts/build.py"), "--config", config],
-      { cwd: root, windowsHide: true })
-  }
+  const backend = path.resolve(__dirname, "../../backend")
+  execFileSync(path.join(backend, ".venv/Scripts/python.exe"),
+    ["-B", "-S", "-X", "utf8", "-c", [
+      "from tests.office_fixture import BOOK, DOC, archive",
+      "from pathlib import Path",
+      "import sys",
+      "folder = Path(sys.argv[1])",
+      "(folder / '核对台账.xlsx').write_bytes(archive(BOOK))",
+      "(folder / '校样会纪要.docx').write_bytes(archive({'word/document.xml': DOC}))",
+    ].join("\n"), output], { cwd: backend, windowsHide: true })
   await page.getByRole("button", { name: "材料库", exact: true }).click()
   await expect(page.getByText("还没有材料")).toBeVisible()
   const input = page.getByLabel("选择本地材料")
@@ -128,8 +131,8 @@ async function officePreview(app, page, root) {
     const open = page.locator(".library-row").filter({ hasText: name }).getByRole("button", { name: "预览" })
     await open.press("Enter")
     const doc = page.getByRole("dialog", { name })
-    await expect(doc.locator("pre")).toContainText("001")
-    await expect(doc.locator("pre")).toContainText("复核配对")
+    await expect(doc.locator("pre")).toContainText(name.endsWith("xlsx") ? "001" : "004")
+    await expect(doc.locator("pre")).toContainText(name.endsWith("xlsx") ? "原文" : "一段原话")
     await expect(doc).toContainText(name.endsWith("xlsx") ? "公式未重算" : "仅显示提取到的文字")
     await verifyWidths(app, page, name.endsWith("xlsx") ? "workbook" : "report")
     await page.keyboard.press("Escape")
@@ -170,7 +173,7 @@ async function run() {
   let app
   try {
     await fs.mkdir(folder)
-    for (const key of ["research-synthesis", "research-briefing"]) {
+    for (const key of ["trace-evidence", "challenge-idea"]) {
       await fs.cp(path.resolve(__dirname, "../../backend/spur/methods", key), path.join(folder, key),
         { recursive: true, filter: f => !f.includes("__pycache__") })
     }
@@ -186,9 +189,9 @@ async function run() {
     await button("工具与设置").click()
     await button("技能与工具").click()
     await expect(page.locator(".starter-grid article")).toHaveCount(5)
-    await expect(button("添加 研究设计")).toBeVisible()
-    await expect(button("添加 科研汇报")).toBeVisible()
-    await expect(button("添加 文献调研与证据综合")).toBeVisible()
+    await expect(button("添加 凝练研究问题")).toBeVisible()
+    await expect(button("添加 独立评议想法")).toBeVisible()
+    await expect(button("添加 证据溯源")).toBeVisible()
     await verifyWidths(app, page, "add-builtin")
     await button("新建技能").click()
     const editor = page.getByRole("dialog", { name: "新建技能" })
@@ -206,16 +209,16 @@ async function run() {
     await expect(importer.getByRole("alert")).toContainText("ZIP")
     await importer.getByLabel("选择技能文件夹").setInputFiles(folder)
     await expect(button("保存 2 项技能")).toBeEnabled()
-    await importer.getByLabel("选择 科研汇报").uncheck()
-    await importer.getByRole("button", { name: /^文献调研与证据综合/ }).press("Enter")
-    await importer.getByRole("button", { name:/scripts\/audit.py/ }).press("Enter")
-    await expect(importer.getByLabel("scripts/audit.py 文件内容")).toContainText("def compare(")
+    await importer.getByLabel("选择 独立评议想法").uncheck()
+    await importer.getByRole("button", { name: /^证据溯源/ }).press("Enter")
+    await importer.getByRole("button", { name:/scripts\/overlap.py/ }).press("Enter")
+    await expect(importer.getByLabel("scripts/overlap.py 文件内容")).toContainText("def audit(")
     await verifyWidths(app, page, "inspect")
     await button("保存 1 项技能").click()
     await button("完成").click()
     const copied = path.join(root,"store/home/skills")
-    expect(await fs.readdir(copied)).toEqual(["research-synthesis"])
-    await page.getByRole("button", { name:/文献调研与证据综合.*v1/ }).first().click()
+    expect(await fs.readdir(copied)).toEqual(["trace-evidence"])
+    await page.getByRole("button", { name:/证据溯源.*v1/ }).first().click()
     const returned = path.join(root, "审阅技能.zip")
     await app.evaluate(({ session }, target) => {
       session.defaultSession.once("will-download", (_event, item) => { item.setSavePath(target) })

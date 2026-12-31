@@ -248,6 +248,17 @@ button.task-tag:not(:disabled):hover,button.task-tag[aria-expanded=true] { backg
 .task-outcome .task-prompt { color:var(--muted); font-size:15px }
 .task-opinion { margin-top:17px }
 .task-opinion .line { font-size:13px; gap:6px; margin-bottom:3px }
+.panel-answers select { width:auto; margin:0; padding:3px 8px; min-height:30px; font-size:13px }
+.panel-answers .task-opinion { margin:11px 0 20px }
+.panel-answers summary { cursor:pointer; font-size:14px; color:var(--muted); padding:8px 0 }
+.panel-answers summary:hover { color:var(--accent) }
+.panel-question p { font-size:15px; padding:0 0 8px }
+.panel-opinion { border-top:1px solid var(--border) }
+.panel-opinion summary { gap:6px; list-style:none }
+.panel-opinion summary strong { color:var(--ink) }
+.panel-opinion[open] summary>svg:last-child { transform:rotate(90deg) }
+.panel-opinion[open] { padding-bottom:12px }
+.panel-opinion .markdown,.panel-answers .task-opinion .markdown { display:flow-root; overflow-wrap:anywhere }
 .task-outcome .read-result,.project-task .task-fold { font-size:13px; margin:7px 0 0 -7px; gap:4px }
 .project-task .task-fold { gap:6px }
 .topic-start:has(.read-result) .task-fold { margin-top:0 }

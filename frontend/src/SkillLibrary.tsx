@@ -1,13 +1,13 @@
 import { useState } from "react"
 import {
-  BookOpen, BookOpenText, ChevronRight, CodeXml, FilePenLine, FlaskConical, Microscope, Presentation,
+  BookOpen, ChevronRight, CodeXml, GitFork, Lightbulb, MessagesSquare, ScanSearch, SearchCheck,
   type LucideIcon,
 } from "lucide-react"
 import { skillTitle, type Member, type Skill } from "./api"
 import { SearchBox } from "./shared"
 
 export const skillIcons: Record<string, LucideIcon> = {
-  synthesis: BookOpenText, design: Microscope, analysis: FlaskConical, revision: FilePenLine, reporting: Presentation,
+  frame: ScanSearch, hypotheses: Lightbulb, sources: SearchCheck, critique: GitFork, synthesize: MessagesSquare,
 }
 const labels = { all: "当前技能", research: "科研", personal: "个人" }
 type Group = keyof typeof labels

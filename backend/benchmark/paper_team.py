@@ -21,7 +21,7 @@ from .run import write
 from .study import drain
 
 LIMIT = 5
-ENGINES = {"Miles": "codex", "Nora": "agy", "Zoe": "codex"}
+ENGINES = {"沈言": "codex", "林溪": "agy", "周衡": "codex"}
 COMMON_TOOLS = {
     "read_material",
     "search_material",
@@ -33,12 +33,12 @@ COMMON_TOOLS = {
 }
 LEAD_TOOLS = {"send_message", "assign_task", "close_task", "submit_report", "convene"}
 DUTIES = {
-    "Miles": "先发起一次同题会商，收到两人意见后检查有分歧的原句，提交正式答案。",
-    "Nora": "独立查最直接的论文依据，注意作者归属、范围和否定。",
-    "Zoe": "独立找反例与替代解释，核实段落编号和每段是否必需。",
+    "沈言": "先发起一次同题会商，收到两人意见后检查有分歧的原句，提交正式答案。",
+    "林溪": "独立查最直接的论文依据，注意作者归属、范围和否定。",
+    "周衡": "独立找反例与替代解释，核实段落编号和每段是否必需。",
 }
 BRIEF = (
-    "本次评测要求一次同题会商。Miles 请在第一轮用 convene 一次询问 Nora 和 Zoe，"
+    "本次评测要求一次同题会商。沈言 请在第一轮用 convene 一次询问 林溪 和 周衡，"
     "把下面的英文问题原样交给两人，各自独立查 paper.md，给出判断、最小充分段号和简短依据。"
     "三人都有相同原件。不另派工或追问，收到两人答复后按需核对原文。"
     "最后只在 submit_report 的 body 提交题目指定的 JSON，不加围栏或解释。\n\n"
@@ -53,7 +53,7 @@ def plan(meta, ids, split):
         "schedule": list(ids),
         "questions": {i: meta[i] for i in ids},
         "sources": {"qasper": {"url": qasper.URL, "sha256": qasper.DATA}},
-        "skills": {"synthesis": starters.package("synthesis").checksum},
+        "skills": {"sources": starters.package("sources").checksum},
         "brief": BRIEF,
         "engines": ENGINES,
         "duties": DUTIES,
@@ -67,11 +67,11 @@ def prepare(paths, prompt, files):
         raise FileExistsError("禁止复用会话。")
     init(path)
     paper = materials.upload(path, "paper.md", files["paper.md"].encode())["id"]
-    skill = starters.package("synthesis")
+    skill = starters.package("sources")
     ref = resources.create_skill(path, skill.method, package=skill)["id"]
     people = []
     for name, engine in ENGINES.items():
-        lead = name == "Miles"
+        lead = name == "沈言"
         profile = welcome.TEAM[name]
         person = service.save_member(
             path,
@@ -140,7 +140,7 @@ def review(db, protocol, qid, prompt, key):
     lead = project["lead_id"]
     roster = dict(db.execute("SELECT id,name FROM members"))
     require(
-        len(roster) == 3 and set(roster.values()) == set(ENGINES) and roster.get(lead) == "Miles",
+        len(roster) == 3 and set(roster.values()) == set(ENGINES) and roster.get(lead) == "沈言",
         "成员或负责人不符。",
     )
     peers = roster.keys() - {lead}
@@ -186,7 +186,7 @@ def review(db, protocol, qid, prompt, key):
             and scope["terminal"] == "off"
             and scope["environment"] == "standard"
             and [i["sha256"] for i in scope["materials"]] == [checksum]
-            and [i["sha256"] for i in scope["skills"]] == [protocol["skills"]["synthesis"]]
+            and [i["sha256"] for i in scope["skills"]] == [protocol["skills"]["sources"]]
             and set(scope["tools"]) == allowed,
             "模型、原件或授权回执不符。",
         )

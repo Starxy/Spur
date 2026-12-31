@@ -19,7 +19,9 @@ def test_research_methods_are_opt_in_versioned_and_do_not_grant_tools(paths):
         chosen = []
         for example in examples:
             assert set(example["tools"]) <= resources.BUILTINS.keys()
-            assert example["body"].startswith("# " + example["name"])
+            package = starters.package(example["key"])
+            assert package.method.body.startswith(example["body"] + "\n\n## 配套文件")
+            assert example["body"] and not example["tools"]
             result = client.post(
                 "/api/skills", json={key: example[key] for key in ("name", "body", "description")}
             )

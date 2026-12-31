@@ -13,7 +13,7 @@ from .test_teams import invoke, submit
 def next_member(paths):
     job = claim(paths)
     resumed = bool(job.native)
-    if job.member["name"] != "Miles":
+    if job.member["name"] != "沈言":
         assert not resumed
     job.connected(job.native or new_id(), "test", job.member["model"], "test", EFFORT)
     job.sending()
@@ -38,7 +38,7 @@ def test_only_after_both_read_and_reply_and_formal_report(tmp_path, read_both, m
         team.prepare(paths, question, {"paper.md": paper})
     leader = next_member(paths)
     people = invoke(leader, "list_members")["members"]
-    assert len(people) == 2 and leader.member["name"] == "Miles"
+    assert len(people) == 2 and leader.member["name"] == "沈言"
     send = submit(leader, "convene", question, member_ids=[p["address"] for p in people])
     leader.finish("done", answer="ignore this")
     for i, row in enumerate(send["questions"]):
@@ -49,7 +49,7 @@ def test_only_after_both_read_and_reply_and_formal_report(tmp_path, read_both, m
         submit(peer, "reply_message", "True, paragraph 2", message_id=row["message_id"])
         peer.finish("done", answer="ordinary message")
     owner = next_member(paths)
-    assert owner.member["name"] == "Miles"
+    assert owner.member["name"] == "沈言"
     submit(owner, "submit_report", '{"answer":true,"evidence":[2]}')
     owner.finish("done", answer="not the formal report")
     result = team.check(paths.root, protocol, qid, question, key)

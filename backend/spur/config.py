@@ -17,6 +17,12 @@ class Paths:
         base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
         root = base / "SpurV2"
         profile = root / "codex-profile"
+        if workspace := os.environ.get("SPUR_WORKSPACE"):
+            # A separate workbench can reuse sign-in without sharing the database or skill copies.
+            folder = Path(workspace)
+            if not folder.is_absolute() or folder.drive.startswith("\\\\"):
+                raise RuntimeError("独立工作台需要本机绝对路径。")
+            return cls(folder, profile)
         return cls(root, profile, Path.home() / ".spur")
 
     @property

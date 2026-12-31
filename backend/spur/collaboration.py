@@ -443,8 +443,25 @@ def context(db, turn_id):
             data["in_reply_to"]["options"] = options
             data["researcher_choice"] = decisions.selection(db, post["id"])
     if post["kind"] == "message":
-        data["recent_group_excerpts"] = json.loads(post["context_json"])
-        data["addressed"] = [who.people[mid]["name"] for mid in json.loads(post["recipients_json"])]
+        packet = json.loads(post["context_json"])
+        if isinstance(packet, dict) and packet.get("panel_lead"):
+            chair = packet["panel_lead"] == who.member_id
+            data["panel_role"] = "chair" if chair else "reviewer"
+            if chair:
+                # The queue waits for terminal receipts. Never expose partial output from
+                # a failed run, runtime diagnostics, private notes, or another discussion.
+                data["opinions"] = rows(
+                    db,
+                    """SELECT t.id, json_extract(s.member_json,'$.name') AS author,
+                       CASE WHEN t.status='done' THEN t.answer END AS body
+                       FROM room_deliveries d JOIN turns t ON t.id=d.turn_id
+                       JOIN sessions s ON s.id=t.session_id
+                       WHERE d.post_id=? AND t.id<>? ORDER BY t.seq""",
+                    (post["id"], turn_id),
+                )
+        else:
+            data["recent_group_excerpts"] = packet
+            data["addressed"] = [who.people[mid]["name"] for mid in json.loads(post["recipients_json"])]
     else:
         data.update(tasks(db, who))
         data.update(goals.context(db, who))

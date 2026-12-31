@@ -176,6 +176,28 @@ def conversation(job: Job, text: str):
             "同时收到问题的人": data.get("addressed") if len(data.get("addressed", [])) > 1 else None,
         }
         parts.append(encode({key: value for key, value in context.items() if value}))
+        if data.get("panel_role"):
+            parts.append(
+                "这是开放问题讨论。有已授权的技能或共同材料时，先读与分工最相关的方法和背景。"
+                "没有材料时直接从问题出发。"
+                "可以基于明确假设进行推演，区分原材料和你的猜想。无需实做或等结果才给建议。"
+                "直接从推荐及其理由说起，不要用「目前能确定」之类的套话。没有篇幅要求时，"
+                "独立意见以三段、约 350 字为宜，综合建议约 500 字。"
+            )
+            if data["panel_role"] == "reviewer":
+                parts.append(
+                    "本轮意见将单独保存。只从你的专长切入，写清一个值得优先考虑的解释、"
+                    "最有力的竞争解释，以及哪种情形会改变你的建议。不要模拟他人的发言。"
+                )
+            else:
+                parts.append(
+                    "你负责综合。下列独立意见已定稿，仅作参考，正文为空表示没有收到完整意见。"
+                    "比较最关键的分歧，指出采纳或保留了谁的哪条意见及理由，避免按票数取舍。"
+                    "提出一句更好的假设和一个能改变选择的追问。未收到意见时直接给出你自己的建议。"
+                )
+                parts.append(
+                    encode([{"作者": r["author"], "正文": r["body"]} for r in data["opinions"]])
+                )
         if history := data.get("recent_group_excerpts"):
             parts.append("最近的公开讨论节选，thread 标出对应的提问与回复。仅作背景。")
             parts.append(
@@ -202,7 +224,7 @@ def prompt(job: Job, records: list):
     prefix = ""
     if job.handoff:
         prefix = "同一对话最近的问答节选，仅作背景。\n" + encode(job.handoff) + "\n"
-    if job.team and job.team["data"].get("project_task"):
+    if job.team and job.team["data"].get("project_task") and not job.team["data"].get("panel_role"):
         # Give both runtimes the same opening for the task view, without a second model call.
         if not job.team["tools"]:
             prefix += (

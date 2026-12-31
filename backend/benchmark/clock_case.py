@@ -8,8 +8,9 @@ import random
 import statistics
 from pathlib import Path
 
-from spur import design_case
 from spur.materials import digest
+
+from . import clock_sources
 
 STUDIES = """定向阅读笔记，按先例题录 P1–P5 和补充题录的返回顺序 S1–S5 标记。仅为转述。
 P1 摘要考察蛋白年龄与疾病风险。P2 摘要用代谢物预测表型年龄，考察心血管等结局。
@@ -85,11 +86,11 @@ def releases(variant):
     extra = Path(__file__).resolve().parents[2] / "docs" / "联合时钟补充" / "补充题录.json"
     return (
         {
-            "先例题录.json": design_case.sources()["先例题录.json"],
+            "先例题录.json": clock_sources.bibliography(),
             extra.name: extra.read_text(encoding="utf-8-sig"),
             "阅读笔记.md": STUDIES,
-            "资源清单.md": design_case.INVENTORY,
-            "终点覆盖.csv": design_case.COUNTS,
+            "资源清单.md": clock_sources.INVENTORY,
+            "终点覆盖.csv": clock_sources.COUNTS,
             REGISTRY: PROTOCOL,
         },
         {PREDICTIONS: generate(variant)},

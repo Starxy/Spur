@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import uvicorn
 
-from spur import room_files, welcome
+from spur import room_files
 from spur.api import create_app
 from spur.bridge import handle
 from spur.config import Paths, model_option
@@ -19,22 +19,26 @@ from spur.materials import read_material
 from spur.worker import Connections, Worker
 from spur.workspace import prepare_files, workspace
 
-from . import reading_case
+from . import ui_project
 from .office_fixture import BOOK, archive
 
 
 def simulated_app(paths, *args, **kwargs):
     app = create_app(paths, *args, **kwargs)
 
-    @app.get("/api/test/reading")
-    def preview():
-        return welcome.preview(paths, reading_case)
+    projects = {}
+
+    @app.post("/api/test/project")
+    def project():
+        if "main" not in projects:
+            projects["main"] = ui_project.create(paths)
+        return projects["main"]
 
     @app.post("/api/test/reading")
-    def create(form: welcome.Selection):
-        return welcome.install(
-            paths, request_team=True, version=form.version, engines=form.engines, case=reading_case
-        )
+    def reading():
+        if "reading" not in projects:
+            projects["reading"] = ui_project.create(paths, reading=True)
+        return projects["reading"]
 
     return app
 
@@ -104,7 +108,17 @@ class SimulatedConnections(Connections):
             "把 #「摘要.md」 里的样本人数改为 480 人。",
             "摘要里现在写了多少人？",
         )
-        if (job.team and job.team["tools"]) or simulate_tools:
+        if job.team and (role := job.team["data"].get("panel_role")):
+            assert not job.directory and not job.native_tools
+            assert set(job.tools) <= {"read_material", "search_material", "read_skill"}
+            if role == "chair":
+                opinions = job.team["data"]["opinions"]
+                assert all(item["body"] for item in opinions)
+                answer = f"汇总了 {len(opinions)} 份意见。"
+            else:
+                assert "opinions" not in job.team["data"]
+                answer = job.member["name"] + " 单独作答。"
+        elif (job.team and job.team["tools"]) or simulate_tools:
             answer = self.respond(job)
         if job.member["terminal"] == "write" and job.body == "模拟交回工作簿":
             (folder / "outputs" / "复核台账.xlsx").write_bytes(archive(BOOK))

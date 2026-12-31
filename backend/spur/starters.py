@@ -10,11 +10,11 @@ METHODS = Path(__file__).with_name("methods")
 
 # Keys are stable across releases and independent of translated titles.
 STARTERS = {
-    "synthesis": ("research-synthesis", "制定检索方案，辨别文献版本，核对主张、独立证据与反例。"),
-    "design": ("research-design", "把问题转成可证伪的假设，评估数据可行性并设计验证方案。"),
-    "analysis": ("analysis-reproduction", "审计数据与样本，核对统计口径，按实验条件复跑并解释差异。"),
-    "revision": ("manuscript-revision", "从论证、证据和版本差异入手修订稿件，逐条回复审稿意见。"),
-    "reporting": ("research-briefing", "组织组会或阶段汇报，说明进展、证据、分歧与下一步决定。"),
+    "frame": ("frame-question", "从现象和分歧中挑出值得追问、会改变研究方向的问题。"),
+    "hypotheses": ("rival-hypotheses", "提出能解释同一现象的不同机制，找出预测分叉的条件。"),
+    "sources": ("trace-evidence", "追到原始观察，厘清来源重叠、反证和已有工作的边界。"),
+    "critique": ("challenge-idea", "独立评价想法，找出最强反例与能保住核心价值的改法。"),
+    "synthesize": ("synthesize-reviews", "比较独立意见，保留少数观点，提出有取舍的下一版假设。"),
 }
 
 
@@ -33,7 +33,7 @@ def by_checksum():
 
 @cache
 def catalog():
-    """Describe all restorable folders, including the ones without a web template."""
+    """Describe the same packages for the desktop catalog and web templates."""
     entries = {}
     for key, (slug, description) in STARTERS.items():
         bundle = package(key)

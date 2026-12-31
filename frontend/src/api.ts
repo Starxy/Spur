@@ -145,6 +145,7 @@ export type Chat = {
 }
 export type Summary = Chat & { status: Status | null; material_count: number; queued: number; preview?: string | null }
 export type Workbench = {
+  role_templates: Pick<Setup, "name" | "role" | "color" | "instructions" | "skills" | "tools">[]
   setup_required: boolean
   skills: Skill[]
   servers: MCPServer[]
@@ -198,6 +199,8 @@ export type Attempt = {
     source_report_id: string | null
     references: { id: string; sha256: string }[]
     discussion_replies?: string[]
+    panel_role?: "reviewer" | "chair"
+    opinions?: {turn_id: string; sha256: string | null}[]
     memories?: (VersionRef & { scope: MemoryScope })[]
     study?: {
       role: "investigator" | "reviewer" | "lead"
@@ -536,6 +539,7 @@ export type StudySignal = {
   via: string[]
 }
 export type RoomPost = {
+  panel_lead?: string | null
   topic_id: string | null
   autonomous?: boolean
   plan_review?: { revision: number; reason: string; basis: string[]; signals: StudySignal[] }
@@ -597,7 +601,6 @@ export type Room = RoomInfo & {
   directory?: RoomDirectory | { desktop_only: true } | null
   questions: ProjectQuestion[]
   topics: TaskTopic[]
-  example_brief?: string | null
   members: Participant[]
   posts: RoomPost[]
   max_deliveries: number
@@ -614,6 +617,7 @@ export type Room = RoomInfo & {
   }[]
 }
 export type NewPost = {
+  panel?: boolean
   topic_id?: string
   engines?: EngineChoices
   native_tools?: boolean
@@ -637,6 +641,7 @@ export type NewPost = {
   memories?: VersionRef[]
 }
 export type RoomDraft = {
+  panel?: boolean
   engines?: EngineChoices
   native_tools?: boolean
   kind: "note" | "message" | "decision"

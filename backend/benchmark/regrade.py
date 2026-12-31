@@ -171,7 +171,7 @@ def verify(directory, cache=CACHE):
     if groups == {"qasper"}:
         questions, keys, meta = qasper.tasks(cache, plan["split"])
         require(
-            plan.get("profile") == "Nora" and all(meta[k] == v for k, v in plan["questions"].items()),
+            plan.get("profile") == "林溪" and all(meta[k] == v for k, v in plan["questions"].items()),
             "论文原件与题目不符",
         )
         prompts = {k: q[0] for k, q in questions.items()}

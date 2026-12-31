@@ -1,0 +1,8 @@
+# Only for isolated developer tests. The workbench never installs dependencies.
+[rival-hypotheses]
+python = "3.12"
+packages = []
+
+[trace-evidence]
+python = "3.12"
+packages = []

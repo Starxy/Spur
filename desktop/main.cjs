@@ -5,7 +5,9 @@ const { serviceOptions } = require("./host.cjs")
 
 launch({
   ...serviceOptions(app.isPackaged, process.resourcesPath),
-  userData: process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "SpurV2", "window"),
+  userData: process.env.SPUR_WORKSPACE
+    ? path.join(process.env.SPUR_WORKSPACE, "window")
+    : process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "SpurV2", "window"),
   background: app.commandLine.hasSwitch("background"),
   quit: app.commandLine.hasSwitch("quit"),
 })

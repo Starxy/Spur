@@ -58,14 +58,14 @@ test("空工作台、窄屏模板、授权原件、交回文件与接续", async
   await fits(page, 320)
   await page.keyboard.press("Escape")
   for (const width of [1440, 390, 320]) await fits(page, width)
-  for (const [name, role] of [["Nora", "统计方法审查"], ["Miles", "研究规划"], ["Zoe", "数据分析"]]) {
+  for (const [name, role] of [["林溪", "证据溯源"], ["沈言", "研究主持"], ["许澄", "假设构想"], ["周衡", "反例评议"]]) {
     const template = page.getByRole("button", { name: new RegExp(name + ".*" + role) })
     await template.press("Enter")
     await expect(dialog(page).getByLabel("名字")).toHaveValue(name)
     await page.keyboard.press("Escape")
     await expect(template).toBeFocused()
   }
-  await page.getByRole("button", { name: /Nora.*统计方法审查/ }).click()
+  await page.getByRole("button", { name: /林溪.*证据溯源/ }).click()
   await expect(dialog(page).getByLabel("模型服务")).toHaveValue("codex")
   await expect(dialog(page).getByLabel("模型", { exact: true })).toHaveValue("gpt-6.2-sol")
   await expect(dialog(page).getByLabel("模型", { exact: true }).locator("option:checked")).toContainText("high")

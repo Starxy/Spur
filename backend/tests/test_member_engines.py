@@ -3,7 +3,7 @@
 import pytest
 from pydantic import ValidationError
 
-from spur import design_case, example, rooms, service, welcome
+from spur import rooms, service
 from spur.db import Problem, new_id, transaction
 from spur.jobs import claim
 from spur.models import Chat, EditRoom, Message
@@ -85,46 +85,3 @@ def test_override_cannot_add_terminal_rights_or_accept_untrusted_model_strings(t
     with pytest.raises(Problem):
         rooms.save(path, invalid, key)
     assert rooms.detail(path, key)["revision"] == 1
-
-
-def test_example_choices_require_current_preview_and_named_members(paths):
-    planned = welcome.preview(paths, design_case)
-    a, b, c = planned["members"]
-    settings = {a["name"]: AGY, b["name"]: CODEX}
-    for issue in ({"ghost": AGY}, {a["name"]: AGY}):
-        with pytest.raises(Problem):
-            welcome.install(
-                paths,
-                request_team=True,
-                version=planned["version"] if "ghost" in issue else None,
-                case=design_case,
-                engines=issue,
-            )
-    made = welcome.install(
-        paths, request_team=True, version=planned["version"], case=design_case, engines=settings
-    )
-    room = rooms.detail(paths.database, made["room_id"])
-    assert not room["posts"] and claim(paths) is None
-    for p in room["members"]:
-        source = settings.get(p["name"], c)
-        assert (p["runtime"], p["model"]) == (source["runtime"], source["model"])
-    welcome.install(
-        paths,
-        request_team=True,
-        case=design_case,
-        engines={a["name"]: CODEX},
-        version=planned["version"],
-    )
-    assert rooms.detail(paths.database, made["room_id"])["members"] == room["members"]
-
-
-def test_station_preview_allows_different_models_on_one_runtime(paths):
-    plan = example.preview(paths.database)
-    options = example.Selection(
-        version=plan["version"], lead="codex", mixed=False, engines={plan["members"][1]["name"]: CODEX}
-    )
-    result = example.create(paths.database, options)
-    members = rooms.detail(paths.database, result["room_id"])["members"]
-    assert members[0]["model"] == plan["models"]["codex"]
-    assert members[1]["model"] == CODEX["model"] and members[2]["model"] == members[0]["model"]
-    assert claim(paths) is None

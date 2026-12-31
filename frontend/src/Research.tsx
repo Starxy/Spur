@@ -1,6 +1,5 @@
 import { Avatar } from "./Avatar"
 
-// The same three identities appear in the starter roster and in the workbench.
 export function Research() {
   return (
     <div className="research-art" aria-hidden="true">

@@ -14,11 +14,31 @@ from spur.materials import digest
 from spur.workspace import directory
 
 from . import clock_case as case
-from .research import collect
 from .run import Trial, write
-from .study import drain
+from .study import audit, drain
 
 MODES = ("native", "assign", "mixed", "split")
+
+
+def collect(db_path, traces):
+    turns = audit(db_path, traces)
+    with transaction(db_path, write=False) as db:
+        for turn in turns:
+            # Only the workbench events are authoritative here. This probe does not
+            # install the separate wire observer used by the larger study.
+            trace = turn.pop("trace")
+            turn["seconds"] = trace and trace["seconds"]
+            turn["runs"] = rows(
+                db,
+                "SELECT tool,summary,sha256 FROM research_runs WHERE turn_id=? ORDER BY rowid",
+                (turn["id"],),
+            )
+            turn["notes"] = rows(
+                db,
+                "SELECT kind,body,limits,next_step FROM findings WHERE turn_id=? ORDER BY rowid",
+                (turn["id"],),
+            )
+    return turns
 
 
 def receipts(path, traces):
@@ -128,7 +148,7 @@ def main():
         "max_deliveries": rooms.MAX_DELIVERIES,
         "benchmark": {
             name: digest(Path(__file__).with_name(name + ".py").read_bytes())
-            for name in ("run", "study", "direct", "research")
+            for name in ("run", "study", "direct", "clock_run", "clock_sources")
         },
     }
     if not args.live:

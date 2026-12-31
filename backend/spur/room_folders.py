@@ -70,7 +70,7 @@ def attach(db, group, draft, access, *, automatic):
 
 
 def provision(paths):
-    """Provision managed directories for freshly created examples and unbound rooms."""
+    """Provision managed directories for unbound rooms."""
     with transaction(paths.database) as db:
         for group in rows(
             db,
@@ -146,7 +146,8 @@ def claim(db, turn_id, desktop):
         JOIN room_folders f ON f.room_id=c.room_id AND f.retired_at IS NULL
         LEFT JOIN goal_commissions g ON g.root_id=p.root_id
         WHERE t.id=? AND (c.scope='' OR c.scope=p.root_id) AND (f.managed OR ?)
-        AND json_extract(g.selection_json,'$.claim_review') IS NULL""",
+        AND json_extract(g.selection_json,'$.claim_review') IS NULL
+        AND json_extract(p.context_json,'$.panel_lead') IS NULL""",
         (turn_id, desktop),
     ).fetchone()
     return dict(row) if row else None

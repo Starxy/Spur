@@ -31,41 +31,20 @@ import {
   showTime,
   unavailable,
   type Member,
-  type Setup,
   type Summary,
 } from "./api"
 import { Back, Confirm, Icon, SearchBox, Start, StatusLabel, type Desk } from "./shared"
 
-const templates: Partial<Setup>[] = [
-  {
-    name: "Nora",
-    role: "统计方法审查",
-    color: "indigo",
-    instructions: "审查研究设计、对照条件与统计假设。引用材料时标出原文位置，说明还缺哪些证据。",
-  },
-  {
-    name: "Miles",
-    role: "研究规划",
-    color: "jade",
-    instructions: "梳理研究目标和现有证据，找出关键分歧与下一步需要决定的事。区分已有发现与待验证的设想。",
-  },
-  {
-    name: "Zoe",
-    role: "数据分析",
-    color: "sky",
-    instructions: "核对数据质量和计算过程，复查结果并解释差异。修改程序时保留原件，写明验证方法。",
-  },
-]
-
 function Welcome({ desk }: { desk: Desk }) {
   const { edit } = desk
+  const templates = desk.data.role_templates
   const setup = desk.data.setup_required
   return (
     <div className="welcome">
       <div className="welcome-lead">
         <div>
           <h1>组建你的科研团队</h1>
-          {setup ? <p>连接 Codex 或 Antigravity，<br />自动为三位成员配好模型。</p> : <p>
+          {setup ? <p>连接 Codex 或 Antigravity，<br />自动为团队成员配好模型。</p> : <p>
             为第一位 AI 成员设定职责和模型，
             <br className="desktop-break" />
             就能直接单聊、一起核对材料。
@@ -80,7 +59,7 @@ function Welcome({ desk }: { desk: Desk }) {
       </div>
       <h3>从角色模板开始</h3>
       <div className="templates">
-        {templates.map((t, i) => (
+        {templates.map((t) => (
           <button key={t.name} onClick={() => edit({ template: t })}>
             <Avatar color={t.color} size={44} />
             <span className="grow">
@@ -89,13 +68,7 @@ function Welcome({ desk }: { desk: Desk }) {
                 <span>{t.role}</span>
               </span>
               <span className="hint">
-                {
-                  [
-                    "检查分析假设，标出需要补证的原文",
-                    "梳理研究问题，整理下一步计划",
-                    "核对数据与代码，解释结果差异",
-                  ][i]
-                }
+                {t.instructions.split("。")[0]}
               </span>
             </span>
             <ArrowRight size={17} />
@@ -210,6 +183,7 @@ export function Work({ desk }: { desk: Desk }) {
 
 export function Members({ desk }: { desk: Desk }) {
   const { data, edit } = desk
+  const templates = data.role_templates
   const [disabled, setDisabled] = useState(false)
   const [keyword, setKeyword] = useState("")
   const members = data.members.filter(

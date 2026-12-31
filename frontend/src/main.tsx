@@ -145,10 +145,11 @@ function App() {
       return
     }
     const hasProjects = state.data.rooms.some(r => r.kind === "project" && r.stage !== "archived")
-    const latest = hasProjects ? "home" : latestConversation(state.data)
+    const latest = hasProjects ? "home" : latestConversation(state.data) ||
+      (state.data.members.some(m => !m.disabled) ? "home" : undefined)
     if (latest) history.replaceState({}, "", "#" + latest)
     setRoute(readRoute())
-    if (latest && !hasProjects && window.matchMedia("(max-width: 900px)").matches) setDrawer(true)
+    if (latest && latest !== "home" && window.matchMedia("(max-width: 900px)").matches) setDrawer(true)
   }, [state.data, route, setup])
   useEffect(() => {
     // A fresh hash entry has no state. Tag the initial entry too, so using

@@ -1,3 +1,4 @@
+import { project } from "./project"
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import type { NewPost, Room } from "../src/api"
 
@@ -5,13 +6,6 @@ const headers = { "X-Spur-Client": "v2" }
 const button = (p: Page | Locator, name: string) => p.getByRole("button", { name, exact: true })
 const dialog = (p: Page, name: string) => p.getByRole("dialog", { name, exact: true })
 const get = async (p: Page, path: string) => (await p.request.get("/api/" + path, { headers })).json()
-async function example(p: Page): Promise<string> {
-  const info = await get(p, "design-example")
-  if (info.room_id) return info.room_id
-  const res = await p.request.post("/api/design-example", { headers, data: { version: info.version } })
-  expect(res.ok()).toBeTruthy()
-  return (await res.json()).room_id
-}
 async function fit(p: Page, name: string) {
   for (const width of [1440, 1280, 390, 320]) {
     await p.setViewportSize({ width, height: width < 390 ? 740 : 840 })
@@ -26,7 +20,7 @@ async function fit(p: Page, name: string) {
 }
 
 test("资料集按成员和版本授权，报告可回看当次命中与原文", async ({ page: p }) => {
-  const id = await example(p)
+  const id = await project(p)
   const detail = async (): Promise<Room> => get(p, "rooms/" + id)
   const before = await detail()
   const lead = before.members.find(m => m.member_id === before.lead_id)!
@@ -81,15 +75,7 @@ test("资料集按成员和版本授权，报告可回看当次命中与原文",
 })
 
 test("课题分工支持逐人选择模型，修改只影响本课题", async ({ page: p }) => {
-  const preview = await get(p, "test/reading")
-  const res = await p.request.post("/api/test/reading", { headers, data: {
-    version: preview.version, engines: {
-      [preview.members[0].name]: { runtime: "agy", model: "gemini-4-neon" },
-      [preview.members[1].name]: { runtime: "codex", model: "gpt-6.3-astra" },
-    },
-  } })
-  expect(res.ok()).toBeTruthy()
-  const { room_id } = await res.json()
+  const room_id = await project(p, "reading")
   await p.goto("/#room/" + room_id)
   const detail = async (): Promise<Room> => get(p, "rooms/" + room_id)
   const room = await detail()
@@ -129,7 +115,7 @@ test("课题分工支持逐人选择模型，修改只影响本课题", async ({
 })
 
 test("核对带证据的记忆草稿，可以搁置、恢复、编辑和重试，不自动发送", async ({ page: p }) => {
-  const original: Room = await get(p, "rooms/" + await example(p))
+  const original: Room = await get(p, "rooms/" + await project(p))
   const lead = original.members.find(m => m.member_id === original.lead_id)!
   const extra = await p.request.post("/api/materials", {
     headers: { ...headers, "X-Spur-Filename": "practice.txt" }, data: Buffer.from("Study PANEL range"),
@@ -212,7 +198,7 @@ test("核对带证据的记忆草稿，可以搁置、恢复、编辑和重试�
 })
 
 test("从一个研究问题到负责人答复，重试保持同一委托，复核意见和原提案可查", async ({ page: p }) => {
-  const id = await example(p)
+  const id = await project(p)
   const detail = async (): Promise<Room> => get(p, "rooms/" + id)
   const before = await detail()
   await p.goto("/#room/" + id)

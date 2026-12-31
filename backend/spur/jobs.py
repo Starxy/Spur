@@ -234,7 +234,14 @@ def claim(paths: Paths) -> Job | None:
             WHERE t.status='queued' AND NOT EXISTS (
                 SELECT 1 FROM room_deliveries d JOIN room_posts p ON p.id=d.post_id
                 JOIN room_posts root ON root.id=p.root_id JOIN rooms r ON r.id=p.room_id
-                WHERE d.turn_id=t.id AND (r.stage<>'active' OR p.epoch<>r.epoch OR root.stopped_at IS NOT NULL)
+                WHERE d.turn_id=t.id AND (
+                    r.stage<>'active' OR p.epoch<>r.epoch OR root.stopped_at IS NOT NULL
+                    OR (d.member_id=json_extract(p.context_json,'$.panel_lead') AND EXISTS (
+                        SELECT 1 FROM room_deliveries peer JOIN turns review ON review.id=peer.turn_id
+                        WHERE peer.post_id=p.id AND peer.turn_id<>t.id
+                        AND review.status NOT IN ('done','failed','cancelled','closed')
+                    ))
+                )
             ) AND NOT EXISTS (
                 SELECT 1 FROM turns p WHERE p.chat_id=t.chat_id AND p.seq<t.seq
                 AND (p.status IN ('preparing','sending','running','stopping')

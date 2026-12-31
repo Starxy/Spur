@@ -164,11 +164,8 @@ export function ProjectOverview({ room, desk, assign, tasks, details, edit, draf
             {!!todos.length && todos.map(row)}
             {!todos.length && <div className="plan-blank">
               <ListChecks size={23} />
-              {room.example_brief && !items.length && !tasks.length ? <h3 className="grow">已有委托草稿</h3> :
-                <span className="grow">{!items.length ? "接下来要完成哪件事？可以先建任务，稍后再分工。" :
-                  filterPerson ? "该成员暂无待办" : "当前任务均已完成"}</span>}
-              {live && !!people.length && room.example_brief && !items.length &&
-                <button className="secondary" onClick={() => assign({ kind: room.lead_id ? "brief" : "assign_task" })}>查看委托草稿</button>}
+              <span className="grow">{!items.length ? "接下来要完成哪件事？可以先建任务，稍后再分工。" :
+                filterPerson ? "该成员暂无待办" : "当前任务均已完成"}</span>
             </div>}
           </section>
           {active.map(({ title, items }, index) => <WorkList key={title} room={room} tasks={items} title={title}

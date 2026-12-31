@@ -81,7 +81,11 @@ async function verifyTeam(page, restart) {
   const state = () => page.evaluate(async () => (await fetch("/api/state", { headers: { "X-Spur-Client": "v2" } })).json())
   const first = await state()
   assert(!first.setup_required)
-  assert.equal(first.members.length, 3)
+  assert.equal(first.members.length, 4)
+  assert.equal(first.rooms.length, restart ? 1 : 0)
+  assert.equal(first.materials.length, 0)
+  assert.equal(first.chats.length, 0)
+  assert.deepEqual(first.members.map(m => m.role), ["研究主持", "假设构想", "证据溯源", "反例评议"])
   assert(first.members.every(m => m.runtime === provider && m.model === "account-" + provider && m.environment === "standard"))
   assert.equal(await page.locator(".first-connection").count(), 0)
   await page.keyboard.press("Control+,")
@@ -116,27 +120,22 @@ async function verify(restart) {
     if (!restart) await connect(page, proc)
     await page.getByRole("heading", { name: "工作台", exact: true }).waitFor()
     await verifyTeam(page, restart)
-    const project = page.getByRole("link", { name: "进入课题 · 多组学衰老时钟与疾病风险" })
-    await project.waitFor()
-    // The project title comes from /state. Count items only after /inbox has rendered.
-    await page.getByRole("heading", { name: /我的待办/ }).waitFor()
-    assert.equal(await page.locator(".todo-row").count(), 3)
-    assert.equal(await page.locator(".home-report").count(), 0)
-    await page.getByText("收到正式报告或直接交回的结果后，会在这里显示。").waitFor()
-    const item = page.locator(".todo-row").filter({ hasText: "共同样本" })
-    await item.press("Enter")
-    const draft = page.getByRole("region", { name: "委托课题任务" })
-    await draft.waitFor()
-    assert.match(await draft.getByLabel("委托内容").inputValue(), /共同人数的上下界/)
-    await draft.getByRole("button", { name: "取消" }).click()
-    await page.locator(".todo-row:focus").waitFor()
-    assert.ok(await item.evaluate(el => el === document.activeElement))
-    await project.press("Enter")
-    await page.getByRole("heading", { name: "多组学衰老时钟与疾病风险" }).waitFor()
-    await page.getByText("设计同一批人使用一种和两种时钟的对照方案", { exact: true }).waitFor()
+    if (!restart) {
+      await page.getByText("从第一个课题开始").waitFor()
+      await page.getByRole("button", { name: "新建课题", exact: true }).click()
+      const form = page.getByRole("dialog", { name: "新建课题" })
+      await form.getByLabel("课题名称").fill("读书讨论")
+      await form.getByLabel("课题目标").fill("比较两项解释")
+      await form.getByRole("button", { name: "邀请评议团队" }).click()
+      await form.getByRole("button", { name: "创建课题" }).click()
+    } else {
+      await page.getByRole("link", { name: "进入课题 · 读书讨论" }).press("Enter")
+    }
+    await page.getByRole("heading", { name: "读书讨论" }).waitFor()
+    assert.equal(await page.locator(".plan-item").count(), 0)
     assert.doesNotMatch(await page.locator(".room").innerText(), /研究进度|研究阶段|组会|SciKG/)
     await page.getByLabel("群消息内容").waitFor()
-    assert.equal(await page.getByRole("button", { name: "点名Miles", exact: true }).getAttribute("aria-pressed"), "true")
+    assert.equal(await page.getByRole("button", { name: "点名沈言", exact: true }).getAttribute("aria-pressed"), "true")
     const choose = page.getByRole("button", { name: "工作目录", exact: true })
     await choose.press("Enter")
     const directory = page.getByRole("dialog", { name: "工作目录" })
@@ -167,18 +166,24 @@ async function verify(restart) {
       return [s.members.map(m => m.name).sort(), s.rooms.length, s.materials.length, s.chats.length, room.posts.length,
         s.skills.filter(k => k.category === "general").length, s.skills.filter(k => k.category === "research").length]
     })
-    assert.deepEqual(counts, [["Miles", "Nora", "Zoe"], 1, 6, 0, 0, 0, 5])
+    assert.deepEqual(counts, [["沈言", "许澄", "林溪", "周衡"].sort(), 1, 0, 0, 0, 0, 5])
+    const kind = page.getByLabel("消息类型")
+    await kind.selectOption("panel")
+    await page.getByRole("button", { name: "选择评议人" }).waitFor()
+    assert.equal(await page.getByLabel("工作模式").count(), 0)
+    assert.match(await page.locator(".group-zone").innerText(), /仅附共同材料（0 份）/)
+    await kind.selectOption("message")
     const launch = page.getByRole("button", { name: "自主研究", exact: true })
     await launch.press("Enter")
     const study = page.getByRole("dialog", { name: "自主研究", exact: true })
     await study.waitFor()
-    assert.match(await study.getByLabel("研究问题", { exact: true }).inputValue(), /血液中的蛋白和代谢物/)
+    assert.match(await study.getByLabel("研究问题", { exact: true }).inputValue(), /比较两项解释/)
     assert.equal(await study.locator("textarea").count(), 1)
     await page.keyboard.press("Escape")
     await study.waitFor({ state: "hidden" })
     assert.ok(await launch.evaluate(el => el === document.activeElement))
     await page.getByRole("button", { name: "研究记忆", exact: true }).click()
-    await page.locator(".memory-row").filter({ hasText: "P3" }).waitFor()
+    assert.equal(await page.locator(".memory-row").count(), 0)
     await page.keyboard.press("Escape")
     const library = await page.evaluate(async () => {
       const { value } = await window.spur.scanSkills()
@@ -194,22 +199,37 @@ async function verify(restart) {
       const [code] = await once(other, "exit", { signal: AbortSignal.timeout(12000) })
       assert.equal(code, 0)
       assert.equal(JSON.parse(await readFile(join(data, "server.json"), "utf8")).instance, state.instance)
-      await stat(join(profile, ".spur/skills/research-synthesis/scripts/audit.py"))
+      await stat(join(profile, ".spur/skills/trace-evidence/scripts/overlap.py"))
     }
-    const review = await page.evaluate(() => window.spur.reviewSkill("analysis-reproduction"))
+    const review = await page.evaluate(() => window.spur.reviewSkill("rival-hypotheses"))
     assert.ok(review.value.count >= 4)
     assert.equal(review.value.state, "same")
-    await stat(join(profile, ".spur/skills/analysis-reproduction/scripts/pair_audit.py"))
-    await stat(join(profile, ".spur/skills/research-design/scripts/check_counts.py"))
+    await stat(join(profile, ".spur/skills/rival-hypotheses/scripts/compare.py"))
+    await stat(join(profile, ".spur/skills/synthesize-reviews/SKILL.md"))
     await browser.close()
     const stopped = once(proc, "exit", { signal: AbortSignal.timeout(20000) })
     if (restart) {
       const ps = join(SYSTEMROOT, "System32/WindowsPowerShell/v1.0/powershell.exe")
-      const command = option => execFileSync(ps,
-        ["-NoProfile", "-File", join(distribution, "Start-SpurV2.ps1"), option],
+      const command = (...options) => execFileSync(ps,
+        ["-NoProfile", "-File", join(distribution, "Start-SpurV2.ps1"), ...options],
         { cwd: base, env, timeout: 15000, windowsHide: true })
       command("-Status")
       command("-Background")
+      // A worktree launch must not reuse this window or stop the ordinary instance.
+      const workbench = join(distribution, "local", "workbench")
+      const info = join(workbench, "server.json")
+      command("-Isolated", "-Background")
+      try {
+        const isolated = await check(proc, () => readFile(info, "utf8").catch(() => ""))
+        assert.notEqual(JSON.parse(isolated).instance, state.instance)
+        command("-Isolated", "-Status")
+        await stat(join(workbench, "workbench.sqlite3"))
+        await stat(join(workbench, "home/skills/frame-question/SKILL.md"))
+      } finally {
+        command("-Isolated", "-Stop")
+      }
+      await check(proc, () => stat(info).then(() => false, err => err.code === "ENOENT"))
+      assert.equal(JSON.parse(await readFile(join(data, "server.json"), "utf8")).instance, state.instance)
       command("-Stop")
     } else {
       const quit = start("--quit")
@@ -236,7 +256,7 @@ try {
   } else {
     await cp(join(release, pkg.version, "Spur-win32-x64"), folder, { recursive: true })
   }
-  for (const name of ["快速上手.md", "技能与示例课题.md"]) {
+  for (const name of ["快速上手.md", "开放讨论与技能.md"]) {
     const content = await readFile(join(folder, name), "utf8")
     const links = [...content.matchAll(/\]\(([^)]+)\)/g)].map(m => m[1])
       .filter(url => !url.startsWith("https://") && !url.startsWith("#"))

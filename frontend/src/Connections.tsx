@@ -176,7 +176,7 @@ export function FirstConnection({ data, signIn, skip, offline }: Services & { sk
         <header>
           <div>
             <h1>欢迎使用 Spur</h1>
-            <p>连接任一 AI 服务，即可开始讨论。<br />Spur 会自动为三位成员选择模型。</p>
+            <p>连接任一 AI 服务，即可开始讨论。<br />Spur 会为研究主持、假设构想、证据溯源和反例评议四位成员选择模型。</p>
           </div>
           <Research />
         </header>

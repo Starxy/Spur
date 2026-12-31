@@ -182,7 +182,7 @@ export function GroupFeed({
               <article id={"post-" + p.id} tabIndex={-1} className="group-post">
                 <ResearcherMessage
                   time={p.created_at}
-                  to={p.kind === "message"
+                  to={p.panel_lead ? "独立评议 · " + (p.recipients.length - 1) + " 人评议，" + historical(room, p, p.panel_lead)?.name + " 综合" : p.kind === "message"
                     ? p.recipients.map((mid) => "@" + historical(room, p, mid)?.name).join("　")
                     : kinds[p.kind]}
                   actions={live && current(room, p) && (
@@ -191,7 +191,7 @@ export function GroupFeed({
                         <CornerUpLeft size={13} />
                         引用
                       </button>
-                      {project && !!people.length && canAssign && (!!room.example_brief || !!topic) && (
+                      {project && !!people.length && canAssign && !!topic && (
                         <button className="quiet small" onClick={() =>
                           assign({ kind: room.lead_id ? "brief" : "assign_task", quote: { post: p.id } })
                         }>
@@ -203,12 +203,14 @@ export function GroupFeed({
                 >
                   <Quotation post={p} room={room} />
                   <ReferencedText body={p.body} desk={desk}
-                    ids={commonGrants(room.versions.find((v) => v.revision === p.revision)?.settings.members ?? [])} />
+                    ids={p.panel_lead ? p.deliveries[0]?.materials ?? [] :
+                      commonGrants(room.versions.find((v) => v.revision === p.revision)?.settings.members ?? [])} />
                 </ResearcherMessage>
                 {p.deliveries.map((t) => (
                   <Answer
                     key={t.id}
                     turn={t}
+                    panelRole={p.panel_lead ? p.panel_lead === t.member_id ? "chair" : "reviewer" : undefined}
                     ids={t.materials}
                     changes={<ChangedFiles room={room} turn={t} />}
                     session={t.session}
@@ -241,21 +243,13 @@ export function GroupFeed({
                   <MessageSquareText size={36} />
                 )}
               </div>
-              <h2>{room.example_brief ? "已有委托草稿" : people.length ? "开始" + (project ? "课题讨论" : "群聊") : "邀请成员一起工作"}</h2>
+              <h2>{people.length ? "开始" + (project ? "课题讨论" : "群聊") : "邀请成员一起工作"}</h2>
               <p className="intro">{room.goal || "直接提问，或请成员查阅、修改工作目录里的文件。"}</p>
               {live && (
                 <div className="welcome-actions">
                   <button className="secondary" onClick={edit}>
                     {people.length ? "调整分工" : "邀请成员"}
                   </button>
-                  {project && !!people.length && !!room.example_brief && (
-                    <button
-                      className="primary"
-                      onClick={() => assign({ kind: room.lead_id ? "brief" : "assign_task" })}
-                    >
-                      查看委托草稿
-                    </button>
-                  )}
                 </div>
               )}
             </div>

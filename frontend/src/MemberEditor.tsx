@@ -103,7 +103,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
                 data-focus
                 required
                 maxLength={32}
-                placeholder="例如，Nora"
+                placeholder="例如，许澄"
                 value={draft.name}
                 onChange={(e) => update({ name: e.target.value })}
               />
@@ -113,7 +113,7 @@ export function MemberEditor({ desk, editor, close }: { desk: Desk; editor: Edit
               <input
                 required
                 maxLength={80}
-                placeholder="例如，统计方法审查"
+                placeholder="例如，假设构想"
                 value={draft.role}
                 onChange={(e) => update({ role: e.target.value })}
               />

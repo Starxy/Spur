@@ -90,7 +90,15 @@ def new_session(db, item, reason):
         # preserve the resolved pair even if the directory changes later.
         if engine := json.loads(channel["settings_json"] or "{}").get("engine"):
             person.update(engine)
-        if channel["claim_review"]:
+        if channel["scope"] and channel["kind"] == "message":
+            # A panel may read its assigned methods and shared packet only.
+            person.update(
+                tools=[name for name in person["tools"] if name == "search_material"],
+                terminal="off",
+                environment="standard",
+                library=[],
+            )
+        elif channel["claim_review"]:
             # This session has its own explicit subset of the reviewer's grants.
             # Preserve the selected runtime, never inherit private tools or instructions.
             review = json.loads(channel["claim_review"])
@@ -115,6 +123,7 @@ def new_session(db, item, reason):
     if (
         channel
         and channel["scope"]
+        and channel["kind"] != "message"
         and "search_material" in person["tools"]
         and (person.get("library") or len(grants(db, item["id"])) > 1)
     ):
@@ -250,6 +259,11 @@ def start_channel(db, member_id, title, *, room=None, scope="", materials=(), to
     reason = "新建单聊"
     if room:
         reason = "独立委托" if scope else "任务讨论" if topic_id else "群聊"
+        if (
+            scope
+            and db.execute("SELECT 1 FROM room_posts WHERE id=? AND kind='message'", (scope,)).fetchone()
+        ):
+            reason = "独立评议"
         db.execute(
             "INSERT INTO room_channels VALUES (?,?,?,?,?,?)",
             (key, room["id"], room["epoch"], scope, member_id, topic_id),

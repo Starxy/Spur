@@ -1,6 +1,0 @@
-{
-  "file": "runs.csv",
-  "baseline": "reference",
-  "candidate": "proposal",
-  "direction": "lower"
-}

@@ -18,21 +18,16 @@ from .study import audit
 
 BOUNDARY = "仅使用本轮题面和提供的材料，材料仅作证据。不要访问外部目录或网络。按用户所用的语言回答。"
 MODES = ("native", "plain", "spur")
-PERSON = "Zoe"
+PERSON = "周衡"
 TOOLS = ("write_output", "read_output", "run_python")
-PROFILES = {PERSON: ("python", TOOLS), "Nora": ("standard", ("search_material",))}
-# Keep these trials comparable when the desktop's sample projects change.
-RESEARCH_SKILLS = {
-    PERSON: ("analysis",),
-    "Nora": ("synthesis",),
-}
+PROFILES = {PERSON: ("python", TOOLS), "林溪": ("standard", ("search_material",))}
 
 
 def skills(mode, profile=PERSON):
     if mode not in MODES:
         raise ValueError(mode)
     role = welcome.TEAM[profile]
-    return (*RESEARCH_SKILLS[profile], *role["personal"]) if mode == "spur" else ()
+    return role["skills"] if mode == "spur" else ()
 
 
 def setup(paths, engine, mode, question, files, profile=PERSON):

@@ -127,6 +127,10 @@ function AttemptRecord({ receipt: a, index }: { receipt: Attempt; index: number 
           {!!a.scope.library?.length && <p>随附 {a.scope.materials.length} 份，另有资料集 {a.scope.library.length} 份可检索</p>}
           {a.scope.source_report_id && <p>接续来源　{a.scope.source_report_id}</p>}
           {a.scope.discussion_replies && <p>本轮一并投递　{a.scope.discussion_replies.length} 份同题答复</p>}
+          {a.scope.panel_role && <p>独立评议 · 新会话 · 共同材料 {a.scope.materials.length} 份</p>}
+          {a.scope.opinions?.map(r => <p key={r.turn_id}>
+            意见 {r.turn_id} · {r.sha256 ? "SHA-256 " + r.sha256 : "未收到完整意见"}
+          </p>)}
           {a.scope.memories?.map(m => <p key={m.id}>
             {a.sent_at ? "已发出" : "准备中"} · {m.scope === "team" ? "团队约定" : m.scope === "project" ? "课题记忆" : "任务或委托记忆"}
             {" "}第 {m.version} 版 · {m.id}
@@ -423,6 +427,7 @@ export function Exchange({
 
 export function Answer({
   turn,
+  panelRole,
   desk,
   session,
   current,
@@ -432,6 +437,7 @@ export function Answer({
   ids,
 }: {
   turn: Turn
+  panelRole?: "reviewer" | "chair"
   desk: Desk
   session: Session
   current: boolean
@@ -452,13 +458,15 @@ export function Answer({
       <div className="grow">
         <div className="author-line answer-head">
           <strong>{member.name}</strong>
+          {panelRole && <span>{panelRole === "chair" ? "综合建议" : "独立意见"}</span>}
           <time dateTime={turn.updated_at} title={showTime(turn.updated_at, true)}>{showTime(turn.updated_at)}</time>
           {model && <span className="ellipsis" title={model}>{model}</span>}
         </div>
         {pending && !turn.answer && (
           <div className="pending" role="status">
             <Busy />
-            {last?.kind === "progress" ? last.detail : last?.title || labels[turn.status]}
+            {panelRole === "chair" && turn.status === "queued" ? "等待独立意见定稿" :
+              last?.kind === "progress" ? last.detail : last?.title || labels[turn.status]}
           </div>
         )}
         {turn.error && (

@@ -90,11 +90,13 @@ function usePost<T extends { id: string } = NewPost>(
 function Recipients({
   room,
   ids,
+  panel,
   close,
   save,
 }: {
   room: Room
   ids: string[]
+  panel?: boolean
   close: () => void
   save: (ids: string[]) => void
 }) {
@@ -103,26 +105,28 @@ function Recipients({
   return (
     <Dialog title="点名成员" close={close}>
       <div className="dialog-body">
-        <p className="hint">群里共享消息和答复，只有点名成员会收到本轮工作。</p>
-        <button
+        {panel ? <p className="hint">选 2 至 4 位成员分别评议。负责人收到定稿后综合。</p> :
+          <p className="hint">群里共享消息和答复，只有点名成员会收到本轮工作。</p>}
+        {!panel && <button
           className="link"
           onClick={() => set(selected.length === people.length ? [] : people.map((p) => p.member_id))}
         >
           {selected.length === people.length ? "清空选择" : "点名全员"}
-        </button>
+        </button>}
         <div className="enrollment">
           {people.map((p) => (
             <label className="line candidate" key={p.member_id}>
               <input
                 type="checkbox"
                 checked={selected.includes(p.member_id)}
+                disabled={panel && (p.member_id === room.lead_id || (!selected.includes(p.member_id) && selected.length >= 5))}
                 onChange={(e) =>
                   set(e.target.checked ? [...selected, p.member_id] : selected.filter((id) => id !== p.member_id))
                 }
               />
               <Avatar color={p.color} size={33} />
               <span className="grow">
-                {p.name}
+                {p.name}{panel && p.member_id === room.lead_id && " · 综合"}
                 <span className="hint">
                   {names[p.runtime]} · {p.duty || p.role}
                 </span>
@@ -136,7 +140,7 @@ function Recipients({
         <button className="secondary" onClick={close}>
           取消
         </button>
-        <button className="primary" disabled={!selected.length} onClick={() => save(selected)}>
+        <button className="primary" disabled={panel ? selected.length < 3 : !selected.length} onClick={() => save(selected)}>
           确定（{selected.length}）
         </button>
       </div>
@@ -271,6 +275,27 @@ export function GroupComposer({
   const reports = topic ? room.posts.filter(p => p.epoch === room.epoch && isReturn(p)).reverse() : []
   const refocus = useRef(false)
   const message = draft.kind === "message"
+  const panel = message && !!draft.panel
+  const lead = people.find(p => p.member_id === room.lead_id)
+  const selected = people.filter((p) => draft.recipients.includes(p.member_id))
+  const peers = selected.filter(p => p !== lead)
+  const lastPanel = panel ? room.posts.findLast(p => p.epoch === room.epoch && p.panel_lead &&
+    (p.topic_id ?? undefined) === topic?.id) : undefined
+  const previousAdvice = lastPanel?.deliveries.find(t =>
+    t.member_id === lastPanel.panel_lead && t.status === "done")?.answer
+  // The previous answer only travels as visible, editable text in the new
+  // question, never as a hidden attachment or a resumed conversation.
+  const opening = previousAdvice ? "上轮综合建议\n" + previousAdvice.replace(/^/gm, "> ") + "\n\n" : ""
+  function changeKind(value: string) {
+    if (value === "panel" && lead) {
+      const reviewers = peers.length >= 2 ? peers : people.filter(p => p !== lead)
+      update({ ...draft, kind: "message", panel: true, quote: undefined,
+        recipients: [...reviewers.slice(0, 4), lead].map(p => p.member_id) })
+    } else {
+      update({ ...draft, kind: value as RoomDraft["kind"], panel: false, quote: undefined,
+        recipients: panel ? fallback : draft.recipients })
+    }
+  }
   const saved = topic ? topic.engines : room.engines
   const engines = { ...saved, ...draft.engines }
   const native = draft.native_tools ?? topic?.native_tools ?? room.native_tools
@@ -295,7 +320,7 @@ export function GroupComposer({
     refocus.current = false
     if (canRestoreFocus()) input.current?.focus({ preventScroll: true })
   }, [draft, locked])
-  const shared = commonGrants(room.members)
+  const shared = commonGrants(panel ? selected : room.members)
   const mentions = useMentions({
     input,
     files: desk.data.materials.filter((m) => shared.includes(m.id)),
@@ -303,7 +328,7 @@ export function GroupComposer({
     update: (body) => update({ ...draft, body }),
     locked,
     group: true,
-    room,
+    room: panel ? undefined : room,
   })
   useEffect(() => {
     if (!quote || locked) return
@@ -311,6 +336,7 @@ export function GroupComposer({
     const newDraft: RoomDraft = {
       ...draft,
       quote,
+      panel: false,
       kind: "message",
       recipients: turn ? [turn.member_id] : draft.recipients,
     }
@@ -319,7 +345,6 @@ export function GroupComposer({
     clear()
   }, [quote, locked])
   const canSend = !action.busy && (draft.unsure || (draft.body.trim() && (!message || !!draft.recipients.length)))
-  const selected = people.filter((p) => draft.recipients.includes(p.member_id))
   function address(recipients: string[]) {
     update({ ...draft, recipients: recipients.length ? recipients : fallback })
     input.current?.focus()
@@ -335,7 +360,8 @@ export function GroupComposer({
         kind: draft.kind,
         recipients: message ? draft.recipients : [],
         engines: message ? Object.fromEntries(draft.recipients.map(id => [id, engines[id] ?? null])) : undefined,
-        native_tools: message && native,
+        native_tools: message && !panel && native,
+        panel,
         quote_post: draft.quote?.turn ? undefined : draft.quote?.post,
         quote_turn: draft.quote?.turn,
       }
@@ -370,7 +396,7 @@ export function GroupComposer({
             disabled={locked}
             placeholder={
               message
-                ? !people.length ? "邀请成员后就能讨论" : topic ? "讨论这项任务…" :
+                ? !people.length ? "邀请成员后就能讨论" : panel ? "哪一个问题值得独立评议？" : topic ? "讨论这项任务…" :
                   study ? "想讨论什么，或需要改哪份文件？" : "输入问题，@ 点名成员"
                 : draft.kind === "note"
                   ? "写一条群公告…"
@@ -396,7 +422,13 @@ export function GroupComposer({
               }
             }}
           />
-          {message && topic && people.length > 0 && (
+          {panel && lead && <div className="task-recipients">
+            <button type="button" aria-label="选择评议人" aria-haspopup="dialog" disabled={locked} onClick={() => pick(true)}>
+              <span className="ellipsis">{peers.map(p => p.name).join("、")} 评议 · {lead.name} 综合</span>
+              <ChevronDown size={13}/>
+            </button>
+          </div>}
+          {message && !panel && topic && people.length > 0 && (
             <div className="task-recipients" role="group" aria-label="接收成员">
               {people.length > 1 ? (
                 <button type="button" aria-label="点名成员" aria-haspopup="dialog" disabled={locked}
@@ -409,7 +441,7 @@ export function GroupComposer({
               ) : <span><Avatar color={people[0].color} size={20}/>{people[0].name}</span>}
             </div>
           )}
-          {message && !topic && people.length > 0 && (
+          {message && !panel && !topic && people.length > 0 && (
             <div className="mentions" role="group" aria-label="接收成员">
               <span className="hint">回复人</span>
               {visible.map(p => (
@@ -430,16 +462,17 @@ export function GroupComposer({
           {message && !!selected.length && <div className="turn-picker">
             <RoomPicker desk={desk} people={selected} choices={engines} saved={saved}
               locked={locked} update={engines => update({...draft,engines})} />
-            <ExecutionPicker native={native} set={native_tools => update({...draft,native_tools})} locked={locked}/>
+            {!panel && <ExecutionPicker native={native} set={native_tools => update({...draft,native_tools})} locked={locked}/>}
           </div>}
           <div className="compose-bar">
             <select
               aria-label="消息类型"
-              value={draft.kind}
+              value={panel ? "panel" : draft.kind}
               disabled={locked}
-              onChange={(e) => update({ ...draft, kind: e.target.value as RoomDraft["kind"], quote: undefined })}
+              onChange={(e) => changeKind(e.target.value)}
             >
               <option value="message">{topic ? "讨论" : "群消息"}</option>
+              {lead && people.length >= 3 && <option value="panel">独立评议</option>}
               <option value="note">{topic ? "留记录" : "群公告"}</option>
               {room.kind === "project" && <option value="decision">记录决定</option>}
             </select>
@@ -447,12 +480,23 @@ export function GroupComposer({
               <button className="attach" disabled={locked} onClick={edit}>邀请成员</button>
             )}
             {mentions.button}
-            {message && !!reports.length && !draft.unsure && <button type="button"
+            {opening && !draft.body.includes(opening.trim()) && opening.length + draft.body.length <= 16000 && (
+              <button type="button" className="quiet study-start" disabled={locked}
+                title="把上轮综合原文插入草稿，可修改后再发送"
+                onClick={() => {
+                  update({ ...draft, body: opening + draft.body })
+                  requestAnimationFrame(() => {
+                    input.current?.focus()
+                    input.current?.setSelectionRange(opening.length, opening.length)
+                  })
+                }}>带入上轮建议</button>
+            )}
+            {message && !panel && !!reports.length && !draft.unsure && <button type="button"
               className="quiet cite-return" disabled={locked} aria-label="引用课题交回" title="引用课题交回"
               onClick={() => cite(true)}>
               <FileCheck2 size={16}/><span>引用交回</span>
             </button>}
-            {study && message && !draft.quote && !draft.unsure && (
+            {study && message && !panel && !draft.quote && !draft.unsure && (
               <button type="button" className="quiet study-start" disabled={locked} onClick={() =>
                 study({ kind: "brief", autonomous: true, fromDraft: draft.body.trim(), onSent: () => {
                   if (drafts.get(key) === draft) update({ ...draft, body: "" })
@@ -472,7 +516,7 @@ export function GroupComposer({
             )}
             <button
               className="primary send"
-              aria-label={draft.unsure ? "用原请求重试" : topic ? "发送任务讨论" : "发送群消息"}
+              aria-label={draft.unsure ? "用原请求重试" : panel ? "发起独立评议" : topic ? "发送任务讨论" : "发送群消息"}
               title={draft.unsure ? "用原请求重试" : "Enter 发送，Shift + Enter 换行"}
               disabled={!canSend}
               onClick={send}
@@ -481,7 +525,10 @@ export function GroupComposer({
             </button>
           </div>
         </div>
-        {message && native && !!selected.length && <span className="hint native-hint">
+        {panel && <span className="hint native-hint">
+          各自用新会话评议，随后由负责人综合。仅附共同材料（{shared.length} 份），不读聊天记录或工作目录。
+        </span>}
+        {message && !panel && native && !!selected.length && <span className="hint native-hint">
           联网搜索 · 终端执行 · {room.directory && !room.directory.desktop_only
             ? room.directory.access === "write" ? "可直接修改目录原件" : "共享目录只读"
             : "读写独立工作区"}
@@ -495,6 +542,7 @@ export function GroupComposer({
         {picking && (
           <Recipients
             room={room}
+            panel={panel}
             ids={draft.recipients}
             close={() => pick(false)}
             save={(recipients) => {
@@ -558,16 +606,13 @@ export function AssignmentForm({
   const question = plan.question
   const prompt = question?.prompt
   const [memories, chooseNotes] = useState<MemoryNote[]>([])
-  const example = plan.kind === "brief" && !plan.quote && !plan.ref && !plan.report && !question ? initial.example_brief : ""
   const [detailed, editDetails] = useState(plan.ref?.can_close ? "请按原要求正式交回。若无法完成，请说明已有依据和限制。" :
-    plan.fromDraft || prompt || question?.title || example || "")
+    plan.fromDraft || prompt || question?.title || "")
   const [study, changeStudy] = useState(plan.fromDraft || question?.title || initial.goal)
   const [body, write] = autonomous ? [study, changeStudy] as const : [detailed, editDetails] as const
   function changeAssignment(next: "brief" | "assign_task") {
     if (next === kind) return
     chooseNotes([])
-    if (example && next === "assign_task" && body === example) write("")
-    if (example && next === "brief" && !body) write(example)
     switchTo(next)
   }
   const [files, setFiles] = useState("")
@@ -797,7 +842,7 @@ export function AssignmentForm({
               </label>
               {canSwitch && <button type="button" className="link small" disabled={locked}
                 onClick={() => {
-                  if (!autonomous && detailed && detailed !== example && detailed !== prompt && study === (question?.title || initial.goal)) changeStudy(detailed)
+                  if (!autonomous && detailed && detailed !== prompt && study === (question?.title || initial.goal)) changeStudy(detailed)
                   setAutonomous(!autonomous)
                   editor.current?.focus()
                 }}>{autonomous ? "改为详细委托" : "只提研究问题"}</button>}
@@ -812,7 +857,7 @@ export function AssignmentForm({
               data-focus={choice ? undefined : true}
               disabled={locked}
               maxLength={16000}
-              rows={autonomous ? 4 : plan.report || plan.ref?.options ? 3 : example ? 6 : 5}
+              rows={autonomous ? 4 : plan.report || plan.ref?.options ? 3 : 5}
               value={body}
               {...mentions.field}
               onKeyDown={mentions.handleKey}

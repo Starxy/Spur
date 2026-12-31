@@ -230,6 +230,7 @@ class Post(Revision):
     expected_files: list[str] = Field(default_factory=list, max_length=12)
     require_review: bool = False
     isolated_review: bool = False
+    panel: bool = False
     supervise: bool = False
     autonomous: bool = False
     goal: ResearchGoal | None = None
@@ -240,6 +241,15 @@ class Post(Revision):
 
     @model_validator(mode="after")
     def references(self) -> Self:
+        if self.panel and (
+            self.kind != "message"
+            or self.native_tools
+            or self.quote_post
+            or self.quote_turn
+            or self.reply_to
+            or not 3 <= len(self.recipients) <= 5
+        ):
+            raise ValueError("独立评议需要负责人和 2 至 4 位评议人，使用新会话和共同材料。")
         if self.topic_id and (self.kind not in ("message", "note", "decision") or self.reply_to):
             raise ValueError("只有讨论消息、公告和决定能指定任务讨论。")
         if self.native_tools and (self.kind not in ("message", "brief", "assign_task") or self.reply_to):

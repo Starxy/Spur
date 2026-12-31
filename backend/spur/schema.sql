@@ -161,7 +161,7 @@ CREATE TABLE IF NOT EXISTS room_versions (
 ) STRICT;
 
 -- Per-member conversations in a task topic, room, and commission are distinct.
--- Only commissions use a non-empty scope and their additional grants.
+-- Commissions and independent panels have a scope keyed by post, separate from group history.
 CREATE TABLE IF NOT EXISTS room_channels (
     chat_id TEXT PRIMARY KEY REFERENCES chats,
     room_id TEXT NOT NULL REFERENCES rooms,
@@ -480,13 +480,6 @@ CREATE TABLE IF NOT EXISTS decision_options (
     answer_id TEXT UNIQUE REFERENCES room_posts(id),
     PRIMARY KEY (question_id,position),
     UNIQUE(question_id,label)
-) STRICT;
-
--- A retry or a second browser tab must reopen the same example without resetting it.
-CREATE TABLE IF NOT EXISTS example_projects (
-    name TEXT PRIMARY KEY,
-    room_id TEXT NOT NULL UNIQUE REFERENCES rooms(id),
-    brief TEXT NOT NULL
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS desktop_folders (

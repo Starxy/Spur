@@ -65,6 +65,12 @@ def begin(db, job, row):
         scope["materials"] = [m for m in scope["materials"] if m["id"] not in library]
     if data.get("also_received"):
         scope["discussion_replies"] = [data["id"], *(r["id"] for r in data["also_received"])]
+    if role := data.get("panel_role"):
+        scope["panel_role"] = role
+        scope["opinions"] = [
+            {"turn_id": r["id"], "sha256": digest(r["body"].encode()) if r["body"] else None}
+            for r in data.get("opinions", [])
+        ]
     if study := data.get("study"):
         scope["study"] = {
             key: study[key]
