@@ -2,11 +2,12 @@ import { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { CheckCircle2, CircleAlert, LockKeyhole, RefreshCw, Settings2 } from "lucide-react"
 import {
-  api, emptyPlan, modelLabel, modes, names, showTime, useAction,
+  api, emptyPlan, modelLabel, modes, names, showTime, useAction, workHref,
   type Member, type Mode, type Room, type Runtime, type Stage, type TurnEngine, type Workbench, type WorkPlan,
 } from "./api"
 import { skillLabels, toolLabels } from "./WorkFields"
 import { Reconnect } from "./Connections"
+import { useMemberReturn } from "./MemberActivity"
 import { Busy, ErrorNote, type Desk } from "./shared"
 import "./capabilities.css"
 
@@ -204,8 +205,7 @@ function Matrix({ member, report, desk }: { member: Member; report: Report; desk
 }
 
 function LastReceipt({ last, data, mode }: { last: Actual; data: Workbench; mode: Context["mode"] }) {
-  const href = !last.room_id ? "#chat/" + last.chat_id + "/turn/" + last.id : "#room/" + last.room_id +
-    (mode === "message" ? "/post/" + last.id : "/tasks/" + last.root_id + "/" + last.id)
+  const href = workHref({ ...last, kind: mode })
   return <details className="check-tools">
     <summary>最近一次发送回执 · {showTime(last.sent_at, true)}</summary>
     <dl>
@@ -265,8 +265,14 @@ export function MemberCapabilities({ member, desk, manage }: {
   desk: Desk
   manage: (id: string) => void
 }) {
-  const [location, select] = useState("")
-  const [kind, setKind] = useState<Context["mode"]>("assign_task")
+  const [{ location, kind }, setScope] = useState<{ location: string; kind: Context["mode"] }>(
+    () => history.state?.member?.check || { location: "", kind: "assign_task" }
+  )
+  function select(location: string, kind: Context["mode"]) {
+    const check = { location, kind }
+    setScope(check)
+    history.replaceState({ ...history.state, member: { ...history.state?.member, check } }, "")
+  }
   const rooms = desk.data.rooms.filter(r => r.member_ids.includes(member.id))
   const chats = desk.data.chats.filter(c => c.member_id === member.id)
   const room = rooms.find(r => r.id === location)
@@ -278,10 +284,11 @@ export function MemberCapabilities({ member, desk, manage }: {
   const context = { room_id: room?.id, chat_id: chat?.id, mode, revision: room?.revision || chat?.revision } as const
   const result = useCheck(member, context)
   const report = result.data
+  useMemberReturn(!!report)
   return <section className="capability-check">
     <div className="check-picker">
       <label>检查范围
-        <select value={room?.id || chat?.id || ""} onChange={e => { select(e.target.value); setKind("assign_task") }}>
+        <select value={room?.id || chat?.id || ""} onChange={e => select(e.target.value, "assign_task")}>
           <option value="">新单聊</option>
           {rooms.length > 0 && <optgroup label="课题与群聊">
             {rooms.map(r => <option key={r.id} value={r.id}>{r.title}
@@ -294,7 +301,7 @@ export function MemberCapabilities({ member, desk, manage }: {
         </select>
       </label>
       {room?.kind === "project" && <label>工作方式
-        <select value={mode} onChange={e => setKind(e.target.value as Context["mode"])}>
+        <select value={mode} onChange={e => select(location, e.target.value as Context["mode"])}>
           <option value="assign_task">直接指派</option>
           {team && <option value="brief">{peer ? "参与负责人委托" : "负责人自主协作"}</option>}
           {peer && <option value="review">独立文件复核</option>}

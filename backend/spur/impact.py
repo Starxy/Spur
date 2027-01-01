@@ -10,7 +10,7 @@ def outstanding(db, targets, member):
     args = {"rooms": encode(targets), "member": member}
     active = rows(
         db,
-        """SELECT t.id,t.status,c.id AS chat_id,p.room_id,p.root_id,m.name,
+        """SELECT t.id,t.status,c.id AS chat_id,p.room_id,p.root_id,root.kind,m.name,
                   coalesce(r.title,c.title) AS place,substr(coalesce(root.task_title,t.body),1,160) AS title
            FROM turns t JOIN chats c ON c.id=t.chat_id AND c.session_id=t.session_id
            JOIN members m ON m.id=c.member_id
@@ -25,7 +25,7 @@ def outstanding(db, targets, member):
     # A waiting decision or unfinished handoff can have no live turn at all.
     waiting = rows(
         db,
-        """SELECT p.id,p.id AS root_id,p.room_id,r.title AS place,m.name,
+        """SELECT p.id,p.id AS root_id,p.room_id,p.kind,r.title AS place,m.name,
                   substr(coalesce(p.task_title,p.body),1,160) AS title,
                   CASE WHEN EXISTS (SELECT 1 FROM room_posts q WHERE q.root_id=p.id
                      AND q.kind='request_decision' AND NOT EXISTS (

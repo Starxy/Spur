@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { useLayoutEffect, useRef, useState } from "react"
 import { ChevronRight, FileText, NotebookText, Paperclip } from "lucide-react"
-import { api, canRestoreFocus, labels, showTime, type Stage, type Status } from "./api"
+import { api, canRestoreFocus, labels, showTime, workHref, type Stage, type Status } from "./api"
 import { Busy, ErrorNote } from "./shared"
 import { excerpt } from "./excerpt"
 
@@ -59,27 +59,26 @@ export function useMemberOverview(id: string, busy: boolean) {
 }
 
 export function useMemberReturn(ready: boolean) {
+  // Back can return before React has unmounted the member page.
+  const entry = history.state?.member?.entry
   useLayoutEffect(() => {
-    const entry = history.state?.member?.entry
     if (!entry || !ready) return
     const frame = requestAnimationFrame(() => {
       history.replaceState({ ...history.state, member: { ...history.state?.member, entry: undefined } }, "")
       if (!canRestoreFocus()) return
       const link = document.querySelector<HTMLElement>(".member-home [data-entry='" + CSS.escape(entry) + "']")
+      const receipt = link?.closest("details")
+      if (receipt) receipt.open = true
       link?.focus({ preventScroll: true })
       link?.scrollIntoView({ block: "nearest" })
     })
     return () => cancelAnimationFrame(frame)
-  }, [ready])
+  }, [ready, entry])
 }
 
 function source(item: RecordItem) {
-  if (item.chat_id) return "#chat/" + item.chat_id + "/turn/" + item.id
-  const room = "#room/" + item.room_id
-  if ("scope" in item) return room + "/tasks/" + item.root_id + "/" + item.root_id
-  if (item.kind === "task") return room + "/plan/" + item.id
-  if (item.kind === "message") return room + "/post/" + item.id
-  return room + "/tasks/" + item.root_id + "/" + item.id
+  if ("scope" in item) return "#room/" + item.room_id + "/tasks/" + item.root_id + "/" + item.root_id
+  return workHref(item)
 }
 
 function RecordLink({ item, name }: { item: RecordItem; name: string }) {

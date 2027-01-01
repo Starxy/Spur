@@ -67,8 +67,12 @@ export function Person({ m, desk }: { m: Member; desk: Desk }) {
   }
   useMemberReturn(tab === "overview" && !!overview)
   return <div className="page-scroll" onClickCapture={event => {
-    const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a[data-entry]")
-    if (link) history.replaceState({ ...history.state, member: { tab, page, entry: link.dataset.entry } }, "")
+    const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>("a")
+    if (!link) return
+    if (confirm) setConfirm(undefined)
+    if (link.dataset.entry) history.replaceState({
+      ...history.state, member: { ...history.state?.member, tab, page, entry: link.dataset.entry },
+    }, "")
   }}>
     <div className="page member-home">
       <div className="member-toolbar">

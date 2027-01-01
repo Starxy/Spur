@@ -807,6 +807,20 @@ export function readRoute(): Route {
   return { page: "members" }
 }
 
+export function workHref(item: {
+  id: string
+  kind: string | null
+  room_id?: string | null
+  root_id?: string | null
+  chat_id?: string | null
+}) {
+  if (!item.room_id) return "#chat/" + item.chat_id + "/turn/" + item.id
+  const room = "#room/" + item.room_id
+  if (item.kind === "task") return room + "/plan/" + item.id
+  if (item.kind === "message") return room + "/post/" + item.id
+  return room + "/tasks/" + item.root_id + "/" + item.id
+}
+
 export function historical(room: Room, p: RoomPost, id?: string | null) {
   const root = p.root_id === p.id ? p : room.posts.find(item => item.id === p.root_id)
   return room.versions.find((v) => v.revision === (root?.revision ?? p.revision))?.settings.members.find((m) => m.member_id === id)

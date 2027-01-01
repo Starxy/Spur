@@ -1,4 +1,4 @@
-import { api, emptyPlan, labels, modes, type Mode, type Stage, type Status } from "./api"
+import { api, emptyPlan, labels, modes, workHref, type Mode, type Stage, type Status } from "./api"
 import { skillLabels, toolLabels } from "./WorkFields"
 import type { Desk } from "./shared"
 
@@ -20,6 +20,8 @@ type Impact = {
     id: string
     root_id: string | null
     room_id: string | null
+    kind: string | null
+    chat_id?: string
     title: string
     place: string
     name: string
@@ -99,7 +101,10 @@ export function ChangeImpact({ change, desk, transfer }: {
     {work.length ? <section>
       <h3>将停止的工作 · {work.length}</h3>
       {work.map(item => <div className="impact-work" key={item.id}>
-        <span className="grow">{item.title}<span className="hint">{item.place || "单聊"} · {item.name}</span></span>
+        <span className="grow">
+          {transfer ? <a href={workHref(item)}>{item.title}</a> : item.title}
+          <span className="hint">{item.place || "单聊"} · {item.name}</span>
+        </span>
         <span>{state[item.status]}</span>
       </div>)}
       <p className="hint">排队消息会取消，正在执行的工作会请求中断。已发出的内容无法撤回，送达情况不明的消息请核对原记录。</p>

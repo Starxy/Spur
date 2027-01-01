@@ -284,3 +284,21 @@ def test_manual_skill_requires_a_mention_in_the_preview_and_the_sent_message(pat
         job.finish("done")
         receipt = inspect(paths, member, chat_id=chat)["last"]
         assert receipt["skills"] == requested and "body" not in receipt
+
+
+def test_capability_http_read_is_validated_and_never_creates_work(paths, team):
+    from .test_api import make_client
+
+    path, room, _, lead, *_ = team
+    client = make_client(paths)
+    url = f"/api/members/{lead}/capabilities"
+    scope = {"room_id": room, "revision": 1, "mode": "brief"}
+    result = client.get(url, params={"context": encode(scope)})
+    assert result.status_code == 200 and result.json()["lead"]
+    assert "assign_task" in result.json()["effective"]["tools"]
+    assert client.get(url).json()["last"] is None
+    assert client.get(url, params={"context": encode({**scope, "revision": 2})}).status_code == 409
+    for invalid in ["{", encode({"body": "不应回显的草稿"}), encode({"mode": "brief"})]:
+        response = client.get(url, params={"context": invalid})
+        assert response.status_code == 422 and "草稿" not in response.text
+    assert not rooms.detail(path, room)["posts"] and not service.overview(path)["chats"]

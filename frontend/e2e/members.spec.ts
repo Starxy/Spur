@@ -162,7 +162,7 @@ test("成员主页按本人汇总待办、成果和发出的记忆，浏览原�
   })
   const activity = async () => (await p.request.get("/api/members/" + lead.id + "/activity", { headers })).json()
   await expect.poll(async () => (await activity()).items.length).toBe(1)
-  await send("模拟研究取舍")
+  const waiting = await send("模拟研究取舍")
   await expect.poll(async () => (await activity()).help.length).toBe(2)
   const chat = await post(p, "chats", { member_id: lead.id, title: "队列筛选与样本来源" })
   const turn = id()
@@ -174,6 +174,19 @@ test("成员主页按本人汇总待办、成果和发出的记忆，浏览原�
   await expect(home).toContainText("复查两批样本的排除标准")
   await expect(home).not.toContainText("另一位成员的工作")
   await fits(p, "overview")
+  await button(p, "停用成员").click()
+  const original = dialog(p).locator(".impact-work a").filter({ hasText: "模拟研究取舍" })
+  await expect(original).toHaveAttribute("href", "#room/" + room.id + "/tasks/" + waiting.id + "/" + waiting.id)
+  await original.press("Enter")
+  await expect(p).toHaveURL(new RegExp("/tasks/" + waiting.id + "/"))
+  await p.goBack()
+  await closed(p)
+  await expect(button(p, "停用成员")).toBeEnabled()
+  await button(p, "停用成员").click()
+  await original.click()
+  await expect(p.locator(".room")).toContainText("模拟研究取舍")
+  await p.goBack()
+  await closed(p)
   await tab(p, "概览").press("ArrowRight")
   await expect(tab(p, "工作记录")).toHaveAttribute("aria-selected", "true")
   await home.getByRole("link").filter({ hasText: "整理访视清单" }).click()
@@ -362,6 +375,15 @@ test("按课题与工作方式检查三层权限，对照上次真实回执，�
   await expect(receipt).toContainText("附件 1 份")
   await receipt.getByRole("link", { name: "打开这轮工作" }).press("Enter")
   await expect(p).toHaveURL(new RegExp("#room/" + room.id + "/tasks/"))
+  await p.goBack()
+  await expect(p.getByLabel("检查范围")).toHaveValue(room.id)
+  await expect(p.getByLabel("工作方式")).toHaveValue("brief")
+  await expect(receipt.getByRole("link", { name: "打开这轮工作" })).toBeFocused()
+  await receipt.getByRole("link", { name: "打开这轮工作" }).press("Enter")
+  await expect(p.locator(".room")).toContainText("先核对 Q48")
+  await p.goBack()
+  await expect(p.getByLabel("检查范围")).toHaveValue(room.id)
+  await expect(receipt.getByRole("link", { name: "打开这轮工作" })).toBeFocused()
   await p.goto("/#person/" + peer.id)
   await tab(p, "能力与权限").press("Enter")
   await p.getByLabel("检查范围").selectOption(room.id)
@@ -401,4 +423,47 @@ test("模型不可用时分派前有处理入口，调整课题后能保留原�
   await closed(p)
   const result = await (await p.request.get("/api/rooms/" + room.id, { headers })).json()
   expect(result.posts).toHaveLength(0)
+})
+
+test("手动技能按委托中点名的版本启用，检查只发送配置编号", async ({ page: p }) => {
+  const files = [
+    ["SKILL.md", "---\nname: sample-audit\ndescription: Verify the sample count.\n---\nCompare the counts."],
+    ["agents/openai.yaml", "interface:\n  display_name: 样本计数核查\npolicy:\n  allow_implicit_invocation: false\n"],
+  ].map(([path, content]) => ({ path: "sample-audit/" + path, data: Buffer.from(content).toString("base64") }))
+  const preview = (await post(p, "skill-import", { files })).items[0]
+  const selected = [{ slug: preview.slug, checksum: preview.sha256 }]
+  const skill = (await post(p, "skill-import", { files, selected })).saved[0]
+  const member = await post(p, "members", {
+    name: "邵雯", role: "数据核查", runtime: "codex", model: "gpt-6.2-sol", skills: [skill.id],
+  })
+  const room = await post(p, "rooms", {
+    kind: "project", title: "抽样核验", members: [{ member_id: member.id, revision: 1, skills: [skill.id] }],
+  })
+  await p.goto("/#person/" + member.id)
+  const reads: string[] = []
+  p.on("request", req => {
+    if (req.url().includes("/capabilities")) reads.push(req.method() + " " + decodeURIComponent(req.url()))
+  })
+  await button(p, "分派任务").click()
+  await dialog(p).getByRole("button", { name: new RegExp(room.title) }).click()
+  const form = dialog(p)
+  await form.locator(".preflight > summary").click()
+  const row = form.getByRole("row").filter({ hasText: "技能版本" })
+  const active = row.getByRole("cell").last()
+  await expect(active).toHaveText("无")
+  await expect(form.locator(".preflight")).toContainText("需在消息中点名的技能")
+  const text = form.getByLabel("委托内容")
+  await text.fill("整理未发出的原始草稿 $sample-auditor")
+  await expect(active).toHaveText("无")
+  await text.fill("整理未发出的原始草稿 $sample-audit 先核对。")
+  await expect(active).toHaveText("样本计数核查 v1")
+  await expect(form.locator(".preflight")).toContainText("读取技能")
+  await text.fill("整理未发出的原始草稿")
+  await expect(active).toHaveText("无")
+  expect(reads.length).toBeGreaterThan(1)
+  expect(reads.every(s => s.startsWith("GET ") && !s.includes("草稿") && !s.includes("sample-audit"))).toBe(true)
+  expect(reads.some(s => s.includes(skill.id))).toBe(true)
+  await p.keyboard.press("Escape")
+  await closed(p)
+  expect((await (await p.request.get("/api/rooms/" + room.id, { headers })).json()).posts).toHaveLength(0)
 })
