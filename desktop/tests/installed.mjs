@@ -3,7 +3,7 @@
 import assert from "node:assert/strict"
 import { execFileSync, spawn } from "node:child_process"
 import { once } from "node:events"
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { setTimeout as pause } from "node:timers/promises"
@@ -11,7 +11,8 @@ import { getCurrentFuseWire, FuseV1Options as Fuse, FuseState } from "@electron/
 import { chromium } from "../../frontend/node_modules/playwright/index.mjs"
 import pkg from "../package.json" with { type: "json" }
 
-const base = await mkdtemp(join(tmpdir(), "spur-release-"))
+// Windows runners can expose TEMP as an 8.3 alias. The service requires a canonical profile path.
+const base = await mkdtemp(join(await realpath(tmpdir()), "spur-release-"))
 const distribution = join(base, "桌面 版")
 const folder = join(distribution, "desktop/release", pkg.version, "Spur-win32-x64")
 const profile = join(base, "profile")
