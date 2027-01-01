@@ -16,6 +16,12 @@ npm ci --prefix desktop
 
 首次运行浏览器测试前，在 `frontend` 下执行 `npx playwright install chromium`。依赖没有变动时可以跳过安装。
 
+## 发布 Windows 桌面版
+
+提交到 `main` 或发起拉取请求后，[GitHub Actions](../.github/workflows/windows.yml) 会在 Windows 上检查后台、构建桌面包并验证解压后的首次连接和重启。桌面构建包含前端类型检查。完整的网页端到端测试和本机沙箱测试按下文单独运行。
+
+发布前确认 `desktop/package.json`、`frontend/package.json` 和 `backend/pyproject.toml` 的版本一致，锁文件已更新。为通过检查的提交创建带注释的 `v主版本.次版本.修订号` 标签，用标签注释填写发布说明。推送该标签后，工作流会重新构建并测试，核对 SHA-256，再将桌面包、技能包和两份校验文件发布到 [GitHub Releases](https://github.com/Starxy/Spur/releases)。
+
 ## 运行检查
 
 ### Windows 桌面

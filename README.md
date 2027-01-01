@@ -28,7 +28,7 @@
 
 在 Windows x64 上安装 [Codex CLI](https://developers.openai.com/codex/cli/) 或 [Antigravity CLI（agy）](https://antigravity.google/docs/getting-started/?tab=cli)。任选一个就能开始。两个都装好后，可以给不同成员分配不同的服务。
 
-**使用桌面包**　完整解压后双击 `Spur.exe`，保留同目录的其他文件。无需另装 Python、Node.js 或 uv。
+**使用桌面包**　在 [GitHub Releases](https://github.com/Starxy/Spur/releases/latest) 下载文件名以 `-win-x64.zip` 结尾的桌面包。完整解压后双击 `Spur.exe`，保留同目录的其他文件。无需另装 Python、Node.js 或 uv。
 
 **从源码运行**　安装 [Node.js](https://nodejs.org/) 24 或更高版本和 [uv](https://docs.astral.sh/uv/getting-started/installation/)。在仓库根目录打开 PowerShell，运行下面的命令。首次运行时，脚本会安装依赖、打包并打开桌面版。
 
@@ -38,7 +38,7 @@
 
 首次打开时，按提示登录。只要一个服务显示「已连接」，点「开始使用」就能创建四位 AI 成员。Codex 需要为 Spur 单独授权一次，Antigravity 可以沿用本机登录。按 `Ctrl+,` 可随时查看连接。
 
-> **升级前请先[备份工作台](docs/本机工作台.md#本机数据和运行环境)。** 当前版本会把第 25 版数据库自动升级到第 26 版，旧程序无法打开升级后的数据库。更新源码后，从托盘退出 Spur，再运行 `.\Start-SpurV2.ps1 -Rebuild`。
+> **升级前请先[备份工作台](docs/本机工作台.md#本机数据和运行环境)。** 当前版本会把第 25、26 版数据库自动升级到第 27 版，旧程序无法打开升级后的数据库。更新源码后，从托盘退出 Spur，再运行 `.\Start-SpurV2.ps1 -Rebuild`。
 
 ## 试一次独立评议
 
