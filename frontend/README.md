@@ -22,6 +22,8 @@ npm ci --prefix desktop
 
 发布前确认 `desktop/package.json`、`frontend/package.json` 和 `backend/pyproject.toml` 的版本一致，锁文件已更新。为通过检查的提交创建带注释的 `v主版本.次版本.修订号` 标签，用标签注释填写发布说明。推送该标签后，工作流会重新构建并测试，核对 SHA-256，再将桌面包、技能包和两份校验文件发布到 [GitHub Releases](https://github.com/Starxy/Spur/releases)。
 
+如果标签已推送但尚未创建 Release，可在 [Windows CI and release](https://github.com/Starxy/Spur/actions/workflows/windows.yml) 选择「Run workflow」，使用 `main` 上的工作流，填写原标签名重新构建和发布。
+
 ## 运行检查
 
 ### Windows 桌面
