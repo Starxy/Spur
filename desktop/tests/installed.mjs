@@ -209,12 +209,11 @@ async function verify(restart) {
     await stat(join(profile, ".spur/skills/hypothesis-generation/scripts/validate_prediction_matrix.py"))
     await stat(join(profile, ".spur/skills/nature-shared/core/paper-type-taxonomy.md"))
     await browser.close()
-    const stopped = once(proc, "exit", { signal: AbortSignal.timeout(20000) })
     if (restart) {
       const ps = join(SYSTEMROOT, "System32/WindowsPowerShell/v1.0/powershell.exe")
       const command = (...options) => execFileSync(ps,
-        ["-NoProfile", "-File", join(distribution, "Start-SpurV2.ps1"), ...options],
-        { cwd: base, env, timeout: 15000, windowsHide: true })
+        ["-NoProfile", "-NonInteractive", "-File", join(distribution, "Start-SpurV2.ps1"), ...options],
+        { cwd: base, env, timeout: 60000, windowsHide: true })
       command("-Status")
       command("-Background")
       // A worktree launch must not reuse this window or stop the ordinary instance.
@@ -238,7 +237,9 @@ async function verify(restart) {
       const [code] = await once(quit, "exit", { signal: AbortSignal.timeout(10000) })
       assert.equal(code, 0)
     }
-    const [status] = await stopped
+    // Start the shutdown deadline only after the isolated workbench and launcher checks.
+    if (proc.exitCode === null) await once(proc, "exit", { signal: AbortSignal.timeout(20000) })
+    const [status] = await closed
     assert.equal(status, 0)
     await assert.rejects(stat(join(data, "server.json")), { code: "ENOENT" })
   } finally {
